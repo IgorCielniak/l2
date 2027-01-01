@@ -229,7 +229,7 @@ word lex
     let a n i in
         while i n < do a n i lx-step i! end
     end
-    cur_lines @ dup if da_free else drop end
+    cur_lines@ dup if da_free else drop end
     256 da_new 0 da_push 0
     let ls p in
         begin
@@ -287,12 +287,12 @@ word cur-index cur_i @ end
 [* | offset:int] -> [* | line:int]
 word line-of
     let o in
-        0 cur_lines @ da_len
+        0 cur_lines@ da_len
         let lo hi in
             while hi lo - 1 > do
                 lo hi + 2 /
                 let m in
-                    cur_lines @ m da_get o <= if m lo! else m hi! end
+                    cur_lines@ m da_get o <= if m lo! else m hi! end
                 end
             end
             lo 1 +
@@ -304,7 +304,7 @@ end
 [* | offset:int] -> [* | column:int]
 word col-of
     let o in
-        cur_lines @ o line-of 1 - da_get 1
+        cur_lines@ o line-of 1 - da_get 1
         let p c_ in
             while p o < do
                 cur_text @ p + u8@ 0xc0 band 0x80 != if 1 c_+! end
@@ -413,8 +413,8 @@ word overlap
     let e f in
         f 4 edit-at cur_rule!
         128 strbuf_new "the edits of " strbuf_append
-        r_names @ e 4 edit-at strlist_get strbuf_append " and " strbuf_append
-        r_names @ f 4 edit-at strlist_get strbuf_append
+        r_names@ e 4 edit-at strlist_get strbuf_append " and " strbuf_append
+        r_names@ f 4 edit-at strlist_get strbuf_append
         " overlap here: the file is left as it is" strbuf_append
         strbuf_detach
         let ra rn in f 0 edit-at ra rn undecided ra rn str_free end
@@ -458,16 +458,16 @@ end
 [* | e:int] -> [*]
 word tally
     let e in
-        64 strbuf_new r_names @ e 4 edit-at strlist_get strbuf_append ": " strbuf_append
+        64 strbuf_new r_names@ e 4 edit-at strlist_get strbuf_append ": " strbuf_append
         e 5 edit-at e 6 edit-at strbuf_append strbuf_detach
         let da dn in
-            t_descs @ da dn strlist_index_of
+            t_descs@ da dn strlist_index_of
             dup 0 < if
-                drop t_descs @ da dn strlist_push t_descs!
-                t_desc_n @ 1 da_push t_desc_n!
+                drop t_descs@ da dn strlist_push t_descs!
+                t_desc_n@ 1 da_push t_desc_n!
             else
                 da dn str_free
-                t_desc_n @ dup 2 pick da_get 1 + rot swap da_set_at
+                t_desc_n@ dup 2 pick da_get 1 + rot swap da_set_at
             end
         end
     end

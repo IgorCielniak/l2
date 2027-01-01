@@ -71,61 +71,61 @@ import types.sl
 import lang/is.sl
 
 # The command line.
-global o_mode       # 0 --check, 1 --write, 2 --diff
+global o_mode                # 0 --check, 1 --write, 2 --diff
 global o_verbose
-global o_swaps      # 1: the rule order moves no arguments
-global o_l2s        # the compiler (a string, 0 until chosen), and its length
+global o_swaps               # 1: the rule order moves no arguments
+global o_l2s                 # the compiler (a string, 0 until chosen), and its length
 global o_l2s_n
-global o_optional   # 1: the rule does without one
-global o_seed       # the seed beside the program's tree (a string), or 0
+global o_optional            # 1: the rule does without one
+global o_seed                # the seed beside the program's tree (a string), or 0
 global o_seed_n
-global o_cwd        # --cwd (0: none)
+global o_cwd                 # --cwd (0: none)
 global o_cwd_n
 global o_jobs
-global o_timeout    # a compile's time limit, in seconds
-global o_reports    # the --report files (a string list)
-global o_rep_cwds   # where each one's relative paths start (a string list)
-global o_rep_cwd    # the --report-cwd in effect (0: the working directory)
+global o_timeout             # a compile's time limit, in seconds
+global o_reports:List(str)   # the --report files
+global o_rep_cwds:List(str)  # where each one's relative paths start
+global o_rep_cwd             # the --report-cwd in effect (0: the working directory)
 global o_rep_cwd_n
-global o_rules      # the --rule names (a string list)
-global o_written    # 1: the rule effects gives none to a word without one
-global o_types      # the --types files (a string list)
-global o_args       # the files and directories named (a string list)
+global o_rules:List(str)     # the --rule names
+global o_written             # 1: the rule effects gives none to a word without one
+global o_types:List(str)     # the --types files
+global o_args:List(str)      # the files and directories named
 
 # The rules, by index.
-global r_names      # a string list
-global r_docs       # a string list
-global r_prep       # their prepare words (a dynamic array; 0: none)
-global r_file       # their file words
-global r_on         # 1 for those that run
+global r_names:List(str)
+global r_docs:List(str)
+global r_prep:List(ptr)  # their prepare words (0: none)
+global r_file:List(ptr)  # their file words
+global r_on:List(int)    # 1 for those that run
 
 # The files to migrate, by index.
-global in_paths     # as named, or as found in a directory named (a string list)
-global in_reals     # their real paths (a string list)
-global in_set       # the index of each real path (an smap)
-global in_status    # what compiling each one alone said, when it failed ("": nothing)
+global in_paths:List(str)   # as named, or as found in a directory named
+global in_reals:List(str)   # their real paths
+global in_set:Map(str int)  # the index of each real path
+global in_status            # what compiling each one alone said, when it failed ("": nothing)
 
 # The file being migrated.
-global cur_i        # its index
-global cur_path     # its path as named, and its length
+global cur_i                # its index
+global cur_path             # its path as named, and its length
 global cur_path_n
-global cur_text     # its text, and its length
+global cur_text             # its text, and its length
 global cur_text_n
-global cur_toks     # its tokens: kind, offset, length each
-global cur_lines    # the offsets its lines start at
-global cur_edits    # the edits: offset, length, text, text length, rule, what, its length
-global cur_notes    # what was not decided: offset, rule, why, its length
-global cur_rule     # the rule running
+global cur_toks             # its tokens: kind, offset, length each
+global cur_lines:List(int)  # the offsets its lines start at
+global cur_edits            # the edits: offset, length, text, text length, rule, what, its length
+global cur_notes            # what was not decided: offset, rule, why, its length
+global cur_rule             # the rule running
 
 # The totals.
-global t_changed    # the files changed (or to change)
+global t_changed           # the files changed (or to change)
 global t_edits
-global t_noted      # the files with places not decided
-global t_quiet      # 1: edits are made, nothing counted or listed
+global t_noted             # the files with places not decided
+global t_quiet             # 1: edits are made, nothing counted or listed
 global t_notes
-global t_error      # 1 after an error
-global t_descs      # each rule's kinds of edits ("RULE: WHAT", a string list)
-global t_desc_n     # and how many of each
+global t_error             # 1 after an error
+global t_descs:List(str)   # each rule's kinds of edits ("RULE: WHAT")
+global t_desc_n:List(int)  # and how many of each
 
 global out          # what goes to stdout (a strbuf)
 global eout         # and to stderr
@@ -149,7 +149,7 @@ word list-edits
         ord da_len for j in
             j ord swap da_get
             let e in
-                out @ e 0 edit-at place ": " strbuf_append r_names @ e 4 edit-at strlist_get strbuf_append
+                out @ e 0 edit-at place ": " strbuf_append r_names@ e 4 edit-at strlist_get strbuf_append
                 ": " strbuf_append e 5 edit-at e 6 edit-at strbuf_append 10 strbuf_append_char drop
             end
         end
@@ -165,7 +165,7 @@ word list-notes
         ord da_len for j in
             j ord swap da_get
             let k in
-                notes-buf k 0 note-at place ": " strbuf_append r_names @ k 1 note-at strlist_get strbuf_append
+                notes-buf k 0 note-at place ": " strbuf_append r_names@ k 1 note-at strlist_get strbuf_append
                 ": undecided: " strbuf_append k 2 note-at k 3 note-at strbuf_append 10 strbuf_append_char drop
             end
         end
@@ -209,7 +209,7 @@ word changed
         cur_text @ cur_text_n @ let nw nn in
         o_mode @ 0 == if ret end
         o_mode @ 2 == if was wasn nw nn udiff ret end
-        in_reals @ cur_i @ strlist_get nw nn file_write if
+        in_reals@ cur_i @ strlist_get nw nn file_write if
             "cannot write" cur_path @ cur_path_n @ error-of ret
         end
         out @ "rewrote " strbuf_append cur_path @ cur_path_n @ strbuf_append " (" strbuf_append
@@ -223,17 +223,17 @@ end
 word migrate-file
     let k in
         cur_i k !
-        in_paths @ k strlist_get cur_path_n! cur_path!
-        in_reals @ k strlist_get file_read if
+        in_paths@ k strlist_get cur_path_n! cur_path!
+        in_reals@ k strlist_get file_read if
             2drop "cannot read" cur_path @ cur_path_n @ error-of ret
         end
         cur_text_n! cur_text!
         cur_text @ cur_text_n @ str_copy 0 t_notes @
         let was wasn made notes in
-            r_names @ strlist_len for r in
-                r_on @ r da_get and-if r any-file? cur_path @ cur_path_n @ ".sl" ends_with? or end if
+            r_names@ strlist_len for r in
+                r_on@ r da_get and-if r any-file? cur_path @ cur_path_n @ ".sl" ends_with? or end if
                     r cur_rule! lex
-                    r_file @ r da_get call
+                    r_file@ r da_get call
                     rule-made made+!
                 end
             end
@@ -256,10 +256,10 @@ word add-input
     2dup realpath
     let p pn r rn err in
         err if r rn str_free "cannot open" p pn error-of ret end
-        in_set @ r rn smap_contains? if r rn str_free ret end
-        in_set @ r rn in_reals @ strlist_len smap_set drop
-        in_paths @ p pn str_copy strlist_push in_paths!
-        in_reals @ r rn strlist_push in_reals!
+        in_set@ r rn smap_contains? if r rn str_free ret end
+        in_set@ r rn in_reals@ strlist_len smap_set drop
+        in_paths@ p pn str_copy strlist_push in_paths!
+        in_reals@ r rn strlist_push in_reals!
     end
 end
 
@@ -277,14 +277,14 @@ end
 
 # Whether rule r takes files that are no .sl files.
 [* | r:int] -> [* | bool]
-word any-file? r_names @ swap strlist_get 2dup " bytes order with upto range add foreach containers effects types folders " 2swap wt-listed? -rot 2drop end
+word any-file? r_names@ swap strlist_get 2dup " bytes order with upto range add foreach containers effects types folders " 2swap wt-listed? -rot 2drop end
 
 # Whether a file found in a directory is one of those to migrate.
 [*, name:ptr | name_len:int] -> [* | bool]
 word dir-file?
     2dup ".sl" ends_with? if 2drop 1 ret end
     ".md" ends_with? if
-        r_names @ strlist_len for r in r any-file? if r_on @ r da_get if 1 ret end end end
+        r_names@ strlist_len for r in r any-file? if r_on@ r da_get if 1 ret end end end
     end
     0
 end
@@ -320,14 +320,14 @@ end
 # The files named, and those in the directories named.
 [*] -> [*]
 word add-inputs
-    o_args @ strlist_len for j in
-        j o_args @ swap strlist_get
+    o_args@ strlist_len for j in
+        j o_args@ swap strlist_get
         let p pn in
             p pn is_dir? if p pn add-dir else p pn add-input end
         end
     end
     strlist_new
-    in_reals @ strlist_len for "" strlist_push end
+    in_reals@ strlist_len for "" strlist_push end
     in_status!
 end
 
@@ -370,14 +370,14 @@ import rule_errors.sl       # the rule errors: an error on top after a call that
 # program that lay in libs/.
 const FOLDERS "blocks.sl core/blocks.sl\ncontrol.sl core/control.sl\ncore.sl core/core.sl\nct_store.sl lang/ct_store.sl\nderive.sl lang/derive.sl\nderive_json.sl lang/derive_json.sl\neffect_items.sl lang/effect_items.sl\nenum.sl lang/enum.sl\ngvars.sl lang/gvars.sl\nhook.sl lang/hook.sl\nio.sl core/io.sl\nis.sl lang/is.sl\nlambda.sl lang/lambda.sl\nlaw.sl lang/law.sl\nlibs/acme.sl web/acme.sl\nlibs/bpf.sl bpf/bpf.sl\nlibs/bpf_code.sl bpf/code.sl\nlibs/bpf_net.sl bpf/packets.sl\nlibs/component.sl web/component.sl\nlibs/elf.sl elf.sl\nlibs/fn.sl lang/fn.sl\nlibs/formats.sl formats.sl\nlibs/highlight.sl web/highlight.sl\nlibs/hpack.sl web/hpack.sl\nlibs/html.sl web/html.sl\nlibs/http.sl web/client.sl\nlibs/http2.sl web/http2.sl\nlibs/http3.sl web/http3.sl\nlibs/http_async.sl web/client_async.sl\nlibs/http_fields.sl web/http_fields.sl\nlibs/http_files.sl web/files.sl\nlibs/http_head.sl web/http_head.sl\nlibs/http_server.sl web/server.sl\nlibs/http_tls.sl web/server_tls.sl\nlibs/http_workers.sl web/workers.sl\nlibs/https.sl web/client_tls.sl\nlibs/live_web.sl web/live_pages.sl\nlibs/login.sl web/login.sl\nlibs/lsp.sl lsp.sl\nlibs/markdown.sl web/markdown.sl\nlibs/metrics_http.sl web/metrics_page.sl\nlibs/multipart.sl web/multipart.sl\nlibs/mux_api.sl tools/mux/api.sl\nlibs/nob.sl nob.sl\nlibs/proc.sl proc.sl\nlibs/qpack.sl web/qpack.sl\nlibs/search.sl search.sl\nlibs/text.sl text.sl\nlibs/tui.sl tui/tui.sl\nlibs/tui_chart.sl tui/charts.sl\nlibs/tui_ev.sl tui/events.sl\nlibs/tui_table.sl tui/table.sl\nlibs/vt.sl tui/vt.sl\nlibs/web.sl web/routes.sl\nlibs/web_debug.sl web/debug_pages.sl\nlibs/web_parts.sl web/parts.sl\nlibs/websocket.sl web/websocket.sl\nlinux.sl core/linux.sl\nlock_guards.sl lang/lock_guards.sl\nmacro_switch.sl lang/macro_switch.sl\nmacro_variadic.sl lang/macro_variadic.sl\nmaptype.sl lang/maptype.sl\nmatch_clauses.sl lang/match_clauses.sl\nmatch_name.sl lang/match_name.sl\nmatch_pattern.sl lang/match_pattern.sl\nmax_stack.sl lang/max_stack.sl\nmem.sl core/mem.sl\nmeta.sl lang/meta.sl\nmetaprogram.sl lang/metaprogram.sl\nmodifier_words.sl core/marks.sl\nmodifiers.sl lang/modifiers.sl\nnever.sl lang/never.sl\non_failure.sl lang/on_failure.sl\nquot.sl lang/quot.sl\nrewrite_trace.sl lang/rewrite_trace.sl\nscope_words.sl lang/scope_words.sl\nshort_circuit.sl lang/short_circuit.sl\nsqlite.sl sqlite/sqlite.sl\nsqlite_select.sl sqlite/select.sl\nsqlite_sql.sl sqlite/sql.sl\nsqlite_tables.sl sqlite/tables.sl\nsqlite_write.sl sqlite/write.sl\nstackdepth.sl lang/stackdepth.sl\nstr_laws.sl lang/str_laws.sl\ntemplate.sl lang/template.sl\ntree.sl lang/tree.sl\ntypeinfo.sl lang/typeinfo.sl\ntypetable.sl lang/typetable.sl\nvalues.sl lang/values.sl"
 
-global fo_names         # the lines of FOLDERS (a string list)
-global fo_map           # name of before -> its line
+global fo_names:List(str)   # the lines of FOLDERS
+global fo_map:Map(str int)  # name of before -> its line
 
 [*] -> [*]
 word fo-prepare
     FOLDERS lines fo_names!
     256 smap_new let m in
-        fo_names @ strlist_len for i in m fo_names @ i strlist_get ' ' cut_char 2drop i smap_set m! end
+        fo_names@ strlist_len for i in m fo_names@ i strlist_get ' ' cut_char 2drop i smap_set m! end
         m fo_map!
     end
 end
@@ -386,16 +386,16 @@ end
 [*] -> [*]
 word fo-file
     # (the drafts of the rule `with` run it before its turn)
-    fo_map @ not if fo-prepare end
+    fo_map@ not if fo-prepare end
     ntoks for i in
         i 0 > and-if i 1 - "import" tok= end not if continue end
         i tok-text let name:str in
-            fo_map @ name smap_find let line found in
+            fo_map@ name smap_find let line found in
                 found not if continue end
                 cur_path @ cur_path_n @ path_dir name path_join let own:str in
                     own exists? own str_free if continue end
                 end
-                i tok-off name.len fo_names @ line strlist_get ' ' cut_char 2swap 2drop "the module's name of today" edit
+                i tok-off name.len fo_names@ line strlist_get ' ' cut_char 2swap 2drop "the module's name of today" edit
             end
         end
     end
@@ -409,11 +409,11 @@ end
 [*, name:ptr, name_len:int, doc:ptr, doc_len:int, prepare:ptr | file:ptr] -> [*]
 word add-rule
     let na nn da dn pr fi in
-        r_names @ na nn strlist_push r_names!
-        r_docs @ da dn strlist_push r_docs!
-        r_prep @ pr da_push r_prep!
-        r_file @ fi da_push r_file!
-        r_on @ 0 da_push r_on!
+        r_names@ na nn strlist_push r_names!
+        r_docs@ da dn strlist_push r_docs!
+        r_prep@ pr da_push r_prep!
+        r_file@ fi da_push r_file!
+        r_on@ 0 da_push r_on!
     end
 end
 
@@ -517,9 +517,9 @@ end
 # Each rule and what it does.
 [*] -> [*]
 word list-rules
-    r_names @ strlist_len for r in
-        64 strbuf_new r_names @ r strlist_get strbuf_append ": " strbuf_append
-        r_docs @ r strlist_get strbuf_append dup strbuf_str puts strbuf_free
+    r_names@ strlist_len for r in
+        64 strbuf_new r_names@ r strlist_get strbuf_append ": " strbuf_append
+        r_docs@ r strlist_get strbuf_append dup strbuf_str puts strbuf_free
     end
 end
 
@@ -582,7 +582,7 @@ word parse-option
             i "--rule" value-opt? if
                 i "--rule" opt-value let va vn nx in
                     nx 0 < if "--rule needs a name" error argc ret end
-                    o_rules @ va vn strlist_push o_rules! nx
+                    o_rules@ va vn strlist_push o_rules! nx
                 end ret
             end
             i "--l2s" value-opt? if
@@ -594,15 +594,15 @@ word parse-option
             i "--report" value-opt? if
                 i "--report" opt-value let va vn nx in
                     nx 0 < if "--report needs a file" error argc ret end
-                    o_reports @ va vn strlist_push o_reports!
-                    o_rep_cwds @ o_rep_cwd @ if o_rep_cwd @ o_rep_cwd_n @ else getcwd end strlist_push o_rep_cwds!
+                    o_reports@ va vn strlist_push o_reports!
+                    o_rep_cwds@ o_rep_cwd @ if o_rep_cwd @ o_rep_cwd_n @ else getcwd end strlist_push o_rep_cwds!
                     nx
                 end ret
             end
             i "--types" value-opt? if
                 i "--types" opt-value let va vn nx in
                     nx 0 < if "--types needs a file" error argc ret end
-                    o_types @ va vn strlist_push o_types! nx
+                    o_types@ va vn strlist_push o_types! nx
                 end ret
             end
             i "--report-cwd" value-opt? if
@@ -649,12 +649,12 @@ word parse-args
                     a n "--list-rules" streq if list-rules 0 ret end
                     i parse-option i!
                 else
-                    o_args @ a n strlist_push o_args! 1 i+!
+                    o_args@ a n strlist_push o_args! 1 i+!
                 end
             end
         end
         t_error @ if 3 ret end
-        o_args @ strlist_len 0 == if usage-text eputs 3 ret end
+        o_args@ strlist_len 0 == if usage-text eputs 3 ret end
         -1
     end
 end
@@ -664,15 +664,15 @@ end
 # those that change what works as it is.
 [*] -> [* | ok:bool]
 word choose-rules
-    o_rules @ strlist_len 0 == if
-        r_names @ strlist_len for r in " elif short else-if add is errors " r_names @ r strlist_get wt-listed? not if r_on @ r 1 da_set_at end end
+    o_rules@ strlist_len 0 == if
+        r_names@ strlist_len for r in " elif short else-if add is errors " r_names@ r strlist_get wt-listed? not if r_on@ r 1 da_set_at end end
         1 ret
     end
-    o_rules @ strlist_len for j in
-        j o_rules @ swap strlist_get
+    o_rules@ strlist_len for j in
+        j o_rules@ swap strlist_get
         let na nn in
-            r_names @ na nn strlist_index_of
-            dup 0 < if drop "no rule" na nn error-of else r_on @ swap 1 da_set_at end
+            r_names@ na nn strlist_index_of
+            dup 0 < if drop "no rule" na nn error-of else r_on@ swap 1 da_set_at end
         end
     end
     t_error @ not
@@ -685,12 +685,12 @@ word summary
     let sb in
         sb "l2 migrate: " strbuf_append
         t_changed @ 0 == if
-            "nothing to change in " strbuf_append in_reals @ strlist_len strbuf_append_int
-            in_reals @ strlist_len 1 == if " file" else " files" end strbuf_append
+            "nothing to change in " strbuf_append in_reals@ strlist_len strbuf_append_int
+            in_reals@ strlist_len 1 == if " file" else " files" end strbuf_append
         else
             o_mode @ 1 == if "rewrote " else "would rewrite " end strbuf_append
-            t_changed @ strbuf_append_int " of " strbuf_append in_reals @ strlist_len strbuf_append_int
-            in_reals @ strlist_len 1 == if " file (" else " files (" end strbuf_append
+            t_changed @ strbuf_append_int " of " strbuf_append in_reals@ strlist_len strbuf_append_int
+            in_reals@ strlist_len 1 == if " file (" else " files (" end strbuf_append
             t_edits @ strbuf_append_int t_edits @ 1 == if " edit)" else " edits)" end strbuf_append
         end
         t_notes @ if
@@ -698,9 +698,9 @@ word summary
             t_noted @ strbuf_append_int t_noted @ 1 == if " file" else " files" end strbuf_append
         end
         10 strbuf_append_char drop
-        t_descs @ strlist_len for k in
-            sb "  " strbuf_append t_descs @ k strlist_get strbuf_append ": " strbuf_append
-            t_desc_n @ k da_get strbuf_append_int 10 strbuf_append_char drop
+        t_descs@ strlist_len for k in
+            sb "  " strbuf_append t_descs@ k strlist_get strbuf_append ": " strbuf_append
+            t_desc_n@ k da_get strbuf_append_int 10 strbuf_append_char drop
         end
     end
     flush
@@ -721,11 +721,11 @@ word main
     choose-rules not if 3 ret end
     add-inputs
     t_error @ if 3 ret end
-    r_names @ strlist_len for r in
-        r_on @ r da_get r_prep @ r da_get and if r_prep @ r da_get call end
+    r_names@ strlist_len for r in
+        r_on@ r da_get r_prep@ r da_get and if r_prep@ r da_get call end
     end
     t_error @ if 3 ret end
-    in_reals @ strlist_len for j in j migrate-file end
+    in_reals@ strlist_len for j in j migrate-file end
     summary
     t_error @ if 3 ret end
     t_notes @ if 2 ret end

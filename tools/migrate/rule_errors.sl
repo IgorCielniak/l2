@@ -18,16 +18,16 @@
 # compared (`write_all n ==`) or a flag was kept.  Run on a program once: it cannot see
 # whether the code after a file_read is of before or after.
 
-global re_kinds     # the words: 1 only an error now, 2 a value and the error, 3 a flag
-                    # once and an error now, 4 several values and the error (a smap)
+global re_kinds:Map(str int)  # the words: 1 only an error now, 2 a value and the error, 3 a flag
+                              # once and an error now, 4 several values and the error (a smap)
 
-global re_locals    # the names let and for give in the file (a smap)
+global re_locals:Map(str int)  # the names let and for give in the file
 
 [*, names:str | kind:int] -> [*]
 word re-add
     let names:str k in
         names split_ws let ws in
-            ws strlist_len for i in re_kinds @ ws i strlist_get k smap_set re_kinds! end
+            ws strlist_len for i in re_kinds@ ws i strlist_get k smap_set re_kinds! end
             ws strlist_free
         end
     end
@@ -43,8 +43,8 @@ word errors-prepare
     "file_read async_file_read" 3 re-add
     "open_pipe dns_name_read temp_file live_send socketpair waitpid cmd_spawn_pipes pty_open pty_spawn" 4 re-add
     # (a program's own words of these names are no library's)
-    in_reals @ strlist_len for i in
-        in_reals @ i strlist_get file_read let a n err in
+    in_reals@ strlist_len for i in
+        in_reals@ i strlist_get file_read let a n err in
             err 0 == if a n re-own a n str_free end
         end
     end
@@ -57,7 +57,7 @@ word re-own
         ws strlist_len for i in
             was if
                 ws i strlist_get let name:str in
-                    re_kinds @ name smap_contains? if re_kinds @ name smap_remove drop re_kinds! end
+                    re_kinds@ name smap_contains? if re_kinds@ name smap_remove drop re_kinds! end
                 end
             end
             ws i strlist_get is? ["word" | ":asm" | "extern"] was!
@@ -74,7 +74,7 @@ word re-scan-locals
         ntoks for i in
             i tok-code? not if continue end
             i "in" tok= if 0 naming! end
-            naming if re_locals @ i tok-text ':' cut_char 2drop 1 smap_set re_locals! end
+            naming if re_locals@ i tok-text ':' cut_char 2drop 1 smap_set re_locals! end
             i "let" tok= i "for" tok= or if 1 naming! end
         end
     end
@@ -180,11 +180,11 @@ word errors-file
         i re-errno? if
             i tok-off i tok-len + 5 - 5 "Err" "Errno -> Err" edit continue
         end
-        g_mac @ i da_get re_locals @ i tok-text smap_contains? or if continue end
+        g_mac@ i da_get re_locals@ i tok-text smap_contains? or if continue end
         i 0 > and-if i 1 - is-definer? end if continue end
-        re_kinds @ i tok-text smap_find let k there in there if i k re-call end end
+        re_kinds@ i tok-text smap_find let k there in there if i k re-call end end
     end
-    re_locals @ smap_free g_ok @ smap_free g_bad @ smap_free g_mac @ da_free
+    re_locals@ smap_free g_ok@ smap_free g_bad@ smap_free g_mac@ da_free
 end
 
 # Token i makes what follows it a name.

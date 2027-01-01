@@ -103,35 +103,35 @@ enum WtUse
     plus        # NAME V +!
 end
 
-global wt_rule      # which rule runs: 0 with, 1 upto, 2 range, 3 add, 4 containers
-global wt_blocks    # all blocks of the text (a da of WtBlock)
-global wt_open      # those open
-global wt_names     # all names (a da of WtName)
-global wt_scope     # those in scope
-global wt_floor     # where the names seen here start in wt_scope
-global wt_of        # per token: the name it is (0: none)
-global wt_dot       # the name before its dot
-global wt_puts      # the let name it stores in (NAME!)
-global wt_use       # what is done there (a WtUse)
-global wt_with      # the token of the store it goes with
-global wt_n         # how many tokens
-global wt_base      # where the text being read starts in the file
-global wt_part      # 1: a string's text
-global wt_whole     # 1: it has definitions or an end
-global wt_all       # the words' effects, of all files: NAME -> in << 8 | out, -1: two have the name (an smap)
-global wt_mine      # of the file being migrated
-global wt_files     # each file's (a da of smaps, 0: none)
-global wt_trails    # the comments after code: their offsets in the file
-global wt_given     # the names the loops got: block, name, its length each
-global wt_deep      # per byte: how much less deep the line that starts there gets
-global is_els       # the elements of the chain being read (address and length each)
-global is_keep     # the texts of the ranges in it (a string list)
-global is_first     # its first token
-global is_wide      # how many tokens its value is
-global is_took      # 1: it takes the value
-global is_made      # 1: the file has a chain written anew
-global wt_old       # 1: the text read is from before let: a quotation's copy is an address
-global wt_texts     # the strings of the text read: offset, length each
+global wt_rule                  # which rule runs: 0 with, 1 upto, 2 range, 3 add, 4 containers
+global wt_blocks:List(WtBlock)  # all blocks of the text
+global wt_open:List(WtBlock)    # those open
+global wt_names:List(WtName)    # all names
+global wt_scope:List(WtName)    # those in scope
+global wt_floor                 # where the names seen here start in wt_scope
+global wt_of                    # per token: the name it is (0: none)
+global wt_dot                   # the name before its dot
+global wt_puts                  # the let name it stores in (NAME!)
+global wt_use                   # what is done there (a WtUse)
+global wt_with                  # the token of the store it goes with
+global wt_n                     # how many tokens
+global wt_base                  # where the text being read starts in the file
+global wt_part                  # 1: a string's text
+global wt_whole                 # 1: it has definitions or an end
+global wt_all:Map(str int)      # the words' effects, of all files: NAME -> in << 8 | out, -1: two have the name
+global wt_mine:Map(str int)     # of the file being migrated
+global wt_files                 # each file's (a da of smaps, 0: none)
+global wt_trails:List(int)      # the comments after code: their offsets in the file
+global wt_given                 # the names the loops got: block, name, its length each
+global wt_deep                  # per byte: how much less deep the line that starts there gets
+global is_els                   # the elements of the chain being read (address and length each)
+global is_keep:List(str)        # the texts of the ranges in it
+global is_first                 # its first token
+global is_wide                  # how many tokens its value is
+global is_took                  # 1: it takes the value
+global is_made                  # 1: the file has a chain written anew
+global wt_old                   # 1: the text read is from before let: a quotation's copy is an address
+global wt_texts:List(int)       # the strings of the text read: offset, length each
 
 const WT_WHY_END "no end found for this block: write it by hand"
 const WT_WHY_TEMPLATE "a backtick quotation in the block uses one of its names: write it by hand"
@@ -158,7 +158,7 @@ word wt-code= let i a n in i wt_n @ < if i a n tok= else 0 end end end
 
 # The innermost open block (0: none).
 [*] -> [* | block:any]
-word wt-top wt_open @ dup da_len if da_last else drop 0 end end
+word wt-top wt_open@ dup da_len if da_last else drop 0 end end
 
 [*] -> [* | kind:any]
 word wt-kind wt-top dup if as WtBlock WtBlock.kind@ else drop -1 end end
@@ -168,9 +168,9 @@ word wt-push
     WtBlock.size alloc
     let kind i b:WtBlock in
         kind b.kind! i b.at! i 1 + b.body! -1 b.last! 0 b.pend!
-        wt_floor @ b.floor! wt_scope @ da_len b.scope! wt_names @ da_len b.first! 0 b.count!
+        wt_floor @ b.floor! wt_scope@ da_len b.scope! wt_names@ da_len b.first! 0 b.count!
         0 b.why! 0 b.why_n!
-        wt_blocks @ b da_push wt_blocks! wt_open @ b da_push wt_open!
+        wt_blocks@ b da_push wt_blocks! wt_open@ b da_push wt_open!
         b
     end
 end
@@ -178,9 +178,9 @@ end
 # The innermost block closed by token i (-1: by nothing).
 [* | i:int] -> [*]
 word wt-pop
-    wt_open @ da_pop swap wt_open!
+    wt_open@ da_pop swap wt_open!
     let i b:WtBlock in
-        i b.last! b.floor@ wt_floor! wt_scope @ b.scope@ da_truncate wt_scope!
+        i b.last! b.floor@ wt_floor! wt_scope@ b.scope@ da_truncate wt_scope!
     end
 end
 
@@ -197,7 +197,7 @@ word wt-name
         end
         nm.type@ nm.type_n@ "str" streq if WtSort.pair else sort end nm.sort!
         b nm.block! nm.text@ nm.new! nm.len@ nm.new_n!
-        wt_names @ nm da_push wt_names! wt_scope @ nm da_push wt_scope!
+        wt_names@ nm da_push wt_names! wt_scope@ nm da_push wt_scope!
         1 b.count+!
         nm
     end
@@ -207,8 +207,8 @@ end
 [*, text:ptr, len:int | floor:int] -> [* | name:WtName|0]
 word wt-find-from
     let a n lo in
-        wt_scope @ da_len while dup lo > do
-            1 - wt_scope @ over da_get let nm:WtName in
+        wt_scope@ da_len while dup lo > do
+            1 - wt_scope@ over da_get let nm in
                 nm.text@ nm.len@ a n streq if drop nm ret end
             end
         end
@@ -224,8 +224,8 @@ word wt-find wt_floor @ wt-find-from end
 word wt-outside
     let a n in
         0
-        wt_open @ da_len for k in
-            wt_open @ k da_get as WtBlock WtBlock.kind@ WtKind.template == if drop 1 end
+        wt_open@ da_len for k in
+            wt_open@ k da_get WtBlock.kind@ WtKind.template == if drop 1 end
         end
         not if ret end
         a n 0 wt-find-from let nm:WtName in
@@ -247,12 +247,12 @@ end
 [* | i:int] -> [*]
 word wt-tick
     let i in
-        0 wt_open @ da_len for k in wt_open @ k da_get as WtBlock WtBlock.kind@ WtKind.template == if drop 1 end end
+        0 wt_open@ da_len for k in wt_open@ k da_get WtBlock.kind@ WtKind.template == if drop 1 end end
         if
             while wt-kind WtKind.template != do -1 wt-pop end
             i wt-pop
         else
-            WtKind.template i wt-push drop wt_scope @ da_len wt_floor!
+            WtKind.template i wt-push drop wt_scope@ da_len wt_floor!
         end
     end
 end
@@ -319,7 +319,7 @@ word wt-arm
     let i in
         wt-kind WtKind.cases != if ret end
         wt-top as WtBlock let b:WtBlock in
-            wt_scope @ b.scope@ da_truncate wt_scope!
+            wt_scope@ b.scope@ da_truncate wt_scope!
             i 1 - while dup b.at@ > and-if dup "[" tok= not end do 1 - end
             let k in
                 k "[" tok= not if ret end
@@ -431,8 +431,8 @@ word wt-token
         i lt-quote? if i wt-quotation ret end
         i "(" tok= if WtKind.paren i wt-push drop i 1 + ret end
         i ")" tok= if
-            0 wt_open @ da_len for k in
-                wt_open @ k da_get as WtBlock WtBlock.kind@ is? [WtKind.paren | WtKind.quotation] if drop 1 end
+            0 wt_open@ da_len for k in
+                wt_open@ k da_get WtBlock.kind@ is? [WtKind.paren | WtKind.quotation] if drop 1 end
             end
             if
                 while wt-kind dup WtKind.paren != swap WtKind.quotation != and do -1 wt-pop end
@@ -454,7 +454,7 @@ word wt-token
         end
         i "=>" tok= if i wt-arm i 1 + ret end
         i "in" tok= if i wt-library-names i 1 + ret end
-        i tok-text wt-find not if lt_open @ i tok-text smap_contains? if i wt-opens ret end end
+        i tok-text wt-find not if lt_open@ i tok-text smap_contains? if i wt-opens ret end end
         i wt-word
     end
 end
@@ -467,7 +467,7 @@ word wt-scan
     wt_n @ zero-cells wt_use! wt_n @ zero-cells wt_with!
     64 da_new wt_blocks! 16 da_new wt_open! 64 da_new wt_names! 32 da_new wt_scope! 0 wt_floor! 8 da_new wt_given!
     0 while dup wt_n @ < do wt-token end drop
-    while wt_open @ da_len 0 > do -1 wt-pop end
+    while wt_open@ da_len 0 > do -1 wt-pop end
 end
 
 # n cells of 0.
@@ -477,14 +477,14 @@ word zero-cells 1 max 8 * let b in b alloc dup b 0 memset end end
 # What wt-scan made freed.
 [*] -> [*]
 word wt-unscan
-    wt_blocks @ da_len for k in wt_blocks @ k da_get WtBlock.size free end
-    wt_names @ da_len for k in
-        wt_names @ k da_get let nm:WtName in
+    wt_blocks@ da_len for k in wt_blocks@ k da_get WtBlock.size free end
+    wt_names@ da_len for k in
+        wt_names@ k da_get let nm in
             nm.new@ nm.text@ != if nm.new@ nm.new_n@ str_free end
             nm WtName.size free
         end
     end
-    wt_blocks @ da_free wt_open @ da_free wt_names @ da_free wt_scope @ da_free wt_given @ da_free
+    wt_blocks@ da_free wt_open@ da_free wt_names@ da_free wt_scope@ da_free wt_given @ da_free
     wt_n @ 1 max 8 * let b in
         wt_of @ b free wt_dot @ b free wt_puts @ b free wt_use @ b free wt_with @ b free
     end
@@ -496,8 +496,8 @@ end
 [*, text:ptr | len:int] -> [* | effect:any]
 word wt-effect
     let a n in
-        wt_mine @ if wt_mine @ a n smap_find if ret end drop end
-        wt_all @ a n smap_find not if drop -1 end
+        wt_mine@ if wt_mine@ a n smap_find if ret end drop end
+        wt_all@ a n smap_find not if drop -1 end
     end
 end
 
@@ -559,7 +559,7 @@ word wt-step
             a u8@ '&' == n 1 > and if i 1 + d 1 + ret end
             " pick roll depth rpick call qcall sp@ sp! ndrop nslide >r r> rdrop execute ret exit break continue " a n wt-listed? if -1 0 ret end
             # (a number is one, whatever another file names a word)
-            a n am-number? if wt_mine @ if wt_mine @ a n smap_contains? not else 1 end if i 1 + d 1 + ret end end
+            a n am-number? if wt_mine@ if wt_mine@ a n smap_contains? not else 1 end if i 1 + d 1 + ret end end
             # (in a text a letter or two stand for a value)
             wt_part @ wt_whole @ not and wt_rule @ 4 == and n 3 < and a u8@ is_alpha? and if i 1 + d 1 + ret end
             a n wt-effect let e in
@@ -878,8 +878,8 @@ end
 [* | block:WtBlock] -> [*]
 word wt-leave-copies
     let b in
-        wt_names @ da_len for k in
-            wt_names @ k da_get let nm:WtName in
+        wt_names@ da_len for k in
+            wt_names@ k da_get let nm in
                 nm.from@ if
                     nm.from@ WtName.block@ b == if nm.block@ let q:WtBlock in 1 as ptr q.why! 0 q.why_n! end end
                 end
@@ -915,7 +915,7 @@ word wt-convert
         end
         b wt-uses
         b.count@ for k in
-            wt_names @ b.first@ k + da_get let nm:WtName in
+            wt_names@ b.first@ k + da_get let nm in
                 nm.sort@ WtSort.cell == if
                     b nm wt-rename
                     nm.new@ nm.text@ != nm.copied@ and if b.at@ wt-at WT_WHY_COPIED undecided b wt-leave-copies ret end
@@ -926,7 +926,7 @@ word wt-convert
         b.kind@ WtKind.cell == if
             b.at@ "let" "with -> let" wt-replace
             b.count@ for k in
-                wt_names @ b.first@ k + da_get let nm:WtName in
+                wt_names@ b.first@ k + da_get let nm in
                     nm.new@ nm.text@ != if
                         b.at@ 1 + k + wt-at nm.len@ nm.new@ nm.new_n@ "a name that hides a word" edit
                     end
@@ -971,8 +971,8 @@ end
 [*, i:int | block:WtBlock] -> [* | bool]
 word wt-in-for?
     let i b:WtBlock in
-        wt_blocks @ da_len for k in
-            wt_blocks @ k da_get let f:WtBlock in
+        wt_blocks@ da_len for k in
+            wt_blocks@ k da_get let f in
                 f.at@ b.at@ > f.at@ i < and f.last@ i > and if f.at@ "for" tok= if 1 ret end end
             end
         end
@@ -1081,12 +1081,12 @@ end
 word wt-let-loop
     let b:WtBlock w wn in
         b.body@ "let" wt-code= not if 0 ret end
-        wt_blocks @ da_len for k in
-            wt_blocks @ k da_get let l:WtBlock in
+        wt_blocks@ da_len for k in
+            wt_blocks@ k da_get let l in
                 l.at@ b.body@ != if continue end
                 l.count@ 1 != l.last@ 0 < or if 0 ret end
                 l.last@ 1 + b.last@ != if 0 ret end
-                wt_names @ l.first@ da_get let nm:WtName in
+                wt_names@ l.first@ da_get let nm in
                     nm.held@ nm.set@ or nm.sort@ WtSort.value != or if 0 ret end
                     nm.type_n@ 0 > if nm.type@ nm.type_n@ "int" streq not if 0 ret end end
                     b.at@ tok-off b.at@ tok-len + l.at@ tok-off wt-blank? not if 0 ret end
@@ -1281,7 +1281,7 @@ word is-joins?
                     let lo lon hi hin in
                         lo lon is-number hi hin is-number let x okx y oky in okx oky and x y <= and end not if 0 ret end
                         lo lon ".." str_cat 2dup hi hin str_cat 2swap str_free let t tn in
-                            is_els @ m 2 - 2 * da_truncate t da_push tn da_push is_els! is_keep @ t tn strlist_push is_keep!
+                            is_els @ m 2 - 2 * da_truncate t da_push tn da_push is_els! is_keep@ t tn strlist_push is_keep!
                         end
                     end
                 end
@@ -1445,8 +1445,8 @@ word is-file
         end
         1 +
     end drop
-    is_els @ da_free is_keep @ strlist_free
-    wt-unscan lt_open @ smap_free 0 wt_mine!
+    is_els @ da_free is_keep@ strlist_free
+    wt-unscan lt_open@ smap_free 0 wt_mine!
     is_made @ if is-imports end
 end
 
@@ -1459,7 +1459,7 @@ word wt-note-texts
     0 let was in
         wt_n @ for i in
             i tok-kind Kind.string == i tok-len 8 > and if
-                wt_texts @ i tok-off 1 + da_push i tok-len 2 - da_push wt_texts!
+                wt_texts@ i tok-off 1 + da_push i tok-len 2 - da_push wt_texts!
             end
             wt_part @ not if i was wt-note-trail end
             i tok-off i tok-len + was!
@@ -1478,7 +1478,7 @@ word wt-note-trail-to
         from 0 > to from > and if
             cur_text @ from + to from - '#' index_of_byte let k in
                 k 0 > if
-                    cur_text @ from + k 10 index_of_byte 0 < if wt_trails @ wt_base @ from + k + da_push wt_trails! end
+                    cur_text @ from + k 10 index_of_byte 0 < if wt_trails@ wt_base @ from + k + da_push wt_trails! end
                 end
             end
         end
@@ -1502,7 +1502,7 @@ end
 [*, text:ptr, len:int, base:any | part:int] -> [*]
 word wt-text
     let t tn base part in
-        cur_text @ cur_text_n @ cur_toks @ cur_lines @ wt_base @ wt_part @ wt_texts @ wt_old @
+        cur_text @ cur_text_n @ cur_toks @ cur_lines@ wt_base @ wt_part @ wt_texts@ wt_old @
         let ct cn ck cl cb cp cs old in
             t cur_text! tn cur_text_n! 0 cur_toks! 0 cur_lines! base wt_base! part wt_part! 16 da_new wt_texts!
             lex wt_old @ or-if wt-with-here? end wt_old!
@@ -1510,8 +1510,8 @@ word wt-text
             0 wt_n @ for i in i "end" tok= i "word" tok= or if drop 1 break end end wt_whole!
             wt-note-texts
             wt_rule @ if tn zero-cells wt_deep! end
-            wt_rule @ and-if wt-own-loop? end not if wt_blocks @ da_len else 0 end for k in
-                wt_blocks @ k da_get let b:WtBlock in
+            wt_rule @ and-if wt-own-loop? end not if wt_blocks@ da_len else 0 end for k in
+                wt_blocks@ k da_get let b in
                     wt_rule @ 0 == if
                         b.kind@ WtKind.cell == b.kind@ WtKind.quotation == b.count@ 0 > and wt_old @ and or if b wt-convert end
                     elif wt_rule @ 3 < if b wt-loop end
@@ -1520,13 +1520,13 @@ word wt-text
             wt_rule @ 3 == if wt_n @ for j in j am-store end end
             wt_rule @ 4 == if wt_n @ for j in j cn-token end end
             wt_rule @ if wt-dedent-all wt_deep @ tn 1 max 8 * free end
-            wt-unscan cur_toks @ da_free cur_lines @ da_free
-            wt_texts @ da_len 2 / for k in wt_texts @ k 2 * da_get wt_texts @ k 2 * 1 + da_get wt-string end
+            wt-unscan cur_toks @ da_free cur_lines@ da_free
+            wt_texts@ da_len 2 / for k in wt_texts@ k 2 * da_get wt_texts@ k 2 * 1 + da_get wt-string end
             # (a word upto in a string is one of old code only where there is some)
-            part not wt_rule @ 1 != o_rules @ strlist_len 0 > or nedits 0 > or and if
-                wt_texts @ da_len 2 / for k in wt_texts @ k 2 * da_get wt_texts @ k 2 * 1 + da_get wt-say-left end
+            part not wt_rule @ 1 != o_rules@ strlist_len 0 > or nedits 0 > or and if
+                wt_texts@ da_len 2 / for k in wt_texts@ k 2 * da_get wt_texts@ k 2 * 1 + da_get wt-say-left end
             end
-            wt_texts @ da_free
+            wt_texts@ da_free
             ct cur_text! cn cur_text_n! ck cur_toks! cl cur_lines! cb wt_base! cp wt_part! cs wt_texts! old wt_old!
         end
     end
@@ -1954,8 +1954,8 @@ end
 [*] -> [*]
 word wt-align
     nedits let n in
-        wt_trails @ da_len for k in
-            wt_trails @ k da_get 0 0 let at room grew in
+        wt_trails@ da_len for k in
+            wt_trails@ k da_get 0 0 let at room grew in
                 while at room > and-if cur_text @ at + room - 1 - u8@ ' ' == end do 1 room+! end
                 room 1 > if
                     cur_text @ at 10 last_index_of_byte 1 + let start in
@@ -2003,9 +2003,9 @@ word wt-learn-line
                 r k2 parse_int let in_ ok in
                     r k2 + 1 + rn k2 - 1 - 2dup ' ' index_of_byte dup 0 < if drop else nip end parse_int let out_ ok2 in
                         ok ok2 and if in_ 8 shl out_ bor else -2 end let e in
-                            wt_all @ l k e wt-learn drop
+                            wt_all@ l k e wt-learn drop
                             l k '.' last_index_of_byte let d in
-                                d 0 > if wt_all @ l d + k d - e wt-learn drop end
+                                d 0 > if wt_all@ l d + k d - e wt-learn drop end
                                 names l d 0 > if d + k d - else k end smap_contains?
                                 l k 1 - + u8@ '!' == k 1 > and if names l k 1 - smap_contains? or end
                                 if
@@ -2033,7 +2033,7 @@ word wt-learn-const
             kind Kind.char == if drop 1 end
             kind Kind.plain == if i 1 + tok-text am-number? if drop 1 end end
         end
-        let e in e if wt_all @ i tok-text e wt-learn drop end end
+        let e in e if wt_all@ i tok-text e wt-learn drop end end
     end
 end
 
@@ -2052,7 +2052,7 @@ word wt-names-of
                 end
             end
         end
-        cur_toks @ da_free cur_lines @ da_free 0 cur_toks! 0 cur_lines!
+        cur_toks @ da_free cur_lines@ da_free 0 cur_toks! 0 cur_lines!
         m
     end
 end
@@ -2077,7 +2077,7 @@ word wt-draft-of
                 end
                 let f fn in
                     f fn realpath f fn str_free let q qn err in
-                        err 0 == if in_set @ q qn smap_find q qn str_free else 0 0 end
+                        err 0 == if in_set@ q qn smap_find q qn str_free else 0 0 end
                     end
                 end
                 if r rn str_free ret end drop
@@ -2115,17 +2115,17 @@ end
 [* | k:int] -> [*, text:any | len:int]
 word wt-draft
     let k in
-        k cur_i! in_paths @ k strlist_get cur_path_n! cur_path!
-        in_reals @ k strlist_get file_read if 2drop "" str_copy end cur_text_n! cur_text!
+        k cur_i! in_paths@ k strlist_get cur_path_n! cur_path!
+        in_reals@ k strlist_get file_read if 2drop "" str_copy end cur_text_n! cur_text!
         1 t_quiet!
-        r_names @ strlist_len for r in
-            r_names @ r strlist_get 2dup " with upto range " 2swap wt-listed? -rot " elif short else-if " 2swap wt-listed? not r_on @ r da_get and or if
+        r_names@ strlist_len for r in
+            r_names@ r strlist_get 2dup " with upto range " 2swap wt-listed? -rot " elif short else-if " 2swap wt-listed? not r_on@ r da_get and or if
                 r cur_rule! lex
-                r_file @ r da_get call
+                r_file@ r da_get call
                 rule-made drop
             end
         end
-        in_reals @ k strlist_get wt-draft-imports
+        in_reals@ k strlist_get wt-draft-imports
         0 t_quiet!
         cur_text @ cur_text_n @ 0 cur_text! 0 cur_text_n!
     end
@@ -2135,8 +2135,8 @@ end
 [* | k:int] -> [* | bool]
 word wt-old-file?
     let k in
-        in_paths @ k strlist_get ".sl" ends_with? not if 0 ret end
-        in_reals @ k strlist_get file_read if str_free 0 ret end
+        in_paths@ k strlist_get ".sl" ends_with? not if 0 ret end
+        in_reals@ k strlist_get file_read if str_free 0 ret end
         let t tn in
             t tn "with" contains? t tn "upto" contains? or t tn "range" contains? or
             t tn str_free
@@ -2151,10 +2151,10 @@ word wt-draft-file let d dn k in 64 strbuf_new d dn strbuf_append "/" strbuf_app
 [*, dir:ptr | len:int] -> [*]
 word wt-write-drafts
     let d dn in
-        0 in_reals @ strlist_len for k in k wt-old-file? if drop 1 break end end wt_drafts!
+        0 in_reals@ strlist_len for k in k wt-old-file? if drop 1 break end end wt_drafts!
         wt_drafts @ not if ret end
-        in_reals @ strlist_len for k in
-            in_paths @ k strlist_get ".sl" ends_with? not if continue end
+        in_reals@ strlist_len for k in
+            in_paths@ k strlist_get ".sl" ends_with? not if continue end
             k wt-draft let t tn in
                 d dn k wt-draft-file let q qn in q qn t tn file_write ignore q qn str_free end
                 t tn str_free
@@ -2167,12 +2167,12 @@ end
 [*, dir:ptr, len:int, k:int | out_fd:Fd] -> [* | pid:Pid]
 word wt-start
     let d dn k fd in
-        in_reals @ k strlist_get let p pn in
+        in_reals@ k strlist_get let p pn in
             o_cwd @ if o_cwd @ o_cwd_n @ str_copy else p pn root-of end
             wt_drafts @ if d dn k wt-draft-file else p pn str_copy end
             let c cn q qn in
                 o_l2s @ o_l2s_n @ cmd_new q qn cmd_arg "--emit-effects" cmd_arg "--check" cmd_arg "--no-cache" cmd_arg c cn cmd_cwd
-                let cmd in cmd j_null @ fd j_null @ cmd_spawn_fds ignore cmd cmd_free end
+                let cmd in cmd j_null@ fd j_null@ cmd_spawn_fds ignore cmd cmd_free end
                 c cn str_free q qn str_free
             end
         end
@@ -2183,7 +2183,7 @@ end
 [*, k:int, path:ptr | len:int] -> [*]
 word wt-read
     let k p pn in
-        in_reals @ k strlist_get file_read if 2drop ret end
+        in_reals@ k strlist_get file_read if 2drop ret end
         let t tn in
             t tn wt-names-of let names in
                 p pn file_read if 2drop names smap_free t tn str_free ret end
@@ -2213,7 +2213,7 @@ end
 [*] -> [*]
 word wt-prepare
     wt_files @ if ret end
-    4096 smap_new wt_all! in_reals @ strlist_len let n in
+    4096 smap_new wt_all! in_reals@ strlist_len let n in
         n zeros wt_files!
         1 o_optional! choose-l2s not if ret end
         "l2migrate-" mkdtemp let d dn err in
@@ -2226,7 +2226,7 @@ word wt-prepare
                         stop first - zeros let pids in
                             stop first - for m in
                                 first m + let k in
-                                    in_paths @ k strlist_get ".sl" ends_with? not if continue end
+                                    in_paths@ k strlist_get ".sl" ends_with? not if continue end
                                     d dn m wt-out-file let p pn in
                                         p pn O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file let fd err in
                                             err 0 == if pids d dn k fd wt-start m swap da_set_at fd close ignore end
@@ -2250,7 +2250,7 @@ word wt-prepare
                 end
             end
             drop
-            j_null @ close ignore d dn rm_tree ignore d dn str_free
+            j_null@ close ignore d dn rm_tree ignore d dn str_free
         end
     end
     0 cur_text! 0 cur_text_n!
@@ -2264,7 +2264,7 @@ word wt-out-file let d dn m in 64 strbuf_new d dn strbuf_append "/" strbuf_appen
 word wt-file
     wt_rule!
     cur-text wt-has-one? not if ret end
-    o_rules @ strlist_len 0 > wt_old!
+    o_rules@ strlist_len 0 > wt_old!
     lt-known-openers "if" lt-open-add "enum" lt-open-add "variant" lt-open-add bt-own-openers cur-text lt-scan-openers
     wt_files @ cur_i @ da_get wt_mine! 32 da_new wt_trails!
     cur_path @ cur_path_n @ ".sl" ends_with? if
@@ -2272,7 +2272,7 @@ word wt-file
         # (the text's tokens again: the edits' lines are told from them)
         wt-align
     elif cur_path @ cur_path_n @ ".md" ends_with? if wt-markdown end
-    wt_trails @ da_free lt_open @ smap_free 0 wt_mine!
+    wt_trails@ da_free lt_open@ smap_free 0 wt_mine!
 end
 
 [*] -> [*]

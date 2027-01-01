@@ -19,9 +19,9 @@
 # @, + or - is left as it is.  The tokens of a pattern have only white
 # space between them.
 
-global g_ok         # the file's globals the rule takes (a smap)
-global g_bad        # the names the file defines or binds (a smap)
-global g_mac        # per token: 1 in a macro's body or parameters
+global g_ok:Map(str int)   # the file's globals the rule takes
+global g_bad:Map(str int)  # the names the file defines or binds
+global g_mac:List(int)     # per token: 1 in a macro's body or parameters
 
 # tok=, and 0 past the last token.
 [*, i:int, addr:ptr | len:int] -> [* | bool]
@@ -34,7 +34,7 @@ end
 # Token i's text is a name the file defines or binds.
 [* | i:int] -> [*]
 word gv-bad
-    dup tok-code? if g_bad @ swap tok-text 1 smap_set g_bad! else drop end
+    dup tok-code? if g_bad@ swap tok-text 1 smap_set g_bad! else drop end
 end
 
 # g_mac: the tokens from each `macro` to its `;`, its name and parameters
@@ -59,7 +59,7 @@ word gv-mark-macros
                 end
                 begin
                     i ntoks >= if break end
-                    g_mac @ i 1 da_set_at
+                    g_mac@ i 1 da_set_at
                     i ";" tok= if break end
                     1 i+!
                 again
@@ -77,7 +77,7 @@ word gv-scan
     0
     let inwith in
         ntoks for i in
-            i tok-code? g_mac @ i da_get 0 == and if
+            i tok-code? g_mac@ i da_get 0 == and if
                 i "with" tok= if 1 inwith! end
                 i "in" tok= if
                     0 inwith!
@@ -92,7 +92,7 @@ word gv-scan
                     if i 1 + gv-bad end
                     i "global" tok= i "sized_global" tok= or if
                         i 1 + tok-kind Kind.plain == if
-                            g_ok @ i 1 + tok-text 1 smap_set g_ok!
+                            g_ok@ i 1 + tok-text 1 smap_set g_ok!
                         end
                     end
                 end
@@ -107,14 +107,14 @@ word gv-global?
     let i in
         i ntoks >= if 0 ret end
         i tok-kind Kind.plain == not if 0 ret end
-        g_mac @ i da_get if 0 ret end
-        g_ok @ i tok-text smap_contains? not if 0 ret end
-        g_bad @ i tok-text smap_contains? if 0 ret end
+        g_mac@ i da_get if 0 ret end
+        g_ok@ i tok-text smap_contains? not if 0 ret end
+        g_bad@ i tok-text smap_contains? if 0 ret end
         64 strbuf_new i tok-text strbuf_append "!" strbuf_append
         let sb in
-            g_bad @ sb strbuf_data sb strbuf_len smap_contains?
+            g_bad@ sb strbuf_data sb strbuf_len smap_contains?
             sb "+" strbuf_append drop
-            g_bad @ sb strbuf_data sb strbuf_len smap_contains? or
+            g_bad@ sb strbuf_data sb strbuf_len smap_contains? or
             sb strbuf_free
         end
         not
@@ -177,7 +177,7 @@ word gv-run-tight?
             while k j <= do
                 k ntoks >= if 0 ret end
                 k tok-code? k tok-kind Kind.char == or not if 0 ret end
-                g_mac @ k da_get if 0 ret end
+                g_mac@ k da_get if 0 ret end
                 k j < if k k 1 + gv-tight? not if 0 ret end end
                 1 k+!
             end
@@ -318,14 +318,14 @@ word gv-prepare end
 [*] -> [*]
 word gv-file
     gv-scan
-    g_bad @ "swap" smap_contains? g_bad @ "!" smap_contains? or
-    g_bad @ "@" smap_contains? or g_bad @ "+" smap_contains? or g_bad @ "-" smap_contains? or
-    g_ok @ smap_len 0 == or
+    g_bad@ "swap" smap_contains? g_bad@ "!" smap_contains? or
+    g_bad@ "@" smap_contains? or g_bad@ "+" smap_contains? or g_bad@ "-" smap_contains? or
+    g_ok@ smap_len 0 == or
     not if
         0
         let i in
             while i ntoks < do i gv-at i! end
         end
     end
-    g_ok @ smap_free g_bad @ smap_free g_mac @ da_free
+    g_ok@ smap_free g_bad@ smap_free g_mac@ da_free
 end

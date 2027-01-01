@@ -24,12 +24,12 @@
 # stay, and so does one with a comment between `else`, `0` and `end`.  A file
 # changed gets `import lang/short_circuit.sl` after its imports, when it has none.
 
-global sc_flags     # the words whose result is a flag (a smap)
-global sc_close     # per token: the token that ends its block (an if's end), -1
-global sc_else      # per if: its one else, -1: none, -2: it has an elif
-global sc_open      # per end: the token that opened its block, -1
-global sc_in        # per token: the opener of the block around it, -1
-global sc_openers   # the words that open blocks, the files' and the stdlib's (an smap)
+global sc_flags:Map(str int)    # the words whose result is a flag
+global sc_close:List(int)       # per token: the token that ends its block (an if's end), -1
+global sc_else:List(int)        # per if: its one else, -1: none, -2: it has an elif
+global sc_open:List(int)        # per end: the token that opened its block, -1
+global sc_in:List(int)          # per token: the opener of the block around it, -1
+global sc_openers:Map(str int)  # the words that open blocks, the files' and the stdlib's
 
 # The line is neither empty nor a comment.
 [* | line:str] -> [* | bool]
@@ -58,7 +58,7 @@ word sc-comments
                                     while k ws strlist_len < do
                                         ws k strlist_get let w wn in
                                             w wn is? ["word" | ":asm"] if
-                                                k 1 + ws strlist_len < if sc_flags @ ws k 1 + strlist_get 1 smap_set sc_flags! end
+                                                k 1 + ws strlist_len < if sc_flags@ ws k 1 + strlist_get 1 smap_set sc_flags! end
                                                 0 flag! break
                                             end
                                         end
@@ -78,7 +78,7 @@ word sc-comments
                                         r 0 > if
                                             la r + 8 + ln r - 8 - let ra rn in
                                                 ra rn ":flag]" index_of 0 > ra rn ',' index_of_byte 0 < and ra rn "flag" streq or if
-                                                    sc_flags @ la k 1 smap_set sc_flags!
+                                                    sc_flags@ la k 1 smap_set sc_flags!
                                                 end
                                             end
                                         end
@@ -106,9 +106,9 @@ end
 # the stdlib (of L2_ROOT, else of the installation this program is in).
 [*] -> [*]
 word sc-prepare
-    lt-prepare lt_open @ sc_openers!
+    lt-prepare lt_open@ sc_openers!
     64 smap_new sc_flags!
-    in_reals @ strlist_len for i in in_reals @ i strlist_get sc-scan-file end
+    in_reals@ strlist_len for i in in_reals@ i strlist_get sc-scan-file end
     "L2_ROOT" getenv over 0 > and not if 2drop "/proc/self/exe" realpath ignore path_dir path_dir end "stdlib" path_join
     q( sc-walked ) walk ignore
 end
@@ -124,19 +124,19 @@ word sc-blocks
     # (pend: per block, an elif whose if comes next; the last cell: outside all)
     64 da_new 0 sc-table -1 let st pend top in
         ntoks for i in
-            sc_in @ i top da_set_at
+            sc_in@ i top da_set_at
             i tok-code? if
                 i "word" tok= i ":asm" tok= or if st da_clear drop -1 top!
                 elif i "end" tok= i "again" tok= or if
                     top 0 >= if
-                        sc_close @ top i da_set_at
-                        sc_open @ i top da_set_at
+                        sc_close@ top i da_set_at
+                        sc_open@ i top da_set_at
                         st da_pop top! drop
                     end
                 elif i "elif" tok= if
-                    top 0 >= if sc_else @ top -2 da_set_at pend top 1 da_set_at end
+                    top 0 >= if sc_else@ top -2 da_set_at pend top 1 da_set_at end
                 elif i "else" tok= if
-                    top 0 >= if sc_else @ top da_get -1 == if sc_else @ top i da_set_at end end
+                    top 0 >= if sc_else@ top da_get -1 == if sc_else@ top i da_set_at end end
                 elif i "if" tok= if
                     top 0 >= and-if pend top da_get end if pend top 0 da_set_at
                     else st top da_push st! i top! end
@@ -176,11 +176,11 @@ word sc-tested?
         n "if do not and or and-if or-if" sc-word-in? if 1 ret end
         n "0" gv= n 1 + "== !=" sc-word-in? and if 1 ret end
         n "else elif end" sc-word-in? not if 0 ret end
-        sc_in @ n da_get let o in
+        sc_in@ n da_get let o in
             o 0 < if 0 ret end
             o "and-if or-if" sc-word-in? if 1 ret end
             o "if" tok= n "end" tok= o "let with" sc-word-in? and or if
-                sc_close @ o da_get dup 0 >= if sc-tested? else drop 0 end
+                sc_close@ o da_get dup 0 >= if sc-tested? else drop 0 end
             else 0 end
         end
     end
@@ -198,12 +198,12 @@ word sc-flag?
         last sc-literal? if last from > ret end
         last "== != < > <= >= u< u> u<= u>= f== f!= f< f> f<= f>= not and or" sc-word-in? if 1 ret end
         last "end" tok= if
-            sc_open @ last da_get let o in
+            sc_open@ last da_get let o in
                 o from < if 0 ret end
                 o "and-if or-if" sc-word-in? if 1 ret end
                 o "let with" sc-word-in? if o last 1 - sc-flag? ret end
                 o "if" tok= not if 0 ret end
-                sc_else @ o da_get let el in
+                sc_else@ o da_get let el in
                     el 0 < if 0 ret end
                     # (each way: a flag, or a 0 or 1 alone)
                     o 1 + el 1 - 2dup == if drop sc-literal? else sc-flag? end
@@ -214,7 +214,7 @@ word sc-flag?
         end
         last tok-text let a n in
             n 1 > if a n + 1 - u8@ '?' == if 1 ret end end
-            sc_flags @ a n smap_contains?
+            sc_flags@ a n smap_contains?
         end
     end
 end
@@ -223,7 +223,7 @@ end
 [* | i:int] -> [*]
 word sc-if
     let i in
-        sc_close @ i da_get sc_else @ i da_get let e el in
+        sc_close@ i da_get sc_else@ i da_get let e el in
             e 0 < el 0 < or if ret end
             i 1 + el 1 - el 1 + e 1 - let b be c ce in
                 c ce == c "0" tok= and b be <= and b be == b sc-literal? and not and if
@@ -265,7 +265,7 @@ word sc-import
                 ret
             end
         end
-        at 0 >= if at tok-off sc-line-after else cur_lines @ 0 tok-off line-of 1 - da_get end
+        at 0 >= if at tok-off sc-line-after else cur_lines@ 0 tok-off line-of 1 - da_get end
         "import lang/short_circuit.sl
 " "import lang/short_circuit.sl" edit-at-line
     end
@@ -294,10 +294,10 @@ word sc-file
         i "control-override" tok= i "control.sl" tok= or i "core/control.sl" tok= or if ret end
         i 0 > if i 1 - "word macro :asm" sc-word-in? i "if else end and-if or-if dup swap @ !" sc-word-in? and if ret end end
     end
-    sc_openers @ lt_open! sc-blocks
+    sc_openers@ lt_open! sc-blocks
     nedits ntoks for i in i "if" tok= if i sc-if end end
     nedits < if sc-import end
-    sc_close @ da_free sc_else @ da_free sc_open @ da_free sc_in @ da_free
+    sc_close@ da_free sc_else@ da_free sc_open@ da_free sc_in@ da_free
 end
 
 # ---------------------------------------------------------------------------
@@ -314,12 +314,12 @@ end
 [* | j:int] -> [*]
 word ei-else
     let j in
-        sc_in @ j da_get let x in
+        sc_in@ j da_get let x in
             x 0 < or-if x "if" tok= not end if ret end
-            sc_close @ x da_get j 1 + let e k in
+            sc_close@ x da_get j 1 + let e k in
                 e 0 < if ret end
                 while k e < and-if k tok-code? not or-if k "if" tok= not end end do 1 k+! end
-                k e == or-if sc_in @ k da_get x != sc_close @ k da_get 1 + e != or end if ret end
+                k e == or-if sc_in@ k da_get x != sc_close@ k da_get 1 + e != or end if ret end
                 cur_text @ j tok-off + k tok-off j tok-off - 10 index_of_byte 0 >= if ret end
                 j tok-off 4 "elif" "else A if B end end -> elif A if B end" edit
                 e tok-off e tok-off 3 + let from to in
@@ -340,14 +340,14 @@ word ei-else
 end
 
 [*] -> [*]
-word ei-prepare sc_openers @ 0 == if lt-prepare lt_open @ sc_openers! end end
+word ei-prepare sc_openers@ 0 == if lt-prepare lt_open@ sc_openers! end end
 
 [*] -> [*]
 word ei-file
     ntoks 0 == if ret end
-    sc_openers @ lt_open! sc-blocks
+    sc_openers@ lt_open! sc-blocks
     ntoks for j in j "else" tok= if j ei-else end end
-    sc_close @ da_free sc_else @ da_free sc_open @ da_free sc_in @ da_free
+    sc_close@ da_free sc_else@ da_free sc_open@ da_free sc_in@ da_free
 end
 
 # ---------------------------------------------------------------------------

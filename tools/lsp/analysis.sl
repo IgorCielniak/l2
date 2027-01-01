@@ -45,26 +45,26 @@ import lang/is.sl
 #  The server
 # ---------------------------------------------------------------------------
 
-global ls_compiler      # the compiler the diagnostics come from (a path)
-global ls_lints         # what is asked of it besides (-W NAME: a string list), 0: nothing
+global ls_compiler             # the compiler the diagnostics come from (a path)
+global ls_lints:List(str)      # what is asked of it besides (-W NAME), 0: nothing
 global ls_compiler_n
-global ls_root          # the workspace's directory (from initialize), or 0
+global ls_root                 # the workspace's directory (from initialize), or 0
 global ls_root_n
-global ls_cur_uri       # the document the analysis is of (a string), and its version
+global ls_cur_uri              # the document the analysis is of (a string), and its version
 global ls_cur_uri_n
 global ls_cur_ver
-global ls_dirty         # the documents whose diagnostics are to be published (a string list)
-global ls_diags         # uri -> the last diagnostics' records (a JSON array, the fixes in them)
-global ls_seq           # the temporary copies' count
-global ls_models        # uri -> what compile-time code made in the document's program, as its last
-                        # good compile told it (a JSON array of --emit-model's definitions)
-global ls_text          # the text analysed last (a string; 0: none)
+global ls_dirty                # the documents whose diagnostics are to be published (a string list)
+global ls_diags:Map(str ptr)   # uri -> the last diagnostics' records (a JSON array, the fixes in them)
+global ls_seq                  # the temporary copies' count
+global ls_models:Map(str ptr)  # uri -> what compile-time code made in the document's program, as its last
+                               # good compile told it (a JSON array of --emit-model's definitions)
+global ls_text                 # the text analysed last (a string; 0: none)
 global ls_text_n
-global ls_disabled      # the client shows code actions that cannot be done
-global ls_made_from     # the analysis's definitions from this one on are those (see __ls_add_made)
-global ls_makers        # and what made each (a string list)
-global ls_made_docs     # the documentation compile-time code gave each (a string list, "": none)
-global ls_written       # where each is written, as a template's word: file, place (file -1: nowhere else)
+global ls_disabled             # the client shows code actions that cannot be done
+global ls_made_from            # the analysis's definitions from this one on are those (see __ls_add_made)
+global ls_makers:List(str)     # and what made each
+global ls_made_docs:List(str)  # the documentation compile-time code gave each ("": none)
+global ls_written:List(int)    # where each is written, as a template's word: file, place (file -1: nowhere else)
 
 # The keywords, a space between.
 [*] -> [*, addr:ptr | len:int]
@@ -81,7 +81,7 @@ word __ls_keywords __ls_keyword_list split_ws end
 const LW_KEYWORD 1      # a keyword (__ls_keyword_list)
 const LW_OPENER 2       # opens a block that an end closes (if aside)
 const LW_NAMES 4        # the word after it is the name it defines, no local
-global __ls_words
+global __ls_words:Map(str int)
 
 # Adds the bit to what each of the words is.
 [*, list:ptr, list_len:int | bit:int] -> [*]
@@ -92,9 +92,9 @@ word __ls_words_add
             sl strlist_len for j in
                 j sl swap strlist_get
                 let a n in
-                    __ls_words @ a n smap_find drop
+                    __ls_words@ a n smap_find drop
                     bit bor
-                    let v in __ls_words @ a n v smap_set __ls_words! end
+                    let v in __ls_words@ a n v smap_set __ls_words! end
                 end
             end
             sl strlist_free
@@ -104,13 +104,13 @@ end
 
 [*, addr:ptr | len:int] -> [* | bits:any]
 word __ls_word_bits
-    __ls_words @ 0 == if
+    __ls_words@ 0 == if
         256 smap_new __ls_words!
         __ls_keyword_list LW_KEYWORD __ls_words_add
         "word while for range let match struct cstruct cunion begin private" LW_OPENER __ls_words_add
         "const global sized_global field cfield extern callback import embed" LW_NAMES __ls_words_add
     end
-    __ls_words @ -rot smap_find drop
+    __ls_words@ -rot smap_find drop
 end
 
 [*, addr:ptr | len:int] -> [* | bool]
@@ -149,8 +149,8 @@ end
 [*, path:ptr | path_len:int] -> [* | f:int]
 word __ls_file_index
     let pa pn in
-        ll_paths @ strlist_len for j in
-            j dup ll_paths @ swap strlist_get pa pn streq if ret end
+        ll_paths@ strlist_len for j in
+            j dup ll_paths@ swap strlist_get pa pn streq if ret end
             drop
         end
         -1
@@ -201,8 +201,8 @@ end
 word __ls_written_at
     let d in
         d ls_made_from @ >= if
-            ls_written @ d ls_made_from @ - 2 * da_get
-            let f in f 0 >= if f ls_written @ d ls_made_from @ - 2 * 1 + da_get ret end end
+            ls_written@ d ls_made_from @ - 2 * da_get
+            let f in f 0 >= if f ls_written@ d ls_made_from @ - 2 * 1 + da_get ret end end
         end
         d 3 ll_def d 4 ll_def
     end
@@ -214,14 +214,14 @@ end
 [*, uri:ptr | uri_len:int] -> [*]
 word __ls_add_made
     ll_ndefs ls_made_from!
-    ls_makers @ if
-        ls_makers @ strlist_len for j in j ls_makers @ swap strlist_get str_free end
-        ls_makers @ strlist_free
-        ls_made_docs @ strlist_len for j in j ls_made_docs @ swap strlist_get str_free end
-        ls_made_docs @ strlist_free ls_written @ da_free
+    ls_makers@ if
+        ls_makers@ strlist_len for j in j ls_makers@ swap strlist_get str_free end
+        ls_makers@ strlist_free
+        ls_made_docs@ strlist_len for j in j ls_made_docs@ swap strlist_get str_free end
+        ls_made_docs@ strlist_free ls_written@ da_free
     end
     strlist_new ls_makers! strlist_new ls_made_docs! 16 da_new ls_written!
-    ls_models @ -rot smap_find not if drop ret end
+    ls_models@ -rot smap_find not if drop ret end
     let model in
         model json_len for j in
             j model swap json_at
@@ -240,10 +240,10 @@ word __ls_add_made
                                         f at at ea en _ll_add_def
                                         ea en str_free
                                     end
-                                    ls_makers @ by "name" json_get json_str str_copy strlist_push ls_makers!
-                                    ls_made_docs @ d "doc" json_get json_str str_copy strlist_push ls_made_docs!
+                                    ls_makers@ by "name" json_get json_str str_copy strlist_push ls_makers!
+                                    ls_made_docs@ d "doc" json_get json_str str_copy strlist_push ls_made_docs!
                                     d "written" json_get __ls_model_place
-                                    let wf wat in ls_written @ wf da_push wat da_push ls_written! end
+                                    let wf wat in ls_written@ wf da_push wat da_push ls_written! end
                                 end
                             end
                         end
@@ -274,8 +274,8 @@ word __ls_set_model
                 end
             end
             sl strlist_free ta tn str_free
-            ls_models @ ua un smap_find if json_free else drop end
-            ls_models @ ua un arr smap_set ls_models!
+            ls_models@ ua un smap_find if json_free else drop end
+            ls_models@ ua un arr smap_set ls_models!
         end
         ls_cur_uri @ if ls_cur_uri @ ls_cur_uri_n @ ua un streq if ls_cur_uri @ ls_cur_uri_n @ str_free 0 ls_cur_uri! end end
     end
@@ -373,7 +373,7 @@ end
 [* | file:int] -> [*, addr:ptr | len:int]
 word __ls_uri_of
     dup 0 == if drop ls_cur_uri @ ls_cur_uri_n @ str_copy ret end
-    ll_paths @ swap strlist_get lsp_path_to_uri
+    ll_paths@ swap strlist_get lsp_path_to_uri
 end
 
 # Where the definition is: its name token.
@@ -761,19 +761,19 @@ word ls_hover
                         d 2 ll_def LD_MEMBER == if
                             d _ll_member_value if sb "\n\n= " strbuf_append swap strbuf_append_int drop else drop end
                         end
-                        d ls_made_from @ >= if ls_made_docs @ d ls_made_from @ - strlist_get else "" end
+                        d ls_made_from @ >= if ls_made_docs@ d ls_made_from @ - strlist_get else "" end
                         dup if str_copy else 2drop d ll_doc end
                         let da dn in
                             dn if sb "\n\n" strbuf_append da dn strbuf_append drop end
                             da dn str_free
                         end
                         d ls_made_from @ >= if
-                            sb "\n\nmade by `" strbuf_append ls_makers @ d ls_made_from @ - strlist_get strbuf_append
-                            "` at " strbuf_append ll_paths @ d 3 ll_def strlist_get path_base strbuf_append
+                            sb "\n\nmade by `" strbuf_append ls_makers@ d ls_made_from @ - strlist_get strbuf_append
+                            "` at " strbuf_append ll_paths@ d 3 ll_def strlist_get path_base strbuf_append
                             ":" strbuf_append d ll_def_line
                             strbuf_append_int drop
                         elif d 3 ll_def if
-                            sb "\n\ndefined in " strbuf_append ll_paths @ d 3 ll_def strlist_get strbuf_append
+                            sb "\n\ndefined in " strbuf_append ll_paths@ d 3 ll_def strlist_get strbuf_append
                             ":" strbuf_append d ll_def_line
                             strbuf_append_int drop
                         end
@@ -1261,7 +1261,7 @@ word ls_rename
             let d in
                 d 0 >= if
                     d 3 ll_def if
-                        ll_paths @ d 3 ll_def strlist_get
+                        ll_paths@ d 3 ll_def strlist_get
                         let fa fn in
                             ls_root @ 0 == fa fn ls_root @ ls_root_n @ starts_with? not or if
                                 128 strbuf_new "'" strbuf_append na nn strbuf_append
@@ -1597,20 +1597,20 @@ end
 # The compiler's run on a document, one at a time, while the client is
 # served: a change of the document ends it (it is run again once the client
 # is quiet).
-global ls_job_pid       # the compiler (0: none runs), the end of the pipe it writes to,
+global ls_job_pid:Pid         # the compiler (0: none runs), the end of the pipe it writes to,
 global ls_job_fd
-global ls_job_out       # what it wrote (a strbuf),
-global ls_job_uri       # the document's URI, the copy checked and the model's file (strings)
+global ls_job_out             # what it wrote (a strbuf),
+global ls_job_uri             # the document's URI, the copy checked and the model's file (strings)
 global ls_job_uri_n
 global ls_job_copy
 global ls_job_copy_n
 global ls_job_model
 global ls_job_model_n
-global ls_job_notes     # it is for what the optimizer did, not for the diagnostics
-global ls_notes_on      # `l2.optimizer` was asked for
-global ls_notes_want    # the documents compiled for it once no other waits (their URIs)
-global ls_notes         # URI -> what the compiler said of its lines (a JSON string)
-global ls_changed       # when a document was last typed in (monotonic_ns; 0: opened or saved since)
+global ls_job_notes           # it is for what the optimizer did, not for the diagnostics
+global ls_notes_on            # `l2.optimizer` was asked for
+global ls_notes_want          # the documents compiled for it once no other waits (their URIs)
+global ls_notes:Map(str ptr)  # URI -> what the compiler said of its lines (a JSON string)
+global ls_changed             # when a document was last typed in (monotonic_ns; 0: opened or saved since)
 
 const __LS_QUIET_MS 150     # a document is checked once nothing was typed for that long
 const __LS_LIMIT_MS 120000  # a compiler running longer is ended
@@ -1638,7 +1638,7 @@ word __ls_job_start
             "--check" cmd_arg "--diagnostics-format" cmd_arg "json" cmd_arg
             "--emit-model" cmd_arg ls_job_model @ ls_job_model_n @ cmd_arg
         end
-        ls_lints @ ls_job_notes @ not and if ls_lints @ strlist_len for i in "-W" cmd_arg ls_lints @ i strlist_get cmd_arg end end
+        ls_lints@ ls_job_notes @ not and if ls_lints@ strlist_len for i in "-W" cmd_arg ls_lints@ i strlist_get cmd_arg end end
         pa pn str_free
         open_pipe
         let cmd r w err in
@@ -1655,9 +1655,9 @@ end
 [*] -> [*]
 word __ls_job_end
     ls_job_uri @ 0 == if ret end
-    ls_job_pid @ 0 > if
-        ls_job_pid @ SIGKILL kill ignore
-        ls_job_pid @ 0 waitpid ignore 2drop
+    ls_job_pid@ 0 > if
+        ls_job_pid@ SIGKILL kill ignore
+        ls_job_pid@ 0 waitpid ignore 2drop
         0 0 0 lsp_on_wait
     end
     ls_job_fd @ 0 >= if ls_job_fd @ close ignore end
@@ -1709,7 +1709,7 @@ word __ls_job_done
     ls_job_notes @ if __ls_notes_done ret end
     let ran in
         # (its exit status: 127 when its program could not be started)
-        ran ls_job_pid @ 0 > and if ls_job_pid @ wait_code 0 ls_job_pid! dup 0 < swap 127 == or not ran! end
+        ran ls_job_pid@ 0 > and if ls_job_pid@ wait_code 0 ls_job_pid! dup 0 < swap 127 == or not ran! end
         ls_job_uri @ ls_job_uri_n @ ran __ls_job_result
     end
     __ls_publish
@@ -1733,17 +1733,17 @@ word __ls_hints_again "workspace/inlayHint/refresh" 0 lsp_request drop end
 [*, uri:ptr | uri_len:int] -> [*]
 word __ls_notes_drop
     let ua un in
-        ls_notes @ ua un smap_find if json_free else drop end
-        ls_notes @ ua un smap_remove drop ls_notes!
+        ls_notes@ ua un smap_find if json_free else drop end
+        ls_notes@ ua un smap_remove drop ls_notes!
     end
 end
 
 # The compiler ended that ran for a document's notes: kept, the client told.
 [* | ran:int] -> [*]
 word __ls_notes_done
-    drop ls_job_pid @ 0 > if ls_job_pid @ wait_code ignore 0 ls_job_pid! end
+    drop ls_job_pid@ 0 > if ls_job_pid@ wait_code ignore 0 ls_job_pid! end
     ls_job_uri @ ls_job_uri_n @ __ls_notes_drop
-    ls_notes @ ls_job_uri @ ls_job_uri_n @ ls_job_out @ strbuf_str json_new_str smap_set ls_notes!
+    ls_notes@ ls_job_uri @ ls_job_uri_n @ ls_job_out @ strbuf_str json_new_str smap_set ls_notes!
     __ls_job_end 0 ls_job_notes!
     __ls_hints_again
 end
@@ -1774,8 +1774,8 @@ word ls_execute
                 ls_notes_on @ if un if ua un __ls_notes_mark end
                 else
                     ls_job_notes @ if __ls_job_end 0 ls_job_notes! end
-                    ls_notes @ as Map(str ptr) foreach let ka kn node:ptr in node json_free end end
-                    ls_notes @ smap_clear ls_notes!
+                    ls_notes@ foreach let ka kn node:ptr in node json_free end end
+                    ls_notes@ smap_clear ls_notes!
                     __ls_hints_again
                 end
             end
@@ -1961,8 +1961,8 @@ word __ls_publish
                     sl strlist_free
                 end
                 oa on str_free
-                ls_diags @ ua un smap_find if json_free else drop end
-                ls_diags @ ua un kept smap_set ls_diags!
+                ls_diags@ ua un smap_find if json_free else drop end
+                ls_diags@ ua un kept smap_set ls_diags!
                 "textDocument/publishDiagnostics"
                 json_new_object "uri" ua un json_new_str json_set "diagnostics" diags json_set
                 lsp_notify
@@ -2141,7 +2141,7 @@ end
 word __ls_repeated_actions
     "" let arr p sa sn in
         p lsp_param_uri __ls_analyse not if arr ret end
-        ls_diags @ p lsp_param_uri smap_find not if drop arr ret end
+        ls_diags@ p lsp_param_uri smap_find not if drop arr ret end
         p "range" json_get
         let kept rg in
             kept json_len for i in
@@ -2191,7 +2191,7 @@ word __ls_fix_actions
         let arr ua un in
             # (the fixes come from the document's current diagnostics)
             ls_dirty @ ua un strlist_contains? ua un __ls_job_of? ls_job_notes @ not and or if __ls_settle end
-            ls_diags @ ua un smap_find not if drop arr ret end
+            ls_diags@ ua un smap_find not if drop arr ret end
             p "range" json_get
             let kept rg in
                 0
@@ -2422,8 +2422,8 @@ word __ls_legend
     json_set "tokenModifiers" json_new_array json_set
 end
 
-global __ls_sem_locals  # per token of the document: 1 for a local's name (ls_semantic_tokens's)
-global __ls_sem_ct      # per definition: 0 not known yet, 1 runtime, 2 compile-time
+global __ls_sem_locals        # per token of the document: 1 for a local's name (ls_semantic_tokens's)
+global __ls_sem_ct:List(int)  # per definition: 0 not known yet, 1 runtime, 2 compile-time
 
 # Whether the word opens a block that an end closes (if aside).
 [*, addr:ptr | len:int] -> [* | bool]
@@ -2462,8 +2462,8 @@ end
 [* | def:int] -> [* | bool]
 word __ls_def_ct?
     let d in
-        while __ls_sem_ct @ da_len d <= do __ls_sem_ct @ 0 da_push __ls_sem_ct! end
-        __ls_sem_ct @ d da_get
+        while __ls_sem_ct@ da_len d <= do __ls_sem_ct@ 0 da_push __ls_sem_ct! end
+        __ls_sem_ct@ d da_get
         dup 0 == if
             drop 1
             d 2 ll_def LD_WORD == if
@@ -2479,7 +2479,7 @@ word __ls_def_ct?
                     end
                 end
             end
-            dup __ls_sem_ct @ d rot da_set_at
+            dup __ls_sem_ct@ d rot da_set_at
         end
         2 ==
     end
@@ -2682,7 +2682,7 @@ word __ls_token_type
                     let k in
                         k LD_MACRO == if ST_MACRO ret end
                         k LD_ASM == if ST_ASM ret end
-                        k LD_WORD == __ls_sem_ct @ 0 != and if d __ls_def_ct? if ST_COMPTIME ret end end
+                        k LD_WORD == __ls_sem_ct@ 0 != and if d __ls_def_ct? if ST_COMPTIME ret end end
                         k is? [LD_CONST | LD_GLOBAL] if ST_VARIABLE ret end
                         k is? [LD_STRUCT | LD_ENUM] if ST_TYPE ret end
                         k LD_MEMBER == if ST_VARIABLE ret end
@@ -2703,7 +2703,7 @@ word ls_semantic_tokens
         json_new_array
         p lsp_param_uri __ls_analyse if
             __ls_mark_locals __ls_sem_locals!
-            __ls_sem_ct @ if __ls_sem_ct @ da_clear __ls_sem_ct! else 16 da_new __ls_sem_ct! end
+            __ls_sem_ct@ if __ls_sem_ct@ da_clear __ls_sem_ct! else 16 da_new __ls_sem_ct! end
             0 _ll_ftoks 0 0 0
             let arr toks pl pc i in
                 while i toks ll_ntoks < do
@@ -2769,7 +2769,7 @@ end
 [*, hints:ptr, uri:ptr, uri_len:int, line1:int | line2:int] -> [* | hints:ptr]
 word __ls_notes_hints
     let arr ua un l1 l2 in
-        ls_notes @ ua un smap_find not if drop arr ret end
+        ls_notes@ ua un smap_find not if drop arr ret end
         ua un lsp_doc not if 2drop drop arr ret end
         -1 64 strbuf_new let node ta tn at sb in
             node json_str lines let ls in
@@ -3092,7 +3092,7 @@ word ll_print_defs
     while dup ll_ndefs < do
         let d in
             d ll_def_name write_buf " " write_buf d 2 ll_def int>str write_buf " " write_buf
-            ll_paths @ d 3 ll_def strlist_get path_base write_buf ":" write_buf
+            ll_paths@ d 3 ll_def strlist_get path_base write_buf ":" write_buf
             d ll_def_line int>str write_buf
             " " write_buf d ll_effect puts
             d 1 +
@@ -3139,7 +3139,7 @@ word l2lsp_run
                         ll_root_n! ll_root! 2 i+! continue
                     end
                     a n "-W" streq if
-                        ls_lints @ dup 0 == if drop strlist_new end args i 1 + strlist_get strlist_push ls_lints!
+                        ls_lints@ dup 0 == if drop strlist_new end args i 1 + strlist_get strlist_push ls_lints!
                         2 i+! continue
                     end
                     a n "--defs" streq if i 1 + defs! 2 i+! continue end

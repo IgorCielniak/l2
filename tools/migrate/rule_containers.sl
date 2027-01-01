@@ -92,8 +92,8 @@ end
 [*, addr:ptr | len:int] -> [* | what:OdWord]
 word cn-made
     let a n in
-        od_here @ a n smap_find if ret end drop
-        od_made @ a n smap_find if ret end drop
+        od_here@ a n smap_find if ret end drop
+        od_made@ a n smap_find if ret end drop
         OdWord.none
     end
 end
@@ -103,7 +103,7 @@ end
 word cn-template
     let a n k get in
         # (NAME.get: what a text says for each of them)
-        od_words @ a n smap_contains? a k "NAME" streq or if 0 0 CnWord.none ret end
+        od_words@ a n smap_contains? a k "NAME" streq or if 0 0 CnWord.none ret end
         a n wt-effect let e in
             a k cn-made match
                 [OdWord.map] => 2
@@ -125,7 +125,7 @@ end
 word cn-word
     let a n in
         n 5 < if 0 0 CnWord.none ret end
-        od_own @ a n smap_contains? od_taken @ a n smap_contains? or if 0 0 CnWord.none ret end
+        od_own@ a n smap_contains? od_taken@ a n smap_contains? or if 0 0 CnWord.none ret end
         a n cn-library let in_ up nw nn what in
             what CnWord.none != if in_ up what ret end
         end
@@ -295,8 +295,8 @@ end
 [* | i:int] -> [* | block:WtBlock|0]
 word cn-block-at
     let i in
-        wt_blocks @ da_len for k in
-            wt_blocks @ k da_get let b:WtBlock in b.at@ i == if b.last@ i > if b else 0 end ret end end
+        wt_blocks@ da_len for k in
+            wt_blocks@ k da_get let b in b.at@ i == if b.last@ i > if b else 0 end ret end end
         end
         0
     end
@@ -366,7 +366,7 @@ end
 [* | block:WtBlock] -> [* | n:int]
 word cn-cells
     let b:WtBlock in
-        0 b.count@ for k in wt_names @ b.first@ k + da_get WtName.sort@ WtSort.pair == if 2 else 1 end + end
+        0 b.count@ for k in wt_names@ b.first@ k + da_get WtName.sort@ WtSort.pair == if 2 else 1 end + end
     end
 end
 
@@ -390,7 +390,7 @@ end
 word cn-unused?
     let b:WtBlock in
         b.kind@ WtKind.value == b.count@ 1 > and not if 0 ret end
-        wt_names @ b.first@ da_get let nm:WtName in
+        wt_names@ b.first@ da_get let nm in
             nm.sort@ WtSort.value != if 0 ret end
             b.last@ b.body@ - for k in
                 b.body@ k + let i in
@@ -775,9 +775,9 @@ word containers-prepare order-prepare wt-prepare end
 word containers-file
     cur-text cn-has-one? not if ret end
     16 smap_new od_here! 64 smap_new od_own! 16 da_new cn_cuts! 4 zero-cells cn_path!
-    cur-text od_here @ od-makes
+    cur-text od_here@ od-makes
     cur_path @ cur_path_n @ ".sl" ends_with? let code in
-        code if 16 smap_new let zero in od_own @ zero od-defines zero smap_free end end
+        code if 16 smap_new let zero in od_own@ zero od-defines zero smap_free end end
         od-names
         4 wt-file
         lt-known-openers "if" lt-open-add "enum" lt-open-add "variant" lt-open-add bt-own-openers cur-text lt-scan-openers
@@ -790,7 +790,7 @@ word containers-file
             end
             cur_text_n @ cn-prose
         else 0 cur_text_n @ cn-prose end
-        wt_trails @ da_free lt_open @ smap_free 0 wt_mine!
+        wt_trails@ da_free lt_open@ smap_free 0 wt_mine!
     end
-    od_zero @ smap_free od_taken @ smap_free od_here @ smap_free od_own @ smap_free cn_cuts @ da_free cn_path @ 32 free
+    od_zero@ smap_free od_taken@ smap_free od_here@ smap_free od_own@ smap_free cn_cuts @ da_free cn_path @ 32 free
 end

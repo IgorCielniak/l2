@@ -24,21 +24,21 @@
 # token, and an else and an if on one line of a string literal's text (an
 # L2 program in a string) are listed, not rewritten.
 
-global e_map        # the records: (file << 40) | (offset << 1) | (1 for an end) -> value
-                    # (an else's: 1 not continued, 2 continued; an end's: N << 4, 1 when
-                    # readings disagree; 8 once the file's token took it)
-global e_count      # each file's records
-global e_seen       # each file's records its tokens took
-global e_cache      # a report's "BASE\tPATH" -> the file it names, or -1 (an smap)
+global e_map:Map(int int)    # the records: (file << 40) | (offset << 1) | (1 for an end) -> value
+                             # (an else's: 1 not continued, 2 continued; an end's: N << 4, 1 when
+                             # readings disagree; 8 once the file's token took it)
+global e_count:List(int)     # each file's records
+global e_seen:List(int)      # each file's records its tokens took
+global e_cache:Map(str int)  # a report's "BASE\tPATH" -> the file it names, or -1
 
 # The compiles, by file.
-global j_dir        # their reports' directory, and its length
+global j_dir              # their reports' directory, and its length
 global j_dir_n
-global j_pid        # the compile's pid (0: not running)
-global j_start      # when it started (monotonic ns)
-global j_late       # 1 when it ran past the time limit and was killed
-global j_cwd        # where it ran (a string list)
-global j_null       # /dev/null
+global j_pid:List(Pid)    # the compile's pid (0: not running)
+global j_start:List(int)  # when it started (monotonic ns)
+global j_late:List(int)   # 1 when it ran past the time limit and was killed
+global j_cwd              # where it ran (a string list)
+global j_null:Fd          # /dev/null
 
 # The file a report's path names (relative to base when not absolute),
 # when it is one of the files migrated, else -1.
@@ -47,7 +47,7 @@ word resolve-input
     let b bn p pn in
         64 strbuf_new b bn strbuf_append "\t" strbuf_append p pn strbuf_append strbuf_detach
         let ka kn in
-            e_cache @ ka kn smap_find
+            e_cache@ ka kn smap_find
             let v found in
                 found if ka kn str_free v ret end
             end
@@ -55,13 +55,13 @@ word resolve-input
             let fa fn in
                 fa fn realpath
                 let ra rn err in
-                    err 0 == if in_set @ ra rn smap_find not if drop -1 end else -1 end
+                    err 0 == if in_set@ ra rn smap_find not if drop -1 end else -1 end
                     ra rn str_free
                 end
                 fa fn str_free
             end
             let k in
-                e_cache @ ka kn k smap_set drop
+                e_cache@ ka kn k smap_set drop
                 ka kn str_free
                 k
             end
@@ -76,10 +76,10 @@ word add-record
     let k o isn n in
         k 40 shl o 1 shl + isn +
         let key in
-            e_map @ key hm_find
+            e_map@ key hm_find
             let v found in
                 found not if
-                    e_count @ k over k da_get 1 + da_set_at
+                    e_count@ k over k da_get 1 + da_set_at
                     isn if n 4 shl elif n if 2 else 1 end
                 else
                     isn if
@@ -88,7 +88,7 @@ word add-record
                         v n if 2 else 1 end bor
                     end
                 end
-                e_map @ key rot hm_set e_map!
+                e_map@ key rot hm_set e_map!
             end
         end
     end
@@ -166,7 +166,7 @@ end
 [* | k:int] -> [* | started:int]
 word job-start
     let k in
-        in_reals @ k strlist_get
+        in_reals@ k strlist_get
         let p pn in
             o_cwd @ if o_cwd @ o_cwd_n @ str_copy else p pn root-of end
             let c cn in
@@ -195,7 +195,7 @@ word job-start
                     ea en str_free
                 end
                 let cmd fd in
-                    cmd j_null @ j_null @ fd cmd_spawn_fds
+                    cmd j_null@ j_null@ fd cmd_spawn_fds
                     cmd cmd_free
                     fd close ignore
                     dup if nip
@@ -206,8 +206,8 @@ word job-start
                         end
                         0 ret
                     end drop
-                    j_pid @ k rot da_set_at
-                    j_start @ monotonic_ns k swap da_set_at
+                    j_pid@ k rot da_set_at
+                    j_start@ monotonic_ns k swap da_set_at
                     1
                 end
             end
@@ -250,7 +250,7 @@ word job-done
             let ok in
                 128 strbuf_new
                 let sb in
-                    j_late @ k da_get if
+                    j_late@ k da_get if
                         sb "l2s ran past the time limit (" strbuf_append o_timeout @ strbuf_append_int " s) and was killed" strbuf_append drop
                     else
                         code 0 != if
@@ -275,9 +275,9 @@ word job-done
                     end
                     sb strbuf_len if k sb strbuf_str set-status end
                     o_verbose @ if
-                        64 strbuf_new "[l2s] " strbuf_append in_paths @ k strlist_get strbuf_append
+                        64 strbuf_new "[l2s] " strbuf_append in_paths@ k strlist_get strbuf_append
                         ": " strbuf_append sb strbuf_len if sb strbuf_str else "ok" end strbuf_append
-                        " (" strbuf_append monotonic_ns j_start @ k da_get - 1000000 / strbuf_append_int " ms)" strbuf_append
+                        " (" strbuf_append monotonic_ns j_start@ k da_get - 1000000 / strbuf_append_int " ms)" strbuf_append
                         dup strbuf_str eputs strbuf_free
                     end
                     sb strbuf_free
@@ -295,9 +295,9 @@ word job-reap
     -1 WNOHANG waitpid ignore
     let pid st in
         pid 0 <= if 0 ret end
-        in_reals @ strlist_len for k in
-            j_pid @ k da_get pid == if
-                j_pid @ k 0 da_set_at
+        in_reals@ strlist_len for k in
+            j_pid@ k da_get pid == if
+                j_pid@ k 0 da_set_at
                 k st exit_code job-done
                 1 ret
             end
@@ -311,11 +311,11 @@ end
 word job-check-time
     monotonic_ns
     let now in
-        in_reals @ strlist_len for k in
-            j_pid @ k da_get 0 > j_late @ k da_get not and if
-                now j_start @ k da_get - o_timeout @ 1000000000 * > if
-                    j_late @ k 1 da_set_at
-                    j_pid @ k da_get SIGKILL kill ignore
+        in_reals@ strlist_len for k in
+            j_pid@ k da_get 0 > j_late@ k da_get not and if
+                now j_start@ k da_get - o_timeout @ 1000000000 * > if
+                    j_late@ k 1 da_set_at
+                    j_pid@ k da_get SIGKILL kill ignore
                 end
             end
         end
@@ -376,7 +376,7 @@ end
 # Each file compiled alone for its reports, o_jobs at a time.
 [*] -> [*]
 word compile-all
-    in_reals @ strlist_len
+    in_reals@ strlist_len
     let n in
         "l2migrate-" mkdtemp
         let d dn err in
@@ -402,7 +402,7 @@ word compile-all
                 end
             end
         end
-        j_null @ close ignore
+        j_null@ close ignore
         j_dir @ j_dir_n @ rm_tree ignore
     end
 end
@@ -461,12 +461,12 @@ end
 [*] -> [*]
 word elif-prepare
     4096 hm_new e_map!
-    in_reals @ strlist_len dup zeros e_count! zeros e_seen!
+    in_reals@ strlist_len dup zeros e_count! zeros e_seen!
     64 smap_new e_cache!
-    o_reports @ strlist_len 0 == if choose-l2s if compile-all end ret end
-    o_reports @ strlist_len for i in
-        o_reports @ i strlist_get o_rep_cwds @ i strlist_get read-report not if
-            "cannot read the report" o_reports @ i strlist_get error-of
+    o_reports@ strlist_len 0 == if choose-l2s if compile-all end ret end
+    o_reports@ strlist_len for i in
+        o_reports@ i strlist_get o_rep_cwds@ i strlist_get read-report not if
+            "cannot read the report" o_reports@ i strlist_get error-of
         end
     end
 end
@@ -477,15 +477,15 @@ word elif-key swap 1 shl + cur_i @ 40 shl + end
 
 # The record of an else (end? 0) or an end at offset.
 [*, offset:int | end?:int] -> [*, value:any | found:bool]
-word elif-lookup elif-key e_map @ swap hm_find end
+word elif-lookup elif-key e_map@ swap hm_find end
 
 # The record taken by the file's token.
 [*, offset:int, end?:int | value:int] -> [*]
 word elif-mark
     let o isn v in
         v 8 band if ret end
-        e_map @ o isn elif-key v 8 bor hm_set e_map!
-        e_seen @ cur_i @ over cur_i @ da_get 1 + da_set_at
+        e_map@ o isn elif-key v 8 bor hm_set e_map!
+        e_seen@ cur_i @ over cur_i @ da_get 1 + da_set_at
     end
 end
 
@@ -511,7 +511,7 @@ word elif-unreported
     let o i in
         256 strbuf_new "no report covers this else" strbuf_append
         i tok-kind Kind.quoted == if " (in a quotation)" strbuf_append end
-        e_count @ cur_i @ da_get 0 == if " (no report names this file)" strbuf_append end
+        e_count@ cur_i @ da_get 0 == if " (no report names this file)" strbuf_append end
         i if-follows? if "; an if follows it on its line" strbuf_append end
         in_status @ cur_i @ strlist_get
         let s sn in
@@ -681,7 +681,7 @@ word elif-file
         i "end" tok= if i elif-end end
         i tok-kind Kind.string == if i elif-string end
     end
-    e_count @ cur_i @ da_get e_seen @ cur_i @ da_get > if
-        e_map @ as Map(int int) foreach elif-stray end
+    e_count@ cur_i @ da_get e_seen@ cur_i @ da_get > if
+        e_map@ foreach elif-stray end
     end
 end

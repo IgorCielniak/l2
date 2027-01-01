@@ -59,21 +59,21 @@ enum OdWord
     set
 end
 
-global od_on        # 1: bt-walk runs for this rule
-global od_made      # NAME of each `make NAME CONTAINER(` of the files (a smap): an OdWord
-global od_here      # the same of this file
-global od_words     # the words NAME.set, NAME.get and NAME.has? the files define, and an enum's value set (a smap)
-global od_files     # each file's name (without its directory): a smap of its OdFile
-global od_zero      # what this file and the files it imports define that pushes one value
-                    # and does nothing else (a smap): 1 a global, 2 a const or an enum's value
-global od_taken     # the words they define, a library's own only if this file is it (a smap;
-                    # `T.f@` also as `.f@`)
-global od_own       # what this file defines (a smap)
-global od_names     # the names in scope: address, length each
-global od_marks     # for each open block: how many cells od_names had, and od_floor
-global od_floor     # where the names a quotation sees start
-global od_dup       # the token `dup` of the expression just read (-1: none)
-global od_done      # the file's offsets of the names the walk has seen
+global od_on                     # 1: bt-walk runs for this rule
+global od_made:Map(str OdWord)   # NAME of each `make NAME CONTAINER(` of the files
+global od_here:Map(str OdWord)   # the same of this file
+global od_words:Map(str int)     # the words NAME.set, NAME.get and NAME.has? the files define, and an enum's value set
+global od_files:Map(str OdFile)  # by each file's name (without its directory)
+global od_zero:Map(str int)      # what this file and the files it imports define that pushes one value
+                                 # and does nothing else (a smap): 1 a global, 2 a const or an enum's value
+global od_taken:Map(str int)     # the words they define, a library's own only if this file is it (a smap;
+                                 # `T.f@` also as `.f@`)
+global od_own:Map(str int)       # what this file defines
+global od_names                  # the names in scope: address, length each
+global od_marks:List(int)        # for each open block: how many cells od_names had, and od_floor
+global od_floor                  # where the names a quotation sees start
+global od_dup                    # the token `dup` of the expression just read (-1: none)
+global od_done:List(int)         # the file's offsets of the names the walk has seen
 
 # The name a word of the library has now, and what has changed.
 [*, addr:ptr | len:int] -> [*, new:str | what:OdWord]
@@ -106,9 +106,9 @@ word od-container
     let a n in
         n 5 < if OdWord.none ret end
         a n ".set" ends_with? not if OdWord.none ret end
-        od_here @ a n 4 - smap_find if od-known ret end drop
-        od_words @ a n smap_contains? if OdWord.none ret end
-        od_made @ a n 4 - smap_find if od-known ret end drop
+        od_here@ a n 4 - smap_find if od-known ret end drop
+        od_words@ a n smap_contains? if OdWord.none ret end
+        od_made@ a n 4 - smap_find if od-known ret end drop
         # (a type's name; `s.set` is something else)
         a u8@ is? ['A'..'Z'] if OdWord.unknown else OdWord.none end
     end
@@ -117,7 +117,7 @@ end
 [*, addr:ptr | len:int] -> [* | what:OdWord]
 word od-word
     let a n in
-        od_own @ a n smap_contains? if OdWord.none ret end
+        od_own@ a n smap_contains? if OdWord.none ret end
         a n od-new let nw nn what in what OdWord.none != if what ret end end
         a n od-container
     end
@@ -221,9 +221,9 @@ end
 [*, addr:ptr | len:int] -> [*]
 word od-take
     let a n in
-        od_taken @ a n 1 smap_set drop
+        od_taken@ a n 1 smap_set drop
         a n '.' last_index_of_byte let k in
-            k 0 > if od_taken @ a k + n k - 1 smap_set drop end
+            k 0 > if od_taken@ a k + n k - 1 smap_set drop end
         end
     end
 end
@@ -238,44 +238,44 @@ word od-takes
     end
 end
 
-global od_list      # the imports od-import adds to (a string list)
+global od_list:List(str)  # the imports od-import adds to
 
 [*, addr:ptr | len:int] -> [*]
-word od-import path_base od_list @ -rot str_copy strlist_push od_list! end
+word od-import path_base od_list@ -rot str_copy strlist_push od_list! end
 
 # The file of that name (0: none given has it).
 [*, addr:ptr | len:int] -> [* | file:OdFile]
-word od-file od_files @ -rot smap_find drop as OdFile end
+word od-file od_files@ -rot smap_find drop end
 
 [*] -> [*]
 word order-prepare
     64 smap_new od_made! 64 smap_new od_words! 1024 smap_new od_files!
-    in_reals @ strlist_len for k in
-        in_reals @ k strlist_get file_read if 2drop continue end
+    in_reals@ strlist_len for k in
+        in_reals@ k strlist_get file_read if 2drop continue end
         let t tn in
-            t tn od_made @ od-makes
-            in_paths @ k strlist_get ".sl" ends_with? if
-                in_reals @ k strlist_get path_base let na nn in
+            t tn od_made@ od-makes
+            in_paths@ k strlist_get ".sl" ends_with? if
+                in_reals@ k strlist_get path_base let na nn in
                     na nn od-file dup 0 == if
                         drop OdFile.size alloc let new:OdFile in
                             16 smap_new new.zero! 16 smap_new new.words! strlist_new new.imports! 0 new.seen!
-                            in_reals @ k strlist_get "/stdlib/" contains? new.library!
-                            od_files @ na nn new smap_set drop
+                            in_reals@ k strlist_get "/stdlib/" contains? new.library!
+                            od_files@ na nn new smap_set drop
                             new
                         end
                     end
                     let f:OdFile in
                         t cur_text! tn cur_text_n! lex
                         f.words@ f.zero@ od-defines
-                        f.imports@ od_list! t tn "import" &od-import od-named-after od_list @ f.imports!
+                        f.imports@ od_list! t tn "import" &od-import od-named-after od_list@ f.imports!
                         ntoks 1 - 0 max for i in
                             i 1 + tok-text let a n in
                                 a n ".set" ends_with? a n ".get" ends_with? or a n ".has?" ends_with? or if
-                                    f.words@ a n smap_contains? if od_words @ a n 1 smap_set drop end
+                                    f.words@ a n smap_contains? if od_words@ a n 1 smap_set drop end
                                 end
                                 i "enum" tok= if
                                     a n ".set" str_cat let v vn in
-                                        f.zero@ v vn smap_contains? if od_words @ v vn 1 smap_set drop end
+                                        f.zero@ v vn smap_contains? if od_words@ v vn 1 smap_set drop end
                                         v vn str_free
                                     end
                                 end
@@ -297,7 +297,7 @@ word od-join
         f 0 == if ret end
         f.seen@ cur_i @ 1 + == if ret end
         cur_i @ 1 + f.seen!
-        f.zero@ as Map(str int) foreach let name:str v in od_zero @ name v smap_set drop end end
+        f.zero@ as Map(str int) foreach let name:str v in od_zero@ name v smap_set drop end end
         f.library@ not if f.words@ as Map(str int) foreach 1 == if od-take else 2drop end end end
         f.imports@ strlist_len for i in f.imports@ i strlist_get od-join end
     end
@@ -310,8 +310,8 @@ word od-names
     64 smap_new od_zero! 64 smap_new od_taken!
     cur_path @ cur_path_n @ ".sl" ends_with? if cur_path @ cur_path_n @ path_base od-join end
     strlist_new od_list! cur-text "import" &od-import od-named-after
-    od_list @ strlist_len for i in od_list @ i strlist_get od-join end
-    od_list @ strlist_free
+    od_list@ strlist_len for i in od_list@ i strlist_get od-join end
+    od_list@ strlist_free
     cur-text od-takes
 end
 
@@ -319,13 +319,13 @@ end
 
 # A block opens.
 [*] -> [*]
-word od-open od_marks @ od_names @ da_len da_push od_floor @ da_push od_marks! end
+word od-open od_marks@ od_names @ da_len da_push od_floor @ da_push od_marks! end
 
 # The innermost block ends.
 [*] -> [*]
 word od-close
-    od_marks @ da_len 0 == if ret end
-    od_marks @ da_pop od_floor! da_pop swap drop
+    od_marks@ da_len 0 == if ret end
+    od_marks@ da_pop od_floor! da_pop swap drop
     od_names @ swap da_truncate drop
 end
 
@@ -363,8 +363,8 @@ word od-leaf?
         i od-number? if 1 ret end
         i tok-text let a n in
             a n od-scoped? if 1 ret end
-            od_taken @ a n smap_contains? if 0 ret end
-            od_zero @ a n smap_contains? i "r@" tok= or if 1 ret end
+            od_taken@ a n smap_contains? if 0 ret end
+            od_zero@ a n smap_contains? i "r@" tok= or if 1 ret end
             a n '.' index_of_byte let k in
                 # (a field of a local's struct, a text's address or length; the words
                 # of its type may do anything)
@@ -372,11 +372,11 @@ word od-leaf?
                     a k od-scoped? not if 0 ret end
                     a k + n k - let f fn in
                         f fn is? [".ptr" | ".len" | ".addr"] a n + 1 - u8@ '@' == or not if 0 ret end
-                        od_taken @ f fn '.' last_index_of_byte let l in f l + fn l - end smap_contains? not ret
+                        od_taken@ f fn '.' last_index_of_byte let l in f l + fn l - end smap_contains? not ret
                     end
                 end
             end
-            n 1 > if a n + 1 - u8@ '@' == if od_zero @ a n 1 - smap_find drop 1 == ret end end
+            n 1 > if a n + 1 - u8@ '@' == if od_zero@ a n 1 - smap_find drop 1 == ret end end
             0
         end
     end
@@ -387,7 +387,7 @@ end
 [*, addr:ptr | len:int] -> [* | n:int]
 word od-inputs
     let a n in
-        od_taken @ a n smap_contains? if 0 ret end
+        od_taken@ a n smap_contains? if 0 ret end
         " @ u8@ c@ u16@ u32@ i8@ i16@ i32@ neg not bnot abs cells da_len da_data dq_len strlist_len " a n od-listed? if 1 ret end
         " + - * / % band bor bxor shl shr sar min max == != < > <= >= u< u> and or da_get arr_get dq_get " a n od-listed? if 2 ret end
         0
@@ -569,7 +569,7 @@ word od-token
                 a amp + n amp - od-word let what in
                     what OdWord.none == if 0 ret end
                     i od-at amp + let o in
-                        od_done @ o da_push od_done!
+                        od_done@ o da_push od_done!
                         what OdWord.unknown == if o OD_WHY_UNKNOWN undecided 1 ret end
                         what OdWord.two == if o OD_WHY_TWO undecided 1 ret end
                         what OdWord.turned == amp and if o OD_WHY_ADDRESS undecided 1 ret end
@@ -610,8 +610,8 @@ end
 [* | offset:any] -> [* | bool]
 word od-seen?
     let o in
-        od_done @ da_len while dup 0 > do
-            1 - od_done @ over da_get o == if drop 1 ret end
+        od_done@ da_len while dup 0 > do
+            1 - od_done@ over da_get o == if drop 1 ret end
         end
         drop 0
     end
@@ -663,11 +663,11 @@ word od-has-one? let t n in t n "_set" contains? t n ".set" contains? or t n "ar
 [*] -> [*]
 word order-file
     16 smap_new od_here! 64 smap_new od_own! 64 da_new od_names! 64 da_new od_marks! 64 da_new od_done! 0 od_floor!
-    cur-text od_here @ od-makes
+    cur-text od_here@ od-makes
     cur_path @ cur_path_n @ ".sl" ends_with? if
-        16 smap_new let zero in od_own @ zero od-defines zero smap_free end
+        16 smap_new let zero in od_own@ zero od-defines zero smap_free end
     end
     cur-text od-has-one? if od-names else 1 smap_new od_zero! 1 smap_new od_taken! end
     1 od_on! bt-file 0 od_on!
-    od_zero @ smap_free od_taken @ smap_free od_here @ smap_free od_own @ smap_free od_names @ da_free od_marks @ da_free od_done @ da_free
+    od_zero@ smap_free od_taken@ smap_free od_here@ smap_free od_own@ smap_free od_names @ da_free od_marks@ da_free od_done@ da_free
 end

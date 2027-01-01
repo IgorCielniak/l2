@@ -52,26 +52,26 @@ struct MeEffect
     field r_end int
 end
 
-global me_types         # an smap: "FILE:LINE\tNAME" and "FILE\tNAME" -> the types (a string's record)
-global me_a             # the text looked at, and its length
+global me_types:Map(str ptr)  # "FILE:LINE\tNAME" and "FILE\tNAME" -> the types (a string's record)
+global me_a                   # the text looked at, and its length
 global me_n
-global me_base          # where it starts in the file
-global me_file          # the file's real path
+global me_base                # where it starts in the file
+global me_file                # the file's real path
 global me_file_n
-global me_edits         # the edits of the text looked at: offset, length, text,
-                        # its length, what it does and its length each
-global me_str           # the text is a string of the program
-global me_tok           # the token the last line looked for was at or before
-global me_said          # the word's comment, where it starts and ends
+global me_edits               # the edits of the text looked at: offset, length, text,
+                              # its length, what it does and its length each
+global me_str                 # the text is a string of the program
+global me_tok                 # the token the last line looked for was at or before
+global me_said                # the word's comment, where it starts and ends
 global me_said_end
-global me_md            # 1: the file is Markdown
-global me_errno         # 1: an effect of the file names Errno (linux.sl)
-global me_part          # 1: the text looked at is a part of the file (a string's)
-global me_names         # the types of the standard library's words, by name
-global me_whole         # me_types of the whole file, while a part is looked at
-global me_dir           # a directory for parts to compile (a string; 0: none)
+global me_md                  # 1: the file is Markdown
+global me_errno               # 1: an effect of the file names Errno (linux.sl)
+global me_part                # 1: the text looked at is a part of the file (a string's)
+global me_names:Map(str ptr)  # the types of the standard library's words, by name
+global me_whole:Map(str ptr)  # me_types of the whole file, while a part is looked at
+global me_dir                 # a directory for parts to compile (a string; 0: none)
 global me_dir_n
-global me_heads         # the comments' effects already used (a dyn_arr of offsets)
+global me_heads:List(int)     # the comments' effects already used (offsets)
 
 # ---- Small readers
 
@@ -393,15 +393,15 @@ word me-line let i in 1 i for k in me_a @ k + u8@ '\n' == if 1 + end end end end
 [*, name:ptr, name_len:int | line:int] -> [*, row:ptr | len:int]
 word me-row
     let a n line in
-        me_types @ 0 == if "" ret end
+        me_types@ 0 == if "" ret end
         128 strbuf_new me_file @ me_file_n @ strbuf_append
         let sb in
             sb strbuf_len
             let k in
                 sb ":" strbuf_append line strbuf_append_int "\t" strbuf_append a n strbuf_append strbuf_str
-                me_types @ -rot smap_find if sb strbuf_free str@ ret end drop
+                me_types@ -rot smap_find if sb strbuf_free str@ ret end drop
                 sb k strbuf_truncate "\t" strbuf_append a n strbuf_append strbuf_str
-                me_types @ -rot smap_find if sb strbuf_free str@ ret end drop
+                me_types@ -rot smap_find if sb strbuf_free str@ ret end drop
             end
             sb strbuf_free ""
         end
@@ -790,9 +790,9 @@ word me-prose
                 i me-read
                 let e:MeEffect in
                     e if
-                        me_heads @ i da_find 0 < i e.end@ me-new? not and if
-                            me_names @ if
-                                me_names @ i me-before smap_find if str@ let ra rn in e ra rn me-types-in end else drop end
+                        me_heads@ i da_find 0 < i e.end@ me-new? not and if
+                            me_names@ if
+                                me_names@ i me-before smap_find if str@ let ra rn in e ra rn me-types-in end else drop end
                             end
                             e me-letters
                             64 strbuf_new e me-put
@@ -1007,12 +1007,12 @@ word me-code
                                     j i t.name_len@ + > and-if j me-old? end if
                                         j me-read
                                         let code:MeEffect in
-                                            code and-if me_heads @ j da_find 0 < end if
+                                            code and-if me_heads@ j da_find 0 < end if
                                                 code me-letters
                                                 64 strbuf_new
                                                 t.type@ t.type_len@ match ["WordAddr" | "ptr"] => 1 [_] => 0 end if "ptr" strbuf_append end
                                                 code 1 me-put-code strbuf_detach t.type_len! t.type!
-                                                me_heads @ j da_push me_heads!
+                                                me_heads@ j da_push me_heads!
                                                 i t.name_len@ + code.end@ over - "" "the effect of code a word takes" me-edit
                                                 code me-free
                                                 break
@@ -1239,7 +1239,7 @@ word me-word
                         e 0 == if
                             # (above something that stands before the word)
                             from 4000 - 0 max me-line-start from na nn me-header
-                            dup if me_heads @ over MeEffect.start@ da_find 0 >= if 2drop 0 0 end end
+                            dup if me_heads@ over MeEffect.start@ da_find 0 >= if 2drop 0 0 end end
                             e! line!
                         end
                         e 0 == if from top me-nameless e! line! end
@@ -1268,15 +1268,15 @@ word me-word
                                 what is? [2 | 3] if
                                     e at nn + e me-inline header_end! e!
                                     let was:MeEffect in
-                                        was if me_heads @ was.start@ da_push me_heads! end
+                                        was if me_heads@ was.start@ da_push me_heads! end
                                         header_end if
-                                            me_heads @ e.start@ da_push me_heads!
+                                            me_heads@ e.start@ da_push me_heads!
                                             at nn + header_end over - "" "its effect written above the word" me-edit
                                         end
                                         was if beside if beside me-beside else was line me-rest end end
                                     end
                                 elif e if
-                                    me_heads @ e.start@ da_push me_heads!
+                                    me_heads@ e.start@ da_push me_heads!
                                     beside if beside me-beside else e line me-rest end
                                 end
                             end
@@ -1431,9 +1431,9 @@ word me-take-row
                             a k m + 1 + r me-merge
                             # (the library's words by their names, for what is said of them elsewhere)
                             a k "/stdlib/" contains? if
-                                me_types @ me_names @ dup 0 == if drop 1024 smap_new end me_types!
+                                me_types@ me_names@ dup 0 == if drop 1024 smap_new end me_types!
                                 a k + 1 + m r me-merge
-                                me_types @ me_names! me_types!
+                                me_types@ me_names! me_types!
                             end
                             # (without its line: when there is only one)
                             a k ':' last_index_of_byte
@@ -1479,7 +1479,7 @@ end
 [*, key:ptr, len:int | row:ptr] -> [*]
 word me-merge
     let ka kn r in
-        me_types @ ka kn smap_find
+        me_types@ ka kn smap_find
         let was found in
             found if
                 r str@ was str@ let a an b bn in
@@ -1503,7 +1503,7 @@ word me-merge
                     end
                 end
             end
-            me_types @ ka kn r smap_set me_types!
+            me_types@ ka kn r smap_set me_types!
         end
     end
 end
@@ -1526,7 +1526,7 @@ end
 [* | k:int] -> [*]
 word me-ask
     let k in
-        in_reals @ k strlist_get me-ask-file
+        in_reals@ k strlist_get me-ask-file
     end
 end
 
@@ -1556,26 +1556,26 @@ end
 [*] -> [*]
 word effects-prepare
     256 smap_new me_types!
-    o_types @ strlist_len if
-        o_types @ strlist_len for i in
-            o_types @ i strlist_get file_read if
+    o_types@ strlist_len if
+        o_types@ strlist_len for i in
+            o_types@ i strlist_get file_read if
                 let ta tn in
                     ta tn lines
                     let sl in sl strlist_len for j in sl j strlist_get me-take-row end sl strlist_free end
                 end
-            else 2drop "cannot read the types in" o_types @ i strlist_get error-of end
+            else 2drop "cannot read the types in" o_types@ i strlist_get error-of end
         end
         ret
     end
     choose-l2s not if ret end
-    in_reals @ strlist_len for k in k me-ask end
+    in_reals@ strlist_len for k in k me-ask end
 end
 
 # A text to look at.
 [*, text:ptr | len:int] -> [*]
 word me-begin
     me_n! me_a!
-    me_heads @ dup if da_clear drop else drop 64 da_new me_heads! end
+    me_heads@ dup if da_clear drop else drop 64 da_new me_heads! end
     me_edits @ dup if da_clear drop else drop 64 da_new me_edits! end
 end
 
@@ -1599,7 +1599,7 @@ word me-part-of
             a k + 11 + n k - 11 - 2dup ')' index_of_byte dup 0 < if drop else nip end
             let f fn in
                 f fn ".sl" ends_with? not if "" ret end
-                in_reals @ cur-index strlist_get root-of f fn path_join
+                in_reals@ cur-index strlist_get root-of f fn path_join
                 2dup exists? not if 2drop "" end
             end
         end
@@ -1610,13 +1610,13 @@ end
 [*, text:ptr | len:int] -> [*]
 word me-types-of
     let a n in
-        me_types @ me_whole!
+        me_types@ me_whole!
         0 me_types!
         a n me-part-of let p pn in
             pn if
                 p pn me_file_n! me_file!
-                me_whole @ me_types!
-                me_types @ 0 == o_l2s @ and if 64 smap_new me_types! p pn me-ask-file end
+                me_whole@ me_types!
+                me_types@ 0 == o_l2s @ and if 64 smap_new me_types! p pn me-ask-file end
                 ret
             end
         end
@@ -1633,7 +1633,7 @@ word me-types-of
 end
 
 [*] -> [*]
-word me-types-back me_whole @ me_types! in_reals @ cur-index strlist_get me_file_n! me_file! end
+word me-types-back me_whole@ me_types! in_reals@ cur-index strlist_get me_file_n! me_file! end
 
 # A string literal's text (a new string; of an escape other than \n \t \" \\ \'
 # the `\` is the byte 1, which me-escaped makes one again).
@@ -1825,9 +1825,9 @@ end
 
 [*] -> [*]
 word effects-file
-    in_reals @ cur-index strlist_get me_file_n! me_file!
+    in_reals@ cur-index strlist_get me_file_n! me_file!
     0 me_base! 0 me_part!
-    in_paths @ cur-index strlist_get ".md" ends_with? me_md!
+    in_paths@ cur-index strlist_get ".md" ends_with? me_md!
     me_md @ if me-markdown ret end
     cur-text me-begin
     me-lines me-comments me-made

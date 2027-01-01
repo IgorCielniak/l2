@@ -10,17 +10,17 @@
 # stdlib's, and those the files name in a
 # `"NAME" ct-parser-register-block-opener`.
 
-global lt_open      # the block openers (a smap)
-global lt_all       # those of all files, for the rule let (lt-prepare)
+global lt_open:Map(str int)  # the block openers
+global lt_all:Map(str int)   # those of all files, for the rule let (lt-prepare)
 
 # Whether token i opens a block an end closes (if aside).
 [* | i:int] -> [* | bool]
 word lt-opener?
-    dup tok-code? if lt_open @ swap tok-text smap_contains? else drop 0 end
+    dup tok-code? if lt_open@ swap tok-text smap_contains? else drop 0 end
 end
 
 [*, addr:ptr | len:int] -> [*]
-word lt-open-add lt_open @ -rot 1 smap_set lt_open! end
+word lt-open-add lt_open@ -rot 1 smap_set lt_open! end
 
 # The names the text registers as block openers ("NAME" right before
 # ct-parser-register-block-opener).
@@ -62,14 +62,14 @@ end
 [*] -> [*]
 word lt-prepare
     lt-known-openers
-    in_reals @ strlist_len for
-        in_reals @ in_reals @ strlist_len r@ - strlist_get file_read 0 == if
+    in_reals@ strlist_len for
+        in_reals@ in_reals@ strlist_len r@ - strlist_get file_read 0 == if
             2dup lt-scan-openers str_free
         else
             2drop
         end
     end
-    lt_open @ lt_all!
+    lt_open@ lt_all!
 end
 
 # lt_open: the language's block openers and the stdlib's.
@@ -186,24 +186,24 @@ enum BtBlock
     template    # a backtick quotation
 end
 
-global bt_c         # what c is at the token read (a CName)
-global bt_blocks    # the blocks open: kind, what c was before, 1 after an elif
-global bt_stores    # each c! read: offset, a CStore
-global bt_openers   # the words that open a block an end closes (a smap)
-global bt_file      # the file's text
-global bt_base      # where the text being read starts in the file
-global bt_part      # 1: that text is a string's
-global bt_own_at    # 1: the file defines c@
-global bt_own_set   # 1: it defines c!, or a global c
-global bt_own_c     # 1: it defines c
-global bt_names     # the names its let and with blocks give: offset, length each
-global bt_first     # the current definition's first c!, an index in bt_stores
-global bt_had       # 1: it has a let or with name c
-global bt_free      # how many c it uses that nothing seen names
-global bt_bad       # 1: its blocks do not add up
-global bt_def_off   # where it starts
-global bt_trails    # the offsets of the comments after code on their line
-global bt_kept      # the offsets of the c! in code that set a local
+global bt_c:CName               # what c is at the token read (a CName)
+global bt_blocks                # the blocks open: kind, what c was before, 1 after an elif
+global bt_stores                # each c! read: offset, a CStore
+global bt_openers:Map(str int)  # the words that open a block an end closes
+global bt_file                  # the file's text
+global bt_base                  # where the text being read starts in the file
+global bt_part                  # 1: that text is a string's
+global bt_own_at                # 1: the file defines c@
+global bt_own_set               # 1: it defines c!, or a global c
+global bt_own_c                 # 1: it defines c
+global bt_names                 # the names its let and with blocks give: offset, length each
+global bt_first                 # the current definition's first c!, an index in bt_stores
+global bt_had                   # 1: it has a let or with name c
+global bt_free                  # how many c it uses that nothing seen names
+global bt_bad                   # 1: its blocks do not add up
+global bt_def_off               # where it starts
+global bt_trails:List(int)      # the offsets of the comments after code on their line
+global bt_kept:List(int)        # the offsets of the c! in code that set a local
 
 const BT_WHY_SHAPE "`c!` left as it is: the blocks of this definition do not add up here, and one of them names a c"
 const BT_WHY_FREE "`c!` left as it is: a c is used here that is named elsewhere (if it is no local, write `u8!`)"
@@ -212,7 +212,7 @@ const BT_WHY_MEANT "`c!` sets the local c here, and the stack adds up only with 
 
 [* | kind:BtBlock] -> [*]
 word bt-push
-    let k in bt_blocks @ k da_push bt_c @ da_push 0 da_push bt_blocks! end
+    let k in bt_blocks @ k da_push bt_c@ da_push 0 da_push bt_blocks! end
     od_on @ if od-open end
 end
 
@@ -448,7 +448,7 @@ word bt-block
         BtBlock.plain bt-push
         i "for" tok= and-if i 2 + dup ntoks < if "in" tok= else drop 0 end end if
             i 1 + i 2 + bt-name-all
-            i 1 + bt-names-c? bt_c @ CName.settable != and if CName.index bt_c! end
+            i 1 + bt-names-c? bt_c@ CName.settable != and if CName.index bt_c! end
             i 3 + ret
         end
         i 1 +
@@ -469,7 +469,7 @@ word bt-library-names
     let i in
         i 1 - while dup 0 >= and-if
             dup tok-code? and-if
-                dup tok-text bt_openers @ -rot smap_contains? not
+                dup tok-text bt_openers@ -rot smap_contains? not
                 over tok-text drop u8@ dup is_alpha? swap '_' == or and
             end
         end do
@@ -503,7 +503,7 @@ end
 word bt-store
     let i in
         bt_stores @ bt_base @ i tok-off + da_push
-        bt_c @ CName.settable == if CStore.local elif bt_own_set @ if CStore.own else CStore.byte end
+        bt_c@ CName.settable == if CStore.local elif bt_own_set @ if CStore.own else CStore.byte end
         da_push bt_stores!
     end
 end
@@ -517,7 +517,7 @@ word bt-code
         i ";" tok= if while 0 bt-top BtBlock.definition == do bt-pop bt-finish end i 1 + ret end
         i "elif" tok= if 1 bt-elif i 1 + ret end
         i "c!" tok= if i bt-store i 1 + ret end
-        i "c" tok= if bt_c @ CName.nothing == if 1 bt_free+! end i 1 + ret end
+        i "c" tok= if bt_c@ CName.nothing == if 1 bt_free+! end i 1 + ret end
         i bt-sets-letter? if 1 bt_free+! i 1 + ret end
         i lt-quote? if i bt-quotation ret end
         i "(" tok= if BtBlock.paren bt-push i 1 + ret end
@@ -525,7 +525,7 @@ word bt-code
         i "in" tok= if i bt-library-names i 1 + ret end
         i "=>" tok= if i bt-arm i 1 + ret end
         od_on @ if i od-token if i 1 + ret end end
-        bt_openers @ i tok-text smap_contains? if i bt-named? not if i bt-block ret end end
+        bt_openers@ i tok-text smap_contains? if i bt-named? not if i bt-block ret end end
         i 1 +
     end
 end
@@ -623,7 +623,7 @@ word bt-text
                                 [-1] =>
                                     bt_own_set @ if 0
                                     elif from p bt-let-before? if 0
-                                    elif bt_c @ CName.settable == bt_part @ not and if p BT_WHY_PROSE undecided 0
+                                    elif bt_c@ CName.settable == bt_part @ not and if p BT_WHY_PROSE undecided 0
                                     else 1 end
                                 [_] => 0
                             end
@@ -669,7 +669,7 @@ word bt-gap
         cur_text @ from + to from - '#' index_of_byte let k in
             k 0 < if ret end
             from 0 > and-if cur_text @ from + k 10 index_of_byte 0 < end if
-                bt_trails @ bt_base @ from k + + da_push bt_trails!
+                bt_trails@ bt_base @ from k + + da_push bt_trails!
             end
             bt_part @ not if bt_base @ from + bt_base @ to + " in a comment" bt-text end
         end
@@ -727,7 +727,7 @@ end
 [*, text:ptr, len:int, base:any | part:int] -> [*]
 word bt-inner
     let t tn base part in
-        cur_text @ cur_text_n @ cur_toks @ cur_lines @ bt_base @ bt_part @ bt_c @ bt_blocks @
+        cur_text @ cur_text_n @ cur_toks @ cur_lines@ bt_base @ bt_part @ bt_c@ bt_blocks @
         let ct cn ck cl cb cp cc bl in
             bt_names @ 16 da_new bt_names!
             bt_own_at @ bt_own_set @ bt_own_c @ bt_first @ bt_had @ bt_free @ bt_bad @ bt_def_off @
@@ -736,7 +736,7 @@ word bt-inner
                 CName.nothing bt_c! 16 da_new bt_blocks!
                 bt_stores @ da_len bt_first! 0 bt_had! 0 bt_free! 0 bt_bad! 0 bt_def_off!
                 lex bt-walk
-                cur_toks @ da_free cur_lines @ da_free bt_blocks @ da_free bt_names @ da_free na bt_names!
+                cur_toks @ da_free cur_lines@ da_free bt_blocks @ da_free bt_names @ da_free na bt_names!
                 ct cur_text! cn cur_text_n! ck cur_toks! cl cur_lines! cb bt_base! cp bt_part! cc bt_c! bl bt_blocks!
                 oa bt_own_at! os bt_own_set! oc bt_own_c! fi bt_first! ha bt_had! fr bt_free! ba bt_bad! de bt_def_off!
             end
@@ -786,7 +786,7 @@ word bt-stores-made
     bt_stores @ da_len 2 / for k in
         bt_stores @ k 2 * da_get bt_stores @ k 2 * 1 + da_get match
             [CStore.byte] => "c! -> u8!" "" bt-rename
-            [CStore.local] => bt_kept @ swap da_push bt_kept!
+            [CStore.local] => bt_kept@ swap da_push bt_kept!
             [_] => drop
         end
     end
@@ -797,8 +797,8 @@ end
 [*] -> [*]
 word bt-align
     nedits let n in
-        bt_trails @ da_len for k in
-            bt_trails @ k da_get let at in
+        bt_trails@ da_len for k in
+            bt_trails@ k da_get let at in
                 bt_file @ at + let p in
                     0 while dup at < and-if p over - 1 - u8@ ' ' == end do 1 + end
                     0
@@ -847,7 +847,7 @@ word bt-markdown
     end
 end
 
-global bt_said      # the first run's lines of the reports: a da of line numbers
+global bt_said:List(int)  # the first run's lines of the reports: their numbers
 
 # The numbers after each MARK in the text added to the list.
 [*, addr:ptr, len:int, mark:ptr, mark_len:int | lines:ptr] -> [* | lines:ptr]
@@ -894,8 +894,8 @@ word bt-suspect?
                 o while dup cur_text_n @ < and-if dup cur_text @ + 1 - u8@ '\n' == if dup bt-top-line? not else 1 end end do
                     dup cur_text @ + u8@ '\n' == if 1 to+! end 1 +
                 end drop
-                bt_said @ da_len for k in
-                    bt_said @ k da_get 1 - dup from >= swap to <= and if 1 ret end
+                bt_said@ da_len for k in
+                    bt_said@ k da_get 1 - dup from >= swap to <= and if 1 ret end
                 end
                 0
             end
@@ -909,7 +909,7 @@ end
 word bt-compiled
     apply let t tn ok in
         ok not if t tn str_free -1 ret end
-        in_reals @ cur_i @ strlist_get path_dir
+        in_reals@ cur_i @ strlist_get path_dir
         32 strbuf_new ".l2migrate-" strbuf_append getpid as int strbuf_append_int ".sl" strbuf_append strbuf_detach
         path_join let p pn in
             p pn t tn file_write if t tn str_free p pn str_free -1 ret end
@@ -917,7 +917,7 @@ word bt-compiled
             o_timeout @ 1000 * cmd_timeout
             dup cmd_capture let cmd oa on ea en code in
                 cmd cmd_free p pn unlink ignore
-                bt_said @ 0 == if ea en bt-said-lines bt_said! end
+                bt_said@ 0 == if ea en bt-said-lines bt_said! end
                 ea en "\nwarning" count_of ea en "warning" starts_with? + ea en "\nerror" count_of + ea en "error" starts_with? +
                 oa on str_free ea en str_free t tn str_free p pn str_free
             end
@@ -929,14 +929,14 @@ end
 # less to say then. (Of many only those in a definition it complains of.)
 [*] -> [*]
 word bt-meant
-    bt_kept @ da_len 0 == o_l2s @ 0 == or if ret end
+    bt_kept@ da_len 0 == o_l2s @ 0 == or if ret end
     0 bt_said!
     cur_edits @ 7 by-offset let ord in ord bt-compiled ord da_free end
     let was in
         was 1 < if ret end
-        bt_kept @ da_len for k in
-            bt_kept @ k da_get let o in
-                bt_kept @ da_len 4 > if o bt-suspect? not if continue end end
+        bt_kept@ da_len for k in
+            bt_kept@ k da_get let o in
+                bt_kept@ da_len 4 > if o bt-suspect? not if continue end end
                 o 1 "u8" "" edit
                 cur_edits @ 7 by-offset let ord in ord bt-compiled ord da_free end
                 let now in
@@ -959,7 +959,7 @@ word bt-own-openers
         i "word" tok= i ":asm" tok= or i 1 + tok-code? and if
             i 1 + tok-text let a n in
                 " for while begin with let match defer arena-scope if struct cstruct cunion " a n contains? not if
-                    lt_open @ a n smap_remove drop drop
+                    lt_open@ a n smap_remove drop drop
                 end
             end
         end
@@ -969,7 +969,7 @@ end
 # The rule bytes on the file being migrated.
 [*] -> [*]
 word bt-file
-    lt-known-openers "if" lt-open-add "enum" lt-open-add bt-own-openers cur-text lt-scan-openers lt_open @ bt_openers!
+    lt-known-openers "if" lt-open-add "enum" lt-open-add bt-own-openers cur-text lt-scan-openers lt_open@ bt_openers!
     cur_text @ bt_file! 0 bt_base! 0 bt_part! CName.nothing bt_c!
     16 da_new bt_blocks! 16 da_new bt_names! 64 da_new bt_stores! 64 da_new bt_trails! 16 da_new bt_kept!
     0 bt_first! 0 bt_had! 0 bt_free! 0 bt_bad! 0 bt_def_off!
@@ -981,6 +981,6 @@ word bt-file
         bt-stores-made bt-align
         p pn ".sl" ends_with? od_on @ not and if bt-meant end
     end
-    lt_open @ smap_free
-    bt_blocks @ da_free bt_names @ da_free bt_stores @ da_free bt_trails @ da_free bt_kept @ da_free
+    lt_open@ smap_free
+    bt_blocks @ da_free bt_names @ da_free bt_stores @ da_free bt_trails@ da_free bt_kept@ da_free
 end

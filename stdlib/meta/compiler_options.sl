@@ -13,6 +13,7 @@ word __options-what-is-built
         "output path: a.out, or libSTEM.so, libSTEM.a or STEM.o
 for --artifact shared, static and obj, or STEM.asm with
 --emit-asm; - writes the assembly to stdout" option_short
+        "the program (a.out)" option_everyday
         "-o OUTPUT
 The path of what is built.  Without it: a.out for a program, libSTEM.so
 for --artifact shared, libSTEM.a for static, STEM.o for obj and module,
@@ -25,6 +26,7 @@ examples:
         OPT_VALUE "KIND" option_value
         "exe shared static obj module" option_values
         "exe (default), shared, static, obj or module" option_short
+        "exe (default), shared, static, obj or module" option_everyday
         "--artifact {exe,shared,static,obj,module}
 What is built: exe, a program (the default); shared, a shared library
 (libSTEM.so); static, a static library (libSTEM.a); obj, an object file
@@ -84,6 +86,7 @@ examples:
     "-D" option_new
         OPT_VALUE "NAME" option_value
         "define NAME for ifdef/ifndef (repeatable)" option_short
+        "define NAME for ifdef/ifndef" option_everyday
         "-D NAME
 Defines NAME for `ifdef NAME ... endif` and `ifndef` (repeatable; also
 -DNAME).
@@ -93,6 +96,7 @@ examples:
     "-I --include" option_new
         OPT_VALUE "DIR" option_value
         "add an import search path (repeatable)" option_short
+        "look for imports in DIR too" option_everyday
         "-I DIR, --include DIR
 Adds DIR to where imports are looked for (repeatable, in order).  An
 `import NAME` is looked for in the importing file's directory, ., ./stdlib,
@@ -105,6 +109,7 @@ examples:
         OPT_VALUE "LIB" option_value
         "link a library: -l m, -l libfoo.so, or a path
 ('NAME|NAME2': the first one installed)" option_short
+        "link a library (-l m, -l libfoo.so)" option_everyday
         "static obj module"
             "an object or a static library is not linked" option_excludes
         "-l LIB
@@ -344,6 +349,7 @@ word __options-build-and-run
     "--run" option_new
         "run the program once built, with the arguments after --
 (l2s exits with its status)" option_short
+        "run the program once built, with the arguments after --" option_everyday
         "--emit-asm"
             "--emit-asm writes the assembly instead of a program" option_excludes
         "--emit-ir"
@@ -369,6 +375,7 @@ examples:
         "compile and run a build script (DIR/build.sl, FILE, else
 ./build.sl) in its directory, with the arguments after
 --" option_short
+        "run a build script (./build.sl)" option_everyday
         "-o --emit-asm --emit-ir --emit-tokens --run --dbg --artifact --watch --no-artifact --ct-run-main --script --leak-check --check"
             "--build builds the script into the cache and runs it" option_excludes
         "--build [DIR|FILE] [-- ARGS]
@@ -384,6 +391,7 @@ examples:
   %c --build examples/build_demo -- test -j 4" option_long
     "--script" option_new
         "--no-artifact --ct-run-main" option_short
+        "run it at once, without writing a program" option_everyday
         "shared static obj module"
             "--ct-run-main requires --artifact exe" option_refuses
         "--script
@@ -394,6 +402,7 @@ examples:
     "--watch" option_new
         "build, then build again each time a .sl file under the
 source's directory or an -I directory changes" option_short
+        "build again whenever a source file changes" option_everyday
         "--watch
 Builds, then builds again each time the source or an .sl file next to it
 (or under an -I directory) changes; Ctrl-C stops.  Refused with --check and
@@ -404,6 +413,7 @@ examples:
         "an interactive prompt (the source file, when one is
 given, loaded first): definitions and the values left on
 the stack stay between inputs (:help in it)" option_short
+        "an interactive prompt" option_everyday
         "-o --emit-asm --emit-ir --emit-tokens --run --dbg --artifact --watch --check --no-artifact --ct-run-main --script --leak-check"
             "--repl builds no program" option_excludes
         "--repl [SOURCE]
@@ -495,6 +505,7 @@ word __options-how-fast-it-gets
     "How fast it gets" options_heading
     "-O0" option_new
         "no optimizations" option_short
+        "no optimizations" option_everyday
         "-O0
 No optimizations: no folding, peephole, unrolling, inlining or assembly
 pass, as with --debug.  The last -O given counts.  Refused with
@@ -524,6 +535,7 @@ examples:
     "-O3" option_new
         "-O2, and words through the SSA form: values and locals
 in registers (the last -O given counts)" option_short
+        "the fastest code (-O1 and -O2 are between)" option_everyday
         "-O3
 -O2, and words compiled through an SSA form: stack values and `let`
 locals in registers, calls of words whose effect gives their cells
@@ -641,6 +653,7 @@ word __options-checked-while-compiling
     "Checked while compiling" options_heading
     "--check" option_new
         "validate the source: parse and compile, write nothing" option_short
+        "only look for mistakes, write nothing" option_everyday
         "-o --emit-asm --emit-ir --emit-tokens --ct-run-main --script --leak-check --watch"
             "--check builds and runs nothing" option_excludes
         "--no-stack-check"
@@ -663,6 +676,7 @@ examples:
   %c lib.sl --check" option_long
     "--lint" option_new
         "every warning and lint (as -W all)" option_short
+        "with every warning" option_everyday
         "--lint
 Turns on every warning and lint of l2s's own (as -W all): self-recursion,
 unreachable, idiom, exit-code, main-effect, unused, unused-import,
@@ -685,6 +699,7 @@ used after, maybe: a result that may be 0 or an error,
 used without a test, must-use, null-read, kinds,
 implicit-compile-only, skipped-else and local-hides-word
 are on by default)" option_short
+        "turn a warning on, or off with -W no-NAME" option_everyday
         "-W NAME
 Turns on a warning: redefine, or a lint: self-recursion, unreachable,
 idiom, exit-code, main-effect, unused, unused-import, syscall-names,
@@ -704,6 +719,7 @@ examples:
   %c app.sl -W all --Werror --no-artifact" option_long
     "--Werror" option_new
         "treat all warnings as errors" option_short
+        "warnings are errors" option_everyday
         "--Werror
 Warnings are errors: a compile with a warning fails (exit 1).
 examples:
@@ -747,6 +763,8 @@ word __options-checked-while-the-program-runs
     "--check-memory" option_new
         "guard and quarantine the allocators' blocks: report
 overruns, double frees and writes after a free" option_short
+        "stop at overruns, double frees and use after free
+(--check-memory=full: at every load and store)" option_everyday
         "--check-memory, --check-memory=full
 The blocks of halloc, salloc, blk_alloc and arena_alloc get guard bytes
 on both sides; a freed block is filled with 0xfd and kept from reuse for
@@ -783,6 +801,7 @@ examples:
   %c app.sl --check-memory=full --run" option_long
     "--check-threads" option_new
         "report data races and locks taken in different orders" option_short
+        "report data races" option_everyday
         "--check-threads, --check-threads=order
 For a program with threads (threads.sl): each access of memory that threads
 share is noted, with what orders the threads (mutexes, channels, atomics,
@@ -833,6 +852,7 @@ examples:
     "--check-overflow" option_new
         "stop at a signed + - * neg abs inc dec shl or +! whose
 result does not fit (not in words marked wrapping)" option_short
+        "stop where a number does not fit" option_everyday
         "--check-overflow
 The stdlib's signed arithmetic (+ - * neg abs inc dec shl sal +!) stops the
 program when the result does not fit in 64 bits: exit status 134, with the
@@ -881,6 +901,7 @@ examples:
 its callers; the program has a frame table and DWARF
 call frame information (.debug_frame: gdb, perf,
 valgrind) and a function per word (.debug_info)" option_short
+        "a crash tells its cause, its line and its callers" option_everyday
         "--crash-handler
 On a crash, the program prints what happened (the address read or written, a
 division by zero, a stack that ran over), the word and its line, the words
@@ -900,6 +921,7 @@ of each word's code, a function per word named as the
 word, and the call frame information gdb and perf unwind
 with), with no optimizations (as -O0), and turn on
 --stack-guard, --crash-handler and --check-dstack" option_short
+        "for a debugger, and checked while it runs" option_everyday
         "--debug
 Debug information: DWARF source lines for each word's code, a function per
 word named as the word, and the call frame information gdb and perf unwind
@@ -935,6 +957,7 @@ examples:
         "the program records the source lines it reaches in
 l2cov.out; OUTPUT.covmap lists them (tools/cov/main.sl, l2
 cov report it)" option_short
+        "which lines ran (l2 cov)" option_everyday
         "shared static obj module"
             "--coverage requires --artifact exe (a program's start maps the counters to l2cov.out)" option_refuses
         "--leak-check"
@@ -948,6 +971,7 @@ examples:
     "--profile" option_new
         "the program samples where it runs each millisecond of
 its CPU time to l2prof.out (tools/prof/main.sl reports it)" option_short
+        "where the program spends its time (l2 prof)" option_everyday
         "shared static obj module"
             "only a program (--artifact exe) is profiled" option_excludes
         "--leak-check"
@@ -986,6 +1010,7 @@ word __options-what-the-compiler-says
         "on stderr: 1 the steps' times and counts (-v alone), 2
 each definition and pass, 3 the ops emitted, 4 the
 passes' diffs; -vv to -vvvv are 2 to 4" option_short
+        "what the compiler does, and how long it takes" option_everyday
         "-v [LEVEL], --verbose LEVEL, -vv ... -vvvv
 How much the compiler says on stderr: 1, a summary and the timings (-v
 alone); 2, each definition and pass, and what dead-code elimination dropped;
@@ -1017,6 +1042,7 @@ examples:
         OPT_VALUE "CODE" option_value
         "print what a diagnostic code means (as in error[CODE])
 and exit" option_short
+        "what an error code means" option_everyday
         "--explain CODE
 Prints what a diagnostic code (as in error[CODE]) means and how to fix it,
 and exits; an unknown code names the closest one.
@@ -1342,17 +1368,25 @@ word __options-about-it
     "About it" options_heading
     "-h --help" option_new
         OPT_NONE "[OPTION]" option_value
-        "what the options do; with an option before or after it,
-all about that one" option_short
+        "the options of every day; with an option before or after
+it, all about that one" option_short
+        "these options; with an option, all about that one" option_everyday
         "-h, --help [OPTION]
-Prints the options and exits 0.  With another option on the command line
-(before or after it), prints that option's help instead: what it does,
-what it is used with, and examples.  --help wins over every other option;
-nothing is built.
+Prints the options used most and exits 0 (--help-all: all of them).  With
+another option on the command line (before or after it), prints that
+option's help instead: what it does, what it is used with, and examples.
+--help wins over every other option; nothing is built.
 examples:
   %c --help
   %c --help --check
   %c -O3 --help" option_long
+    "--help-all" option_new
+        "every option there is" option_short
+        "every option there is" option_everyday
+        "--help-all
+Prints every option with what it does, and exits 0.
+examples:
+  %c --help-all | less" option_long
     "--completion" option_new
         OPT_VALUE "SHELL" option_value
         "bash" option_values

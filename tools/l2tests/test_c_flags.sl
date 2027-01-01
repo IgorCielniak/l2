@@ -359,6 +359,10 @@ test "--help"
     # (no other option: one would be what --help is about)
     plain-compile "--help" cmd_arg run
     assert-ok
+    tout "\n" count_of 50 assert<
+    tout "--help-all" assert-contains
+    plain-compile "--help-all" cmd_arg run
+    assert-ok
     tout "usage: " "l2s" str_cat assert-contains
     # Every option it lists is one the compiler takes.
     "help.sl" "import stdlib.sl\nword main 0 end\n" write-scratch
@@ -370,7 +374,7 @@ test "--help"
             let o on in
                 # (--repl and --watch run until stopped)
                 o on "-h" streq o on "--help" streq or
-                o on "--repl" streq or o on "--watch" streq or not if
+                o on "--help-all" streq or o on "--repl" streq or o on "--watch" streq or not if
                     # In the scratch directory: an option taking a path
                     # writes "1" there.
                     scratch l2s-in 120000 cmd_timeout src srcn cmd_arg o on cmd_arg
@@ -500,8 +504,8 @@ test-each "values an option refuses"
     ( "--diagnostics-format;xml" 2 "[error] argument --diagnostics-format: invalid choice: 'xml' (choose from 'text', 'json', 'sarif')" )
     ( "--artifact;foo" 2 "[error] --artifact must be exe, shared, static, obj or module (got 'foo')" )
     ( "--stack-size;4100" 2 "[error] a stack size must be a multiple of 16 of at least 4096 (got 4100)" )
-    ( "--bogus" 2 "[error] unknown option: --bogus (l2s --help lists them)" )
-    ( "-Q" 2 "[error] unknown option: -Q (l2s --help lists them)" )
+    ( "--bogus" 2 "[error] unknown option: --bogus (l2s --help-all lists them)" )
+    ( "-Q" 2 "[error] unknown option: -Q (l2s --help-all lists them)" )
     ( "more.sl" 2 "[error] more than one input file" )
     let aa an st ma mn in
         "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch
@@ -714,7 +718,7 @@ end
 # name on the first line.
 @timeout 600000
 test "--help OPTION"
-    plain-compile "--help" cmd_arg run
+    plain-compile "--help-all" cmd_arg run
     tout help-options
     let sl in
         sl strlist_len for j in
@@ -736,7 +740,7 @@ test "--help OPTION"
     tout "-O3\n" assert-starts-with
     plain-compile "--help" cmd_arg "--frobnicate" cmd_arg run
     rc 2 assert=
-    terr "[error] --help: no option --frobnicate (--help lists them)" assert-contains
+    terr "[error] --help: no option --frobnicate (--help-all lists them)" assert-contains
 end
 
 # --check: what is checked without running, nothing written; warnings

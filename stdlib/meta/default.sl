@@ -80,7 +80,7 @@ end
 [* | args:List(str)] -> [* | bool]
 word default-help?
     let args:List(str) in
-        args before-dashes for i in args i strlist_get is? ["-h" | "--help"] if 1 ret end end
+        args before-dashes for i in args i strlist_get is? ["-h" | "--help" | "--help-all"] if 1 ret end end
         0
     end
 end
@@ -202,6 +202,7 @@ private
                         a n is? ["-h" | "--help"] if
                             help about 0 < and if i about! end
                             1 help!
+                        elif a n "--help-all" streq help not and if 2 help!
                         elif n 2 >= and-if a u8@ '-' == end if
                             about 0 < if i about! end
                             i 1 + args strlist_len < and-if a n args i 1 + strlist_get option_takes_next? end if 1 i+! end
@@ -213,10 +214,12 @@ private
                 32768 strbuf_new let sb in
                     about 0 < if
                         "usage: l2s [options] [SOURCE.sl] [-- program arguments]" puts
-                        sb options_help '\n' strbuf_append_char strbuf_str write_buf
+                        sb help 2 == if options_help_all '\n' strbuf_append_char
+                        else options_help "\nl2s --help-all lists the others, l2s --help OPTION tells all about one.\n" strbuf_append end
+                        strbuf_str write_buf
                     else
                         sb args about strlist_get "l2s" option_help not if
-                            drop "[error] --help: no option " ewrite_buf args about strlist_get ewrite_buf " (--help lists them)" eputs
+                            drop "[error] --help: no option " ewrite_buf args about strlist_get ewrite_buf " (--help-all lists them)" eputs
                             sb strbuf_free 2 ret
                         end
                         strbuf_str write_buf
@@ -251,7 +254,7 @@ private
             args before-dashes for i in
                 args i strlist_get let a n in
                     n 2 >= and-if a u8@ '-' == end and-if a n option_name option_removed? end if
-                        "[error] unknown option: " ewrite_buf a n ewrite_buf " (l2s --help lists them)" eputs 1 ret
+                        "[error] unknown option: " ewrite_buf a n ewrite_buf " (l2s --help-all lists them)" eputs 1 ret
                     end
                 end
             end

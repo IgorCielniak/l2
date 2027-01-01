@@ -1045,11 +1045,13 @@ test "--help of a metaprogram with options of its own"
     "--metaprogram ours.sl --help" meta-bare
     code 0 assert= out "\nOur project:\n  --server            the build for the servers\n  --name, -N NAME     what it is called\n  --color C\n\nWhat is built:\n  -o OUTPUT " assert-contains
     out "--no-gs" contains? 0 assert=
-    out "  --no-dce " assert-contains
+    out "  --no-dce " contains? 0 assert=
+    "--metaprogram ours.sl --help-all" meta-bare
+    code 0 assert= out "  --no-dce " assert-contains out "  --server  " assert-contains out "--no-gs" contains? 0 assert=
     "--metaprogram ours.sl --server --help" meta-bare
     code 0 assert= out "--server\n--help\n--server\nAs they want it: l2s app.sl --server\n" assert-str=
     "--metaprogram ours.sl a.sl --no-gs" meta-in
-    code 2 assert= err "[error] unknown option: --no-gs (l2s --help lists them)\n" assert-str=
+    code 2 assert= err "[error] unknown option: --no-gs (l2s --help-all lists them)\n" assert-str=
     "--metaprogram ours.sl a.sl --name" meta-in
     code 2 assert= err "[error] argument --name: expected one argument\n" assert-str=
     "--metaprogram ours.sl a.sl --server --debug" meta-in

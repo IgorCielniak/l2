@@ -352,9 +352,9 @@ A new corpus case with stack-effect warnings needs them recorded
 
 l2s's diagnostic tables (codes, help, `--explain`: `selfhost/l2s_base.sl`), the
 compile-time built-ins' effects (`selfhost/l2s_messages.sl`) and the table of
-its options (`stdlib/meta/compiler_options.sl`: which take a value, `--help` and `--help OPTION`) are
-edited by hand. The man pages come from `--help`: `./build.sh man` runs `tools/gen/man.sl`
-(`build/gen_man`), which writes l2s(1) from `selfhost/l2s --help` and l2(1) from
+its options (`stdlib/meta/compiler_options.sl`: which take a value, `--help`, `--help-all` and `--help OPTION`) are
+edited by hand. The man pages come from `--help-all`: `./build.sh man` runs `tools/gen/man.sl`
+(`build/gen_man`), which writes l2s(1) from `selfhost/l2s --help-all` and l2(1) from
 `build/l2 --help`.
 
 ## Migrating source for a change of the syntax

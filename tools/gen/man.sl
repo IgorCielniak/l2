@@ -152,7 +152,7 @@ word l2s-page
         "l2s compiles an L2 program (SOURCE.sl and what it imports) to an x86-64 Linux executable, a shared or static library, an object, or a module with its importable interface. It is written in L2 and compiles itself."
         roff-line
         ".SH OPTIONS" line
-        "selfhost/l2s" "--help" capture lines
+        "selfhost/l2s" "--help-all" capture lines
         let sb ls in
             # (each option: its spec in bold, then its description, the
             # rest of its first line and its continuation lines joined)

@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `l2s --help` lists the options of every day; `--help-all` lists all of them. A metaprogram's options are in both (`option_everyday` in [meta/options.sl](stdlib/meta/options.sl) puts one of the compiler's in the first).
+- libl2: a failed `eval` gives back its memory where a module it imported renames the library's words or changes the rewrite rules (`async_uring.sl`, `async_test.sl`, `sqlite/tables.sl`: up to 47 MB each time), and the words it renamed have their names again: after a failed import of `async_uring.sl` there was no `close`.
+- `-W unused-import` is fast in a program of many files, and passes by code that was made under the name of no file.
 - Fixed: `q( &v | ... match ... end )` was refused whatever its clauses; only a clause that names `v` is. A name twice before the `|` is told where it stands.
 - Fixed at -O3: code that nothing reaches, whose loops lead only to one another, could make the compiler recurse without end.
 - The words of compile-time code that did one job under several names are one word each (396 of them, now 359). A definition's words are all `ct-def-…` and take its handle or its name; a name without a definition is an error (`definition-unknown`), what is not there is nil, and there are no found flags or handles beside the result. See [docs/reference/compile_time_api.md](docs/reference/compile_time_api.md#definitions). The old names are gone:

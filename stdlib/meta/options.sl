@@ -21,7 +21,8 @@
 #   option_takes      whether a value comes after it
 #   option_name       the option an argument names (--NAME of --NAME=VALUE)
 #   options_refused   what is wrong with the options given together
-#   options_help      the text of --help
+#   options_help      the text of --help: the options of every day
+#   options_help_all  the text of --help-all
 #   option_help       the text of --help OPTION
 #   options_completion  what makes bash complete them
 #
@@ -60,7 +61,8 @@ struct OptionInfo
     field kind int          # OPT_*
     field arg str           # what the help calls its value ("": it takes none)
     field values str        # the values there are, a blank between them ("": any)
-    field short str         # the lines of --help
+    field short str         # the lines of --help-all
+    field everyday str      # those of --help ("": it is not in it)
     field long str          # the text of --help OPTION
     field title str         # the heading it is under
     field rules ptr         # its first OptionRule (0: none)
@@ -175,7 +177,7 @@ word option_new
     ready
     OptionInfo.size take let names:str o:OptionInfo in
         names cut-word 2drop look-up as OptionInfo let old:OptionInfo in old if 1 old.gone! end end
-        names o.names! OPT_NONE o.kind! "" o.arg! "" o.values! "" o.short! "" o.long!
+        names o.names! OPT_NONE o.kind! "" o.arg! "" o.values! "" o.short! "" o.everyday! "" o.long!
         title @ title_n @ o.title! 0 as ptr o.rules! 0 o.gone!
         o now!
         all @ o da_push all!
@@ -192,9 +194,14 @@ end
 [* | list:str] -> [*]
 word option_values now @ as OptionInfo let list:str o:OptionInfo in list o.values! end end
 
-# Its lines in --help.
+# Its lines in --help-all.
 [* | text:str] -> [*]
 word option_short now @ as OptionInfo let text:str o:OptionInfo in text o.short! end end
+
+# Its lines in --help, which has only the options that say this (and those of
+# a metaprogram).
+[* | text:str] -> [*]
+word option_everyday now @ as OptionInfo let text:str o:OptionInfo in text o.everyday! end end
 
 # What --help OPTION prints (%c in it is the program's name).
 [* | text:str] -> [*]
@@ -262,13 +269,13 @@ private
 
     const HELP_COLUMN 22
 
-    # An option's lines of the short help.
-    [*, sb:ptr | o:OptionInfo] -> [* | sb:ptr]
-    word put-short
-        let sb o:OptionInfo in
+    # An option's lines of the list, with that text.
+    [*, sb:ptr, o:OptionInfo | text:str] -> [* | sb:ptr]
+    word put-line
+        let sb o:OptionInfo text:str in
             sb strbuf_len let from in
                 sb "  " strbuf_append o put-names strbuf_len from - let wide in
-                    o.short@ wide let a n column in
+                    text wide let a n column in
                         n 0 == if sb '\n' strbuf_append_char drop end
                         while n 0 > do
                             a n cut-line n! a! let l ln in
@@ -414,19 +421,20 @@ word options_refused
 end
 
 private
-    # Those from one place to another, each under its heading.
-    [*, sb:ptr, from:int | to:int] -> [* | sb:ptr]
+    # Those from one place to another, each under its heading; or those of
+    # every day only.
+    [*, sb:ptr, from:int, to:int | everyday:bool] -> [* | sb:ptr]
     word put-options
-        let sb i to in
+        let sb i to everyday in
             "" let under:str in
                 while i to < do
                     i nth let o:OptionInfo in
-                        o.gone@ not if
+                        o.gone@ not everyday not o.everyday@ nip 0 > or and if
                             under o.title@ streq not if
                                 o.title@ under!
                                 sb '\n' strbuf_append_char under strbuf_append ":\n" strbuf_append drop
                             end
-                            sb o put-short drop
+                            sb o everyday if o.everyday@ else o.short@ end put-line drop
                         end
                     end
                     1 i+!
@@ -440,10 +448,18 @@ end
 # The options, each under its heading, added to the text; those of a
 # metaprogram first.
 [* | sb:ptr] -> [* | sb:ptr]
+word options_help_all
+    ready
+    own_from @ all @ da_len 0 put-options
+    0 own_from @ 0 put-options
+end
+
+# Those of every day (option_everyday), and all of a metaprogram's.
+[* | sb:ptr] -> [* | sb:ptr]
 word options_help
     ready
-    own_from @ all @ da_len put-options
-    0 own_from @ put-options
+    own_from @ all @ da_len 0 put-options
+    0 own_from @ 1 put-options
 end
 
 # The text about the option an argument names, added to sb; false when there
@@ -454,7 +470,7 @@ word option_help
         name option_name option_find as OptionInfo let o:OptionInfo in
             o 0 == if sb 0 ret end
             # (nothing long said of it: the short lines)
-            o.long@ dup 0 == if 2drop sb o put-short 1 ret end
+            o.long@ dup 0 == if 2drop sb o o.short@ put-line 1 ret end
             let a n in
                 while n 0 > do
                     a n "%c" index_of let k in

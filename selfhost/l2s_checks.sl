@@ -252,6 +252,8 @@ word print-options
                     # (--help --help: --help's own help)
                     help about 0 == and if a about! end
                     1 help!
+                elif a n "--help-all" s= help 0 == and if
+                    2 help!
                 else
                     about 0 == if a about! end
                     a n option-name-len 0
@@ -281,7 +283,7 @@ word print-options
             end
             1 i+!
         end
-        help if about if about option-help end usage end
+        help if about if about option-help end help 2 == usage end
         vers if print-version 0 exit end
         comp if comp dup strlen completion-option end
         expl if expl dup strlen explain end
@@ -416,7 +418,7 @@ word unknown-option
         "unknown option: " tb-append a n tb-append
         a n option-near let b m in
             m if " (did you mean " tb-append b m tb-append "?)" tb-append
-            else cmd if " (l2 help options lists them)" else " (l2s --help lists them)" end tb-append end
+            else cmd if " (l2 help options lists them)" else " (l2s --help-all lists them)" end tb-append end
         end
         ct-tb s + ct-tb-n @ s - die-opt
     end
@@ -724,7 +726,7 @@ word long-option?
         a n "--emit-asm" s= if opt-asm 1 ! 1 ret end
         a n "--run" s= if opt-run 1 ! 1 ret end
         a n "--build" s= if opt-build 1 ! opt-run 1 ! 1 ret end
-        a n "--help" s= if usage end
+        a n "--help" s= if 0 usage end
         a n "--no-dce" s= if no-dce 1 ! 1 ret end
         a n "--live" s= if 1 opt-live! 1 ret end
         a n "--library-dce" s= if opt-libdce 1 ! 1 ret end

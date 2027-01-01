@@ -291,8 +291,8 @@ test "mistyped options"
     "--chek-memory=full" "unknown option: --chek-memory=full (did you mean --check-memory?)" refused
     "--emit-assm" "(did you mean --emit-asm?)" refused
     # (two as near)
-    "--dbug" "unknown option: --dbug (l2s --help lists them)" refused
-    "--no-such-thing" "unknown option: --no-such-thing (l2s --help lists them)" refused
+    "--dbug" "unknown option: --dbug (l2s --help-all lists them)" refused
+    "--no-such-thing" "unknown option: --no-such-thing (l2s --help-all lists them)" refused
 end
 
 # ---- A pointer read beside its own test (warning-null-read)

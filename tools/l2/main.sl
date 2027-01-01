@@ -2276,7 +2276,7 @@ end
 [*, args:ptr, cmd:ptr | cmd_len:int] -> [* | code:any]
 word say-help
     let args ca cn in
-        ca cn "options" streq if strlist_new "--help" strlist_push args append "" cmd-help-flag ret end
+        ca cn "options" streq if strlist_new args strlist_len if "--help" else "--help-all" end strlist_push args append "" cmd-help-flag ret end
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help lists them)" str_cat eputs 2 ret end

@@ -3,7 +3,7 @@
 What the options of the compiler do, and what is behind them. For how to use them step by
 step see the tutorials: [Finding bugs](tutorials/debugging.md) for the checks,
 [Performance](tutorials/performance.md) for the optimizer and the profiler, [Calling
-C](tutorials/calling_c.md) for libraries. `l2s --help` lists every option, and
+C](tutorials/calling_c.md) for libraries. `l2s --help` lists the options used most, `l2s --help-all` every one, and
 `l2s --help OPTION` says all about one.
 
 - [The command line](#the-command-line)

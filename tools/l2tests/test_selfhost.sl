@@ -1458,7 +1458,7 @@ test "build"
         rep-out "exit 0\n--- stdout\nhello\n" assert-str=
         w wn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "args.sl -o args --run -- one" args "it's" cmd_arg run
         rep-out "exit 5\n--- stdout\n[info] built args\none\nit's\n" assert-str=
-        root s1-in "--help" cmd_arg run
+        root s1-in "--help-all" cmd_arg run
         code 0 assert=
         out "--emit-asm" assert-contains
     end

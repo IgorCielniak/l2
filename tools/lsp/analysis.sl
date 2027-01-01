@@ -2945,7 +2945,7 @@ word __ll_usage
     "l2s in PATH); --root the L2 tree whose stdlib imports resolve in ($L2_ROOT," puts
     "else the one the program is in).  --stack prints the stack after each token" puts
     "of WORD; --defs the definitions the analysis of FILE finds.  -W turns a" puts
-    "warning or lint on (l2s --help lists them): -W repeated tells code that is" puts
+    "warning or lint on (l2s --help-all lists them): -W repeated tells code that is" puts
     "there several times, with a code action that makes it a word." puts
 end
 

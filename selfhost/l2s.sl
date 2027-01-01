@@ -429,7 +429,7 @@ word l2s-main
                     n 2 == if 5 take! end
                 elif a n "-Wl," starts_with? if
                 elif a n "-h" s= if
-                    usage
+                    0 usage
                 elif a n "-v" s= a n "-W" s= or if
                     # (-v alone: level 1; -v N when N is a number)
                     a n "-v" s= i verbose-value? not and if

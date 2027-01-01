@@ -68,14 +68,14 @@ struct DwSpan
 end
 
 global dw-row-at        # the output's first row not written
-global dw-vars          # the locals (a buffer of DwVar)
+global dw-vars:DwVar    # the locals (a buffer of DwVar)
 global dw-vars-len
 global dw-vars-cap
-global dw-sets          # the sets of them (a buffer of DwSet)
+global dw-sets:DwSet    # the sets of them (a buffer of DwSet)
 global dw-sets-len
 global dw-sets-cap
 global dw-set           # the last %line's (an id, from 1; 0: none)
-global dw-spans         # the frame pass: the spans (a buffer of DwSpan),
+global dw-spans:DwSpan  # the frame pass: the spans (a buffer of DwSpan),
 global dw-spans-len
 global dw-spans-cap
 global dw-see-at        # the set the code is in, and the last span's
@@ -83,13 +83,13 @@ global dw-see-last
 global dw-span          # the output's first span not written
 sized_global dw-cfas 96  # two frames of the CFI (PfCfa)
 global dw-span-new      # a span starts at the code read
-global dw-ptr           # the expansions (a buffer of DwExp)
+global dw-ptr:DwExp     # the expansions (a buffer of DwExp)
 global dw-len
 global dw-cap
 global dw-now           # the expansion of the last %line (0: none)
 global dw-at            # the frame pass: the expansion the code is of,
 global dw-last          # that of the last row,
-global dw-rows          # and each row's (a buffer of DwRow)
+global dw-rows:DwRow    # and each row's (a buffer of DwRow)
 global dw-rows-len
 global dw-rows-cap
 global dw-out-file      # the line program's file and line (0: at its start)
@@ -104,7 +104,7 @@ global dw-paths-cap
 global dw-path-at       # the last one asked for
 
 [* | id:int] -> [* | q:DwExp]
-word dw-rec 1 - dw-ptr @ as DwExp swap DwExp.[] end
+word dw-rec 1 - dw-ptr@ swap DwExp.[] end
 
 # The file's path added to dw-paths, its \ and " escaped.
 [* | file:File] -> [*]
@@ -155,10 +155,10 @@ end
 # ---- The locals the code sees
 
 [* | i:int] -> [* | v:DwVar]
-word dw-var dw-vars @ as DwVar swap DwVar.[] end
+word dw-var dw-vars@ swap DwVar.[] end
 
 [* | id:int] -> [* | s:DwSet]
-word dw-set-rec 1 - dw-sets @ as DwSet swap DwSet.[] end
+word dw-set-rec 1 - dw-sets@ swap DwSet.[] end
 
 # The set's local of that name (0: none).
 [*, id:int, name:ptr | n:int] -> [* | v:DwVar]
@@ -189,7 +189,7 @@ word dw-see
         dw-set @ a n dw-set-has?
         let old:DwVar in
             dw-vars DwVar.size oa-room
-            dw-vars @ dw-vars-len @ +
+            dw-vars@ dw-vars-len @ +
             let v:DwVar in
                 old if old.name@ else n halloc dup a n memmove end v.name!
                 n v.len! k v.kind! d v.out! c v.cell! t v.type!
@@ -318,7 +318,7 @@ word dw-seen
             again
         end
         dw-sets DwSet.size oa-room
-        dw-sets @ dw-sets-len @ +
+        dw-sets@ dw-sets-len @ +
         let q:DwSet in
             first q.first! dw-vars-len @ DwVar.size / first - q.count! dw-open-frames q.frames!
             q.count@ q.frames@ or 0 == if 0 ret end
@@ -490,7 +490,7 @@ word dw-id
         r.entry@ def-name-at dw-place r.trig@ dw-place
         let up da dn dl ca cn cl in
             dw-ptr DwExp.size oa-room
-            dw-ptr @ dw-len @ +
+            dw-ptr@ dw-len @ +
             let q:DwExp in
                 r q.region! up q.up! r.name@ q.name! r.name_len@ q.len!
                 da q.path! dn q.path_len! dl q.line!

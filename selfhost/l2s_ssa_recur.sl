@@ -320,8 +320,8 @@ word ir_loop_recursion
         g_ir_regmode @ g_ir_reg_out @ 1 == and g_ir_reg_xmm @ 0 == and emit_tail_calls @ 0 != and and-if
             b.order.len@ 0 > b.stack_calls@ 0 == and b.mem_locals@ 0 == and b.dynamic@ 0 == and
         end and-if b.order.data@ @ 0 == b.blocks@ IrBlock.params.len@ 0 == and end not if ret end
-        ir-step-def @ Definition.name@ let name in
-            name 0 == or-if ir-step-def @ rc_kept? end if ret end
+        ir-step-def@ Definition.name@ let name in
+            name 0 == or-if ir-step-def@ rc_kept? end if ret end
             1 size ir_calloc let r:IrRecur in
                 b r.b!
                 tx-begin "wr_" tx-append b.ctx@ name c-emit_word_label 2 + tx-cstr tx-string r.label!

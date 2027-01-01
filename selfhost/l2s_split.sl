@@ -12,7 +12,7 @@
 const SPLIT_WORDS 5000
 
 global split-pid        # the other, for the one that checks
-global split-told       # (Told) what was told before
+global split-told:Told  # what was told before
 
 # A processor is free: fewer threads run or wait for one now than there are
 # (/proc/loadavg's "running/all"; not there: as the processors say).
@@ -63,7 +63,7 @@ word split-begin
     0 split-as!
     split-wanted? not if ret end
     Told.size 8 + halloc dup split-told! check-mark
-    split-told @ Told.size +
+    split-told@ Told.size +
     let ends in
         ends 0x80000 syscall.pipe2 0 < if ret end
         syscall.fork
@@ -92,7 +92,7 @@ word split-decide
     split-as @ 2 != if ret end
     Told.size halloc dup check-mark
     let now in
-        now split-told @ Told.size memeq
+        now split-told@ Told.size memeq
         now hfree
     end
     0 let same status in

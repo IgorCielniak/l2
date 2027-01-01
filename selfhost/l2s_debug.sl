@@ -1499,7 +1499,7 @@ end
 global cfg-ops          # its ops (their addresses)
 global cfg-n
 global cfg-block        # the block each one is in
-global cfg-edges        # the edges (CfgEdge)
+global cfg-edges:CfgEdge  # the edges
 global cfg-ne
 
 # The text in an HTML label (& < > " escaped).
@@ -1647,7 +1647,7 @@ end
 word cfg-edge+
     let b ip lab in
         ip 0 >= ip cfg-n @ < and if
-            cfg-edges @ as CfgEdge cfg-ne @ CfgEdge.[]
+            cfg-edges@ cfg-ne @ CfgEdge.[]
             let g:CfgEdge in b g.from! cfg-block @ ip 8 * + @ g.to! lab g.label! end
             1 cfg-ne+!
         end
@@ -1901,8 +1901,8 @@ word tb-cfg-def
                     while i cfg-ne @ < do
                         i
                         let j in
-                            while j 0 > and-if cfg-edges @ as CfgEdge j 1 - CfgEdge.[] cfg-edges @ as CfgEdge j CfgEdge.[] cfg-edge> end do
-                                cfg-edges @ as CfgEdge j 1 - CfgEdge.[] cfg-edges @ as CfgEdge j CfgEdge.[] cfg-edge-swap
+                            while j 0 > and-if cfg-edges@ j 1 - CfgEdge.[] cfg-edges@ j CfgEdge.[] cfg-edge> end do
+                                cfg-edges@ j 1 - CfgEdge.[] cfg-edges@ j CfgEdge.[] cfg-edge-swap
                                 -1 j+!
                             end
                         end
@@ -1915,7 +1915,7 @@ word tb-cfg-def
                     0
                     let i in
                         while i cfg-ne @ < do
-                            cfg-edges @ as CfgEdge i CfgEdge.[]
+                            cfg-edges@ i CfgEdge.[]
                             let g:CfgEdge in
                                 g.label@ 4 == g.label@ 3 == g.to@ g.from@ <= and or if back g.to@ + 1 u8! end
                                 succ g.from@ + 1 u8!
@@ -1962,7 +1962,7 @@ word tb-cfg-def
                 0
                 let i in
                     while i cfg-ne @ < do
-                        cfg-edges @ as CfgEdge i CfgEdge.[]
+                        cfg-edges@ i CfgEdge.[]
                         let g:CfgEdge in
                             "        " tb-append e tb-cfg-name "_b" tb-append g.from@ tb-dec " -> " tb-append
                             e tb-cfg-name "_b" tb-append g.to@ tb-dec " [" tb-append
@@ -1972,7 +1972,7 @@ word tb-cfg-def
                     end
                 end
                 "    }\n" tb-append
-                pair hfree stk hfree lead hfree start hfree cfg-block @ hfree cfg-edges @ hfree
+                pair hfree stk hfree lead hfree start hfree cfg-block @ hfree cfg-edges@ hfree
             end
             cfg-ops @ hfree lns hfree vops hfree
         end

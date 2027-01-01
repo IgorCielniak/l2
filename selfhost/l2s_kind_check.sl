@@ -38,8 +38,9 @@ struct KindsAt
     field frame int
 end
 
-global kw-e             # the definition
-global kw-ops
+global kw-callee:Entry  # the word whose arguments are looked at
+global kw-e:Entry       # the definition
+global kw-ops:LogOp
 global kw-n
 global kw-sdep          # the depth at each op (a cell each)
 global kw-seen          # whether each op is reached (a byte each)
@@ -52,7 +53,7 @@ global kw-pc            # the op looked at
 global kw-limn          # the locals a test left none of their kind, and
 sized_global kw-lims 512 # each (Narrowed)
 global kw-fr            # the innermost frame (its number, 0: none)
-global kw-frs           # the frames (KindFrame), in the order the code enters them
+global kw-frs:KindFrame  # the frames, in the order the code enters them
 global kw-frn
 global kw-fwd           # by op: what the jumps to it left there (0: none)
 global kw-heads         # by op: a loop's head's kinds
@@ -71,7 +72,7 @@ struct KindWarning
     field u                 # (a word's address or quotation: the kind it gets)
 end
 
-global kw-w
+global kw-w:KindWarning
 global kw-wn
 global kw-wc
 global kw-wn0
@@ -81,13 +82,13 @@ word kw-warn
     let o what x y z in
         # (a text where a number belongs: said once for its two cells)
         what 23 == kw-wn @ kw-wn0 @ > and and-if
-            kw-w @ kw-wn @ 1 - KindWarning.[] let r:KindWarning in
+            kw-w@ kw-wn @ 1 - KindWarning.[] let r:KindWarning in
                 r.op@ o == r.what@ what == and r.x@ x == and r.y@ y == and r.z@ z == and
             end
         end if ret end
         kw-w kw-wn kw-wc KindWarning.size sr-room
-        kw-w @ kw-wn @ KindWarning.[]
-        let r:KindWarning in kw-e @ r.entry! o r.op! what r.what! x r.x! y r.y! z r.z! 0 r.u! end
+        kw-w@ kw-wn @ KindWarning.[]
+        let r:KindWarning in kw-e@ r.entry! o r.op! what r.what! x r.x! y r.y! z r.z! 0 r.u! end
         kw-wn kw-wn @ 1 + !
     end
 end
@@ -97,8 +98,8 @@ end
 word kw-unknown-kind
     kf-quiet @ if 2drop drop ret end
     # (in a checkpoint)
-    cp-now @ if ct-str let s in cp-now @ 14 0 s cp-warn end drop ret end
-    kw-e @
+    cp-now@ if ct-str let s in cp-now@ 14 0 s cp-warn end drop ret end
+    kw-e@
     let e a n was in
         kw-e e !
         0 0 a n 0 kw-warn
@@ -120,7 +121,7 @@ word kw@ kw-at dup if @ end end
 word kw! swap kw-at dup if swap ! else drop kw-widen end end
 
 [* | number:int] -> [* | frame:KindFrame]
-inline word kw-frame KindFrame.size * kw-frs @ + end
+inline word kw-frame KindFrame.size * kw-frs@ + end
 
 # Where the kind of a frame's cell is kept, from the kind of its address.
 [* | c:int] -> [* | cell:FrameCell]
@@ -511,7 +512,7 @@ end
 # What the called word's text says it does with memory (0: nothing is known, or it is no :asm).
 [*] -> [* | touch:AsmTouch|0]
 word kw-callee-touch
-    kw-callee @ let e:Entry in
+    kw-callee@ let e in
         e 0 == if 0 ret end
         # (a word that is one call only: another name of it)
         e.flags@ 16 band 0 == if
@@ -547,7 +548,7 @@ word kw-zero-given
         t 0 == if
             # (a struct's field at 0)
             i 0 == if
-                kw-callee @ let e:Entry in
+                kw-callee@ let e in
                     e 0 == if ret end
                     e.name@ e.name_len@ sw-read
                 end
@@ -596,7 +597,7 @@ end
 word kw-texts-left
     kw-textn @ 0 == if drop ret end
     let d in
-        kw-e @ let e:Entry in
+        kw-e@ let e in
             e fx-decl
             fd-hi @ fd-ho @ and if fd-out @ fd-in @ - d == else e.name@ e.name_len@ "main" s= not end if ret end
         end
@@ -1043,7 +1044,7 @@ word kw-named
                     v KC-ZERO band v 0xffffff band K-STR 1 16 shl bor == v KC-LIT band 0 != and or if o d v kw-plain end
                     d 2 - kw@ KC-ZERO band if o e kw-fills-none end
                 end
-                fv-n @ if o kw-e @ fv-op dup if a n d nd o fv-called 1 ret end drop end
+                fv-n @ if o kw-e@ fv-op dup if a n d nd o fv-called 1 ret end drop end
                 e kf-of
                 let sig in
                     sig 1 == if e d nd kw-unknown e d nd ko-called
@@ -1110,7 +1111,7 @@ end
 [*, ins:int | depth:int] -> [*]
 word kw-left
     let nin d in
-        kw-e @ lw-rec Def.effect@ 0 == nin d + dup 1 < swap 8 > or or ef-left-of @ kw-e @ == or if ret end
+        kw-e@ lw-rec Def.effect@ 0 == nin d + dup 1 < swap 8 > or or ef-left-of @ kw-e@ == or if ret end
         0 ct-tb-n @
         let known s in
             "[*" tb-append
@@ -1119,7 +1120,7 @@ word kw-left
                 i nin - kw@ kc-part-id let k in k if 1 known! k kd-name else "any" end tb-append end
             end
             ']' tb-byte
-            known if s tb-take ef-left-text! kw-e @ ef-left-of! nin d + ef-left-n! else ct-tb-n s ! end
+            known if s tb-take ef-left-text! kw-e@ ef-left-of! nin d + ef-left-n! else ct-tb-n s ! end
         end
     end
 end
@@ -1130,7 +1131,7 @@ word kw-returns
     let o d in
         d ko-note
         d kw-texts-left
-        kw-e @ kf-of
+        kw-e@ kf-of
         let s:Sig in
             s 100 < if ret end
             s.ins@ SIG-TAIL band if ret end
@@ -1148,7 +1149,7 @@ word kw-returns
                             dup if dup kd-cells else 1 end
                             let k w in
                                 k 0 == if
-                                    c.like@ 0 >= and-if kw-e @ lw-rec Def.effect@ and-if c kf-letter end end if
+                                    c.like@ 0 >= and-if kw-e@ lw-rec Def.effect@ and-if c kf-letter end end if
                                         d nout - i + kw@
                                         let v in v kc-id if o 27 c v 0 kw-warn end end
                                     end
@@ -1173,9 +1174,8 @@ end
 # type, `field cells (a int int -> a)`.  Nothing written: nothing is checked.  With `...` on both sides the code may use the
 # cells below too: only how many cells it takes or leaves is compared.
 
-global kq-all
-global kw-callee        # the word whose arguments are looked at
-global cp-now           # the checkpoint whose items are read (0: none)
+global kq-all:CodeEffect
+global cp-now:Checkpoint  # the checkpoint whose items are read (0: none)
 
 # Past the blanks from i on.
 [*, addr:ptr, n:int | i:int] -> [* | i:int]
@@ -1278,9 +1278,9 @@ word kq-field-code
         let s in
             "[* | code:" tb-append f.type@ f.type_len@ tb-append "] -> [*]" tb-append
             s tb-take str-text ef-form nip
-            0 == ef-codes @ 0 == or if 0 0 ret end
+            0 == ef-codes@ 0 == or if 0 0 ret end
         end
-        ef-codes @ let g:GivenCode in g.text@ g.text_len@ end
+        ef-codes@ let g in g.text@ g.text_len@ end
     end
 end
 
@@ -1305,8 +1305,8 @@ word kq-make
         let a n f:FieldRec st in
             c.item@ e.name@ e.name_len@ sw-read if
                 drop
-                sw-f @ 0 == if 1 ret end
-                sw-f @ f! sw-s @ st!
+                sw-f@ 0 == if 1 ret end
+                sw-f@ f! sw-s @ st!
                 f.file@ kd-file!
                 f kq-field-code n! a!
                 n 0 == if 1 ret end
@@ -1321,7 +1321,7 @@ word kq-make
                 q CodeEffect.size 0 fill-bytes
                 e q.owner! f q.field! st q.struct! c kf-name q.name_len! q.name!
                 q a n kq-read 1 != if q hfree 1 ret end
-                kq-all @ q.next! q kq-all!
+                kq-all@ q.next! q kq-all!
                 # (told as it is written)
                 f if f.type@ q.text! f.type_len@ q.text_len!
                 else e c.item@ ef-code-of let g:GivenCode in g.src@ q.text! g.src_len@ q.text_len! end end
@@ -1340,7 +1340,7 @@ word kq-own
         s.ins@ 0xffffffff band for i in
             s i kf-cell
             let c:SigCell in
-                c.code@ 0 == if c.kind@ kc-id kd-code? if kw-e @ c kq-make c.code! end end
+                c.code@ 0 == if c.kind@ kc-id kd-code? if kw-e@ c kq-make c.code! end end
             end
         end
     end
@@ -1351,8 +1351,8 @@ end
 [*, op:LogOp, cell:SigCell | v:int] -> [*]
 word kw-code
     let o:LogOp c:SigCell v in
-        c.kind@ kc-id kd-code? not kw-callee @ 0 == or if ret end
-        c.code@ 0 == if kw-callee @ c kq-make c.code! end
+        c.kind@ kc-id kd-code? not kw-callee@ 0 == or if ret end
+        c.code@ 0 == if kw-callee@ c kq-make c.code! end
         c.code@ 1 == if ret end
         v kc-word
         let e:Entry in
@@ -1410,7 +1410,7 @@ word kq-give
                 end
             end
         end
-        kw-wn @ for i in kw-w @ i KindWarning.[] let w:KindWarning in w.entry@ e == if -1 w.what! end end end
+        kw-wn @ for i in kw-w@ i KindWarning.[] let w:KindWarning in w.entry@ e == if -1 w.what! end end end
         e fx-follow 2drop drop
     end
 end
@@ -1492,11 +1492,11 @@ word kw-tested-local
                 # (where it is not 0: the `if`'s own part, or the `else`)
                 way -1 == if slot from end_ kw-not-zero-in
                 elif way 1 == if
-                    kw-ops @ to 2 - LogOp.[] LogOp.kind@ 5 == if slot to 1 - to 2 - kw-target 1 - kw-not-zero-in end
+                    kw-ops@ to 2 - LogOp.[] LogOp.kind@ 5 == if slot to 1 - to 2 - kw-target 1 - kw-not-zero-in end
                 end
                 way 0 < if
                     # (the `else`: after the jump over it)
-                    kw-ops @ to 2 - LogOp.[] LogOp.kind@ 5 != if ret end
+                    kw-ops@ to 2 - LogOp.[] LogOp.kind@ 5 != if ret end
                     end_ from!
                     to 2 - kw-target 1 - end_!
                     way neg way!
@@ -1613,7 +1613,7 @@ word kw-op
             [14] => nd 1 - kd-literal kw! 1
             [10] =>
                 o fx-match-empty? or-if
-                    kw-ops @ kw-n @ pc 1 +
+                    kw-ops@ kw-n @ pc 1 +
                     let ops n p in
                         begin
                             pc p kw-jump
@@ -1638,7 +1638,7 @@ word kw-begin
         kf-tabn @ for i in kf-tab @ i 8 * + @ sig-free end
         kf-tab @ hfree
     end
-    kq-all @ let q:CodeEffect in
+    kq-all@ let q in
         while q do q.next@ q.sig@ hfree q hfree q! end
     end
     kq-all 0 !
@@ -1658,9 +1658,9 @@ word kd-walk
     neg kw-nin swap ! kw-end swap ! kw-lh swap ! kw-tgt swap ! kw-seen swap ! kw-sdep swap ! kw-n swap ! kw-ops swap ! kw-e swap !
     mz-on @ and-if fv-seeing @ not end if kw-nin @ mz-walk may-on @ if kw-nin @ may-walk end mz-only @ kd-off @ cp-n @ 0 == and or if ret end end
     # (the words a struct makes: right as they are)
-    kw-e @ sw-own? if ret end
+    kw-e@ sw-own? if ret end
     lint-on @ 1024 band and-if fv-seeing @ not end if su-walk end
-    kw-e @ kf-of dup 100 >= if dup kq-own @ 0xffffffff band else drop 0 end kw-nin @ max kw-nin swap !
+    kw-e@ kf-of dup 100 >= if dup kq-own @ 0xffffffff band else drop 0 end kw-nin @ max kw-nin swap !
     kw-wn0 kw-wn @ !
     kw-n @
     let n in
@@ -1673,9 +1673,9 @@ word kd-walk
             kw-heads kw-fwd @ n 1 + 8 * + !
             kw-frs kw-heads @ n 1 + 8 * + !
             # (frame 0 is none)
-            0 n for i in kw-ops @ i LogOp.[] let o:LogOp in o.kind@ 3 == if o.n@ 12 > if o.a@ 12 "__let_enter_" s= if 1 + end end end end end
+            0 n for i in kw-ops@ i LogOp.[] let o:LogOp in o.kind@ 3 == if o.n@ 12 > if o.a@ 12 "__let_enter_" s= if 1 + end end end end end
             let frames in
-                kw-top kw-frs @ frames 1 + KindFrame.[] !
+                kw-top kw-frs@ frames 1 + KindFrame.[] !
                 p kw-top @ p - 0 fill-bytes
             end
         end
@@ -1698,7 +1698,7 @@ end
 # top argument that is to be code and that the op just before it makes.
 [*, entry:Entry, ops:LogOp | n:int] -> [*]
 word kw-beside
-    kw-e @
+    kw-e@
     let e ops n was in
         kw-e e !
         e if e kf-of dup 100 >= if kq-own else drop end end
@@ -1765,24 +1765,24 @@ end
 word kw-ops-round
     kw-frn 0 ! kw-fr 0 ! kw-limn 0 !
     kw-st @ 512 0 fill-bytes
-    kw-e @ kf-of
+    kw-e@ kf-of
     let s in
         s 100 >= if s @ 0xffffffff band let n in n for i in i n - s i kf-cell SigCell.kind@ kw! end end end
     end
     kx-on @ if kx-start end
     ko-start
-    kw-ops @ lg-buf - kw-note-from
+    kw-ops@ lg-buf - kw-note-from
     1
     let nt live in
         kw-n @ 1 + for pc in
-            kw-ops @ pc LogOp.[]
+            kw-ops@ pc LogOp.[]
             let o:LogOp in
                 cp-from 0 !
-                while nt kd-ntn @ < and-if kd-nt @ nt KindNote.[] KindNote.pos@ o lg-buf - <= end do
-                    kd-nt @ nt KindNote.[]
+                while nt kd-ntn @ < and-if kd-nt@ nt KindNote.[] KindNote.pos@ o lg-buf - <= end do
+                    kd-nt@ nt KindNote.[]
                     # (one at its end is before the next one's first op too)
                     let t:KindNote in
-                        live t.what@ 4 / as Entry kw-e @ == and if
+                        live t.what@ 4 / as Entry kw-e@ == and if
                             # (an `as` changes the cells the checkpoints after it see)
                             cp-any @ t.what@ 3 band 2 == and t.name@ and if pc pc kw-depth-at t.name@ cp-check end
                             t o pc kw-depth-at kw-note
@@ -1830,7 +1830,7 @@ word kw-note-from
     let at lo hi in
         while lo hi < do
             lo hi + 2 /
-            let mid in kd-nt @ mid KindNote.[] KindNote.pos@ at < if mid 1 + lo! else mid hi! end end
+            let mid in kd-nt@ mid KindNote.[] KindNote.pos@ at < if mid 1 + lo! else mid hi! end end
         end
         lo
     end
@@ -1845,12 +1845,12 @@ word kq-settle
     0
     let i in
         while i kw-wn @ < do
-            kw-w @ i KindWarning.[] KindWarning.what@ 16 == if
-                kw-w @ i KindWarning.[] let w:KindWarning in w.y@ w.z@ end
+            kw-w@ i KindWarning.[] KindWarning.what@ 16 == if
+                kw-w@ i KindWarning.[] let w:KindWarning in w.y@ w.z@ end
                 kq-compare
                 let what cell kind in
                     # (the list may have moved: a definition was followed)
-                    kw-w @ i KindWarning.[]
+                    kw-w@ i KindWarning.[]
                     let w:KindWarning in
                         what w.what! cell w.x! kind w.u!
                         what -1 == w.y@ kc-quote? and if w.y@ kc-word w.y@ kc-captured w.z@ as CodeEffect kq-give end
@@ -2449,7 +2449,7 @@ global kw-told          # the first definition warnings are told of (the prompt:
 word kw-report
     cp-unseen
     kq-settle
-    kw-wn @ 0 == ef-errors @ 0 == and if ret end
+    kw-wn @ 0 == ef-errors@ 0 == and if ret end
     opt-werror @
     let was in
         mu-err @ if opt-werror 1 ! end
@@ -2460,13 +2460,13 @@ word kw-report
                 last ef-errors-after
                 let next in
                     kw-wn @ for i in
-                        kw-w @ i KindWarning.[] KindWarning.entry@
+                        kw-w@ i KindWarning.[] KindWarning.entry@
                         let e in e last > next 0 == e next < or and if e next! end end
                     end
                     next 0 == if break end
                     next ef-tell-of
                     kw-wn @ for i in
-                        kw-w @ i KindWarning.[]
+                        kw-w@ i KindWarning.[]
                         let w:KindWarning in
                             w.entry@ next == w.what@ 0 >= and w kw-checkpoint? kd-off @ 0 == or and if
                                 ct-tb-n @
@@ -2507,14 +2507,14 @@ word cp-begin
     cp-n @ for i in
         i cp-at
         let r:Checkpoint in
-            r.own@ kw-e @ == if
+            r.own@ kw-e@ == if
                 cp-any 1 !
                 r cp-place
                 let f l c in
                     0
                     let pc in
                         while pc kw-n @ < do
-                            kw-ops @ pc LogOp.[]
+                            kw-ops@ pc LogOp.[]
                             let o:LogOp in
                                 o.file@ f == if
                                     o.line@ l > o.line@ l == o.col@ c > and or if break end
@@ -2534,7 +2534,7 @@ end
 # effect's inputs, or those it reads.
 [*] -> [* | n:int]
 word cp-inputs
-    kw-e @ fx-read
+    kw-e@ fx-read
     fx-ok @ and-if fx-in @ 0 >= end if fx-in @ else kw-nin @ end
 end
 
@@ -2589,7 +2589,7 @@ word cp-check
         cp-n @ for i in
             i cp-at
             let r:Checkpoint in
-                r.own@ kw-e @ == r.op@ pc 1 + == and
+                r.own@ kw-e@ == r.op@ pc 1 + == and
                 and-if r cp-from @ cp-before? not to 0 == r to cp-before? or and end if
                     1 r.seen!
                     r cp-text
@@ -2622,7 +2622,7 @@ word cp-compare
                     r 12 have want 16 shl bor d have cp-stack cp-warn ret
                 end
                 r cp-now!
-                kw-top @ a n kw-e @ 0 kf-side
+                kw-top @ a n kw-e@ 0 kf-side
                 0 cp-now!
                 # (from the top one down; nth: the item, of the cells of a str the same)
                 0 0
@@ -2655,7 +2655,7 @@ word cp-cell
             k 0xffffff band at kw@ 0xffffff band == if ret end
             got k kc-part-id kc-fits? if ret end
             0 13 c kf-name k kc-part-id got kc-part-id 16 shl bor nth 32 shl bor item 48 shl bor kw-warn
-            kw-w @ kw-wn @ 1 - KindWarning.[] r KindWarning.u!
+            kw-w@ kw-wn @ 1 - KindWarning.[] r KindWarning.u!
         end
     end
 end

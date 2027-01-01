@@ -41,11 +41,11 @@ struct MaybeFact
 end
 global may-w                 # this walk is running
 global may-telling           # its state is settled: what is found is told
-global may-tab               # a MaybeFact of each entry
+global may-tab:MaybeFact     # a MaybeFact of each entry
 global may-hot               # a byte an entry: a result of it may be none (2), or none may (1)
 global may-casts             # a byte an op: the cells an `as` before it names
 global may-seen              # a byte a site: told
-global may-self              # the MaybeFact of the word followed
+global may-self:MaybeFact    # the MaybeFact of the word followed
 
 [*, name:ptr | n:int] -> [* | bool]
 word may-errno-name?
@@ -158,7 +158,7 @@ end
 [* | entry:Entry] -> [* | fact:MaybeFact]
 word may-fact
     let e in
-        may-tab @ e entry-no 8 * + let at in
+        may-tab@ e entry-no 8 * + let at in
             at @ dup if ret end drop
             MaybeFact.size halloc let f:MaybeFact in
                 f MaybeFact.size 0 fill-bytes at f !
@@ -204,7 +204,7 @@ word may-beside? let v in v mv-mem? and-if v mv-site mz-kind MB_BESIDE == end en
 # The site's other value is 0, no errno.
 [* | site:int] -> [* | bool]
 word may-zero?
-    mz-site @ swap MemSite.[] let r:MemSite in
+    mz-site@ swap MemSite.[] let r:MemSite in
         # (an input: an address or a number, as it is used)
         r.kind@ MB_TAKEN == if 1 ret end
         mz-ents @ r.a@ 8 * + @ may-fact MaybeFact.out0@ r.b@ shr 1 band
@@ -216,7 +216,7 @@ end
 word may-asks
     let v in
         v mv-mem? and-if v mv-site mz-kind MB_TAKEN == end if
-            1 mz-site @ v mv-site MemSite.[] MemSite.a@ shl may-self @ let m:MaybeFact in m.asked@ bor m.asked! end
+            1 mz-site@ v mv-site MemSite.[] MemSite.a@ shl may-self@ let m in m.asked@ bor m.asked! end
         end
     end
 end
@@ -229,9 +229,9 @@ word may-tested
             s mz-kind dup MB_MAYBE == swap MB_TAKEN == or if
                 mz-st @ s + u8@ MY_UN band if s MY_THERE mz-state! end
             elif s mz-kind MB_BESIDE == if
-                mz-site @ s MemSite.[] MemSite.a@ let call in
+                mz-site@ s MemSite.[] MemSite.a@ let call in
                     mz-nsites @ for i in
-                        mz-site @ i MemSite.[] let r:MemSite in
+                        mz-site@ i MemSite.[] let r:MemSite in
                             r.a@ call == r.kind@ MB_MAYBE == and if mz-st @ i + u8@ MY_UN band if i MY_THERE mz-state! end end
                         end
                     end
@@ -249,9 +249,9 @@ word may-note
         mz-st @ s + u8@ let st in st MY_UN band 0 != st MY_THERE MY_TOLD bor MY_NONE bor band MY_NONE == or not if ret end end
         s mz-kind MB_TAKEN == if
             may-telling @ how 8 band 0 == and if
-                1 mz-site @ s MemSite.[] MemSite.a@ shl let bit in
-                    how 1 band if may-self @ let m:MaybeFact in m.use0@ bit bor m.use0! end end
-                    how 4 band if may-self @ let m:MaybeFact in m.usee@ bit bor m.usee! end end
+                1 mz-site@ s MemSite.[] MemSite.a@ shl let bit in
+                    how 1 band if may-self@ let m in m.use0@ bit bor m.use0! end end
+                    how 4 band if may-self@ let m in m.usee@ bit bor m.usee! end end
                 end
             end
             s MY_TOLD mz-state! ret
@@ -269,13 +269,13 @@ end
 [*, site:int, how:int, what:int | state:int] -> [*]
 word may-tell
     let s how what st in
-        mz-site @ s MemSite.[] let r:MemSite in
-            mz-ops @ r.a@ LogOp.[] mz-ops @ mz-pc @ mz-n @ 1 - min LogOp.[] s may-zero? let from:LogOp o:LogOp zero in
-                mz-e @ mz-own? not may-on @ 2 band 0 == and if ret end
+        mz-site@ s MemSite.[] let r:MemSite in
+            mz-ops@ r.a@ LogOp.[] mz-ops@ mz-pc @ mz-n @ 1 - min LogOp.[] s may-zero? let from:LogOp o:LogOp zero in
+                mz-e@ mz-own? not may-on @ 2 band 0 == and if ret end
                 # (a test that crashes has told it)
-                mz-e @ "crash-tells" md-tagged? if ret end
+                mz-e@ "crash-tells" md-tagged? if ret end
                 # (an effect that is still a comment has no way to say that it returns such a one)
-                how 8 band 0 != may-on @ 4 band 0 == and may-self @ MaybeFact.anew@ not and if ret end
+                how 8 band 0 != may-on @ 4 band 0 == and may-self@ MaybeFact.anew@ not and if ret end
                 ct-tb-n @ let p in
                     may-on @ 4 band if
                         # (for counting: a line of fields)
@@ -286,15 +286,15 @@ word may-tell
                         o.file@ file-abs-path str-text tb-append ":" tb-append o.line@ tb-dec ":" tb-append o.col@ tb-dec "\t" tb-append
                         from.a@ from.n@ fx-source-name tb-append "\t" tb-append from.line@ tb-dec "\t" tb-append
                         how 8 band if "ret" elif o.kind@ 3 == if o.a@ o.n@ fx-source-name else "?" end tb-append
-                        "\t" tb-append mz-e @ Entry.name@ mz-e @ Entry.name_len@ fx-source-name tb-append
-                        "\t" tb-append may-self @ MaybeFact.anew@ tb-dec "\n" tb-append
+                        "\t" tb-append mz-e@ Entry.name@ mz-e@ Entry.name_len@ fx-source-name tb-append
+                        "\t" tb-append may-self@ MaybeFact.anew@ tb-dec "\n" tb-append
                         p tb-take str-text ewrite_buf ret
                     end
                     "`" tb-append from.a@ from.n@ fx-source-name tb-append "`" tb-append
                     from.line@ o.line@ != if " (line " tb-append from.line@ tb-dec ")" tb-append end
                     zero if " may leave 0 (nothing found)" else " may leave an error (a negative number)" end tb-append
                     how 8 band if
-                        ", and `" tb-append mz-e @ Entry.name@ mz-e @ Entry.name_len@ fx-source-name tb-append
+                        ", and `" tb-append mz-e@ Entry.name@ mz-e@ Entry.name_len@ fx-source-name tb-append
                         zero if "` returns it: write `T|0` in its effect, or test it before" else "` returns it: write `T|Err` in its effect, or test it before" end tb-append
                     else
                         " here: test it" tb-append
@@ -333,7 +333,7 @@ end
 # What the word returns, where its effect says that it is there.
 [*] -> [*]
 word may-returned
-    may-self @ let f:MaybeFact in
+    may-self@ let f in
         f.nin@ 0 < f.nout@ mz-nstk @ != or if ret end
         f.nout@ for j in
             mz-stk @ j 8 * + @ let v in
@@ -421,7 +421,7 @@ word may-plus
                     v mv-site mz-kind MB_TAKEN == if
                         # (address + number, or a number: only noted that it may be the last)
                         may-telling @ mz-st @ v mv-site + u8@ MY_UN band 0 != and v mv-off 0 == and if
-                            1 mz-site @ v mv-site MemSite.[] MemSite.a@ shl may-self @ let m:MaybeFact in m.usee@ bor m.usee! end
+                            1 mz-site@ v mv-site MemSite.[] MemSite.a@ shl may-self@ let m in m.usee@ bor m.usee! end
                         end
                     elif v mv-site may-zero? not if v mv-site 4 mz-pc @ may-note end
                 end
@@ -444,7 +444,7 @@ word may-paired?
         i 1 + mz-nin-args @ >= if 0 ret end
         mz-args @ i 1 + 8 * + @ let w in
             w may-beside? not if 0 ret end
-            mz-site @ w mv-site MemSite.[] MemSite.a@ mz-site @ v mv-site MemSite.[] MemSite.a@ ==
+            mz-site@ w mv-site MemSite.[] MemSite.a@ mz-site@ v mv-site MemSite.[] MemSite.a@ ==
         end
     end
 end
@@ -486,7 +486,7 @@ end
 
 # The word being followed.
 [* | entry:Entry] -> [* | bool]
-word may-e? mz-e @ == end
+word may-e? mz-e@ == end
 
 # The call's argument i, whose input wants what is there.
 [*, fact:MaybeFact, entry:Entry | i:int] -> [*]
@@ -629,7 +629,7 @@ word may-match
         pc 1 + let clause in
             begin
                 clause may-go
-                mz-ops @ mz-n @ clause fx-clause-next let next last in next clause! last if break end end
+                mz-ops@ mz-n @ clause fx-clause-next let next last in next clause! last if break end end
             again
             o.n@ 1 == if clause may-go end
         end
@@ -644,7 +644,7 @@ word may-op
         mz-nstk @ mz-nin @ mz-sdep @ pc 8 * + @ + != if MZ_DEPTH mz-fail ret end
         # (`as T`: the writer says that it is there)
         may-casts @ pc + u8@ mz-nstk @ min for i in i mz-top may-tested end
-        mz-ops @ pc LogOp.[] mz-tgt @ pc 8 * + @ let o:LogOp t in
+        mz-ops@ pc LogOp.[] mz-tgt @ pc 8 * + @ let o:LogOp t in
             o.kind@ match
                 [0 | 6 | 11 | 13] =>
                 [1] => o.a@ mv-num mz-push
@@ -682,7 +682,7 @@ end
 [*] -> [*]
 word may-begin
     may-on @ 0 == if ret end
-    may-tab @ if may-tab @ hfree end
+    may-tab@ if may-tab@ hfree end
     nwords @ 8 * halloc dup nwords @ 8 * 0 fill-bytes may-tab!
     may-hot @ if may-hot @ hfree end
     nwords @ 8 + halloc dup nwords @ 8 + 0 fill-bytes may-hot!
@@ -693,10 +693,10 @@ end
 [*] -> [*]
 word may-casts-of
     may-casts @ mz-n @ 0 fill-bytes
-    mz-ops @ lg-buf - let at in
+    mz-ops@ lg-buf - let at in
         at 0 < if ret end
         kd-ntn @ for i in
-            kd-nt @ i KindNote.[] let t:KindNote in
+            kd-nt@ i KindNote.[] let t:KindNote in
                 t.pos@ at >= t.pos@ at mz-n @ LogOp.size * + < and t.what@ 3 band 2 == and if
                     may-casts @ t.pos@ at - LogOp.size / + t.kind@ kd-cells 255 min u8!
                 end
@@ -749,8 +749,8 @@ word may-count-line
         k 0 == if ret end
         ct-tb-n @ let p in
             "MAYBE\t" tb-append a n tb-append "\t" tb-append k tb-dec "\t" tb-append
-            mz-e @ lw-rec let r:Def in r.file@ file-abs-path str-text tb-append ":" tb-append r.line@ tb-dec end "\t" tb-append
-            mz-e @ Entry.name@ mz-e @ Entry.name_len@ tb-append "\n" tb-append
+            mz-e@ lw-rec let r:Def in r.file@ file-abs-path str-text tb-append ":" tb-append r.line@ tb-dec end "\t" tb-append
+            mz-e@ Entry.name@ mz-e@ Entry.name_len@ tb-append "\n" tb-append
             p tb-take str-text ewrite_buf
         end
     end
@@ -762,7 +762,7 @@ word may-not-walked
     may-on @ 4 band 0 == if ret end
     0
     mz-n @ for i in
-        mz-ops @ i LogOp.[] let o:LogOp in
+        mz-ops@ i LogOp.[] let o:LogOp in
             o.kind@ 3 == if
                 o.a@ o.n@ fx-entry dup if may-fact let f:MaybeFact in f.out0@ f.oute@ bor if 1 + end end else drop end
             end
@@ -774,18 +774,18 @@ end
 # The definition kd-walk was given, after mz-walk.
 [* | nin:int] -> [*]
 word may-walk
-    kw-e @ if else drop ret end
-    kw-e @ mz-fact let nin f:MemFact in
+    kw-e@ if else drop ret end
+    kw-e@ mz-fact let nin f:MemFact in
         f 0 == if ret end
-        kw-e @ mz-e! kw-ops @ mz-ops! kw-n @ mz-n! kw-seen @ mz-seen! kw-tgt @ mz-tgt! kw-sdep @ mz-sdep! kw-end @ mz-end!
+        kw-e@ mz-e! kw-ops@ mz-ops! kw-n @ mz-n! kw-seen @ mz-seen! kw-tgt @ mz-tgt! kw-sdep @ mz-sdep! kw-end @ mz-end!
         nin f.nin@ max mz-nin!
         mz-n @ 0 == mz-nin @ 60 > or mz-n @ MZ_OPS > or if ret end
         mz-looked @ not if kw-ents @ mz-known! mz-look end
         0 mz-looked!
         # (nothing is told of a library's word, nor of one that calls none with such a result)
-        may-on @ 6 band 0 == and-if mz-e @ mz-own? not or-if may-any? not end end if ret end
-        kw-e @ may-fact may-self!
-        may-self @ MaybeFact.nin@ nin != may-any? not and if ret end
+        may-on @ 6 band 0 == and-if mz-e@ mz-own? not or-if may-any? not end end if ret end
+        kw-e@ may-fact may-self!
+        may-self@ MaybeFact.nin@ nin != may-any? not and if ret end
         0 mz-bad! 0 mz-nstk! 0 mz-nrs! 0 mz-nfr! 0 mz-ncells! 0 mz-nsites! 0 may-telling! 1 may-w!
         may-seen @ MZ_SITES 0 fill-bytes
         fx-sp @ fx-bsp @ let base big in
@@ -820,7 +820,7 @@ word may-walk
             mz-bad @ if
                 may-on @ 4 band if
                     ct-tb-n @ let p in
-                        "MAYBE\tX\t" tb-append mz-bad @ tb-dec "\t" tb-append kw-e @ Entry.name@ kw-e @ Entry.name_len@ tb-append "\n" tb-append
+                        "MAYBE\tX\t" tb-append mz-bad @ tb-dec "\t" tb-append kw-e@ Entry.name@ kw-e@ Entry.name_len@ tb-append "\n" tb-append
                         p tb-take str-text ewrite_buf
                     end
                 end
@@ -840,7 +840,7 @@ word may-walk
                     end
                 end
                 0 may-telling!
-                may-self @ let m:MaybeFact in m.nin@ mz-nin @ == if 1 m.walked! end end
+                may-self@ let m in m.nin@ mz-nin @ == if 1 m.walked! end end
                 may-on @ 4 band if
                     0 mz-nsites @ for i in i mz-kind MB_MAYBE == if 1 + end end "S" may-count-line
                 end

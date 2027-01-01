@@ -92,7 +92,7 @@ inline word IM-RUNS 0x2000000 end       # the ImageRuns
 [*] -> [* | int]
 inline word IM-ROOM 0x20000000 end
 
-global im-out               # an ImageOut
+global im-out:ImageOut      # an ImageOut
 global im-own               # l2s's .data and .bss, when they came from an image
 global im-own-end
 global im-tries             # how often l2s started again (im-again)
@@ -330,7 +330,7 @@ end
 # n bytes to the file, and into its sum.
 [*, a:ptr | n:int] -> [*]
 word im-put
-    im-out @
+    im-out@
     let a n o:ImageOut in
         a n o.sum@ im-hash o.sum!
         o.head.addr dup ImageHead.bytes@ n + ImageHead.bytes!
@@ -345,7 +345,7 @@ end
 
 [*] -> [*]
 word im-flush
-    im-out @
+    im-out@
     let o:ImageOut in o IM-BUF + o.n@ im-put 0 o.n! end
 end
 
@@ -353,7 +353,7 @@ end
 # something in it.
 [*, page:int | from:ptr] -> [*]
 word im-take
-    im-out @ dup ImageOut.head.addr
+    im-out@ dup ImageOut.head.addr
     let page from o:ImageOut h:ImageHead in
         o.n@ IM-BUF-SIZE == if im-flush end
         from o IM-BUF + o.n@ + o.low@ o.high@ im-page 0 == if ret end
@@ -365,7 +365,7 @@ word im-take
             else
                 page r.at! 4096 r.bytes!
                 1 h.nruns+!
-                r ImageRun.size 2 * + im-out @ - IM-ROOM > if 12 o.failed! 0 h.nruns! end
+                r ImageRun.size 2 * + im-out@ - IM-ROOM > if 12 o.failed! 0 h.nruns! end
             end
         end
     end
@@ -391,7 +391,7 @@ end
 # (its executable's), and what of l2s's own is only for its processes.
 [*] -> [*]
 word im-list-maps
-    im-out @ dup ImageOut.head.addr
+    im-out@ dup ImageOut.head.addr
     let o:ImageOut h:ImageHead in
         "/proc/self/maps\0" drop 0x80000 0 syscall.open
         o IM-TEXT + 0
@@ -424,7 +424,7 @@ word im-list-maps
                             pn 2 >= and-if pa 2 "[v" s= pa pn "[stack]" s= or end if continue end
                             from to pi-lists? if continue end
                             shared if
-                                0 im-out @ from >= im-out @ to < and or
+                                0 im-out@ as int from >= im-out@ as int to < and or
                                 o.head_page@ from >= o.head_page@ to < and or
                                 o.back_page@ from >= o.back_page@ to < and or
                                 if continue end
@@ -470,7 +470,7 @@ end
 # this process has some.
 [*, from:ptr, to:ptr | opened:bool] -> [* | ok:bool]
 word im-core
-    im-out @ IM-TEXT +
+    im-out@ IM-TEXT +
     let from to opened cells in
         while from to < do
             to from - 12 shr IM-TEXT-SIZE min
@@ -510,7 +510,7 @@ end
 # A mapping's pages, those the kernel has made.
 [* | m:ImageMap] -> [*]
 word im-map-pages
-    im-out @
+    im-out@
     let m:ImageMap o:ImageOut in
         m.at@ m.at@ m.bytes@ + m.prot@ 1 band
         let from to opened in
@@ -564,7 +564,7 @@ word im-map-pages
 end
 
 global rp-head    # shared: its child the session goes on in (0: the one it made last)
-global rp-back              # (a ReplBack)
+global rp-back:ReplBack
 
 # The memory an image is written with (0: none).
 [* | kind:int] -> [* | out:ImageOut]
@@ -572,24 +572,24 @@ word im-start
     0 IM-ROOM 3 0x4021 -1 0 syscall.mmap dup 0 < if 2drop 0 ret end
     im-out!
     let kind in
-        im-out @ dup ImageOut.head.addr
+        im-out@ dup ImageOut.head.addr
         let o:ImageOut h:ImageHead in
             IM-MAGIC h.magic! IM-VERSION h.version! kind h.kind! 4096 h.bytes!
             h im-open-fds
             "/proc/self/exe\0" drop o.exe.addr 4096 syscall.readlink 0 max o.exe_len!
             "/proc/self/pagemap\0" drop 0x80000 0 syscall.open o.pagemap!
             "/proc/self/mem\0" drop 0x80000 0 syscall.open o.mem!
-            rp-head @ o.head_page! rp-back @ o.back_page!
+            rp-head @ o.head_page! rp-back@ as int o.back_page!
             o.pagemap@ 0 < if 0 o.pagemap@ - o.failed! end
         end
     end
-    im-out @
+    im-out@
 end
 
 # This process's memory to the file, from base on.
 [*, fd:int | base:int] -> [* | errno:int]
 word im-write
-    im-out @ dup ImageOut.head.addr
+    im-out@ dup ImageOut.head.addr
     let fd base o:ImageOut h:ImageHead in
         fd o.fd!
         im-list-maps

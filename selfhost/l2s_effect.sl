@@ -14,13 +14,13 @@
 # `[*, dst:ptr, src:ptr | int] -> [*, ptr | int]`.
 
 import lang/short_circuit.sl
-global ef-pend                  # the effect read for the next definition (0: none)
-global ef-now                   # the one being read
+global ef-pend:Effect           # the effect read for the next definition (0: none)
+global ef-now:Effect            # the one being read
 global ef-p                     # where, and the text's end
 global ef-e
 global ef-names                 # an item without a name gets one (p and its number)
 global ef-soft                  # 1: an error is not told, 2: there was one
-global ef-codes                 # the code in the effect ef-form read
+global ef-codes:GivenCode       # the code in the effect ef-form read
 global ef-count                 # the items read, which name those without a name
 global ef-loose                 # 1: an item alone may be a name
 global ef-from                  # where the effect starts
@@ -139,7 +139,7 @@ word ef-code
                     m mn ef-mark-out
                     s g.item! t g.text! tn g.text_len!
                     from ef-p @ 1 + from - ef-one-line g.src_len! g.src!
-                    ef-now @ Effect.codes@ g.next! ef-now @ g Effect.codes!
+                    ef-now@ Effect.codes@ g.next! ef-now@ g Effect.codes!
                 end
             end
         end
@@ -307,13 +307,13 @@ word ef-item
                     let c2 in
                         c2 0 >= if
                             # (NAME:TYPE:REG)
-                            ef-now @ 1 Effect.regs!
+                            ef-now@ 1 Effect.regs!
                             t c2 ef-letter? if t u8@ t c2 + tn c2 - ef-letter-reg
                             else a c 1 + tb-append t c2 ef-type-text tb-append t c2 + tn c2 - tb-append end ret
                         end
                         t tn ad-reg -1 != if
                             # (TYPE:REG)
-                            ef-now @ 1 Effect.regs!
+                            ef-now@ 1 Effect.regs!
                             a c ef-letter? if a u8@ a c + n c - ef-letter-reg 
                             else 0 0 ef-name-out ':' tb-byte a c ef-type-text tb-append a c + n c - tb-append end ret
                         end
@@ -379,7 +379,7 @@ word ef-lives-in
                 ef-outs @ not if at 2 "[effect-invalid] `in` stands at what a word leaves, and names an input" ef-fail ret end
                 LivesIn.size ct-alloc let l:LivesIn in
                     item l.item! a l.name! n l.name_len!
-                    ef-now @ Effect.inside@ l.next! ef-now @ l Effect.inside!
+                    ef-now@ Effect.inside@ l.next! ef-now@ l Effect.inside!
                 end
             end
         end
@@ -677,16 +677,16 @@ end
 word compile-effect
     # (operands of an :asm word have names; most declare their registers)
     ef-asm-likely? ef-names! effect-read
-    ef-pend @ if
+    ef-pend@ if
         ef-names @ if
-            ef-pend @ Effect.regs@ 0 == ef-bare-asm? not and if 0 ef-names! 0 ef-pend! effect-read ret end
-            ef-pend @ Effect.regs@ if ret end
+            ef-pend@ Effect.regs@ 0 == ef-bare-asm? not and if 0 ef-names! 0 ef-pend! effect-read ret end
+            ef-pend@ Effect.regs@ if ret end
         end
-        ef-pend @ Effect.regs@
+        ef-pend@ Effect.regs@
         let regs in
             regs ef-bare-asm? or if
                 1 ef-names! 0 ef-pend! effect-read
-                ef-pend @ if ef-pend @ regs or-if ef-pend @ ef-cells-kept? end Effect.regs! end
+                ef-pend@ if ef-pend@ regs or-if ef-pend@ ef-cells-kept? end Effect.regs! end
             end
         end
     end
@@ -718,7 +718,7 @@ end
 # An error when an effect is followed by something else than a word.
 [*] -> [*]
 word ef-alone
-    ef-pend @
+    ef-pend@
     let e:Effect in
         e 0 == if ret end
         0 ef-pend!
@@ -730,13 +730,13 @@ end
 # The form of an effect in a text (0 0: it is none).
 [*, text:ptr | n:int] -> [*, form:ptr | n:int]
 word ef-form
-    ef-now @ Effect.size ct-alloc dup Effect.size 0 fill-bytes ef-now!
+    ef-now@ Effect.size ct-alloc dup Effect.size 0 fill-bytes ef-now!
     ct-tb-n @
     let a n now s in
         a ef-p! a n + ef-e! 0 ef-count! 0 ef-names! 1 ef-soft!
         ef-whole not if 2 ef-soft! end
         ef-soft @ 0 ef-soft!
-        ef-now @ Effect.codes@
+        ef-now@ Effect.codes@
         let codes:GivenCode in
             now ef-now!
             # (their items by where they are in the form)
@@ -752,7 +752,7 @@ end
 # `*, :int | name:ptr` (n -1: it is none).
 [*, text:ptr | n:int] -> [*, form:ptr | n:int]
 word ef-list-form
-    ef-now @ Effect.size ct-alloc dup Effect.size 0 fill-bytes ef-now!
+    ef-now@ Effect.size ct-alloc dup Effect.size 0 fill-bytes ef-now!
     ct-tb-n @
     let a n now s in
         a ef-p! a n + ef-e! 0 ef-count! 0 ef-names! 1 ef-soft!
@@ -973,13 +973,13 @@ end
 
 [*] -> [*]
 word effect-read
-    ef-pend @ if "[effect-invalid] two effects above one word" tok-fail ret end
+    ef-pend@ if "[effect-invalid] two effects above one word" tok-fail ret end
     # (compile-time memory: a failed eval gives it back)
     Effect.size ct-alloc dup Effect.size 0 fill-bytes ef-now!
     ef-token? if 0 else ef-line-length end dup if tok @ over ef-text-find else 0 end
     let n r:EffectText in
         r if
-            ef-now @
+            ef-now@
             let e:Effect in
                 e r ef-same
                 tok @ dup e.text! n + ef-p! src-end @ ef-e! n e.text_len! tok-line @ e.line! file @ e.file!
@@ -997,7 +997,7 @@ end
 word effect-read-new
     let line_n in
         tok @ ef-p! ef-token? if tok @ tok-len @ + else src-end @ end ef-e!
-        ef-now @
+        ef-now@
         let e:Effect in
             tok @ e.text! tok-line @ e.line! file @ e.file!
             line_n and-if ef-of-word @ end and-if file @ own-file? not end if
@@ -1042,7 +1042,7 @@ end
 
 [* | effect:Effect] -> [*]
 word ef-read-late
-    ef-now @ ef-names @ ef-kept @ dup 0 == if drop FxMemo.size halloc dup ef-kept! end
+    ef-now@ ef-names @ ef-kept@ dup 0 == if drop FxMemo.size halloc dup ef-kept! end
     let e:Effect now names kept:FxMemo in
         # (who asks may be at another effect)
         kept fx-save
@@ -1056,7 +1056,7 @@ word ef-read-late
         kept fx-load
     end
 end
-global ef-kept          # the cells fx-read sets, while ef-read-late reads
+global ef-kept:FxMemo   # the cells fx-read sets, while ef-read-late reads
 
 # The effect is as the one kept.
 [*, effect:Effect | rec:EffectText] -> [*]
@@ -1071,7 +1071,7 @@ end
 [*] -> [* | bool]
 word ef-passed?
     "[" tok= if ef-starts? else ef-token? end not if 0 ret end
-    ef-pend @
+    ef-pend@
     let was in
         0 ef-pend! 1 ef-names! effect-read was ef-pend!
         1
@@ -1137,17 +1137,17 @@ struct QuietFile
     field next QuietFile*
 end
 
-global ef-quiets
+global ef-quiets:QuietFile
 
 [* | file:File] -> [*]
 word ef-quiet-add
     QuietFile.size halloc
-    let f q:QuietFile in f q.file! ef-quiets @ q.next! q ef-quiets! end
+    let f q:QuietFile in f q.file! ef-quiets@ q.next! q ef-quiets! end
 end
 
 [* | file:File] -> [* | bool]
 word ef-quiet?
-    ef-quiets @
+    ef-quiets@
     let f q:QuietFile in
         while q do q.file@ f == if 1 ret end q.next@ q! end
         0
@@ -1210,13 +1210,13 @@ struct TypeSaid
 end
 
 const TYPES_SAID 256
-global ef-said              # so many of them, by the name (ef-missing: the kinds are all there then)
+global ef-said:TypeSaid     # so many of them, by the name (ef-missing: the kinds are all there then)
 
 # How many types the type of that name takes in brackets (0: none, or no type).
 [*, name:ptr | n:int] -> [* | n:int]
 word ef-takes
     let a n in
-        ef-said @ a u8@ 7 * a n + 1 - u8@ 31 * + n + TYPES_SAID 1 - band TypeSaid.[] let s:TypeSaid in
+        ef-said@ a u8@ 7 * a n + 1 - u8@ 31 * + n + TYPES_SAID 1 - band TypeSaid.[] let s:TypeSaid in
             s.name_len@ n == and-if s.file@ kd-file @ == end and-if s.name@ n a n s= end if s.takes@ ret end
             a s.name! n s.name_len! kd-file @ s.file!
             a n kd-file @ kd-resolve dup 0 > if kd-takes else drop 0 end
@@ -1325,8 +1325,8 @@ end
 [*] -> [*]
 word ef-missing
     ef-bare @ 0 == ef-miss @ 2 == and if ret end
-    ef-said @ 0 == if TYPES_SAID TypeSaid.size * halloc ef-said! end
-    ef-said @ TYPES_SAID TypeSaid.size * 0 fill-bytes
+    ef-said@ 0 == if TYPES_SAID TypeSaid.size * halloc ef-said! end
+    ef-said@ TYPES_SAID TypeSaid.size * 0 fill-bytes
     nfiles @ 1 + EffectGaps.size * halloc let gaps in
         gaps nfiles @ 1 + EffectGaps.size * 0 fill-bytes
         nfiles @ for i in
@@ -1380,7 +1380,7 @@ struct EffectError
 end
 
 global ef-later             # 1: ef-wrong keeps them
-global ef-errors
+global ef-errors:EffectError
 
 # An error at the effect above the word: its code does something else (side: 1
 # in what it takes, 2 in what it leaves, 0 in either).
@@ -1389,14 +1389,14 @@ word ef-wrong
     ef-later @ not if ef-tell ret end
     EffectError.size ct-alloc
     let e:Entry m mn side r:EffectError in
-        e r.entry! m r.msg! mn r.msg_len! side r.side! ef-errors @ r.next! r ef-errors!
+        e r.entry! m r.msg! mn r.msg_len! side r.side! ef-errors@ r.next! r ef-errors!
     end
 end
 
 # The first definition after that one with errors kept (0: none).
 [* | entry:Entry] -> [* | next:Entry]
 word ef-errors-after
-    0 ef-errors @
+    0 ef-errors@
     let last best r:EffectError in
         while r do
             r.entry@ last > best 0 == r.entry@ best < or and if r.entry@ best! end
@@ -1409,7 +1409,7 @@ end
 # The errors kept of the definition.
 [* | entry:Entry] -> [*]
 word ef-tell-of
-    ef-errors @
+    ef-errors@
     let e r:EffectError in
         while r do
             r.entry@ e == if e r.msg@ r.msg_len@ r.side@ ef-tell end
@@ -1679,12 +1679,12 @@ end
 # the kinds, which comes before the count is compared.
 global ef-left-of           # the word
 global ef-left-n            # how many cells
-global ef-left-text         # their types (a string)
+global ef-left-text:StrRec  # their types (a string)
 
 # The types of what it leaves (none: they are not known).
 [*, entry:Entry | cells:int] -> [*, types:ptr | n:int]
 word ef-left-types
-    ef-left-n @ == swap ef-left-of @ == and if ef-left-text @ str-text else "" end
+    ef-left-n @ == swap ef-left-of @ == and if ef-left-text@ str-text else "" end
 end
 
 # "2 cells".

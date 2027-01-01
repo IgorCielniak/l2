@@ -1553,12 +1553,12 @@ word ains-at
     dup ains-n @ < if ains-tab @ swap Text.[] Text.at@ else drop -1 end
 end
 
-global ow-tab   # the marks of the files' texts, by the text's address (64 OriginWalk)
+global ow-tab:OriginWalk  # the marks of the files' texts, by the text's address (64 OriginWalk)
 
 [* | text:ptr] -> [* | slot:OriginWalk]
 word ow-slot
-    ow-tab @ 0 == if 64 OriginWalk.size * zero-pages ow-tab! end
-    as int 0x9e3779b97f4a7c15 * 58 shr ow-tab @ swap OriginWalk.[]
+    ow-tab@ 0 == if 64 OriginWalk.size * zero-pages ow-tab! end
+    as int 0x9e3779b97f4a7c15 * 58 shr ow-tab@ swap OriginWalk.[]
 end
 
 # A file's text put at that address: the marks of one there before gone.

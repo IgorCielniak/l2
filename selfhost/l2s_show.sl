@@ -57,8 +57,8 @@ end
 [*] -> [*]
 word ko-start
     ko-tab @ 0 == if ret end
-    kw-e @ ko-at let at in at @ if at @ KoLeft.kinds@ hfree at @ hfree at 0 ! end end
-    kw-e @ ko-one @ != if ret end
+    kw-e@ ko-at let at in at @ if at @ KoLeft.kinds@ hfree at @ hfree at 0 ! end end
+    kw-e@ ko-one @ != if ret end
     kw-nin @ ko-n @ min for i in -1 i - ko-kinds @ ko-n @ 1 - i - 8 * + @ kw! end
 end
 
@@ -68,7 +68,7 @@ word ko-left
     let i count in
         i kw-nin @ - kw@ dup -1 == if drop 0 end 0xffffff band
         dup if ret end
-        kw-e @ kf-of let s:Sig in
+        kw-e@ kf-of let s:Sig in
             s 100 < if ret end
             s.ins@ kw-nin @ == s.outs@ count == and if drop s s.ins@ i + kf-cell SigCell.kind@ 0xffffff band end
         end
@@ -80,7 +80,7 @@ end
 [* | d:int] -> [*]
 word ko-note
     ko-tab @ 0 == if drop ret end
-    kw-nin @ + 0 max kw-e @ ko-at
+    kw-nin @ + 0 max kw-e@ ko-at
     let n at in
         at @ 0 == if
             KoLeft.size halloc as KoLeft dup at swap !

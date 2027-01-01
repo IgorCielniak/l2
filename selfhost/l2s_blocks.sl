@@ -320,7 +320,7 @@ global inl-on       # an inline word's body is read in place of its call
 global inl-end      # the label past the copy its ret goes to (0: no ret read yet)
 global inl-wd       # the let frames open around the copy
 global inl-dep      # how many copies are open, one in the other
-global inl-of       # the word whose copy is read (entry)
+global inl-of:Entry  # the word whose copy is read (entry)
 global exit-seq     # the error returns read in the definition, or in the copy
 const INL_MAX 10000 # the most
 
@@ -584,22 +584,22 @@ end
 # may when it calls one that may (so the link is kept wherever a throw
 # could pass, except.sl imported or not).
 
-global dfr-tab      # the open scopes' defers (Defer)
+global dfr-tab:Defer  # the open scopes' defers
 global dfr-cap
 global dfr-n
-global dsc-tab      # the open scopes (Scope)
+global dsc-tab:Scope  # the open scopes
 global dsc-n
 global dsc-word     # the definition's scope (ret leaves it and those in it)
-global dfr-tab8     # the 8 texts dfr-ahead? read last (DeferText)
+global dfr-tab8:DeferText  # the 8 texts dfr-ahead? read last
 global dfr-rr       # the one taken next
-global dfr-names    # the scan's names of let blocks (Text)
+global dfr-names:Text  # the scan's names of let blocks
 global dfr-nn
 global dfr-clear    # the last scan from a scope outside any found no defer from
 global dfr-clear-to # here to here, in the text
 global dfr-clear-in # that ends here
 global dfr-sstk     # the scan's blocks, a byte each: 1 a scope
 global dfr-force    # the next scope has a defer whatever its text
-global dfb-tab      # the defers' bodies to check (DeferBody)
+global dfb-tab:DeferBody  # the defers' bodies to check
 global dfb-n
 global dfb-cap
 global dfr-rep      # the text read is ct-scope-on-exit's tokens
@@ -672,19 +672,19 @@ end
 # none); a scan reads only what that does not cover.
 [*, cur:ptr | end:ptr] -> [* | bool]
 word dfr-kept-ahead?
-    dfr-tab8 @ 0 == if DeferText.size 8 * halloc dup DeferText.size 8 * 0 fill-bytes dfr-tab8! end
+    dfr-tab8@ 0 == if DeferText.size 8 * halloc dup DeferText.size 8 * 0 fill-bytes dfr-tab8! end
     # (a short one, an inline word's body: read each time, or many of them
     # would take the place of the long ones)
     2dup swap - 1024 < if over swap dup dfr-find 0 != nip ret end
     -1
     let c e k in
-        8 for dfr-tab8 @ r@ 1 - DeferText.[] DeferText.end@ e == if r@ 1 - k! end end
+        8 for dfr-tab8@ r@ 1 - DeferText.[] DeferText.end@ e == if r@ 1 - k! end end
         k 0 < if
             dfr-rr @ 1 + 7 band dfr-rr! dfr-rr @ k!
-            dfr-tab8 @ k DeferText.[]
+            dfr-tab8@ k DeferText.[]
             let t:DeferText in c t.from! e t.end! c e e dfr-find t.defer! t.defer@ 0 != ret end
         end
-        dfr-tab8 @ k DeferText.[]
+        dfr-tab8@ k DeferText.[]
         let t:DeferText in
             c t.from@ < if
                 c t.from@ e dfr-find
@@ -733,7 +733,7 @@ word dfr-name?
     let n in
         tok @ n locals nlocals @ find-in floor @ >= if 1 ret end
         dfr-nn @ for
-            dfr-names @ r@ 1 - Text.[]
+            dfr-names@ r@ 1 - Text.[]
             let e:Text in e.at@ e.len@ tok @ n s= if 1 ret end end
         end
         0
@@ -759,12 +759,12 @@ end
 # A let block's names read (to its in) and kept for dfr-name?.
 [*] -> [*]
 word dfr-scan-names
-    dfr-names @ 0 == if "dfr-names" grow-table dfr-names! end
+    dfr-names@ 0 == if "dfr-names" grow-table dfr-names! end
     begin
         token
         tok-len @ 0 == if ret end
         "in" tok= if ret end
-        dfr-names @ dfr-nn @ Text.[]
+        dfr-names@ dfr-nn @ Text.[]
         let e:Text in tok @ e.at! dfr-base e.len! end
         1 dfr-nn+!
     again
@@ -784,14 +784,14 @@ end
 # input stays where it is.
 [*] -> [*]
 word dfr-scan-index
-    dfr-names @ 0 == if "dfr-names" grow-table dfr-names! end
+    dfr-names@ 0 == if "dfr-names" grow-table dfr-names! end
     lex-keep
     token
     tok @ dfr-base
     let st at n in
         token
         "in" tok= if
-            dfr-names @ dfr-nn @ Text.[] let e:Text in at e.at! n e.len! end
+            dfr-names@ dfr-nn @ Text.[] let e:Text in at e.at! n e.len! end
             1 dfr-nn+!
         end
         st lex-back
@@ -869,10 +869,10 @@ word dfr-scan
 end
 
 [* | i:int] -> [* | s:Scope]
-word dsc-rec dsc-tab @ swap Scope.[] end
+word dsc-rec dsc-tab@ swap Scope.[] end
 
 [* | i:int] -> [* | r:Defer]
-word dfr-rec dfr-tab @ swap Defer.[] end
+word dfr-rec dfr-tab@ swap Defer.[] end
 
 # The address of cell k of the scope's frame (0 the chain's cell, 1 its
 # code, 2 its mask) pushed.
@@ -1063,7 +1063,7 @@ end
 [* | kind:int] -> [*]
 word dfr-scope-open
     let kind in
-        dsc-tab @ 0 == if 65536 Scope.size * halloc dsc-tab! end
+        dsc-tab@ 0 == if 65536 Scope.size * halloc dsc-tab! end
         dsc-n @ 65536 >= if "[parser-defer-invalid] blocks nested too deep (65536 at most)" fail-tok end
         dsc-n @ dsc-rec
         let s:Scope in
@@ -1184,8 +1184,8 @@ end
 word dfr-add
     let s:Scope cl in
         s.count@ 64 >= if "[parser-defer-invalid] more than 64 defers in one scope" fail-tok end
-        dfr-tab @ 0 == if 64 dfr-cap! 64 Defer.size * halloc dfr-tab! end
-        dfr-n @ dfr-cap @ >= if dfr-cap @ 2 * dfr-cap! dfr-tab @ dfr-cap @ Defer.size * hrealloc dfr-tab! end
+        dfr-tab@ 0 == if 64 dfr-cap! 64 Defer.size * halloc dfr-tab! end
+        dfr-n @ dfr-cap @ >= if dfr-cap @ 2 * dfr-cap! dfr-tab@ dfr-cap @ Defer.size * hrealloc dfr-tab! end
         dfr-n @ dfr-rec
         let r:Defer in
             cl not if r.at.addr lex-save end
@@ -1197,7 +1197,7 @@ word dfr-add
             cl 1 == if 0 else dfb-new end r.body!
             # (compile-time code's: at its word)
             cl 1 > emit-src @ and if
-                emit-src @ dfb-tab @ dfb-n @ 1 - DeferBody.[]
+                emit-src @ dfb-tab@ dfb-n @ 1 - DeferBody.[]
                 let o:WordRun b:DeferBody in
                     o.file@ b.file! o.line@ b.line! o.col@ b.col! o.len@ b.len!
                 end
@@ -1293,9 +1293,9 @@ end
 # The defer at the token's body to check (dfr-check-bodies), its number + 1.
 [*] -> [* | n:int]
 word dfb-new
-    dfb-tab @ 0 == if 64 dfb-cap! 64 DeferBody.size * halloc dfb-tab! end
-    dfb-n @ dfb-cap @ >= if dfb-cap @ 2 * dfb-cap! dfb-tab @ dfb-cap @ DeferBody.size * hrealloc dfb-tab! end
-    dfb-tab @ dfb-n @ DeferBody.[]
+    dfb-tab@ 0 == if 64 dfb-cap! 64 DeferBody.size * halloc dfb-tab! end
+    dfb-n @ dfb-cap @ >= if dfb-cap @ 2 * dfb-cap! dfb-tab@ dfb-cap @ DeferBody.size * hrealloc dfb-tab! end
+    dfb-tab@ dfb-n @ DeferBody.[]
     let b:DeferBody in
         -1 b.first! -1 b.end! file @ b.file! tok-at b.col! b.line! 5 b.len!
     end
@@ -1308,7 +1308,7 @@ end
 [*] -> [*]
 word dfr-check-bodies
     dfb-n @ for
-        dfb-tab @ dfb-n @ r@ - DeferBody.[]
+        dfb-tab@ dfb-n @ r@ - DeferBody.[]
         let b:DeferBody in
             b.first@ 0 >= b.end@ b.first@ > and if
                 0 lg-buf b.first@ + b.end@ b.first@ - LogOp.size / fx-follow-ops
@@ -1355,7 +1355,7 @@ word dfr-expand
         r.loops@ oli 1 dfr-loops
         blk-type 8 !
         # (its first place with ops logged: they are checked as [*] -> [*])
-        r.body@ dup if 1 - dfb-tab @ swap DeferBody.[] end
+        r.body@ dup if 1 - dfb-tab@ swap DeferBody.[] end
         let b:DeferBody in
             b if b.first@ 0 < b.first@ b.end@ == or lg-on @ and lg-mute @ 0 == and lg-full @ 0 == and not if 0 b! end end
             b if lg-n @ b.first! end
@@ -1380,7 +1380,7 @@ end
 [*, scope:Scope | all:int] -> [*]
 word dfr-run
     let s:Scope all in
-        s dsc-tab @ - Scope.size / 1 + dup dsc-n @ < if dsc-rec Scope.defers@ else drop dfr-n @ end
+        s dsc-tab@ - Scope.size / 1 + dup dsc-n @ < if dsc-rec Scope.defers@ else drop dfr-n @ end
         s.defers@
         let hi lo in
             hi lo > not if all not if s dfr-unlink end end
@@ -1563,7 +1563,7 @@ end
 # same ones.
 [*] -> [* | id:int]
 word err-exit-note
-    exit-seq @ inl-on @ if inl-of @ else cur-def @ end
+    exit-seq @ inl-on @ if inl-of@ else cur-def @ end
     let seq e in
         seq 1 + exit-seq!
         err-exits-n @ 0 == if err-exits-n 1 ! end
@@ -2060,14 +2060,14 @@ word unpush
     pushed -1 !
 end
 
-global il-names     # the labels the :asm bodies copied so far define (Text)
+global il-names:Text  # the labels the :asm bodies copied so far define
 global il-nn        # how many
 global il-ncap
 global il-copy      # the number of the last copy whose labels got names of their own
-global il-defs      # the labels of the body being copied, the same way
+global il-defs:Text  # the labels of the body being copied, the same way
 global il-dn
 global il-dcap
-global il-vars      # the names taken by copies (CopyName): a name code elsewhere can
+global il-vars:CopyName  # the names taken by copies: a name code elsewhere can
                     # write (LABEL, LABEL.LOCAL), the copy's for it
 global il-vn
 global il-vcap
@@ -2202,7 +2202,7 @@ end
 [*] -> [*]
 word il-note
     il-dn @ for i in
-        il-defs @ i Text.[] text-of
+        il-defs@ i Text.[] text-of
         # (copied: the body's text may go)
         let a n in n halloc let m in a m n copy-bytes m n il-names il-nn il-ncap il-add end end
     end
@@ -2215,13 +2215,13 @@ word il-note-vars
     ct-tb-n @ 0 0
     let s ga gn in
         il-dn @ for i in
-            il-defs @ i Text.[] text-of
+            il-defs@ i Text.[] text-of
             let a n in
                 a u8@ '.' != if a ga! n gn! end
                 gn if
                     il-vn @ il-vcap @ >= if
                         il-vcap @ 2 * 16 max il-vcap!
-                        il-vars @ if il-vars @ il-vcap @ CopyName.size * hrealloc else il-vcap @ CopyName.size * halloc end il-vars!
+                        il-vars@ if il-vars@ il-vcap @ CopyName.size * hrealloc else il-vcap @ CopyName.size * halloc end il-vars!
                     end
                     2 for k in
                         ga gn tb-append
@@ -2231,7 +2231,7 @@ word il-note-vars
                         let ta tn in
                             tn halloc let m in
                                 ta m tn copy-bytes
-                                il-vars @ il-vn @ CopyName.[] CopyName.name.addr k Text.[] dup m Text.at! tn Text.len!
+                                il-vars@ il-vn @ CopyName.[] CopyName.name.addr k Text.[] dup m Text.at! tn Text.len!
                             end
                         end
                     end
@@ -2248,7 +2248,7 @@ end
 word il-own
     2dup il-may-label? not if ret end
     2dup il-labels
-    0 il-dn @ for i in il-defs @ i Text.[] Text.at@ u8@ '.' != or end
+    0 il-dn @ for i in il-defs@ i Text.[] Text.at@ u8@ '.' != or end
     if il-fresh end
 end
 
@@ -2261,14 +2261,14 @@ word il-alias
     0
     let sel in
         il-vn @ for i in
-            il-vars @ i CopyName.[]
+            il-vars@ i CopyName.[]
             let v:CopyName in
                 v.name.addr text-of
                 let a n in
                     1 while dup n < and-if a over + u8@ '.' != end do 1 + end
                     n == if
-                        il-defs @ il-dn @ a n il-find not
-                        and-if il-defs @ il-dn @ v.copy.addr text-of il-find end sel!
+                        il-defs@ il-dn @ a n il-find not
+                        and-if il-defs@ il-dn @ v.copy.addr text-of il-find end sel!
                         sel if a n il-defs il-dn il-dcap il-add end
                     end
                     sel if a n put " equ " put v.copy.addr text-of say end
@@ -2284,11 +2284,11 @@ end
 word il-put-name
     let a n in
         a u8@ '$' == n 1 > and if a 1 tb-append 1 a+! -1 n+! end
-        il-defs @ il-dn @ a n il-find if a n tb-append "@" tb-append il-copy @ tb-dec ret end
+        il-defs@ il-dn @ a n il-find if a n tb-append "@" tb-append il-copy @ tb-dec ret end
         # (a dot past the first character)
         1 while dup n < and-if a over + u8@ '.' != end do 1 + end
         let k in
-            k n < and-if il-defs @ il-dn @ a k il-find end if
+            k n < and-if il-defs@ il-dn @ a k il-find end if
                 a k il-put-name a k + n k - il-put-name
             else a n tb-append end
         end
@@ -2305,7 +2305,7 @@ word il-fresh
     2dup il-labels
     il-dn @ 0 == if ret end
     0 il-dn @ for i in
-        il-names @ il-nn @ il-defs @ i Text.[] text-of il-find bor
+        il-names@ il-nn @ il-defs@ i Text.[] text-of il-find bor
     end
     not if
         il-note
@@ -2395,7 +2395,7 @@ word expand-inline-read
         tok-count @
         # (all in the frame: a cell more on the data stack for each copy open
         # is one that a long chain of inline words has no room for)
-        li-floor @ inl-on @ inl-end @ inl-wd @ inl-of @ exit-seq @ rw-snap @
+        li-floor @ inl-on @ inl-end @ inl-wd @ inl-of@ exit-seq @ rw-snap@
         let cix oc oe ol of ofl omf ocb orw olx oln olf otc olif oion oie oiw oio oes osn in
             1 inl-dep+!
             inl-dep @ INL_MAX > if
@@ -2801,7 +2801,7 @@ word end-help
         f 0 == if ret end
         f file-abs-path str-text let pa pn in
             end-noted @ for i in
-                end-notes @ i EndNote.[] let n:EndNote in
+                end-notes@ i EndNote.[] let n:EndNote in
                     pa pn n.line@ source-line let a an found in
                         found not if ret end
                         1 while dup an <= and-if a over + 1 - u8@ 33 < end do 1 + end
@@ -3110,8 +3110,8 @@ struct HidesPlace
 end
 
 global hw-seen      # NAME! -> its last HidesPlace (a smap, 0: none)
-global hw-first     # the places in the order of the source
-global hw-last
+global hw-first:HidesPlace  # the places in the order of the source
+global hw-last:HidesPlace
 
 # The file could mean the word: its own, a library's, for a file of the
 # program also another file's. (A library does not know the program's.)
@@ -3161,7 +3161,7 @@ word hides-word-check
             file @ p.file! line p.line! column p.column! tok-len @ p.name_len! 0 p.next!
             tok @ p HidesPlace.size + tok-len @ copy-bytes
             sm p HidesPlace.size + tok-len @ p smap_set drop
-            hw-last @ if hw-last @ p HidesPlace.next! else p hw-first! end
+            hw-last@ if hw-last@ p HidesPlace.next! else p hw-first! end
             p hw-last!
         end
     end
@@ -3214,7 +3214,7 @@ word hides-word-late
     hw-said @ if hw-said @ smap_free 0 hw-said! end
     hw-seen @ 0 == if ret end
     hw-seen @ smap_free 0 hw-seen!
-    hw-first @
+    hw-first@
     let p:HidesPlace in
         while p do
             p HidesPlace.size + p.name_len@
@@ -3842,8 +3842,8 @@ word end-note
     let f:BlockFrame in
         f.line@ dup 0 == swap tok-line @ == or if ret end
         "end" tok= end-noted @ END_NOTES < and not if ret end
-        end-notes @ 0 == if END_NOTES EndNote.size * halloc end-notes! end
-        end-notes @ end-noted @ EndNote.[] let n:EndNote in
+        end-notes@ 0 == if END_NOTES EndNote.size * halloc end-notes! end
+        end-notes@ end-noted @ EndNote.[] let n:EndNote in
             f.line@ n.line! f.col@ n.col! tok-line @ n.end_line! tok-column n.end_col!
         end
         end-noted @ 1 + end-noted!

@@ -301,7 +301,7 @@ end
 
 # The file kd-units looked at last, the number of units then, and where the first of
 # its units is and the last ends.
-global ku-file
+global ku-file:File
 global ku-n
 global ku-from
 global ku-to
@@ -310,7 +310,7 @@ global ku-to
 [* | file:File] -> [*]
 word kd-units
     let f:File in
-        ku-file @ f == ku-n @ ns-nunits @ == and if ret end
+        ku-file@ f == ku-n @ ns-nunits @ == and if ret end
         f ku-file! ns-nunits @ ku-n! 0 ku-from! 0 ku-to!
         ns-nunits @ for i in
             ns-units @ i Unit.[] let e:Unit in
@@ -788,7 +788,7 @@ struct KindNote
     field name_len int
 end
 
-global kd-nt
+global kd-nt:KindNote
 global kd-ntn
 global kd-ntc
 global kd-own           # the definition the log's ops are of now
@@ -800,7 +800,7 @@ word kd-note
     let what k cell a n in
         lg-on @ lg-mute @ 0 == and lg-n @ lg-guards >= and k 0 >= and not if ret end
         kd-nt kd-ntn kd-ntc KindNote.size sr-room
-        kd-nt @ kd-ntn @ KindNote.[]
+        kd-nt@ kd-ntn @ KindNote.[]
         let r:KindNote in
             lg-n @ r.pos! kd-own @ as int 4 * what + r.what! k r.kind! cell r.cell! a r.name! n r.name_len!
         end
@@ -812,7 +812,7 @@ end
 # The log's end was taken back: the notes past it go.
 [*] -> [*]
 word kd-notes-cut
-    while kd-ntn @ dup if 1 - kd-nt @ swap KindNote.[] KindNote.pos@ lg-n @ > end do kd-ntn kd-ntn @ 1 - ! end
+    while kd-ntn @ dup if 1 - kd-nt@ swap KindNote.[] KindNote.pos@ lg-n @ > end do kd-ntn kd-ntn @ 1 - ! end
 end
 
 # A let name's kind (the text after its ':' in the token): the cells the
@@ -1469,7 +1469,7 @@ struct GivenEffect
     field written_len int
 end
 
-global ks-tab           # by name: GivenEffects
+global ks-tab:GivenEffect  # by name: GivenEffects
 global ks-n
 global ks-tabc
 global ks-buckets       # 256 cells
@@ -1481,7 +1481,7 @@ word ks-find
     over over ks-bucket @
     let a n i in
         while i do
-            ks-tab @ i 1 - GivenEffect.[]
+            ks-tab@ i 1 - GivenEffect.[]
             let r:GivenEffect in
                 r.name@ r.name_len@ a n s= if r ret end
                 r.next@ i!
@@ -1505,7 +1505,7 @@ word ks-put
             t r.text! tn r.text_len! file @ r.file! 0 r.codes!
         end ret end drop
         ks-tab ks-n ks-tabc GivenEffect.size sr-room
-        ks-tab @ ks-n @ GivenEffect.[] a n ks-bucket
+        ks-tab@ ks-n @ GivenEffect.[] a n ks-bucket
         let r:GivenEffect b in
             a n c-copy r.name! n r.name_len! t r.text! tn r.text_len! b @ r.next!
             file @ r.file! 0 r.codes!
@@ -1521,7 +1521,7 @@ ifdef L2S_LIBRARY
 word ks-cut
     let n in
         while ks-n @ n > do
-            ks-tab @ ks-n @ 1 - GivenEffect.[]
+            ks-tab@ ks-n @ 1 - GivenEffect.[]
             let r:GivenEffect in r.name@ r.name_len@ ks-bucket r.next@ ! end
             ks-n ks-n @ 1 - !
         end
@@ -1572,7 +1572,7 @@ word b-def-set-kinds
             t tn 0 fx-line-from drop
             fx-ok @ 0 == if 0 cpush-int ret end
             a n t tn ks-put a n ks-find
-            let r:GivenEffect in ef-codes @ r.codes! w r.written! wn r.written_len! end
+            let r:GivenEffect in ef-codes@ r.codes! w r.written! wn r.written_len! end
             a n find-name
             let e:Entry in
                 e if
@@ -1580,7 +1580,7 @@ word b-def-set-kinds
                     # (what was known of it goes)
                     e fx-forget
                     e.flags@ 0xc00000000000 bnot band e.flags!
-                    e entry-no dup ft-tabc @ < if ft-tab @ swap FloatSig.[] 0 FloatSig.key! else drop end
+                    e entry-no dup ft-tabc @ < if ft-tab@ swap FloatSig.[] 0 FloatSig.key! else drop end
                     e.kind@ dup 1 == swap 4 == or if e ks-const end
                 end
             end
@@ -1855,7 +1855,7 @@ end
 [* | less:bool] -> [* | sig:any]
 word kf-global
     # (kf-quiet: a text being read, when the checks' table is not made)
-    sw-g @ global-store dup if kf-quiet @ if kf-build else kf-of end global-cell end let less from in
+    sw-g@ global-store dup if kf-quiet @ if kf-build else kf-of end global-cell end let less from in
         from 0 == if 1 ret end
         5 sig-new let s:Sig in
             less s.ins! less not s.outs!
@@ -1884,13 +1884,13 @@ word kf-field-sig
         [_] => 2 1
     end
     sw-op @ dup SW-GET == over SW-SET == or over SW-ELEM-GET == or swap SW-ELEM-SET == or
-    and-if sw-f @ FieldRec.access@ 9 == end
+    and-if sw-f@ FieldRec.access@ 9 == end
     let s:Sig nin nout two in
         two if nin sw-op @ dup SW-SET == swap SW-ELEM-SET == or if 1 + end nin! end
         nin s.ins! nout two if nout + end s.outs!
         s 0 kf-cell sw-s @ sr-kind "p" kf-put
         sw-op @ SW-ELEM >= if s 1 kf-cell K-INT "i" kf-put end
-        sw-f @
+        sw-f@
         let f:FieldRec in
             two if
                 s.ins@ s.outs@ + 1 -

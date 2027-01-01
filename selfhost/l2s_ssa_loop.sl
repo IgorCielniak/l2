@@ -90,11 +90,11 @@ struct LvLoop
     field nexts IntVec*
 end
 
-global g_lv
-global g_lv_ops         # an operation's text, its IrAsmRegs, in turns (an IntVec)
+global g_lv:LvLoop
+global g_lv_ops:IntVec  # an operation's text, its IrAsmRegs, in turns
 
 [*] -> [* | l:LvLoop]
-inline word lv g_lv @ as LvLoop end
+inline word lv g_lv@ end
 
 [* | v:int] -> [* | val:IrValue]
 word lv-val lv LvLoop.b@ IrBuilder.values.data@ swap IrValue.[] end
@@ -925,8 +925,8 @@ end
 [*, text:ptr, args:int | general:bool] -> [* | ra:IrAsmRegs]
 word lv-op
     let text args general in
-        g_lv_ops @ 0 == if ir_vec_new g_lv_ops! end
-        g_lv_ops @ as IntVec
+        g_lv_ops@ 0 == if ir_vec_new g_lv_ops! end
+        g_lv_ops@
         let ops:IntVec in
             ops.len@ 2 / for i in
                 ops.data@ i 16 * + dup @ text c-strcmp 0 == if 8 + @ as IrAsmRegs ret end drop
@@ -1504,7 +1504,7 @@ word lv-close
     lv LvLoop.cls@ c-free lv LvLoop.exact@ c-free lv LvLoop.step@ c-free lv LvLoop.root@ c-free
     lv LvLoop.sumop@ c-free lv LvLoop.checks@ c-free
     lv LvLoop.mems@ ir_vec_drop lv LvLoop.once@ ir_vec_drop
-    g_lv @ c-free
+    g_lv@ c-free
 end
 
 # The loop bi, when it can be done and has the rounds: how many go at once (0: it stays).

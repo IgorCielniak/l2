@@ -75,19 +75,19 @@ global cd-out
 global cd-pid       # l2s's process (a child of it does not stop)
 global cd-ibuf      # what came on IN, not yet a line taken
 global cd-ibuf-n
-global cd-points    # CdPoint records
+global cd-points:CdPoint  # CdPoint records
 global cd-npoints
-global cd-frames    # CdFrame records, by the depth of ct-cstack
-global cd-breaks    # CdBreak records
+global cd-frames:CdFrame  # CdFrame records, by the depth of ct-cstack
+global cd-breaks:CdBreak  # CdBreak records
 global cd-nbreaks
 global cd-mode      # how it goes on: 0 run, 1 step, 2 next, 3 finish, 4 stepi, 5 to pause, 6 start
 global cd-depth     # the words running at the last stop (0: in a text macro)
-global cd-macro     # the expansion being read there, when it was in one (InputFrame)
+global cd-macro:InputFrame  # the expansion being read there, when it was in one
 global cd-hook      # ... or in a token hook
 global cd-at-end    # ... or whether the outermost word was about to return
 global cd-errors    # it stops at errors
 global cd-ticks     # points passed since IN was looked at
-global cd-scope-last
+global cd-scope-last:CdScope
 global cd-xm-line   # the line of the text macro's token read last, and the
 global cd-xm-depth  # expansions it is in
 global cd-xm-tok    # its first token was told already
@@ -198,7 +198,7 @@ word cd-break-add
         n
         let c in
             while c 0 > and-if a c + 1 - u8@ dup '0' >= swap '9' <= and end do -1 c+! end
-            cd-breaks @ cd-nbreaks @ CdBreak.[]
+            cd-breaks@ cd-nbreaks @ CdBreak.[]
             let b:CdBreak in
                 num b.num!
                 # (NAME:3 is a line of the file NAME)
@@ -247,7 +247,7 @@ word cd-command
                 b m cd-number nip nip
                 let num in
                     cd-nbreaks @ for i in
-                        cd-breaks @ i CdBreak.[] let r:CdBreak in r.num@ num == if 0 r.num! end end
+                        cd-breaks@ i CdBreak.[] let r:CdBreak in r.num@ num == if 0 r.num! end end
                     end
                 end
                 0 ret
@@ -307,7 +307,7 @@ word cd-scope
                 p nf CtLoop.size * +
                 s -
                 let n in
-                    cd-scope-last @
+                    cd-scope-last@
                     let o:CdScope in
                         o and-if o.locals@ nl == o.loops@ nf == and end if
                             o n s n s= if s hfree o ret end
@@ -339,7 +339,7 @@ end
 word cd-point
     tok @ file @ tok-line @ cd-place cd-scope
     let f ln c sc in
-        cd-points @ cd-npoints @ CdPoint.[]
+        cd-points@ cd-npoints @ CdPoint.[]
         let p:CdPoint in
             cg-base @ cg-n @ CgOp.[] p.op! ct-cur-rec @ p.owner!
             f p.file! ln p.line! c p.col! 0 p.first! 0 p.last! 0 p.to! sc p.scope!
@@ -356,7 +356,7 @@ word cd-points-of
     0 0 0
     let r b from count room prev:CdPoint line:CdPoint in
         cd-npoints @ from - for i in
-            cd-points @ from i + CdPoint.[]
+            cd-points@ from i + CdPoint.[]
             let p:CdPoint in
                 p.owner@ r == if
                     p.op@ b - CgOp.size / p.to!
@@ -373,7 +373,7 @@ word cd-points-of
         end
         0 prev!
         cd-npoints @ from - for i in
-            cd-points @ from i + CdPoint.[]
+            cd-points@ from i + CdPoint.[]
             let p:CdPoint in
                 p.owner@ r == if
                     p.line@ p.from!
@@ -414,7 +414,7 @@ word cd-compile
                 n
                 let to in
                     cd-npoints @ from - for i in
-                        cd-points @ from i + CdPoint.[]
+                        cd-points@ from i + CdPoint.[]
                         let p:CdPoint in
                             p.owner@ r == if c d p from i + to cd-replace to! end
                         end
@@ -455,7 +455,7 @@ end
 # ---- Where it stops
 
 [* | depth:int] -> [* | frame:CdFrame]
-word cd-frame cd-frames @ swap CdFrame.[] end
+word cd-frame cd-frames@ swap CdFrame.[] end
 
 # The path ends with the one given, a whole name.
 [*, addr:ptr, n:int, tail:ptr | tail_n:int] -> [* | bool]
@@ -474,7 +474,7 @@ end
 word cd-break-at
     let f from ln a n in
         cd-nbreaks @ for i in
-            cd-breaks @ i CdBreak.[]
+            cd-breaks@ i CdBreak.[]
             let b:CdBreak in
                 b.num@ if
                     b.line@ if
@@ -494,7 +494,7 @@ end
 # Compile-time code is at a point of its body: the operation that goes on.
 [*, fp:ptr | point:int] -> [* | ip:int]
 word cd-at
-    cd-points @ swap CdPoint.[] cs-n @ cd-frame
+    cd-points@ swap CdPoint.[] cs-n @ cd-frame
     let fp p:CdPoint r:CdFrame in
         cs-n @ if cs-n @ 1 - 8 * ct-cstack + @ else 0 end r.entry!
         p r.point! fp r.fp! ct-rp @ r.rp!
@@ -531,9 +531,9 @@ word cd-steps?
         let n d in
             cd-mode @ match
                 [1] => p.first@ 0 !=
-                [2] => cd-macro @ if 0 else n d == p.first@ 0 != and end
+                [2] => cd-macro@ if 0 else n d == p.first@ 0 != and end
                     # (the outermost: where it returns)
-                [3] => cd-macro @ if 0 else n d == p.last@ and n cd-outer == and end
+                [3] => cd-macro@ if 0 else n d == p.last@ and n cd-outer == and end
                 [6] => p.first@ 0 != and-if cd-main? end ret
                 [_] => 1
             end
@@ -551,13 +551,13 @@ end
 # The word or the expansion stopped in last is done.
 [*] -> [* | bool]
 word cd-left?
-    cd-macro @ 0 == if cs-n @ cd-depth @ < ret end
+    cd-macro@ 0 == if cs-n @ cd-depth @ < ret end
     mdepth @
     let m in
         while m 47 shr 0 > do
             m 0x7fffffffffff band
             let f:InputFrame in
-                f cd-macro @ == if 0 ret end
+                f cd-macro@ == if 0 ret end
                 f.depth@ m!
             end
         end
@@ -634,7 +634,7 @@ word cd-token
                 cd-mode @ match
                     [0] => 0
                     [1] => new
-                    [2] => cd-left? f cd-macro @ == new and or
+                    [2] => cd-left? f cd-macro@ == new and or
                     [3] => cd-left?
                     [6] => 0
                     [_] => 1

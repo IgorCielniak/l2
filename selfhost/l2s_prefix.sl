@@ -101,7 +101,7 @@ global pi-condn             # defined, and how many were read
 global pi-tells             # the reasons are told (see pi-tell)
 global pi-dry               # -v: no image is used or written, only told of
 global pi-why               # why the last image tried does not hold (a C string)
-global pi-why-of            # and the file it names (0: none)
+global pi-why-of:StrRec     # and the file it names (0: none)
 global pi-raw               # its text's place as it was read,
 global pi-raw-end           # and its end,
 global pi-raw-room          # and the room's
@@ -114,10 +114,10 @@ global pi-lines             # it has too many ifdef, or a frontend
 global pi-asked             # its names are being read
 global pi-first             # the cells' values when the source was opened,
 global pi-kept              # and when the image was made
-global pi-log               # the log's entry there
+global pi-log:ReadToken     # the log's entry there
 global pi-textsum           # and the text's before it
 global pi-fds               # the descriptors open at the start (a bit each)
-global pi-head              # its PrefixHead (mapped, 0: none was)
+global pi-head:PrefixHead   # its PrefixHead (mapped, 0: none was)
 global pi-fd                # and the file
 global pi-writes            # this process writes one
 
@@ -212,7 +212,7 @@ end
 [*] -> [*]
 word pi-check
     pi-out @ if pi-out @ code on @ write-all 0 syscall.exit_group drop end
-    pi-head @ 0 == if ret end
+    pi-head@ 0 == if ret end
     "L2_PREFIX_IMAGE" env-value dup if dup strlen "check" s= end not if ret end
     "l2s\0" drop 0 syscall.memfd_create
     let fd in
@@ -581,7 +581,7 @@ word pi-tell-why
     pi-tells @ not if ret end
     ct-tb-n @
     let s in
-        "none used: " tb-append pi-why-of @ if pi-why-of @ str-text tb-append ' ' tb-byte end
+        "none used: " tb-append pi-why-of@ if pi-why-of@ str-text tb-append ' ' tb-byte end
         pi-why @ dup strlen tb-append
         ct-tb s + ct-tb-n @ s - pi-tell
         ct-tb-n s !
@@ -807,7 +807,7 @@ end noinline
 # image gone on from.
 [* | f:ptr] -> [*]
 word pi-paged
-    pi-head @ dup 0 == if 2drop ret end
+    pi-head@ dup 0 == if 2drop ret end
     pi-image dup ImageHead.pages@ over + 4096 +
     let f i:ImageHead runs in
         i.nruns@ for k in
@@ -867,7 +867,7 @@ word pi-resume
     1 pi-on! pi-units @ pi-units0! 0 pi-units! 0 pi-lines! pi-flags @ pi-flags0! 0 pi-flags! 0 pi-condn!
     t-start now-ns !
     cth-pid @ if syscall.getpid cth-pid swap ! end
-    pi-file @ dup File.path@ over File.path_len@ src-open
+    pi-file@ dup File.path@ over File.path_len@ src-open
     let f:File fd in
         fd 0 < if pi-again end
         # (a file saved by a rename is another one)
@@ -889,7 +889,7 @@ end
 
 # The file is the source of a compile that may use an image.
 [* | f:File] -> [* | bool]
-word pi-source? dup pi-file @ == swap 0 != and end
+word pi-source? dup pi-file@ == swap 0 != and end
 
 # The source is opened next.
 [*] -> [*]
@@ -906,7 +906,7 @@ end
 # source's.
 [*] -> [*]
 word pi-import
-    pi-file @ 0 == file @ pi-file @ != or pi-nimps @ PI-IMPORTS >= or if ret end
+    pi-file@ 0 == file @ pi-file@ != or pi-nimps @ PI-IMPORTS >= or if ret end
     pi-imps @ pi-nimps @ 16 * +
     dup tok-line @ ! 8 + bc-deps @ if bc-deps @ CtList.count@ else 0 end !
     pi-nimps 1 +!
@@ -993,7 +993,7 @@ end
 # hashes.  (None when no images are used.)
 [*] -> [*]
 word tb-start-line
-    pi-path @ 0 == pi-file @ 0 == or pi-blocks @ 0 == or if ret end
+    pi-path @ 0 == pi-file@ 0 == or pi-blocks @ 0 == or if ret end
     "start " tb-append src-free @ pi-start @ pi-room @ + - 0 max pi-end @ pi-start @ - + tb-dec ' ' tb-byte
     pi-place @ tb-hex ' ' tb-byte pi-shared @ tb-dec ' ' tb-byte pi-nimps @ tb-dec ' ' tb-byte
     pi-nimps @ 2 * for i in pi-imps @ i 8 * + @ tb-dec ' ' tb-byte end
@@ -1139,7 +1139,7 @@ end
 
 global pi-raw-end1          # the new text's ends
 global pi-end1
-global pi-aside             # the imports' prefixes while the source's are made
+global pi-aside:Text        # the imports' prefixes while the source's are made
 global pi-naside
 
 # The source's text is there.
@@ -1156,7 +1156,7 @@ word pi-read
         pi-on @ if
             ains-n @ pi-ains @ - pi-naside!
             pi-naside @ 1 max Text.size * halloc pi-aside!
-            ains-tab @ if ains-tab @ pi-ains @ Text.[] pi-aside @ pi-naside @ Text.size * copy-bytes end
+            ains-tab @ if ains-tab @ pi-ains @ Text.[] pi-aside@ pi-naside @ Text.size * copy-bytes end
             ains-n 0 !
         end
         1 pi-asked!
@@ -1174,9 +1174,9 @@ word pi-named
             s pi-raw @ != if s e pi-end @ pi-room @ pi-text-again end
             e pi-end1!
             ains-n @ pi-ains!
-            pi-naside @ if pi-aside @ ains-tab @ ains-n @ Text.[] pi-naside @ Text.size * copy-bytes end
+            pi-naside @ if pi-aside@ ains-tab @ ains-n @ Text.[] pi-naside @ Text.size * copy-bytes end
             ains-n pi-naside @ +!
-            pi-aside @ hfree
+            pi-aside@ hfree
         else
             s pi-start! e pi-end! ains-n @ pi-ains!
             told-n @ 0 != pi-told-reading!
@@ -1188,7 +1188,7 @@ end
 # A mapping an image does not have (im-list-maps asks): the arguments, which are
 # each process's own, and the image gone on from.
 [*, from:int | to:int] -> [* | bool]
-word pi-lists? drop dup PI-AT == swap pi-head @ == or pi-writes @ and end
+word pi-lists? drop dup PI-AT == swap pi-head@ as int == or pi-writes @ and end
 
 # A unit is asked for (ns-unit) by that path or alias.
 [*, a:ptr | n:int] -> [*]
@@ -1288,7 +1288,7 @@ word pi-save
     pi-dry @ if "-v (a compile without it writes one)" pi-no ret end
     "written: the program before line " lineno @ pi-tell-at
     pi-kept @ pi-to! &pi-note-cell pi-cells
-    tok-count @ log-at pi-log @ ReadToken.size copy-bytes
+    tok-count @ log-at pi-log@ ReadToken.size copy-bytes
     pi-last @ if pi-far @ else cur @ end pi-sum-end!
     pi-start @ pi-sum-end @ over - pi-text-hash pi-textsum!
     pi-amount pi-base!
@@ -1309,7 +1309,7 @@ word pi-child
     0 0 10 syscall.setpriority drop
     map-next @ pi-zone!
     # (l2s's own memory is not its executable's any more)
-    pi-head @ if pi-head @ pi-image dup ImageHead.own@ im-own! ImageHead.own_end@ im-own-end! end
+    pi-head@ if pi-head@ pi-image dup ImageHead.own@ im-own! ImageHead.own_end@ im-own-end! end
     pi-own-pages
     0 IM-ROOM 3 0x4021 -1 0 syscall.mmap
     ct-tb-n @
@@ -1425,7 +1425,7 @@ end
 # it is parsed.
 [*] -> [*, ends:ptr | n:int]
 word pi-ends-of
-    im-out @ 65536 8 * zero-pages 0
+    im-out@ 65536 8 * zero-pages 0
     let o:ImageOut out k in
         o.head.addr ImageHead.nruns@ for i in
             o IM-RUNS + i ImageRun.size * +
@@ -1483,8 +1483,8 @@ end
 word pi-dep-id
     let i in
         bc-deps @ i list-text 1 - swap 1 + swap bc-dep-id
-        bc-ids @ i list-at bc-ids @ dup CtList.count@ 1 - list-at Value.payload@ Value.payload!
-        bc-ids @ dup CtList.count@ 1 - CtList.count!
+        bc-ids@ i list-at bc-ids@ dup CtList.count@ 1 - list-at Value.payload@ Value.payload!
+        bc-ids@ dup CtList.count@ 1 - CtList.count!
     end
 end
 
@@ -1493,12 +1493,12 @@ end
 # keep nothing).
 [*] -> [*]
 word pi-renew-ids
-    pi-head @ bc-deps @ CtList.count@
+    pi-head@ bc-deps @ CtList.count@
     let h:PrefixHead n in
         1
         let i in
             while i n < do
-                bc-ids @ i list-text
+                bc-ids@ i list-text
                 let a an in
                     an and-if a u8@ '-' != end if
                         bc-deps @ i list-text drop 1 +
@@ -1533,7 +1533,7 @@ end
 [*] -> [*]
 word pi-continue
     0 pi-on!
-    pi-head @ pi-raw-end @ pi-end @
+    pi-head@ pi-raw-end @ pi-end @
     let h:PrefixHead e0 e1 in
         h.nends@ for i in
             h h.ends@ + i 8 * + @
@@ -1541,14 +1541,14 @@ word pi-continue
         end
     end
     pi-kept @ pi-to! &pi-set-cell pi-cells
-    pi-log @ tok-count @ log-at ReadToken.size copy-bytes
+    pi-log@ tok-count @ log-at ReadToken.size copy-bytes
     "used: goes on from line " lineno @ pi-tell-at
     # (the names before it as they were)
     pi-start @ pi-sum-end @ over - pi-text-hash pi-textsum @ != if pi-again end
     pi-amount pi-base!
     pi-raw-end1 @ pi-raw-end! pi-end1 @ pi-end!
     # (what was noted of the text after it)
-    dfr-tab8 @ if dfr-tab8 @ DeferText.size 8 * 0 fill-bytes end
+    dfr-tab8@ if dfr-tab8@ DeferText.size 8 * 0 fill-bytes end
     0 dfr-clear! 0 dfr-clear-to! 0 dfr-clear-in!
     # (the source read is this one)
     0 pi-dep-id

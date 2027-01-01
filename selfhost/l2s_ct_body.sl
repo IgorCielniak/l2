@@ -931,7 +931,7 @@ struct OwnEntry
     field next OwnEntry*
 end
 
-global fe-list
+global fe-list:OwnEntry
 
 # l2s's l2_word_table.
 [*] -> [* | table:OwnWords:rax]
@@ -963,7 +963,7 @@ word fe-bound
     let a n in
         n 4 <= if 0 ret end
         a 4 "l2s." s= not if 0 ret end
-        fe-list @ as OwnEntry
+        fe-list@
         let p:OwnEntry in
             while p 0 != do
                 p.entry.name@ p.entry.name_len@ a n s= if p ret end
@@ -984,7 +984,7 @@ word fe-bound
                     "mov rax, " tb-append code tb-dec "\ncall rax\n" tb-append
                     s tb-take e.entry.asmtext!
                 end
-                fe-list @ e.next!
+                fe-list@ e.next!
                 fe-list e !
                 e
             end

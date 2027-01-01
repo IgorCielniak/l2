@@ -718,7 +718,7 @@ word b-token-effect
         let a in
             a 0 == if 7 0 cpush ret end
             # (the program's text is the word's to use now)
-            ef-pend @ if ef-pend @ Effect.text@ a == if 0 ef-pend! end end
+            ef-pend@ if ef-pend@ Effect.text@ a == if 0 ef-pend! end end
             a at over - ef-form 2drop
             1 a ef-p @ a - ef-one-line ct-str cpush
         end
@@ -1028,7 +1028,7 @@ struct HidingStore
     field line int
     field pos int           # the log's end then
 end
-global hs-tab
+global hs-tab:HidingStore
 global hs-n
 global hs-c
 
@@ -1039,16 +1039,16 @@ word hs-note
     lg-on @ 0 == if drop ret end
     tok @ tok-len @ find-name 0 == if drop ret end
     # (those of a log that was taken back go)
-    while hs-n @ and-if hs-tab @ hs-n @ 1 - HidingStore.[] HidingStore.pos@ lg-n @ > end do -1 hs-n+! end
+    while hs-n @ and-if hs-tab@ hs-n @ 1 - HidingStore.[] HidingStore.pos@ lg-n @ > end do -1 hs-n+! end
     hs-n @ for i in
         # (from the latest on)
-        hs-tab @ hs-n @ 1 - i - HidingStore.[] let r:HidingStore in
+        hs-tab@ hs-n @ 1 - i - HidingStore.[] let r:HidingStore in
             r.def@ kd-own @ != if break end
             r.name@ r.name_len@ tok @ tok-len @ s= if drop ret end
         end
     end
     hs-tab hs-n hs-c HidingStore.size sr-room
-    hs-tab @ hs-n @ HidingStore.[] let r:HidingStore in
+    hs-tab@ hs-n @ HidingStore.[] let r:HidingStore in
         r.local_len! kd-own @ r.def! tok @ r.name! tok-len @ r.name_len! tok-line @ r.line! lg-n @ r.pos!
     end
     1 hs-n+!
@@ -1071,7 +1071,7 @@ end
 word xi-def-tb
     let e in
         hs-n @ for i in
-            hs-tab @ i HidingStore.[] let r:HidingStore in
+            hs-tab@ i HidingStore.[] let r:HidingStore in
                 r.def@ e == if " (" tb-append r hs-tb ')' tb-byte end
             end
         end
@@ -1089,7 +1089,7 @@ end
 word xi-def-notes
     let e in
         hs-n @ for i in
-            hs-tab @ i HidingStore.[] let r:HidingStore in
+            hs-tab@ i HidingStore.[] let r:HidingStore in
                 r.def@ e == if ct-tb-n @ let s in r hs-tb s tb-take str-text note+ end end
             end
         end

@@ -126,16 +126,16 @@ word bc-note
     end
 end
 
-global bc-ids           # for each of bc-deps a file's identity as it was read (else "")
+global bc-ids:CtList    # for each of bc-deps a file's identity as it was read (else "")
 
 # The identity of a file just read (none for the empty path) kept for
 # bc-save.  One written a moment ago may be written again without a change of
 # its times: its content's hash instead, after a "-".
 [*, path:ptr | n:int] -> [*]
 word bc-dep-id
-    bc-ids @ 0 == if list-make bc-ids! end
+    bc-ids@ 0 == if list-make bc-ids! end
     let a n in
-        n 0 == if bc-ids @ 1 "" ct-str list-push ret end
+        n 0 == if bc-ids@ 1 "" ct-str list-push ret end
         pool-free @ a n pool-append 0 pool-byte ct-tb-n @
         let p s in
             p tb-identity if
@@ -143,7 +143,7 @@ word bc-dep-id
                     ct-tb-n s ! '-' tb-byte p tb-file-hash not if ct-tb-n s ! end
                 end
             end
-            bc-ids @ 1 s tb-take list-push
+            bc-ids@ 1 s tb-take list-push
             pool-free p !
         end
     end
@@ -231,7 +231,7 @@ global pi-looked            # and whether the parser looked past it
 global pi-looked0
 global pi-on                # an image is gone on from
 global pi-end
-global pi-file              # the source's File
+global pi-file:File         # the source's File
 global pi-form              # the line of the source's form that is read,
 global pi-shared            # and of the one that had the memory shared (0: none)
 
@@ -334,7 +334,7 @@ word tb-dep-lines
                     pool-free @ a 1 + n 1 - pool-append 0 pool-byte
                     let path in
                         "file " tb-append
-                        path bc-ids @ i list-text tb-same-file not if 0 ret end
+                        path bc-ids@ i list-text tb-same-file not if 0 ret end
                         ' ' tb-byte a 1 + n 1 - tb-append '\n' tb-byte
                     end
                 end

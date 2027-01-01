@@ -163,8 +163,8 @@ end
 
 # What the plan being made replaces by vectors (x and y in turns), and what it
 # reads as it is.
-global g_ir_pair_out
-global g_ir_pair_in
+global g_ir_pair_out:IntVec
+global g_ir_pair_in:IntVec
 
 # The pair x and y noted as replaced: 0 when one of them already is, with
 # another one (the second vector would have to be put together later than planned).
@@ -172,15 +172,15 @@ global g_ir_pair_in
 word ir_pair_note
     0
     let x y i in
-        while i g_ir_pair_out @ IntVec.len@ < do
-            g_ir_pair_out @ IntVec.data@ i 8 * + dup @ swap 8 + @
+        while i g_ir_pair_out@ IntVec.len@ < do
+            g_ir_pair_out@ IntVec.data@ i 8 * + dup @ swap 8 + @
             let p q in
                 p x == q y == and if 1 ret end
                 p x == p y == or q x == or q y == or if 0 ret end
             end
             2 i+!
         end
-        g_ir_pair_out @ x vec-push g_ir_pair_out @ y vec-push
+        g_ir_pair_out@ x vec-push g_ir_pair_out@ y vec-push
         1
     end
 end
@@ -191,8 +191,8 @@ end
 word ir_pair_sound?
     0
     let i in
-        while i g_ir_pair_in @ IntVec.len@ < do
-            g_ir_pair_out @ g_ir_pair_in @ IntVec.data@ i 8 * + @ ir_vec_index 0 >= if 0 ret end
+        while i g_ir_pair_in@ IntVec.len@ < do
+            g_ir_pair_out@ g_ir_pair_in@ IntVec.data@ i 8 * + @ ir_vec_index 0 >= if 0 ret end
             1 i+!
         end
         1
@@ -202,7 +202,7 @@ end
 # What the vector of x and y saves (see ir_pair_plan; PAIR_NO: none).
 [*, b:IrBuilder, bi:int, x:int, y:int, ux:int, uy:int | depth:int] -> [* | saved:int]
 word ir_pair_saves
-    g_ir_pair_out @ 0 IntVec.len! g_ir_pair_in @ 0 IntVec.len!
+    g_ir_pair_out@ 0 IntVec.len! g_ir_pair_in@ 0 IntVec.len!
     ir_pair_plan drop
     ir_pair_sound? not if drop PAIR_NO end
 end
@@ -230,7 +230,7 @@ word ir_pair_plan
                 end
             else
                 # (both from where they are; the vector does not replace them)
-                g_ir_pair_in @ x vec-push g_ir_pair_in @ y vec-push
+                g_ir_pair_in@ x vec-push g_ir_pair_in@ y vec-push
                 -1 b bi x ir_pair_at b bi y ir_pair_at max ret
             end
             x y ir_pair_note not if PAIR_NO at ret end
@@ -476,6 +476,6 @@ word ir_pairs
             end
             rep ir_vec_drop
         end
-        g_ir_pair_out @ ir_vec_drop g_ir_pair_in @ ir_vec_drop
+        g_ir_pair_out@ ir_vec_drop g_ir_pair_in@ ir_vec_drop
     end
 end

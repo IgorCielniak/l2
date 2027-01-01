@@ -83,7 +83,7 @@ struct ReaderPlace
     field floor int
 end
 
-global top-call             # the reader at a macro called in the text's top-level code (top-code?)
+global top-call:LexKept     # the reader at a macro called in the text's top-level code (top-code?)
 global top-call-words       # and the words there were
 
 # ---- :asm words that declare their operands --------------------------------
@@ -529,14 +529,14 @@ word ad-check
     end
 end
 
-global ad-scr       # the declaration being read: its record, with room for the most operands
+global ad-scr:AsmDecl  # the declaration being read: its record, with room for the most operands
 
 # A record of no operand yet, with room for ad-max of each side.
 [*] -> [* | rec:AsmDecl]
 word ad-scratch
-    ad-scr @ 0 == if AsmDecl.size OperandIn.size OperandOut.size + ad-max * + halloc ad-scr! end
-    ad-scr @ AsmDecl.size 0 fill-bytes
-    ad-scr @
+    ad-scr@ 0 == if AsmDecl.size OperandIn.size OperandOut.size + ad-max * + halloc ad-scr! end
+    ad-scr@ AsmDecl.size 0 fill-bytes
+    ad-scr@
     let r:AsmDecl in
         r AsmDecl.size + r.ins!
         r.ins@ ad-max OperandIn.[] as OperandOut r.outs!
@@ -2239,7 +2239,7 @@ var pz-depth                    # the calls it has nested
 var pz-frm                      # the cells of the locals pure folding makes (8192)
 var pz-fp                       # the index of the frame of its innermost locals
 var pz-ftop                     # how many of the cells its frames use
-global bd-pend      # the Syntax bodies in ct-pend's text
+global bd-pend:BodyStart  # the Syntax bodies in ct-pend's text
 global bd-pend-n
 # the most bodies replaced
 [*] -> [* | int]
@@ -2467,7 +2467,7 @@ end
 [* | how:int] -> [*]
 word decl-check
     # (an effect read since belongs to the word after it)
-    ef-pend @ if
+    ef-pend@ if
         ct-tb-n @ let s in
             "[definition-modifier-invalid] '" tb-append tok @ tok-len @ tb-append
             "' follows a word, and the effect above it is the next one's: write it after that word's end, `end " tb-append
@@ -2705,7 +2705,7 @@ word md-replaced
         o def-made? not if ret end
         e.flags@ 0x8000000000000 bor e.flags!
         pm-mkn @ for i in
-            pm-mk @ i MadeBy.[] let r:MadeBy in
+            pm-mk@ i MadeBy.[] let r:MadeBy in
                 r.entry@ o == if e r.name@ r.name_len@ r.file@ r.line@ r.col@ pm-note-add -1 pm-mkw! ret end
             end
         end
@@ -2920,11 +2920,11 @@ end
 # tokens' there once that is read.
 [*, body:StrRec | at:int] -> [*]
 word body-pended
-    bd-pend @ 0 == if md-max 3 * BodyStart.size * zero-pages bd-pend! end
+    bd-pend@ 0 == if md-max 3 * BodyStart.size * zero-pages bd-pend! end
     let b at in
         b so-get 0 == if ret end
         bd-pend-n @ md-max 3 * < if
-            bd-pend @ bd-pend-n @ BodyStart.[] let q:BodyStart in b q.text! at q.at! end
+            bd-pend@ bd-pend-n @ BodyStart.[] let q:BodyStart in b q.text! at q.at! end
             1 bd-pend-n+!
         end
     end
@@ -2935,7 +2935,7 @@ end
 word bodies-placed
     let p in
         bd-pend-n @ for
-            bd-pend @ bd-pend-n @ r@ - BodyStart.[] let q:BodyStart in q.text@ p q.at@ + syn-ao end
+            bd-pend@ bd-pend-n @ r@ - BodyStart.[] let q:BodyStart in q.text@ p q.at@ + syn-ao end
         end
         0 bd-pend-n!
     end
@@ -3540,7 +3540,7 @@ end
 
 [*] -> [*]
 word compile-top-1
-    jb @ jb 8 + @ jb 16 + @ jb 24 + @ jb 32 + @ jb-on @ emit-src @ rw-snap @
+    jb @ jb 8 + @ jb 16 + @ jb 24 + @ jb 32 + @ jb-on @ emit-src @ rw-snap@
     tr-save
     let j0 j1 j2 j3 j4 j5 es rs t0 t1 t2 t3 in
         jb-on 1 !
@@ -3573,10 +3573,10 @@ word compile-forms
             end
             str-text over + sb-pa 2 pick ! sb-pe over ! push-input
             # (not a macro's own text)
-            top-call @ if top-call @ lex-drop 0 top-call! end
+            top-call@ if top-call@ lex-drop 0 top-call! end
         end
         token
-        file @ pi-file @ == if tok-line @ pi-form! end
+        file @ pi-file@ == if tok-line @ pi-form! end
         disp-set
         decl-turn
         md-pend-n @ if md-pend-check end
@@ -3585,7 +3585,7 @@ word compile-forms
             ef-alone
             break
         end
-        ef-pend @ if tok @ tok-len @ ef-no-word? if ef-alone end end
+        ef-pend@ if tok @ tok-len @ ef-no-word? if ef-alone end end
         # (top-level code's taken back below)
         kept-n kept-n @ 1 + !
         prio-check
@@ -3691,7 +3691,7 @@ word compile-forms
         find-word dup 0 != if
             dup Entry.kind@ 5 == if
                 top-code? and-if mdepth @ mfloor @ <= end if
-                    top-call @ dup if lex-drop else drop end
+                    top-call@ dup if lex-drop else drop end
                     lex-keep top-call! nwords @ top-call-words!
                 end
                 expand-macro continue
@@ -3814,9 +3814,9 @@ end
 word top-run
     # (the first token of a macro's text, whose code may go on after the call:
     # the word calls the macro)
-    mdepth @ mfloor @ > top-call @ 0 != and nwords @ top-call-words @ == and if
+    mdepth @ mfloor @ > top-call@ 0 != and nwords @ top-call-words @ == and if
         tok-count @
-        top-call @ lex-back 0 top-call!
+        top-call@ lex-back 0 top-call!
         cur tok @ ! lineno tok-line @ ! tok-count tok-count @ 1 - !
         # (the expansion is not put in again with it)
         tok-count @ swap pl-forget token

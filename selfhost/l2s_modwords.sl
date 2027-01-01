@@ -16,7 +16,7 @@
 const MW_MAX 32
 const MW_NEXTS 4
 global known-marks          # a definition is marked `known-as`
-global mw-tab               # the language's (Modifier), MW_MAX at most
+global mw-tab:Modifier      # the language's, MW_MAX at most
 global mw-n
 global mw-bit               # a bit for the first byte and length of each name (bw-bit-of)
 
@@ -26,7 +26,7 @@ word mw-find
     let a n in
         n 0 == or-if a n bw-bit-of mw-bit @ band 0 == end if 0 ret end
         mw-n @ for i in
-            mw-tab @ i Modifier.[] dup Modifier.name@ str-text a n s= if ret end drop
+            mw-tab@ i Modifier.[] dup Modifier.name@ str-text a n s= if ret end drop
         end
         0
     end
@@ -59,8 +59,8 @@ word mw-token token tok-len @ 0 == if "a modifier's definition has no closing ';
 [*] -> [*]
 word b-modifier-word
     bw-loading @ if
-        mw-tab @ 0 == if MW_MAX Modifier.size * halloc dup MW_MAX Modifier.size * 0 fill-bytes mw-tab! end
-        mw-tab @ mw-n @ Modifier.[]
+        mw-tab@ 0 == if MW_MAX Modifier.size * halloc dup MW_MAX Modifier.size * 0 fill-bytes mw-tab! end
+        mw-tab@ mw-n @ Modifier.[]
     else mw-own dup Modifier.size 0 fill-bytes end
     0 let m:Modifier part in
         mw-token tok @ tok-len @ ct-str m.name! 3 m.places!

@@ -12,7 +12,7 @@
 
 import lang/short_circuit.sl
 global ov-n             # the sites made
-global ov-tab           # the sites (OvSite)
+global ov-tab:OvSite    # the sites
 global ov-cap
 
 struct OvSite
@@ -55,11 +55,11 @@ word ov-site
     ov-n @ ov-cap @ >= if
         ov-cap @ 2 * 256 max
         let c in
-            ov-tab ov-tab @ dup if c OvSite.size * hrealloc else drop c OvSite.size * halloc end !
+            ov-tab ov-tab@ dup if c OvSite.size * hrealloc else drop c OvSite.size * halloc end !
             ov-cap c !
         end
     end
-    ov-tab @ ov-n @ OvSite.[]
+    ov-tab@ ov-n @ OvSite.[]
     let k e pl s:OvSite in
         k s.word! e s.entry! pl s.place!
     end
@@ -234,7 +234,7 @@ end
 # first and the second value).
 [* | n:int] -> [*]
 word ov-put-report
-    ov-tab @ over OvSite.[]
+    ov-tab@ over OvSite.[]
     let n s:OvSite in
         "L2OV_0000000:\n" n ov-text str-text put
         "    call __l2_ov_fail" say

@@ -244,7 +244,7 @@ word read-source
         bw-load
         "parse" tr-in
         pg-comes 1 !
-        plg-list @ lint-want @ or if
+        plg-list@ lint-want @ or if
             plg-load
             # (ct-program-frame-table at -O3: the code's lines noted too)
             opt-prof @ opt-annot @ 4 band 0 == and if ssa-plain? if opt-annot dup @ 2 bor ! end end
@@ -496,7 +496,7 @@ word l2s-main
         ct-limits-begin
         bc-begin
         1 live-reads!
-        input and-if input pi-load end if pi-head @ pi-enter else input read-source end
+        input and-if input pi-load end if pi-head@ pi-enter else input read-source end
     end
     compile-tail
     program-parsed

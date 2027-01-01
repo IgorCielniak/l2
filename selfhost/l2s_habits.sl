@@ -9,7 +9,7 @@
 # ---- The fixes a message gives
 
 import lang/short_circuit.sl
-global fg-buf               # them (Fix), how many, and the room
+global fg-buf:Fix           # them, how many, and the room
 global fg-n
 global fg-cap
 
@@ -36,7 +36,7 @@ word fix+ 1 fix-as+ end
 word fix-as+
     let line col len a n sure in
         fg-buf fg-n fg-cap Fix.size sr-room
-        fg-buf @ fg-n @ Fix.[] let f:Fix in
+        fg-buf@ fg-n @ Fix.[] let f:Fix in
             line f.line! col f.col! len f.len! n f.text_len! sure f.certain!
             n 1 max halloc f.text! a f.text@ n copy-bytes
         end
@@ -46,13 +46,13 @@ end
 
 # The fix just given is a guess.
 [*] -> [*]
-word fix-guess! fg-n @ if 0 fg-buf @ fg-n @ 1 - Fix.[] swap Fix.certain! end end
+word fix-guess! fg-n @ if 0 fg-buf@ fg-n @ 1 - Fix.[] swap Fix.certain! end end
 
 # Those of the message, for its record (fx-buf).
 [*] -> [*]
 word fixes-given
     fg-n @ for i in
-        fg-buf @ i Fix.[] fx-buf fx-n @ + Fix.size copy-bytes
+        fg-buf@ i Fix.[] fx-buf fx-n @ + Fix.size copy-bytes
         fx-n fx-n @ Fix.size + !
     end
 end
@@ -62,7 +62,7 @@ end
 word fixes-drop
     0 hb-near!
     fg-n @ if
-        fg-n @ for i in fg-buf @ i Fix.[] Fix.text@ hfree end
+        fg-n @ for i in fg-buf@ i Fix.[] Fix.text@ hfree end
         0 fg-n!
     end
 end
@@ -78,7 +78,7 @@ struct HabitNote
     field col int
 end
 
-global hb-tab
+global hb-tab:HabitNote
 global hb-n
 global hb-cap
 global hb-end               # a word that ends a block elsewhere (then), the first of
@@ -93,7 +93,7 @@ global hb-def
 word hab-note
     let k l c in
         hb-tab hb-n hb-cap HabitNote.size sr-room
-        hb-tab @ hb-n @ HabitNote.[] let h:HabitNote in
+        hb-tab@ hb-n @ HabitNote.[] let h:HabitNote in
             tok @ h.tok! tok-len @ h.len! k h.kind! l h.line! c h.col!
         end
         1 hb-n+!
@@ -650,7 +650,7 @@ end
 word hab-find
     0 let a n found in
         hb-n @ for i in
-            hb-tab @ i HabitNote.[] let h:HabitNote in
+            hb-tab@ i HabitNote.[] let h:HabitNote in
                 h.tok@ a == if h ret end
                 h.tok@ h.len@ a n s= if h found! end
             end

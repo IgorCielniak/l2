@@ -46,7 +46,7 @@ word rw-changed
     rw-init
     # (by a body read with the rules as they were: they change for the rest
     # of it, the change made when it was defined)
-    rw-snap @ if ret end
+    rw-snap@ if ret end
     ev-rules @ 1 == if rw-keep ev-rules! end
     rw-classify
     rw-epoch ev-keep-cell rw-epoch rw-epoch @ 1 + !
@@ -1963,8 +1963,8 @@ end
 
 var rw-freezing                 # a body compiled by rw-freeze
 
-global rw-snap     # the rules in force are a copy (its address; 0: the program's own)
-global rw-live     # the program's own then (a copy)
+global rw-snap:RulesCopy  # the rules in force are a copy (its address; 0: the program's own)
+global rw-live:RulesCopy  # the program's own then (a copy)
 global ev-rules    # an eval's text is read (libl2s.sl): 1, then a copy of the
                    # rules in force before its first change of them
 
@@ -2128,29 +2128,29 @@ end
 # The rules, token hooks and packs of the copy in force (0: the program's own).
 [* | copy:any] -> [*]
 word rw-in
-    dup rw-snap @ == if drop ret end
+    dup rw-snap@ == if drop ret end
     let m in
-        rw-snap @ 0 == if rw-save rw-live! end
+        rw-snap@ 0 == if rw-save rw-live! end
         m rw-snap!
         m if
             m rw-load
             # (its own lists of pipelines, which its text may change)
             2 for i in rw-pipes i 8 * + dup @ list-copy ! end
         else
-            rw-live @ dup rw-load hfree
+            rw-live@ dup rw-load hfree
         end
     end
 end
 
-global rw-copies    # the copies bodies are read with, the last first
+global rw-copies:RulesCopy  # the copies bodies are read with, the last first
 
 ifdef L2S_LIBRARY
 # The copies made after mark freed, but those of words still defined.
 [* | mark:RulesCopy] -> [*]
 word rw-copies-cut
     let mark in
-        while rw-copies @ mark != rw-copies @ and do
-            rw-copies @ dup RulesCopy.prev@ rw-copies!
+        while rw-copies@ mark != rw-copies@ and do
+            rw-copies@ dup RulesCopy.prev@ rw-copies!
             let m in
                 0
                 nwords @ for i in
@@ -2217,7 +2217,7 @@ word rw-classify
                                     k 0 == r.code@ 0 == and hk-chg @ and or if
                                         drop
                                         snap 0 == if
-                                            rw-keep dup rw-copies @ RulesCopy.prev! dup rw-copies! snap!
+                                            rw-keep dup rw-copies@ RulesCopy.prev! dup rw-copies! snap!
                                         end
                                         snap
                                     end

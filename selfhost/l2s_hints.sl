@@ -27,7 +27,7 @@ struct StdName
     field larger int        # 1: its file is in a folder that is not of the language
 end
 
-global hint-names           # them, the files in the directory's order (0: not read yet)
+global hint-names:StdName   # them, the files in the directory's order (0: not read yet)
 global hint-names-n
 global hint-names-cap
 global hint-larger          # 1 while the files of such a folder are read
@@ -40,7 +40,7 @@ struct StdHit
     field dist int          # how far its name is from the one looked for
 end
 
-global hint-hits            # HINT_MOST of them, the nearest first, then by the files' names
+global hint-hits:StdHit     # HINT_MOST of them, the nearest first, then by the files' names
 global hint-n
 global hint-last            # what they are for: a name of at most 63 bytes, its length
 global hint-last-n          # (-1: none), how far a name may be from it (0: the same),
@@ -66,7 +66,7 @@ word hint-hit
         0
         while
             dup hint-n @ < and-if
-                hint-hits @ over StdHit.[] let h:StdHit in
+                hint-hits@ over StdHit.[] let h:StdHit in
                     # (defined twice in one file, under ifdef)
                     h.def@ StdName.file@ e.file@ == if h.def@ dup StdName.name@ swap StdName.name_len@ e.name@ e.name_len@ s= if drop ret end end
                     h.dist@ dist < h.dist@ dist == and-if
@@ -77,7 +77,7 @@ word hint-hit
         do 1 + end
         let at in
             at HINT_MOST >= if ret end
-            hint-hits @ at StdHit.[]
+            hint-hits@ at StdHit.[]
             let h:StdHit in
                 hint-n @ HINT_MOST 1 - min at - let more in
                     more 0 > if h StdHit.size + h more StdHit.size * memmove end
@@ -128,12 +128,12 @@ word hint-name
         hint-names-n @ hint-names-cap @ == if
             hint-names-cap @ 2 * 4096 max let cap in
                 cap StdName.size * halloc let to in
-                    hint-names-n @ 0 > if hint-names @ to hint-names-n @ StdName.size * copy-bytes hint-names @ hfree end
+                    hint-names-n @ 0 > if hint-names@ to hint-names-n @ StdName.size * copy-bytes hint-names@ hfree end
                     to hint-names! cap hint-names-cap!
                 end
             end
         end
-        hint-names @ hint-names-n @ StdName.[] let e:StdName in
+        hint-names@ hint-names-n @ StdName.[] let e:StdName in
             a n hint-keep e.name! n e.name_len! fa e.file! fn e.file_len! sort e.sort! hint-larger @ e.larger!
         end
         1 hint-names-n+!
@@ -323,7 +323,7 @@ word hint-look
     let a n lim types in
         # (a library may be used where l2s's files are not)
         nincs @ 2 < n 63 > or if 0 hint-n! -1 hint-last-n! ret end
-        hint-hits @ 0 == if
+        hint-hits@ 0 == if
             HINT_MOST 1 + StdHit.size * halloc hint-hits! 64 halloc hint-last! -1 hint-last-n!
             "" hint-dir
         end
@@ -333,7 +333,7 @@ word hint-look
         # (the other folders after the rest: when there is one, no other is told)
         2 for round in
             hint-n @ round 0 != lim 0 != and or if break end
-            hint-names @ let e:StdName in
+            hint-names@ let e in
                 hint-names-n @ for
                     e.larger@ round == and-if types not e.sort@ 1 == or end if
                         lim 0 == if e a n hint-same? if e 0 hint-hit end
@@ -408,7 +408,7 @@ word hint-tell
     0
     let a n given in
         hint-n @ for i in
-            hint-hits @ i StdHit.[] let h:StdHit in
+            hint-hits@ i StdHit.[] let h:StdHit in
                 h.def@ dup StdName.file@ swap StdName.file_len@ hint-imported? let f in
                     f if
                         a n f h.def@ dup StdName.file@ swap StdName.file_len@ hint-here? if 1 given! end
@@ -458,8 +458,8 @@ word std-near
         n 4 < lim 1 < or if 0 ret end
         a n lim 0 hint-look
         hint-n @ for i in
-            hint-hits @ i StdHit.[] let h:StdHit in
-                h.dist@ hint-hits @ StdHit.dist@ == and-if h.def@ dup StdName.file@ swap StdName.file_len@ hint-imported? 0 == end if
+            hint-hits@ i StdHit.[] let h:StdHit in
+                h.dist@ hint-hits@ StdHit.dist@ == and-if h.def@ dup StdName.file@ swap StdName.file_len@ hint-imported? 0 == end if
                     ct-tb-n @ let s in
                         "did you mean '" tb-append h.def@ dup StdName.name@ swap StdName.name_len@ tb-append "'? It" tb-append h hint-said
                         s tb-take str-text help+

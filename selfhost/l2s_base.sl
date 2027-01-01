@@ -840,7 +840,7 @@ struct EndNote
     field end_col int
 end
 const END_NOTES 4096
-global end-notes
+global end-notes:EndNote
 global end-noted
 global def-ended            # the last definition's `end`: its line and column
 global def-ended-col

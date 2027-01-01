@@ -1161,7 +1161,7 @@ struct FoldLoop
     field frames int        # pz-ftop there (r@ reads the counter only when no
                             # frame of locals is above it)
 end
-global pz-loops         # FoldLoop, 1024 of them
+global pz-loops:FoldLoop  # FoldLoop, 1024 of them
 global pz-ln            # how many
 global pz-lbase         # those from here on are the word's that runs
 
@@ -1182,7 +1182,7 @@ word pz-loop
     let l i in
         while i pz-lbase @ > do
             -1 i+!
-            pz-loops @ as FoldLoop i FoldLoop.[]
+            pz-loops@ i FoldLoop.[]
             l 0 < if ret end
             dup FoldLoop.label@ l == if ret end
             drop
@@ -1202,7 +1202,7 @@ word pz-for
             pz-stk @ pz-sp @ 8 * + @
             let count in
                 count 0 <= if p n o.x@ 12 pz-loop-op ret end
-                pz-loops @ as FoldLoop pz-ln @ FoldLoop.[]
+                pz-loops@ pz-ln @ FoldLoop.[]
                 let l:FoldLoop in o.x@ l.label! count l.left! count l.total! pz-ftop @ l.frames! end
                 pz-ln pz-ln @ 1 + !
             end

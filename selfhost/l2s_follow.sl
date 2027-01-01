@@ -43,19 +43,19 @@ global ft-left          # the names left by the ops just before (a `ret` leaves 
 global ft-st            # what each cell is: 0 not known, a kind, else a frame's cell's
 global ft-sp            # address (FT-CELL, the frame from bit 16, the cell); 1024 of them, and
                         # how many
-global ft-frs           # the frames entered (FloatFrame; from 1 on)
+global ft-frs:FloatFrame  # the frames entered (FloatFrame; from 1 on)
 global ft-frn
 global ft-frc
 global ft-fr            # the innermost one
-global ft-pnd           # the ways to a label not placed (FloatWay)
+global ft-pnd:FloatWay  # the ways to a label not placed
 global ft-pndn
 global ft-pndc
-global ft-tab           # by entry (FloatSig)
+global ft-tab:FloatSig  # by entry
 global ft-tabc
 global ft-set           # the tokens a float word was chosen at (keys, hashed)
 global ft-setn
 global ft-setc
-global ft-exp           # the macros' expansions (Expansion)
+global ft-exp:Expansion  # the macros' expansions
 global ft-expn
 global ft-expc
 global ft-two           # the word called last leaves that many cells only when its top one is not
@@ -103,13 +103,13 @@ word ft-sig
                     cap FloatSig.size * halloc
                     let m in
                         m cap FloatSig.size * 0 fill-bytes
-                        ft-tabc @ if m ft-tab @ ft-tabc @ FloatSig.size * memmove ft-tab @ hfree end
+                        ft-tabc @ if m ft-tab@ ft-tabc @ FloatSig.size * memmove ft-tab@ hfree end
                         ft-tab m !
                     end
                     ft-tabc cap !
                 end
             end
-            ft-tab @ i FloatSig.[]
+            ft-tab@ i FloatSig.[]
             let r:FloatSig in
                 # (an eval's entries and names give their places to the next)
                 r.key@ e.name@ e.body@ 31 * + == if r.sig@ dup if ret end drop end
@@ -207,7 +207,7 @@ end
 inline word FT-GIVEN 0x100000 end
 
 [* | number:int] -> [* | frame:FloatFrame]
-inline word ft-frame FloatFrame.size * ft-frs @ + end
+inline word ft-frame FloatFrame.size * ft-frs@ + end
 
 [* | cells:int] -> [*]
 word ft-enter
@@ -253,7 +253,7 @@ end
 [* | op:LogOp] -> [*]
 word ft-way
     ft-pnd ft-pndn ft-pndc FloatWay.size 32 ft-grow
-    ft-pnd @ ft-pndn @ FloatWay.[]
+    ft-pnd@ ft-pndn @ FloatWay.[]
     let o r:FloatWay in
         o r.op! ft-fr @ r.frame!
         32 for i in i i ft-top r.cells![] end
@@ -269,7 +269,7 @@ word ft-meet
         0
         let i in
             while i ft-pndn @ < do
-                ft-pnd @ i FloatWay.[]
+                ft-pnd@ i FloatWay.[]
                 let r:FloatWay in
                     r.op@
                     let w in
@@ -279,7 +279,7 @@ word ft-meet
                     if
                         r ft-join
                         ft-pndn ft-pndn @ 1 - !
-                        i ft-pndn @ < if r ft-pnd @ ft-pndn @ FloatWay.[] FloatWay.size memmove end
+                        i ft-pndn @ < if r ft-pnd@ ft-pndn @ FloatWay.[] FloatWay.size memmove end
                     else
                         1 i+!
                     end
@@ -367,7 +367,7 @@ sized_global ft-field 224     # (5 sig-size: an element of two cells set)
 [*] -> [*]
 word ft-struct
     lg-mute @ ft-ev @ 2 == or if ret end
-    sw-op @ dup SW-GET == swap SW-ELEM-GET == or if sw-f @ sf-kind ft-float? if ft-ev 2 ! end end
+    sw-op @ dup SW-GET == swap SW-ELEM-GET == or if sw-f@ sf-kind ft-float? if ft-ev 2 ! end end
 end
 
 # Whether the name is a struct's `S.size`, or the size, offset or count of a field.
@@ -467,7 +467,7 @@ word ft-word
                     # (a struct's word, not made yet)
                     a n sw-read dup if
                         dup SW-GLOBAL == if
-                            drop sw-g @ global-store dup if ft-sig global-cell dup if SigCell.kind@ kc-part-id end end ft-push
+                            drop sw-g@ global-store dup if ft-sig global-cell dup if SigCell.kind@ kc-part-id end end ft-push
                             ret
                         end
                         dup SW-LESS == if drop ft-pop drop ret end
@@ -651,8 +651,8 @@ word ft-list
     13 ft-last
     let i in
         i 0 < if drop ft-forget ret end
-        ft-pnd @ i FloatWay.[] FloatWay.op@ swap ft-list-kind
-        ft-live 0 ! ft-pnd @ i FloatWay.[] ft-join ft-push
+        ft-pnd@ i FloatWay.[] FloatWay.op@ swap ft-list-kind
+        ft-live 0 ! ft-pnd@ i FloatWay.[] ft-join ft-push
         ft-pndn i !
     end
 end
@@ -664,7 +664,7 @@ word ft-last
     let k i in
         while i 0 > do
             -1 i+!
-            ft-pnd @ i FloatWay.[] FloatWay.op@ LogOp.kind@ k == if i ret end
+            ft-pnd@ i FloatWay.[] FloatWay.op@ LogOp.kind@ k == if i ret end
         end
         -1
     end
@@ -680,7 +680,7 @@ word ft-clause
         10 ft-last
         let i in
             i 0 < if 0 ret end
-            ft-pnd @ i FloatWay.[]
+            ft-pnd@ i FloatWay.[]
             let r:FloatWay in
                 r.op@ LogOp.a@ @ r.op@ LogOp.n@
                 let cells nodef in
@@ -698,7 +698,7 @@ word ft-clause
             end
             ft-pndn @ 1 - i - 0 max
             let m in
-                ft-pnd @ i FloatWay.[] dup FloatWay.size + m FloatWay.size * memmove
+                ft-pnd@ i FloatWay.[] dup FloatWay.size + m FloatWay.size * memmove
                 ft-pndn ft-pndn @ 1 - !
             end
         end
@@ -713,8 +713,8 @@ word ft-follow
     lg-n @
     let last in
         begin
-            while ft-nt @ kd-ntn @ < and-if kd-nt @ ft-nt @ KindNote.[] KindNote.pos@ ft-pos @ <= end do
-                kd-nt @ ft-nt @ KindNote.[] ft-note
+            while ft-nt @ kd-ntn @ < and-if kd-nt@ ft-nt @ KindNote.[] KindNote.pos@ ft-pos @ <= end do
+                kd-nt@ ft-nt @ KindNote.[] ft-note
                 ft-nt ft-nt @ 1 + !
             end
             ft-pos @ last >= if break end
@@ -740,7 +740,7 @@ end
 [*, start:ptr, end:ptr | tok:ptr] -> [*]
 word ft-expanded
     ft-exp ft-expn ft-expc Expansion.size 256 ft-grow
-    ft-exp @ ft-expn @ Expansion.[]
+    ft-exp@ ft-expn @ Expansion.[]
     let s e t r:Expansion in s r.start! e r.end! t r.tok! end
     ft-expn ft-expn @ 1 + !
 end
@@ -755,7 +755,7 @@ word ft-key
         let i in
             while i 0 > do
                 -1 i+!
-                ft-exp @ i Expansion.[]
+                ft-exp@ i Expansion.[]
                 let r:Expansion in
                     r.start@ a <= r.end@ a > and if
                         r.tok@ ft-key
@@ -854,7 +854,7 @@ struct KindAsked
     field key int           # the word's token's key
     field kind int
 end
-global ka-tab           # (KindAsked) what was told the first time a definition was read
+global ka-tab:KindAsked  # what was told the first time a definition was read
 global ka-n
 global ka-c
 
@@ -869,13 +869,13 @@ word ka-told-of
     let k key in
         k 0 > and-if key end if
             ka-tab ka-n ka-c KindAsked.size sr-room
-            ka-tab @ ka-n @ KindAsked.[] let r:KindAsked in key r.key! k r.kind! end
+            ka-tab@ ka-n @ KindAsked.[] let r:KindAsked in key r.key! k r.kind! end
             1 ka-n+!
         elif k -1 == key 0 != and if
             ka-n @ let i in
                 while i do
                     -1 i+!
-                    ka-tab @ i KindAsked.[] KindAsked.key@ key == if ka-tab @ i KindAsked.[] KindAsked.kind@ k! break end
+                    ka-tab@ i KindAsked.[] KindAsked.key@ key == if ka-tab@ i KindAsked.[] KindAsked.kind@ k! break end
                 end
             end
         end

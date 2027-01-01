@@ -91,13 +91,13 @@ word lex-load
     end
 end
 
-global lx-free      # the records lex-back gave back, the first 8 bytes of each the next
+global lx-free:LexKept  # the records lex-back gave back, the first 8 bytes of each the next
 
 # The input's state in a record of its own, for one lex-back or lex-drop:
 # all a look ahead, or a text read on its own, changes of it.
 [*] -> [* | st:LexKept]
 word lex-keep
-    lx-free @ dup if lx-free over @ ! else drop 80 halloc end
+    lx-free@ dup if lx-free over @ ! else drop 80 halloc end
     let m:LexKept in
         m.state.addr lex-save
         tok-count @ m.tokens! mfloor @ m.mfloor! file @ m.file!
@@ -128,7 +128,7 @@ end
 # The record given back, the input as it is.
 [* | st:LexKept] -> [*]
 word lex-drop
-    let m:LexKept in lx-free @ m.state.cur! m lx-free! end
+    let m:LexKept in lx-free@ m.state.cur! m lx-free! end
 end
 
 # A clause entered.

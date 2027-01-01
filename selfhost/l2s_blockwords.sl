@@ -33,13 +33,13 @@ const BO_FOR 3
 const BO_FOREND 4
 const BO_WORD 5
 
-global bw-word              # "word", as emit-op takes it
+global bw-word:StrRec       # "word", as emit-op takes it
 
-global bw-tab               # the definitions
+global bw-tab:BlockWord     # the definitions
 global bw-n
 global bw-cap
 global bw-bit               # by a name's first letter and length: whether one may be of it
-global bw-names             # the labels' names; a label's id is its place there
+global bw-names:Text        # the labels' names; a label's id is its place there
 global bw-names-n
 global bw-names-cap
 global bw-later             # the program has a `later` word of its own: a defer by another name
@@ -86,7 +86,7 @@ end
 word bw-find
     0 let a n ta tn best:BlockWord in
         bw-n @ for
-            bw-tab @ r@ 1 - BlockWord.[] let d:BlockWord in
+            bw-tab@ r@ 1 - BlockWord.[] let d:BlockWord in
                 d.name@ str-text a n s= if
                     d.after@ if
                         d.after@ str-text ta tn s= if d ret end
@@ -105,7 +105,7 @@ end
 word bw-opener
     let a n in
         bw-n @ for i in
-            bw-tab @ i BlockWord.[] let d:BlockWord in d.type@ str-text a n s= if d.name@ str-text ret end end
+            bw-tab@ i BlockWord.[] let d:BlockWord in d.type@ str-text a n s= if d.name@ str-text ret end end
         end
         a n
     end
@@ -126,7 +126,7 @@ end
 # The kind the compiler has for labels of that name (pv-prefix; 0: none).
 [* | id:int] -> [* | kind:int]
 word bw-kind
-    bw-names @ swap Text.[] dup Text.at@ swap Text.len@ let a n in
+    bw-names@ swap Text.[] dup Text.at@ swap Text.len@ let a n in
         11 for i in i 1 + pv-prefix a n s= if i 1 + ret end end
         0
     end
@@ -136,7 +136,7 @@ end
 [*, op:BlockOp | d:BlockWord] -> [*]
 word bw-op-asm
     let o:BlockOp d:BlockWord in
-        o.op@ BO_WORD == if bw-word @ 1 o.a@ emit-op ret end
+        o.op@ BO_WORD == if bw-word@ 1 o.a@ emit-op ret end
         bw-new o.a@ 8 * + @ let l in
             o.op@ BO_LABEL == if 6 l lg-lab l def-label ret end
             o.op@ BO_JUMP == if 5 l lg-lab l jump ret end
@@ -210,7 +210,7 @@ end
 [*, op:BlockOp | d:BlockWord] -> [*]
 word bw-op-ct
     let o:BlockOp d:BlockWord in
-        o.op@ BO_WORD == if bw-word @ 1 o.a@ emit-op ret end
+        o.op@ BO_WORD == if bw-word@ 1 o.a@ emit-op ret end
         bw-new o.a@ 8 * + @ bw-shown o.a@ 8 * + @ let l n in
             pv-c? and-if o.op@ BO_FOR < end if
                 o.op@ match [0] => "label" [1] => "jump" [_] => "branch_zero" end
@@ -475,7 +475,7 @@ word block-word-name? 2dup bw-bit-of bw-bit @ band if bw-named else 2drop 0 end 
 [*, addr:ptr | n:int] -> [* | bool]
 word bw-named
     let a n in
-        bw-n @ for i in bw-tab @ i BlockWord.[] BlockWord.name@ str-text a n s= if 1 ret end end
+        bw-n @ for i in bw-tab@ i BlockWord.[] BlockWord.name@ str-text a n s= if 1 ret end end
         0
     end
 end
@@ -485,7 +485,7 @@ end
 word bw-tok
     bw-bit @ tok @ tok-len @ bw-bit-of band 0 == if 0 ret end
     bw-n @ for i in
-        bw-tab @ bw-n @ i - 1 - BlockWord.[] let d:BlockWord in
+        bw-tab@ bw-n @ i - 1 - BlockWord.[] let d:BlockWord in
             d.after@ 0 == and-if d.name@ str-text tok @ tok-len @ s= end if d ret end
         end
     end
@@ -517,7 +517,7 @@ end
 word bw-role-of
     ROLE_NONE let a n role in
         bw-n @ for i in
-            bw-tab @ i BlockWord.[] let d:BlockWord in
+            bw-tab@ i BlockWord.[] let d:BlockWord in
                 d.name@ str-text a n s= if
                     d.after@ 0 == if role ROLE_NONE == if ROLE_OPENS role! end
                     elif d.then@ 0 != if ROLE_CHAIN role!
@@ -535,7 +535,7 @@ end
 word bw-of-closer
     let a n in
         bw-n @ for i in
-            bw-tab @ i BlockWord.[] let d:BlockWord in
+            bw-tab@ i BlockWord.[] let d:BlockWord in
                 d.name@ str-text a n s= and-if d.after@ end if d.after@ str-text bw-opener ret end
             end
         end
@@ -549,7 +549,7 @@ end
 word bw-awaited?
     let a n in
         bw-n @ for i in
-            bw-tab @ i BlockWord.[] let d:BlockWord in
+            bw-tab@ i BlockWord.[] let d:BlockWord in
                 d.after@ 0 == and-if d.then@ dup if str-text a n s= end end if 1 ret end
             end
         end
@@ -562,7 +562,7 @@ end
 word bw-language?
     2dup bw-bit-of bw-bit @ band 0 == if 2drop 0 ret end
     let a n in
-        bw-n @ bw-own @ min for i in bw-tab @ i BlockWord.[] BlockWord.name@ str-text a n s= if 1 ret end end
+        bw-n @ bw-own @ min for i in bw-tab@ i BlockWord.[] BlockWord.name@ str-text a n s= if 1 ret end end
         0
     end
 end
@@ -651,7 +651,7 @@ end
 word bw-wrong
     ct-tb-n @ let s in
         bw-n @ for i in
-            bw-tab @ i BlockWord.[] let d:BlockWord in
+            bw-tab@ i BlockWord.[] let d:BlockWord in
                 d.name@ str-text tok= if
                     d.after@ str-text bw-opener in-list-check
                     "'" tb-append d.after@ str-text bw-opener tb-append "'" tb-append
@@ -720,16 +720,16 @@ end noreturn
 word bw-slot
     -1 let d:BlockWord a n id in
         bw-names-n @ for i in
-            bw-names @ i Text.[] let t:Text in t.at@ t.len@ a n s= if i id! end end
+            bw-names@ i Text.[] let t:Text in t.at@ t.len@ a n s= if i id! end end
         end
         id -1 == if
             bw-names-n @ bw-names-cap @ >= if
                 bw-names-cap @ 2 * 32 max bw-names-cap!
-                bw-names @ if bw-names @ bw-names-cap @ Text.size * hrealloc else bw-names-cap @ Text.size * halloc end bw-names!
+                bw-names@ if bw-names@ bw-names-cap @ Text.size * hrealloc else bw-names-cap @ Text.size * halloc end bw-names!
             end
             n halloc let p in
                 a p n copy-bytes
-                bw-names @ bw-names-n @ Text.[] let t:Text in p t.at! n t.len! end
+                bw-names@ bw-names-n @ Text.[] let t:Text in p t.at! n t.len! end
             end
             bw-names-n @ id! 1 bw-names-n+!
         end
@@ -789,13 +789,13 @@ word bw-new-word
         bw-cap @ 2 * 16 max let cap in
             # (the frames open point at their definitions: these stay)
             cap BlockWord.size * halloc let p in
-                bw-tab @ if bw-tab @ p bw-n @ BlockWord.size * copy-bytes end
+                bw-tab@ if bw-tab@ p bw-n @ BlockWord.size * copy-bytes end
                 p bw-tab!
             end
             cap bw-cap!
         end
     end
-    bw-tab @ bw-n @ BlockWord.[] dup BlockWord.size 0 fill-bytes
+    bw-tab@ bw-n @ BlockWord.[] dup BlockWord.size 0 fill-bytes
 end
 
 # ct-block-define: the definition after it in the text, to its `;`.
@@ -825,7 +825,7 @@ word b-block-define
         # (a defer in the block it opens is that block's, or in the one that goes on with it)
         d.loop@ d.scoped@ or if
             1 d.scope_in!
-            d.after@ if bw-n @ for i in bw-tab @ i BlockWord.[] let o:BlockWord in o.type@ str-text d.after@ str-text s= if 1 o.scope_in! end end end end
+            d.after@ if bw-n @ for i in bw-tab@ i BlockWord.[] let o:BlockWord in o.type@ str-text d.after@ str-text s= if 1 o.scope_in! end end end end
         end
         d.type@ str-text "begin" s= if 3 elif d.loop@ d.then@ 0 != or if 2 else 1 end d.kind!
         d.name@ str-text "if" s= d.isif! d.name@ str-text "else" s= d.iselse!

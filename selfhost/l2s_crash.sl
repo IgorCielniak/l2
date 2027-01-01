@@ -71,7 +71,7 @@ struct CrashName
     field next int          # the next of its hash (an id, from 1; 0: none)
 end
 
-global crl-names         # the names written (a buffer of CrashName)
+global crl-names:CrashName  # the names written (a buffer of CrashName)
 global crl-names-len
 global crl-names-cap
 global crl-name-heads    # their chains by hash
@@ -117,13 +117,13 @@ word crl-name-out
         let head in
             head @
             while dup do
-                1 - crl-names @ as CrashName swap CrashName.[]
+                1 - crl-names@ swap CrashName.[]
                 dup CrashName.name@ a == if CrashName.at@ ret end
                 CrashName.next@
             end
             drop
             crl-names CrashName.size oa-room
-            crl-names @ crl-names-len @ +
+            crl-names@ crl-names-len @ +
             let t:CrashName in a t.name! crl-text-at @ t.at! head @ t.next! end
             CrashName.size crl-names-len+!
             head crl-names-len @ CrashName.size / !

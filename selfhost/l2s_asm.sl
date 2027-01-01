@@ -3506,7 +3506,7 @@ word oa-scope! oa-scope swap ! end
 
 global oa-here-n     # the labels made for $ so far (the last one's number)
 global oa-dfirst     # 256 bytes: the first bytes of the %defines' names (1 each)
-global oa-hbuf       # (OaBuf) a line, its $ replaced
+global oa-hbuf:OaBuf  # a line, its $ replaced
 
 # 1: the text has $ (its line's position) outside quotes, 2: $$ (its
 # section's start), 0: neither ($NAME and $HEX are a name and a number).
@@ -3522,7 +3522,7 @@ word oa-dollar
             let c here in
                 q if
                     q 96 == c '\\' == and i 1 + n < and if
-                        nn if oa-hbuf @ a i + 1 oa-put end
+                        nn if oa-hbuf@ a i + 1 oa-put end
                         1 i+! a i + u8@ c!
                     else
                         c q == if 0 q! end
@@ -3542,9 +3542,9 @@ word oa-dollar
                 end
                 here if
                     1 found!
-                    nn if oa-hbuf @ na nn oa-put end
+                    nn if oa-hbuf@ na nn oa-put end
                 else
-                    nn if oa-hbuf @ a i + 1 oa-put end
+                    nn if oa-hbuf@ a i + 1 oa-put end
                 end
             end
             1 i+!
@@ -3569,22 +3569,22 @@ end
 [*, a:ptr | n:int] -> [*, a:ptr | n:int]
 word oa-here-line
     let a n in
-        oa-hbuf @ 0 == if
+        oa-hbuf@ 0 == if
             OaBuf.size halloc dup 0 == if "out of memory" l2s-die end
             dup OaBuf.size 0 memset_bytes oa-hbuf!
         end
         oa-here-n dup @ 1 + !
-        oa-hbuf @ 0 OaBuf.n!
-        oa-hbuf @ "..@$" oa-put
-        oa-hbuf @ oa-here-n @ oa-put-udec
-        0 0 oa-hbuf @ OaBuf.a@ oa-hbuf @ OaBuf.n@ 1 oa-sym-look
+        oa-hbuf@ 0 OaBuf.n!
+        oa-hbuf@ "..@$" oa-put
+        oa-hbuf@ oa-here-n @ oa-put-udec
+        0 0 oa-hbuf@ OaBuf.a@ oa-hbuf@ OaBuf.n@ 1 oa-sym-look
         dup oa-label
-        oa-hbuf @ 0 OaBuf.n!
+        oa-hbuf@ 0 OaBuf.n!
         oa-name
         let na nn in
             a n na nn oa-dollar drop
         end
-        oa-hbuf @ OaBuf.a@ oa-hbuf @ OaBuf.n@
+        oa-hbuf@ OaBuf.a@ oa-hbuf@ OaBuf.n@
     end
 end
 
@@ -3841,7 +3841,7 @@ struct OaSeen
     field hash u32
     field bytes u8 16
 end
-global oa-memo              # (OaMemo)
+global oa-memo:OaMemo
 
 # The next % or "equ" and a blank after it (in any case; e: none): lines
 # without them define nothing.
@@ -4080,7 +4080,7 @@ global oa-memo              # (OaMemo)
 # What was seen does not count for the lines after this one.
 [*] -> [*]
 word oa-memo-new
-    oa-memo @
+    oa-memo@
     let m:OaMemo in
         1 m.epoch+!
         m.epoch@ 65535 > if
@@ -4093,14 +4093,14 @@ end
 # The table made for a text of n bytes, empty.
 [* | n:int] -> [*]
 word oa-memo-start
-    oa-memo @ 0 == if
+    oa-memo@ 0 == if
         oa-memo OaMemo.size halloc dup 0 == if "out of memory" l2s-die end !
-        oa-memo @ 0 OaMemo.tab!
+        oa-memo@ 0 OaMemo.tab!
     end
     64 swap 512 / 8192 min
     begin 2dup < not if drop break end swap 2 * swap again
     let n in
-        oa-memo @
+        oa-memo@
         let m:OaMemo in
             # (the table of the text before: an eval's assembly frees nothing)
             m.tab@ if
@@ -4120,7 +4120,7 @@ end
 word oa-seen-before
     oa-sect @ 1 != if drop ret end
     oa-tb 1024 oa-room
-    oa-memo @ oa-tb OaBuf.n@
+    oa-memo@ oa-tb OaBuf.n@
     let p e m:OaMemo s0 in
         oa-tb OaBuf.a@ s0 + m.out!
         oa-tb OaBuf.a@ oa-tb OaBuf.cap@ + 16 - m.end!
@@ -4151,7 +4151,7 @@ word oa-stmt-kept
                     len 1 < len 16 > or if ret end
                     oa-items OaBuf.n@ i0 - OaItem.size > if ret end
                     oa-items OaBuf.a@ oa-items OaBuf.n@ + OaItem.size - as OaItem OaItem.kind@ 0xff band 1 != if ret end
-                    oa-memo @ a k oa-seen-hash
+                    oa-memo@ a k oa-seen-hash
                     let m:OaMemo h in
                         m.tab@ as OaSeen h m.mask@ band OaSeen.[]
                         let r:OaSeen in
@@ -5844,7 +5844,7 @@ end
 # The buffers freed (l2s may build again: --watch).
 [*] -> [*]
 word oa-free
-    oa-memo @ if oa-memo @ OaMemo.tab@ dup if hfree else drop end oa-memo @ 0 OaMemo.tab! end
+    oa-memo@ if oa-memo@ OaMemo.tab@ dup if hfree else drop end oa-memo@ 0 OaMemo.tab! end
     oa-syms oa-unbuf oa-names oa-unbuf oa-items oa-unbuf oa-tb oa-unbuf oa-db oa-unbuf
     oa-tfx oa-unbuf oa-dfx oa-unbuf oa-defs oa-unbuf oa-lbuf oa-unbuf oa-img oa-unbuf
     oa-obuf oa-unbuf oa-rt oa-unbuf oa-rd oa-unbuf oa-ids oa-unbuf oa-tmp oa-unbuf

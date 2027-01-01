@@ -775,7 +775,7 @@ end
 # frames and labels of compile-time code in it its own.
 [* | rec:CtBody] -> [* | code:ptr]
 word ct-compile
-    ct-target @ cgf-floor @ cg-labfloor @ cg-lfixfloor @ rw-off @ ct-cur-rec @ rw-snap @
+    ct-target @ cgf-floor @ cg-labfloor @ cg-lfixfloor @ rw-off @ ct-cur-rec @ rw-snap@
     let r ot ocf olb olx orw ocr osn in
         ct-cur-rec r !
         r rw-for-record

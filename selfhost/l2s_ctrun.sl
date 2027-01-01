@@ -1641,7 +1641,7 @@ word own-enter
     let o:OwnText in
         pl-top @ dup o.top! tok-count @ max 1 + tok-count @ - dup o.shift!
         tok-count @ + dup o.first! tok-count swap !
-        pl-floor @ o.floor! own-text @ o.up! o own-text!
+        pl-floor @ o.floor! own-text@ o.up! o own-text!
         0 pl-top! pl-off 0 ! ptop-n @ pl-floor! pl-base
         o
     end

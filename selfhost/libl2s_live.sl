@@ -132,7 +132,7 @@ struct LiveFile
     field text_len int
 end
 
-global live-files       # the files embedded: their table (its count first),
+global live-files:LiveFile  # the files embedded: their table (its count first),
 global live-fds         # and each one's descriptor + 1 (0: not made)
 
 # The table after one of strings.
@@ -145,7 +145,7 @@ word live-string swap 8 + swap Text.[] dup Text.at@ swap Text.len@ end
 
 # A file embedded.
 [* | i:int] -> [* | file:LiveFile]
-word live-embed live-files @ 8 + swap LiveFile.[] end
+word live-embed live-files@ 8 + swap LiveFile.[] end
 
 # A path that opens the file again (this thread's: its descriptors are its
 # own), a C string.
@@ -164,7 +164,7 @@ end
 word live-embedded
     live-path str-text
     let a n in
-        live-files @ @ for i in
+        live-files@ @ for i in
             i live-embed
             let f:LiveFile in
                 f.path@ f.path_len@ a n s= if
@@ -214,7 +214,7 @@ word live-source-line
             live-text @ live-text-n @ ln live-line @ - 1 + live-nth-line
             dup if ret end drop 2drop
         end
-        live-files @ @ for i in
+        live-files@ @ for i in
             i live-embed
             let q:LiveFile in
                 q.path@ q.path_len@ pa pn s= if q.text@ q.text_len@ ln live-nth-line ret end
@@ -279,7 +279,7 @@ word live-first-body
     rc-ns 0 ! rc-from nwords @ !
     # (its names over the stdlib's were told when it was built)
     tail-quiet 1 !
-    plg-list @ if plg-load else plg-files nfiles @ ! end
+    plg-list@ if plg-load else plg-files nfiles @ ! end
     in-path @ dup strlen
     let a n in
         main-file nfiles @ files entry !
@@ -318,7 +318,7 @@ global live-text-n      # length, and the line of its first character
 global live-path-a
 global live-path-n
 global live-line
-global live-new         # the text's words that replace one or are new,
+global live-new:LiveWord  # the text's words that replace one or are new,
 global live-new-n       # how many
 global live-bad         # why the text is refused, so far (a count)
 
@@ -333,7 +333,7 @@ struct LiveWord
 end
 
 [* | i:int] -> [* | word:LiveWord]
-word live-word live-new @ swap LiveWord.[] end
+word live-word live-new@ swap LiveWord.[] end
 
 # The text put into ct-tb from there on, on stderr.
 [* | from:any] -> [*]
@@ -383,7 +383,7 @@ end
 [* | file:File] -> [*, text:any | n:int]
 word live-raw
     let f:File in
-        live-files @ @ for i in
+        live-files@ @ for i in
             i live-embed
             let q:LiveFile in
                 q.path@ q.path_len@ f.path@ f.path_len@ live-path str-text s= if q.text@ q.text_len@ ret end

@@ -261,7 +261,7 @@ struct CrashSite
     field up int            # (an id, 0: in the word the code belongs to)
 end
 
-global crl-tab           # the sites (a buffer of CrashSite), ids from 1
+global crl-tab:CrashSite  # the sites (a buffer of CrashSite), ids from 1
 global crl-len
 global crl-cap
 global crl-heads         # their chains by hash (ids), and each one's next
@@ -292,7 +292,7 @@ word crl-begin
 end
 
 [* | id:int] -> [* | s:CrashSite]
-word crl-rec 1 - crl-tab @ as CrashSite swap CrashSite.[] end
+word crl-rec 1 - crl-tab@ swap CrashSite.[] end
 
 # The site's id, made when there is none.
 [*, name:ptr, len:int, call:int | up:int] -> [* | id:int]
@@ -311,7 +311,7 @@ word crl-make
             end
             drop
             crl-tab CrashSite.size oa-room
-            crl-tab @ crl-len @ +
+            crl-tab@ crl-len @ +
             let s:CrashSite in a s.name! n s.len! call s.call! up s.up! end
             CrashSite.size crl-len+!
             crl-len @ CrashSite.size /

@@ -10,14 +10,14 @@ struct IrStep
     field name ptr
 end
 
-global ir-steps             # the steps, how many, the room
+global ir-steps:IrStep      # the steps, how many, the room
 global ir-steps-n
 global ir-steps-cap
-global ir-step-def          # the definition at hand
+global ir-step-def:Definition  # the definition at hand
 
 # The program's laws used, when it has any.
 [* | b:IrBuilder] -> [*]
-word ir_laws_step vl-rules-n @ if ir-step-def @ ir_laws else drop end end
+word ir_laws_step vl-rules-n @ if ir-step-def@ ir_laws else drop end end
 
 # Loops unrolled, and what that leaves made smaller.
 [* | b:IrBuilder] -> [*]
@@ -83,7 +83,7 @@ end
 word ir_step_add
     let name group due in
         ir-steps ir-steps-n ir-steps-cap IrStep.size sr-room
-        ir-steps @ ir-steps-n @ IrStep.[] let p:IrStep in
+        ir-steps@ ir-steps-n @ IrStep.[] let p:IrStep in
             p IrStep.size 0 fill-bytes
             name str-text let a n in
                 a n ir_step_word p.run!
@@ -117,11 +117,11 @@ word ir_steps_make
     end
     # (the one after a [ ] that is in it too: nothing was changed since)
     ir-steps-n @ for i in
-        ir-steps @ i IrStep.[] let p:IrStep in
-            i 0 > and-if p.again@ 0 == end and-if ir-steps @ i 1 - IrStep.[] IrStep.again@ 0 != end if
-                ir-steps @ i 1 - IrStep.[] let q:IrStep in
+        ir-steps@ i IrStep.[] let p:IrStep in
+            i 0 > and-if p.again@ 0 == end and-if ir-steps@ i 1 - IrStep.[] IrStep.again@ 0 != end if
+                ir-steps@ i 1 - IrStep.[] let q:IrStep in
                     i for j in
-                        ir-steps @ j IrStep.[] let r:IrStep in
+                        ir-steps@ j IrStep.[] let r:IrStep in
                             r.again@ q.again@ == and-if r.run@ p.run@ == end and-if r.run@ 0 != end if r.due@ p.due! end
                         end
                     end
@@ -148,7 +148,7 @@ word ir_step_take
         end
         # (what it did is not known: every step is due)
         b.changes.addr 1 +!
-        b ir-step-def @ Definition.name@ p.name@ ir_verify
+        b ir-step-def@ Definition.name@ p.name@ ir_verify
     end
 end
 
@@ -160,7 +160,7 @@ word ir_run_steps
         def ir-step-def!
         ir-steps-n @ 0 == if ir_steps_make end
         while i ir-steps-n @ < do
-            ir-steps @ i IrStep.[] let p:IrStep in
+            ir-steps@ i IrStep.[] let p:IrStep in
                 p.name@ ir_pass_off not and-if p.due@ 0 < or-if b p.due@ ir_due? end end if
                     law not or-if p.own@ 0 == end if b p ir_step_take end
                     p.due@ 0 >= if b p.due@ ir_ran end
@@ -168,7 +168,7 @@ word ir_run_steps
                 law and-if p.run@ &ir_gvn == end if 1 ret end
                 1 i+!
                 # (a [ ]'s last: from its first again)
-                p.again@ and-if i ir-steps-n @ == or-if ir-steps @ i IrStep.[] IrStep.again@ p.again@ != end end if
+                p.again@ and-if i ir-steps-n @ == or-if ir-steps@ i IrStep.[] IrStep.again@ p.again@ != end end if
                     1 round+!
                     round 3 < if start i! else 0 round! end
                 elif p.again@ 0 == if i start! end

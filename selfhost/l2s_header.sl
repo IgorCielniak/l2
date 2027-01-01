@@ -10,16 +10,16 @@ global hd-file          # its FILE (0: beside the output)
 global hd-filen
 global hd-prefix        # --emit-header-prefix's
 global hd-prefixn
-global hd-tab
+global hd-tab:HdFn
 global hd-n
 global hd-cap
 global hd-kinds         # by kind: the entry of the first function that needs it (0: none)
 global hd-done          # by kind: the struct is written
 global hd-kn            # how many kinds that is for
-global hd-names         # the C names taken (Text)
+global hd-names:Text    # the C names taken
 global hd-nn
 global hd-nc
-global hd-skips         # the words left out
+global hd-skips:HdSkip  # the words left out
 global hd-sn
 global hd-sc
 global hd-lab           # the next of the functions' labels
@@ -121,7 +121,7 @@ end
 [*, addr:ptr | n:int] -> [* | bool]
 word hd-taken?
     let a n in
-        hd-nn @ for i in hd-names @ i Text.[] dup Text.at@ swap Text.len@ a n s= if 1 ret end end
+        hd-nn @ for i in hd-names@ i Text.[] dup Text.at@ swap Text.len@ a n s= if 1 ret end end
         0
     end
 end
@@ -129,7 +129,7 @@ end
 [*, addr:ptr | n:int] -> [*]
 word hd-take
     hd-names hd-nn hd-nc Text.size sr-room
-    hd-names @ hd-nn @ Text.[]
+    hd-names@ hd-nn @ Text.[]
     let a n r:Text in a r.at! n r.len! end
     hd-nn hd-nn @ 1 + !
 end
@@ -233,7 +233,7 @@ word hd-part
 end
 
 [* | i:int] -> [* | function:HdFn]
-inline word hd-fn hd-tab @ swap HdFn.[] end
+inline word hd-fn hd-tab@ swap HdFn.[] end
 
 # The cell is no tuple's.
 [*, sig:Sig | i:int] -> [* | bool]
@@ -631,7 +631,7 @@ end
 [*, entry:Entry, why:ptr | why_n:int] -> [*]
 word hd-skip
     hd-skips hd-sn hd-sc HdSkip.size sr-room
-    hd-skips @ hd-sn @ HdSkip.[]
+    hd-skips@ hd-sn @ HdSkip.[]
     let e a n r:HdSkip in e r.entry! a r.why! n r.why_len! end
     hd-sn hd-sn @ 1 + !
 end
@@ -707,7 +707,7 @@ end
 word hd-kind-misfit
     let e in
         kw-wn @ for i in
-            kw-w @ i KindWarning.[]
+            kw-w@ i KindWarning.[]
             let w:KindWarning in
                 w.entry@ e == w.what@ 11 == and if
                     ct-tb-n @
@@ -894,7 +894,7 @@ word hd-write
             hd-sn @ if
                 hd-n @ if "" say end
                 hd-sn @ for i in
-                    hd-skips @ i HdSkip.[]
+                    hd-skips@ i HdSkip.[]
                     let r:HdSkip in
                         "/* " put r.entry@ dup Entry.name@ swap Entry.name_len@ hd-comment ": " put r.why@ r.why_len@ put " */" say
                     end

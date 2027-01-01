@@ -621,10 +621,10 @@ end
 # so too.
 
 global sw-op            # the form of the name read last (see sw-split), the field, its
-global sw-f             # offset from the struct's address (through the structs it is in)
+global sw-f:FieldRec    # offset from the struct's address (through the structs it is in)
 global sw-off           # and that struct (an id); no field (0): S.[]
 global sw-s
-global sw-g             # the global whose NAME@ or NAME-! was read last (an Entry)
+global sw-g:Entry       # the global whose NAME@ or NAME-! was read last
 
 [*] -> [* | int]
 inline word SW-GET 1 end        # S.f@
@@ -815,10 +815,10 @@ end
 # The body of the word sw-read read, appended to ct-tb.
 [*] -> [*]
 word sw-text
-    sw-f @ sw-off @ sw-op @
+    sw-f@ sw-off @ sw-op @
     let f:FieldRec off op in
-        op SW-GLOBAL == if sw-g @ dup Entry.name@ swap Entry.name_len@ tb-append " @" tb-append ret end
-        op SW-LESS == if "neg " tb-append sw-g @ dup Entry.name@ swap Entry.name_len@ tb-append "+!" tb-append ret end
+        op SW-GLOBAL == if sw-g@ dup Entry.name@ swap Entry.name_len@ tb-append " @" tb-append ret end
+        op SW-LESS == if "neg " tb-append sw-g@ dup Entry.name@ swap Entry.name_len@ tb-append "+!" tb-append ret end
         op match
             [4] => f sf-size tb-dec ret
             [5] => off tb-dec ret
@@ -857,7 +857,7 @@ word sw-tb-times dup 1 == if drop else tb-dec " * " tb-append end end
 
 global sw-from          # the references looked through (refs), and how many structs there
 global sw-seen          # were then
-global sw-asked         # the words compile-time code names (Text),
+global sw-asked:Text    # the words compile-time code names,
 global sw-askn          # defined too, for the checks: how many, the room for them, and
 global sw-askc          # how many are done
 global sw-askd
@@ -869,7 +869,7 @@ word sw-ask
         a n sw-read 0 == if ret end
         pv-c? pv-lg @ 0 != and if ft-struct end
         sw-asked sw-askn sw-askc Text.size sr-room
-        sw-askn @ Text.size * sw-asked @ + dup a Text.at! n Text.len!
+        sw-askn @ Text.size * sw-asked@ + dup a Text.at! n Text.len!
         sw-askn sw-askn @ 1 + !
     end
 end
@@ -879,7 +879,7 @@ end
 [*] -> [* | bool]
 word sw-define
     while sw-askd @ sw-askn @ < do
-        sw-askd @ Text.size * sw-asked @ + dup Text.at@ swap Text.len@
+        sw-askd @ Text.size * sw-asked@ + dup Text.at@ swap Text.len@
         sw-askd sw-askd @ 1 + !
         let a n in
             a n find-name 0 == if a n sw-read if a n sw-compile 1 ret end end
@@ -933,7 +933,7 @@ end
 # Where the word sw-read read is made: its struct's name, its global.
 [*] -> [*, at:ptr, file:File | line:int]
 word sw-at
-    sw-global-op? if sw-g @ lw-rec dup Def.shown@ over Def.file@ rot Def.line@ else sw-s @ sr-ent sw-place end
+    sw-global-op? if sw-g@ lw-rec dup Def.shown@ over Def.file@ rot Def.line@ else sw-s @ sr-ent sw-place end
 end
 
 # The definition is a struct's own word of that name (made at the struct's
@@ -957,7 +957,7 @@ word sw-late
         let b in
             b @
             # (`before`: the struct, or the global, that it was made of)
-            sw-g @ sw-op @ is? [SW-GLOBAL | SW-LESS] not if drop sw-s @ sr-ent StructRec.born@ end let of in
+            sw-g@ sw-op @ is? [SW-GLOBAL | SW-LESS] not if drop sw-s @ sr-ent StructRec.born@ end let of in
             while dup do
                 dup Entry.name@ over Entry.name_len@ a n s= and-if dup Entry.before@ of == end if ret end
                 Entry.next@
@@ -1011,7 +1011,7 @@ word late-note
             name r.name! late-gen @ r.gen! e r.entry! LATE_WORD r.what! 0 r.value!
             e.name@ e.name_len@ sw-read let op in
                 op is? [SW-GET | SW-SET | SW-SIZE | SW-OFFSET | SW-COUNT] not if ret end
-                sw-f @ let f:FieldRec in
+                sw-f@ let f in
                     op match
                         [SW-GET] => f.access@ 1 == if LATE_GET r.what! sw-off @ r.value! end
                         [SW-SET] => f.access@ 1 == if LATE_SET r.what! sw-off @ r.value! end
@@ -1319,7 +1319,7 @@ end
 # p.f+! or p.f-! of a field of two cells: an error.
 [*] -> [*]
 word lf-two-cells
-    sw-f @ dup if FieldRec.access@ 9 == end if
+    sw-f@ dup if FieldRec.access@ 9 == end if
         "[parser-let-invalid] a field of two cells takes no NAME+! or NAME-!: set it with its NAME!" fail-tok
     end
 end
@@ -1336,7 +1336,7 @@ word let-field
             op 0 == if 0 ret end
             op SW-ADD == if
                 lf-two-cells
-                sw-f @ a n lf-add-names let f ga gn sa sn in
+                sw-f@ a n lf-add-names let f ga gn sa sn in
                     let-add-lit let v taken in
                         d ga gn SW-GET let-field-word
                         taken if v let-add-lit-put else let-under end
@@ -1361,7 +1361,7 @@ word let-field-word
     let d a n op in
         op SW-SIZE >= op SW-COUNT <= and not if
             tok @ d locals nlocals @ find-in 0 let-access
-            op SW-SET >= sw-f @ dup if FieldRec.access@ 9 == end and if &let-call op sw-pair-args
+            op SW-SET >= sw-f@ dup if FieldRec.access@ 9 == end and if &let-call op sw-pair-args
             elif op SW-ELEM-SET == if "-rot" let-call elif op SW-SET == op SW-ELEM >= or if "swap" let-call end
         end
         a n find-name
@@ -1401,7 +1401,7 @@ word ct-let-field
             op 0 == if 0 ret end
             op SW-ADD == if
                 lf-two-cells
-                sw-f @ a n lf-add-names let f ga gn sa sn in
+                sw-f@ a n lf-add-names let f ga gn sa sn in
                     d ga gn SW-GET ct-let-field-word
                     ct-let-under ct-let-plus
                     sw-f f !
@@ -1421,11 +1421,11 @@ word ct-let-field-word
     let d a n op in
         op SW-SIZE >= op SW-COUNT <= and not if
             # (one string value for a str field: its two cells, see ct-spread)
-            sw-f @ dup if FieldRec.access@ 9 == end if
+            sw-f@ dup if FieldRec.access@ 9 == end if
                 op SW-SET == if 45 1 cg-op elif op SW-ELEM-SET == if 45 2 cg-op end
             end
             tok-len @ tok-len d ! ct-find-local 0 ct-let-access tok-len swap !
-            op SW-SET >= sw-f @ dup if FieldRec.access@ 9 == end and if &ct-let-call op sw-pair-args
+            op SW-SET >= sw-f@ dup if FieldRec.access@ 9 == end and if &ct-let-call op sw-pair-args
             elif op SW-ELEM-SET == if "-rot" ct-let-call elif op SW-SET == op SW-ELEM >= or if "swap" ct-let-call end
         end
         a n find-name

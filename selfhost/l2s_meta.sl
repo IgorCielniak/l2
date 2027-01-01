@@ -16,7 +16,7 @@ import lang/short_circuit.sl
 global pg-comes     # program-parsed is to run at the input's end
 global pg-phase     # the phase whose event is published (0: none, 1 parsed, 2 checked, 3 emitted, 4 built)
 global pg-srcs      # the source added in this round (a list of AddedSources; 0: none)
-global pg-late      # the last record added (the round limit's place)
+global pg-late:AddedSource  # the last record added (the round limit's place)
 global pg-file-rec  # compile-text's text is this added source's (0: another text)
 
 [* | phase:int] -> [*, addr:ptr | n:int]
@@ -169,10 +169,10 @@ word pg-limit
     let a n k s in
         "[program-rounds-exceeded] " tb-append a n tb-append " handlers still add source after " tb-append
         k tb-dec " rounds" tb-append
-        pg-late @ if ": '" tb-append pg-late @ AddedSource.handler@ str-text fx-source-name tb-append "'" tb-append end
+        pg-late@ if ": '" tb-append pg-late@ AddedSource.handler@ str-text fx-source-name tb-append "'" tb-append end
         s tb-take str-text
-        pg-late @ if
-            pg-late @ AddedSource.file@ pg-late @ AddedSource.line@
+        pg-late@ if
+            pg-late@ AddedSource.file@ pg-late@ AddedSource.line@
             let f l in dg-noctx 1 ! 0 0 f l fail-at end
         end
         fail
@@ -290,7 +290,7 @@ global pm-bidx
 global pm-mark      # the last walk (pm-walk) that saw each definition
 global pm-walk
 global pm-rch       # the definitions the program reaches, a byte each (0: not known)
-global pm-mk        # what made the definitions not written in a file as they
+global pm-mk:MadeBy  # what made the definitions not written in a file as they
 global pm-mkn       # are (MadeBy)
 global pm-mkcap
 global pm-mkof      # each definition's record (its number from 1; 0: none), and
@@ -392,8 +392,8 @@ end
 
 [*, entry:Entry, name:ptr, name-n:int, file:File, line:int | column:int] -> [*]
 word pm-note-add
-    pm-mk pm-mk @ pm-mkn @ pm-mkcap MadeBy.size pm-grow !
-    pm-mk @ pm-mkn @ MadeBy.[]
+    pm-mk pm-mk@ pm-mkn @ pm-mkcap MadeBy.size pm-grow !
+    pm-mk@ pm-mkn @ MadeBy.[]
     pm-mkn 1 +!
     let e a n f l c r:MadeBy in
         e r.entry! a r.name! n r.name_len! f r.file! l r.line! c r.col!
@@ -541,7 +541,7 @@ inline word pm-file-num files - File.size / end
 
 # What made it (pm-note-made's record; 0: it is written in a file).
 [* | entry:Entry] -> [* | record:MadeBy]
-word pm-made pm-num pm-mkof pm-cell @ dup if 1 - pm-mk @ swap MadeBy.[] end end
+word pm-made pm-num pm-mkof pm-cell @ dup if 1 - pm-mk@ swap MadeBy.[] end end
 
 # Where it is: the file and line of what made it, or its keyword's, or its
 # name's (an extern's); file 0: nowhere.
@@ -588,7 +588,7 @@ word pm-makers
         pm-lns size halloc !
     end
     pm-mkn @ for i in
-        pm-mk @ i MadeBy.[]
+        pm-mk@ i MadeBy.[]
         let r:MadeBy in r.entry@ pm-num pm-mkof pm-cell i 1 + ! end
     end
 end
@@ -1064,7 +1064,7 @@ end
 # <plugins>, so its words are NAME.w; then its plugin-init runs, if it has
 # one, ct-plugin-arg giving ARG.
 
-global plg-list     # the options' values, strings (0: no -p)
+global plg-list:CtList  # the options' values, strings (0: no -p)
 global plg-paths    # the files read of them: NAME, path, real path (strings)
 global plg-files    # how many file records they read: the input's is after them
 global plg-arg      # the argument of the plugin whose plugin-init runs (0: none)
@@ -1082,8 +1082,8 @@ word plg-dir plg-meta @ if "meta/" elif plg-lint @ if "plugins/lint/" else "plug
 # option stands for.
 [*, addr:ptr | n:int] -> [*]
 word plg-add
-    plg-list @ 0 == if plg-list list-make ! end
-    let a n in plg-list @ 1 a n ct-str list-push end
+    plg-list@ 0 == if plg-list list-make ! end
+    let a n in plg-list@ 1 a n ct-str list-push end
 end
 
 # The input's file record.
@@ -1473,9 +1473,9 @@ end
 [*] -> [*]
 word plg-load
     plg-paths list-make ! plg-on 1 !
-    plg-list @ if
-        plg-list @ @ for
-            plg-list @ plg-list @ @ r@ - list-at Value.payload@ str-text plg-one
+    plg-list@ if
+        plg-list@ @ for
+            plg-list@ plg-list@ @ r@ - list-at Value.payload@ str-text plg-one
             dg-errs @ 0 > if dg-finish end
         end
     end
@@ -2077,7 +2077,7 @@ struct ValueLaw
     field uses int          # in the word at hand
 end
 
-global vl-laws              # the laws, their number and the room
+global vl-laws:ValueLaw     # the laws, their number and the room
 global vl-laws-n
 global vl-laws-cap
 
@@ -2089,7 +2089,7 @@ word b-value-law
         "ct-value-law" left md-word-check
         "ct-value-law" right md-word-check
         vl-laws vl-laws-n vl-laws-cap ValueLaw.size sr-room
-        vl-laws @ vl-laws-n @ ValueLaw.[] let w:ValueLaw in
+        vl-laws@ vl-laws-n @ ValueLaw.[] let w:ValueLaw in
             w ValueLaw.size 0 fill-bytes
             left w.left! right w.right! text w.text! show 0 != w.show!
         end
@@ -2206,7 +2206,7 @@ global lint-want    # the lints asked for (a list of names; 0: none)
 global lint-defs    # the words ct-lint-define was given, a lint's name before each (a list)
 global lint-held    # the warnings told while the lints run: records of 9 cells (a list; 0: none runs)
 global lint-now     # the lint running (its name)
-global lint-span    # what the warning being told has besides its start (a LintSpan; 0: nothing)
+global lint-span:LintSpan  # what the warning being told has besides its start (a LintSpan; 0: nothing)
 
 # The lints of -W all that are plugins.
 [*] -> [*, addr:ptr | n:int]
@@ -2409,11 +2409,11 @@ word lint-hold
         let r:HeldLint in
             opt-werror @ r.error!
             na r.name! nn r.name_len! ma r.msg! mn r.msg_len! f r.file! l r.line! c r.col! n r.len!
-            lint-span @ r.span!
+            lint-span@ r.span!
             fg-n @ r.nfixes!
             fg-n @ if
                 fg-n @ Fix.size * ct-alloc r.fixes!
-                fg-buf @ r.fixes@ fg-n @ Fix.size * copy-bytes
+                fg-buf@ r.fixes@ fg-n @ Fix.size * copy-bytes
                 0 fg-n!
             end
             lint-held @ 0 r list-push

@@ -14,10 +14,10 @@
 # start and the end of its code for a throw, and a defer's bit set in its scope's frame.  L2_OPT_DISABLE=defer-words turns it off.
 
 global ln-deps      # the frames open before each op read (-1: nothing falls in to it, -2: not known)
-global ln-labs      # the labels met, and the frames open there (LabelFrames)
+global ln-labs:LabelFrames  # the labels met, and the frames open there
 global ln-nlabs
 global ln-open      # the frames open around the scopes entered whose code for a throw is not read yet
-global ln-caps      # the cells of the scope's frame for locals (LandingLocal)
+global ln-caps:LandingLocal  # the cells of the scope's frame for locals
 global ln-ncaps
 
 # A local a scope's code for a throw uses.
@@ -50,10 +50,10 @@ word ln-dep 8 * ln-deps @ + @ end
 word ln-label
     let l n in
         ln-nlabs @ for i in
-            ln-labs @ i LabelFrames.[] let r:LabelFrames in r.label@ l == if r.frames@ ret end end
+            ln-labs@ i LabelFrames.[] let r:LabelFrames in r.label@ l == if r.frames@ ret end end
         end
         n 0 < if -1 ret end
-        ln-labs @ ln-nlabs @ LabelFrames.[] let r:LabelFrames in l r.label! n r.frames! end
+        ln-labs@ ln-nlabs @ LabelFrames.[] let r:LabelFrames in l r.label! n r.frames! end
         1 ln-nlabs+!
         n
     end
@@ -113,7 +113,7 @@ end
 # are not known).
 [*] -> [* | bool]
 word ln-depths
-    ln-deps @ hfree ln-labs @ hfree ln-open @ hfree
+    ln-deps @ hfree ln-labs@ hfree ln-open @ hfree
     rc-wn @ 1 + 8 * halloc ln-deps! rc-wn @ 1 + 2 * LabelFrames.size * halloc ln-labs!
     rc-wn @ 1 + 8 * halloc ln-open!
     0 ln-nlabs!
@@ -171,7 +171,7 @@ end
 word ln-cell
     let f k in
         ln-ncaps @ for i in
-            ln-caps @ i LandingLocal.[] let c:LandingLocal in c.frame@ f == c.cell@ k == and if i 3 + ret end end
+            ln-caps@ i LandingLocal.[] let c:LandingLocal in c.frame@ f == c.cell@ k == and if i 3 + ret end end
         end
         -1
     end
@@ -192,7 +192,7 @@ word ln-locals
                     o.kind@ 17 == i ln-dep 0 >= and if
                         i ln-dep o.x@ - let f in
                             f s < f o.y@ ln-cell 0 < and if
-                                ln-caps @ ln-ncaps @ LandingLocal.[] let c:LandingLocal in
+                                ln-caps@ ln-ncaps @ LandingLocal.[] let c:LandingLocal in
                                     f c.frame! o.y@ c.cell! 0 c.by_addr!
                                 end
                                 1 ln-ncaps+!
@@ -217,7 +217,7 @@ word ln-changed
                         k 0 >= and-if
                             i ln-read? i at < and-if i 1 + "swap" rc-std-call? i 2 + "!" rc-std-call? and end or not
                         end if
-                            ln-caps @ k 3 - LandingLocal.[] 1 LandingLocal.by_addr!
+                            ln-caps@ k 3 - LandingLocal.[] 1 LandingLocal.by_addr!
                         end
                     end
                 end
@@ -279,7 +279,7 @@ word ln-word
                                 elif f s < if
                                     f o.y@ ln-cell let k in
                                         d k ln-frame-cell
-                                        ln-caps @ k 3 - LandingLocal.[] LandingLocal.by_addr@ if "@" ln-call end
+                                        ln-caps@ k 3 - LandingLocal.[] LandingLocal.by_addr@ if "@" ln-call end
                                     end
                                 else o rc-out end
                             end
@@ -306,7 +306,7 @@ word ln-enter
             33 c.name@ c.name_len@ 0 rc-out4
             0 ln-int
             ln-ncaps @ for i in
-                ln-caps @ i LandingLocal.[] let l:LandingLocal in
+                ln-caps@ i LandingLocal.[] let l:LandingLocal in
                     17 dep l.frame@ - l.cell@ 0 rc-out4
                     l.by_addr@ not if "@" ln-call end
                 end
@@ -484,7 +484,7 @@ word rc-landings
     "defer-words" rc-rule-off? if ret end
     0
     let i in
-        ln-caps @ 0 == if 4096 LandingLocal.size * halloc ln-caps! end
+        ln-caps@ 0 == if 4096 LandingLocal.size * halloc ln-caps! end
         while i nwords @ < do
             dict i Entry.[] let e in
                 e rc-opt? and-if e ln-has? end and-if opt-o3 @ or-if e ln-loops? end end if e ln-entry end

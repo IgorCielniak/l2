@@ -58,7 +58,7 @@ end
 
 # Where the paths of the definition being followed (fx-follow-ops) go and how
 # deep the stack is at each op, for fx-left-at.
-global fx-lt-ops
+global fx-lt-ops:LogOp
 global fx-lt-tgt
 global fx-lt-seen
 global fx-lt-sdep
@@ -76,7 +76,7 @@ word fx-left-at
             to i!
             while i from > do
                 -1 i+!
-                fx-lt-ops @ i LogOp.[] LogOp.kind@ let k in
+                fx-lt-ops@ i LogOp.[] LogOp.kind@ let k in
                     fx-lt-seen @ i + u8@ k 5 != and k 9 != and i 1 + fx-lt-n @ < and if fx-lt-seen @ i 1 + + u8@
                     else i 1 + fx-lt-n @ == fx-lt-seen @ i + u8@ and k 5 != and k 9 != and end
                 end
@@ -85,7 +85,7 @@ word fx-left-at
                     i 1 + fx-lt-n @ == if fx-lt-end @ else fx-lt-sdep @ i 1 + 8 * + @ end p > and if
                         # (a target is kept as one more than it is)
                         i from - for j in fx-lt-tgt @ from j + 8 * + @ i 2 + >= if 0 ret end end
-                        fx-lt-ops @ i LogOp.[] ret
+                        fx-lt-ops@ i LogOp.[] ret
                     end
                 end
             end
@@ -109,7 +109,7 @@ end
 [*, net:int | expected:int] -> [*]
 word fx-tb-extra
     let net expected in
-        fx-lt-ops @ and-if fd-out @ 0 == net expected > and end not if ret end
+        fx-lt-ops@ and-if fd-out @ 0 == net expected > and end not if ret end
         0 fx-lt-n @ expected fx-left-at dup if
             "; " tb-append fx-tb-left net expected - 1 == if "it" else "the first of them" end tb-append
         else drop end
@@ -120,7 +120,7 @@ end
 # not leave the stack as it was, into ct-tb.
 [*] -> [* | told:bool]
 word fx-tb-loop
-    fx-lt-ops @ fx-lt-seen @ fx-lt-sdep @ fx-lt-n @ let ops seen sdep n in
+    fx-lt-ops@ fx-lt-seen @ fx-lt-sdep @ fx-lt-n @ let ops seen sdep n in
         ops 0 == if 0 ret end
         n for i in
             ops i LogOp.[] let o:LogOp in
@@ -178,7 +178,7 @@ end
 [*] -> [*]
 word fx-tb-taker
     # (callee-effect has fd-in for the word called)
-    fx-lt-ops @ fx-lt-seen @ fx-lt-sdep @ fx-lt-n @ fd-in @ let ops seen sdep n takes in
+    fx-lt-ops@ fx-lt-seen @ fx-lt-sdep @ fx-lt-n @ fd-in @ let ops seen sdep n takes in
         ops 0 == if ret end
         n 1 - 0 max for i in
             seen i + u8@ if

@@ -158,7 +158,7 @@ word lw-note
     lw-rec
     let r:Def in
         0 r.at! file @ r.file! 0 r.logged! 0 r.intext! 0 r.shown!
-        ef-pend @ r.effect! 0 ef-pend!
+        ef-pend@ r.effect! 0 ef-pend!
         file @ if
             tok @ file @ File.start@ > tok @ file @ File.end@ < and
             let intext in

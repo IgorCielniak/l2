@@ -279,15 +279,15 @@ struct InlineCopy
     field to_at int
 end
 
-global ic-tab
+global ic-tab:InlineCopy
 global ic-n
-global ic-op            # ic-final's op
+global ic-op:CodeOp     # ic-final's op
 
 # A copy of the word was just made, from op `from` and the output's `at` on.
 [*, entry:Entry, from:int | at:int] -> [*]
 word ic-note
-    ic-tab @ 0 == if "ic-tab" grow-table ic-tab! end
-    ic-tab @ ic-n @ InlineCopy.[]
+    ic-tab@ 0 == if "ic-tab" grow-table ic-tab! end
+    ic-tab@ ic-n @ InlineCopy.[]
     let e from at c:InlineCopy in
         rc-cur @ c.host!  e c.word!  from c.from!  at c.from_at!  rc-n @ c.to!  on @ c.to_at!
     end

@@ -15,7 +15,7 @@ end
 
 const VL_INPUTS 16
 
-global vl-rules             # the rules found in them
+global vl-rules:LawRule     # the rules found in them
 global vl-rules-n
 global vl-rules-cap
 global vl-build             # a law's side is being built: nothing after its values
@@ -227,7 +227,7 @@ word vl-read-law
                         end
                         w l r vl-same? if continue end
                         vl-rules vl-rules-n vl-rules-cap LawRule.size sr-room
-                        vl-rules @ vl-rules-n @ LawRule.[] let n:LawRule in w n.law! l n.left! r n.right! end
+                        vl-rules@ vl-rules-n @ LawRule.[] let n:LawRule in w n.law! l n.left! r n.right! end
                         vl-rules-n vl-rules-n @ 1 + !
                     end
                 end
@@ -239,7 +239,7 @@ end
 # All of them, before the first word is built.
 [*] -> [*]
 word vl-read
-    vl-laws-n @ for i in vl-laws @ i ValueLaw.[] vl-read-law end
+    vl-laws-n @ for i in vl-laws@ i ValueLaw.[] vl-read-law end
 end
 
 # The value v of the block is a rule's left side: its right one is made and
@@ -275,7 +275,7 @@ word ir_laws
         def.l2s_entry@ lw-rec Def.file@ own-file? not if ret end
         # (a law's own sides stay as they are)
         def.name@ "_law_" drop c-strstr if ret end
-        vl-laws-n @ for i in vl-laws @ i ValueLaw.[] 0 ValueLaw.uses! end
+        vl-laws-n @ for i in vl-laws@ i ValueLaw.[] 0 ValueLaw.uses! end
         vl-bind 128 255 fill-bytes
         vl-bound-n 0 !
         b.values.len@ 2 * 256 + let most in
@@ -290,7 +290,7 @@ word ir_laws
                             t.insns.data@ vl-at @ 8 * + @ let v in
                                 vl-rules-n @ for i in
                                     b.values.len@ most > if break end
-                                    vl-rules @ i LawRule.[] let n:LawRule in
+                                    vl-rules@ i LawRule.[] let n:LawRule in
                                         n.law@ ValueLaw.lb@ IrBuilder.values.data@ n.left@ IrValue.[] IrValue.kind@
                                         b.values.data@ v IrValue.[] IrValue.kind@ == and-if b t v n vl-use? end if
                                             1 used! break
@@ -332,7 +332,7 @@ end
 word vl-tell
     let name in
         vl-laws-n @ for i in
-            vl-laws @ i ValueLaw.[] let w:ValueLaw in
+            vl-laws@ i ValueLaw.[] let w:ValueLaw in
                 w.uses@ 0 == or-if w.show@ g_ir_report @ or not end if continue end
                 name i vl-told? if continue end
                 tx-begin "note[law-used]: in the values of `" tx-append name tx-cstr "`, " tx-append w.uses@ tx-int

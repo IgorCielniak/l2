@@ -661,7 +661,7 @@ var tr                          # the time report's state (0: off)
 } ;
 
 global esc-key      # the number in this run's escapes (0: none made)
-global esc-tab      # the escapes read (EscToken)
+global esc-tab:EscToken  # the escapes read
 global esc-n
 global esc-cap
 
@@ -716,7 +716,7 @@ word esc-text
                     m i + swap u8!
                 end
                 esc-n @ 64 min for k in
-                    esc-tab @ esc-n @ 1 - k - EscToken.[]
+                    esc-tab@ esc-n @ 1 - k - EscToken.[]
                     let t:EscToken in
                         t.at@ a == and-if t.text@ t.len@ m n s= end if
                             m hfree t.text@ t.len@ ret
@@ -725,9 +725,9 @@ word esc-text
                 end
                 esc-n @ esc-cap @ >= if
                     esc-cap esc-cap @ 2 * 16 max !
-                    esc-tab esc-tab @ if esc-tab @ esc-cap @ EscToken.size * hrealloc else esc-cap @ EscToken.size * halloc end !
+                    esc-tab esc-tab@ if esc-tab@ esc-cap @ EscToken.size * hrealloc else esc-cap @ EscToken.size * halloc end !
                 end
-                esc-tab @ esc-n @ EscToken.[] dup a EscToken.at! dup m EscToken.text! n EscToken.len!
+                esc-tab@ esc-n @ EscToken.[] dup a EscToken.at! dup m EscToken.text! n EscToken.len!
                 esc-n esc-n @ 1 + !
                 m n a ao-note
                 m n
@@ -741,7 +741,7 @@ end
 word esc-place
     let a in
         esc-n @ for k in
-            esc-tab @ esc-n @ 1 - k - EscToken.[]
+            esc-tab@ esc-n @ 1 - k - EscToken.[]
             let t:EscToken in a t.text@ >= a t.text@ t.len@ 1 max + < and if t.at@ ret end end
         end
         0
@@ -933,14 +933,14 @@ end
 
 var pl-fr                       # the record of the reader's state made last (see pl-frame)
 
-global own-text     # a hook or an immediate word runs in a text read on its own (own-enter; 0: none does)
+global own-text:OwnText  # a hook or an immediate word runs in a text read on its own (own-enter; 0: none does)
 
 # The token read at the position (0: none was).  A word that runs in a text
 # read on its own sees the tokens of that text before it at the positions
 # before its first, as anywhere (own-enter).
 [* | pos:int] -> [* | e:ReadToken]
 word log-read
-    own-text @
+    own-text@
     let q o:OwnText in
         while o do
             q o.first@ < if q o.shift@ - q! end

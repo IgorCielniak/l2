@@ -225,7 +225,7 @@ end
 word im-lost
     ct-tb-n @ 0
     let s nfds in
-        rp-mark @ if "the marks" tb-append end
+        rp-mark@ if "the marks" tb-append end
         rp @ ReplSession.pid@ if ct-tb-n @ s > if ", " tb-append end "the program attached to" tb-append end
         syscall.getpid im-processes rp-top @ dup 0 != over syscall.getpid != and if im-processes else drop 0 end +
         ct-tb-n @ s > over 0 > and if ", " tb-append end
@@ -298,7 +298,7 @@ end noreturn
 word im-put-exe
     im-exe
     let fd a n in
-        n 0 == if im-out @ 2 ImageOut.failed! 0 ret end
+        n 0 == if im-out@ 2 ImageOut.failed! 0 ret end
         n 4095 + -4096 band 0
         let base done in
             # (where l2s_image is in it: by the program headers)
@@ -311,12 +311,12 @@ word im-put-exe
                     end
                 end
             end
-            done 0 == if im-out @ 8 ImageOut.failed! 0 ret end
+            done 0 == if im-out@ 8 ImageOut.failed! 0 ret end
             0
             let at:int in
                 while at n < do
                     fd a at + n at - syscall.write
-                    dup 0 <= if 0 swap - 28 max im-out @ swap ImageOut.failed! 0 ret end
+                    dup 0 <= if 0 swap - 28 max im-out@ swap ImageOut.failed! 0 ret end
                     at+!
                 end
             end

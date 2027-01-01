@@ -51,7 +51,7 @@ word dw-span? pf-dw @ and-if dw-see-at @ dw-see-last @ != end end
 word dw-span-here
     "..@l2see_" put dw-spans-len @ DwSpan.size / put-dec ":" say
     dw-spans DwSpan.size oa-room
-    dw-spans @ dw-spans-len @ +
+    dw-spans@ dw-spans-len @ +
     let p:DwSpan in dw-see-at @ p.set! pf-subs OaBuf.n@ PfSub.size / p.sub! end
     DwSpan.size dw-spans-len+!
     dw-see-at @ dw-see-last!
@@ -61,7 +61,7 @@ end
 word dw-nspans dw-spans-len @ DwSpan.size / end
 
 [* | i:int] -> [* | p:DwSpan]
-word dw-span-rec dw-spans @ as DwSpan swap DwSpan.[] end
+word dw-span-rec dw-spans@ swap DwSpan.[] end
 
 # The word (the sub-th, from 1, those before it written) has locals.
 [* | sub:int] -> [* | bool]
@@ -424,7 +424,7 @@ end
 [*] -> [*]
 word dw-row
     dw-rows DwRow.size oa-room
-    dw-rows @ dw-rows-len @ +
+    dw-rows@ dw-rows-len @ +
     let r:DwRow in
         dw-at @ r.id! pf-subs OaBuf.n@ PfSub.size / r.sub!
         dw-spans-len @ DwSpan.size / r.spans! dw-span-new @ r.span!
@@ -437,11 +437,11 @@ end
 word dw-nrows dw-rows-len @ DwRow.size / end
 
 [* | row:int] -> [* | id:int]
-word dw-row-id dw-rows @ as DwRow swap DwRow.[] DwRow.id@ end
+word dw-row-id dw-rows@ swap DwRow.[] DwRow.id@ end
 
 # How many words' code started before the row.
 [* | row:int] -> [* | n:int]
-word dw-row-sub dw-rows @ as DwRow swap DwRow.[] DwRow.sub@ end
+word dw-row-sub dw-rows@ swap DwRow.[] DwRow.sub@ end
 
 # The expansion is the outer one or was called in it (0: the word).
 [*, id:int | outer:int] -> [* | bool]
@@ -553,7 +553,7 @@ word dw-children
                     inrow inspan or not if break end
                     inrow inspan and if
                         # (the spans up to the row's first)
-                        p dw-rows @ as DwRow r DwRow.[] DwRow.spans@ <
+                        p dw-rows@ r DwRow.[] DwRow.spans@ <
                     else inspan end
                     if
                         set from p 2 * 1 + dw-block
@@ -563,7 +563,7 @@ word dw-children
                         r dw-row-id
                         let id in
                             id open != if
-                                dw-rows @ as DwRow r DwRow.[]
+                                dw-rows@ r DwRow.[]
                                 let q:DwRow in
                                     # (a span that starts there: in the list to come)
                                     q.span@ from q.spans@ 1 - 2 * 1 + == and not if

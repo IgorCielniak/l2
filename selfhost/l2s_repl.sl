@@ -1246,7 +1246,7 @@ end
 [*, var:ptr, vn:int, value:ptr | valn:int] -> [*]
 word rp-restart
     let va vn xa xn in
-        rp-mark @
+        rp-mark@
         let m:ReplMark in
             m if
                 while m.prev@ do m.prev@ m! end
@@ -1344,7 +1344,7 @@ inline word RP-BACK-SIZE 0x100000 end
 [*] -> [* | int]
 inline word RP-BACK-EXIT 90 end    # the status of a process that ends for another to go on
 
-global rp-mark              # the newest mark
+global rp-mark:ReplMark     # the newest mark
 global rp-defs-n            # how many definitions, imports and files the inputs made or
 global rp-imports-n         # loaded, and texts went to running programs
 global rp-loads-n
@@ -1436,7 +1436,7 @@ end
 # start again.
 [* | st:int] -> [* | bool]
 word rp-going-back?
-    0xffff band RP-BACK-EXIT 8 shl == rp-back @ and and-if rp-back @ ReplBack.act@ 0 != end
+    0xffff band RP-BACK-EXIT 8 shl == rp-back@ and and-if rp-back@ ReplBack.act@ 0 != end
 end
 
 # ---- :mark and :forget: a process waits at each mark -----------------------
@@ -1445,9 +1445,9 @@ end
 # start the session again with the variable set (2).
 [*, mark:ReplMark, act:int, var:ptr, vn:int, value:ptr | valn:int] -> [*]
 word rp-go-back
-    rp-back @ ReplBack.size +
+    rp-back@ ReplBack.size +
     let m:ReplMark act va vn xa xn to in
-        rp-back @ rp @ ReplSession.line@ m.lines@
+        rp-back@ rp @ ReplSession.line@ m.lines@
         let b:ReplBack le i in
             rp-defs-n @ m.defs@ - b.defs! rp-imports-n @ m.imports@ - b.imports!
             rp-loads-n @ m.loads@ - b.loads! rp-sent-n @ m.sent@ - b.sent!
@@ -1460,7 +1460,7 @@ word rp-go-back
             0
             le le_history_count
             let len k in
-                while k i > and-if le k 1 - le_history_get nip 1 + len + to + rp-back @ RP-BACK-SIZE + < end do
+                while k i > and-if le k 1 - le_history_get nip 1 + len + to + rp-back@ RP-BACK-SIZE + < end do
                     -1 k+!
                     le k le_history_get nip 1 + len+!
                 end
@@ -1482,7 +1482,7 @@ end
 # since are the session's.
 [*] -> [*]
 word rp-take-back
-    rp-back @ dup ReplBack.size +
+    rp-back@ dup ReplBack.size +
     let b:ReplBack at in
         b.act@
         let act in
@@ -1532,7 +1532,7 @@ end
 # The mark of that name (0: none).
 [*, a:ptr | n:int] -> [* | mark:ReplMark]
 word rp-find-mark
-    rp-mark @
+    rp-mark@
     let a n m:ReplMark in
         while m and-if m.name@ str-text a n s= not end do m.prev@ m! end
         m
@@ -1544,7 +1544,7 @@ end
 # Without a name the mark's is its number.
 [*, a:ptr | n:int] -> [*]
 word rp-set-mark
-    rp-mark @ dup if ReplMark.level@ end 1 +
+    rp-mark@ dup if ReplMark.level@ end 1 +
     ct-free @ rp @ ReplSession.editor@
     let a n level from ed in
         n 0 == if
@@ -1559,9 +1559,9 @@ word rp-set-mark
         elif a n rp-find-mark if
             "\e[31m" "[repl] there is a mark '" a n "' already (:forget goes back to it)" rp-say-word ret
         end
-        rp-back @ 0 == if
+        rp-back@ 0 == if
             0 RP-BACK-SIZE 3 0x21 -1 0 syscall.mmap dup 0 < if drop 0 end rp-back!
-            rp-back @ 0 == if "\e[31m" "[repl] no memory for a mark" rp-say ret end
+            rp-back@ 0 == if "\e[31m" "[repl] no memory for a mark" rp-say ret end
         end
         # (the state before the last input is not needed any more)
         rp-top @ if rp-drop-prev end
@@ -1571,7 +1571,7 @@ word rp-set-mark
             pid 0 == if
                 ReplMark.size halloc
                 let m:ReplMark in
-                    rp-mark @ m.prev! level m.level! a n ct-str m.name!
+                    rp-mark@ m.prev! level m.level! a n ct-str m.name!
                     rp-defs-n @ m.defs! rp-imports-n @ m.imports! rp-loads-n @ m.loads! rp-sent-n @ m.sent!
                     rp @ ReplSession.line@ le_history_count m.lines!
                     rp-mark m !
@@ -1585,7 +1585,7 @@ word rp-set-mark
             let st in
                 st 0xffff band 0 == if 0 rp-end end
                 st rp-going-back? if
-                    rp-back @ dup ReplBack.level@ level != if RP-BACK-EXIT rp-end end
+                    rp-back@ dup ReplBack.level@ level != if RP-BACK-EXIT rp-end end
                     let b:ReplBack in
                         b.defs@ b.imports@ b.loads@ rp-counts b.sent@
                         let ca cn sent in
@@ -1617,9 +1617,9 @@ end
 # :forget [NAME]: back to the mark (the newest one), which goes too.
 [*, a:ptr | n:int] -> [*]
 word rp-forget
-    rp-mark @ 0 == if 2drop "\e[31m" "[repl] no mark to go back to (:mark sets one)" rp-say ret end
+    rp-mark@ 0 == if 2drop "\e[31m" "[repl] no mark to go back to (:mark sets one)" rp-say ret end
     let a n in
-        n if a n rp-find-mark else rp-mark @ end
+        n if a n rp-find-mark else rp-mark@ end
         let m in
             m 0 == if "\e[31m" "[repl] no mark '" a n "' (:marks lists them)" rp-say-word ret end
             m 1 0 0 0 0 rp-go-back
@@ -1630,7 +1630,7 @@ end
 # :marks: the marks, the newest first, and what was made since each.
 [*] -> [*]
 word rp-show-marks
-    rp-mark @
+    rp-mark@
     let m:ReplMark in
         m 0 == if "\e[2m" "[repl] no marks (:mark sets one)" rp-say ret end
         while m do
@@ -2130,7 +2130,7 @@ word repl-run
     im-note-fds
     "import stdlib.sl\n" "<repl>" compile-text
     argv argc 1 + 8 * + im-session-args
-    plg-list @ lint-want @ or if plg-load end
+    plg-list@ lint-want @ or if plg-load end
     "L2_REPL_RELOAD" oa-getenv "L2_REPL_RESET" oa-getenv
     let reload reset in
         reload if

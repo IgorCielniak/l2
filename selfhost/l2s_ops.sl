@@ -319,8 +319,8 @@ end
 # The word that a call of entry is once the program is read.
 [* | entry:Entry] -> [* | entry:Entry]
 word ic-final
-    ic-op @ 0 == if CodeOp.size ct-alloc ic-op! end
-    ic-op @
+    ic-op@ 0 == if CodeOp.size ct-alloc ic-op! end
+    ic-op@
     let e:Entry o:CodeOp in e.name@ o.x!  e.name_len@ o.y!  e o.z!  o rc-callee end
 end
 
@@ -393,7 +393,7 @@ word ic-host
     1 62 shl dup
     let h last lim lim_at in
         while last 0 >= do
-            ic-tab @ last InlineCopy.[]
+            ic-tab@ last InlineCopy.[]
             let c:InlineCopy in
                 c.host@ h == if
                     c.to@ lim < c.to@ lim == c.to_at@ lim_at <= and or if
@@ -417,7 +417,7 @@ word ic-apply
     ic-n @ 1 -
     let i in
         while i 0 >= do
-            ic-tab @ i InlineCopy.[]
+            ic-tab@ i InlineCopy.[]
             let c:InlineCopy in
                 c.host@ if c.word@ ic-final c.word@ != if c.host@ i ic-host end end
             end

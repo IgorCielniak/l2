@@ -167,7 +167,7 @@ word fv-call
                     # (in a match's guard: no op of the log)
                     r.pos@ lg-guards >= if
                         kd-nt kd-ntn kd-ntc KindNote.size sr-room
-                        kd-nt @ kd-ntn @ KindNote.[]
+                        kd-nt@ kd-ntn @ KindNote.[]
                         let t:KindNote in
                             r.pos@ t.pos! kd-own @ as int 4 * 3 + t.what! fv-n @ t.kind!
                             0 t.cell! 0 t.name! 0 t.name_len!

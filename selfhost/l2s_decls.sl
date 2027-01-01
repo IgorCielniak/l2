@@ -3501,7 +3501,7 @@ struct HiddenName
 end
 
 const SHADOWS 16
-global ns-shadows   # the last of them (HiddenName), in a ring
+global ns-shadows:HiddenName  # the last of them, in a ring
 global ns-nshadow   # how many there were
 
 [*, addr:ptr | n:int] -> [* | bool]
@@ -3544,9 +3544,9 @@ end
 
 [*, addr:ptr | n:int] -> [*]
 word ns-shadow-add
-    ns-shadows @ 0 == if SHADOWS HiddenName.size * halloc ns-shadows! end
+    ns-shadows@ 0 == if SHADOWS HiddenName.size * halloc ns-shadows! end
     let a n in
-        ns-shadows @ ns-nshadow @ SHADOWS % HiddenName.[] let h:HiddenName in a h.name! n h.name_len! a h.at! end
+        ns-shadows@ ns-nshadow @ SHADOWS % HiddenName.[] let h:HiddenName in a h.name! n h.name_len! a h.at! end
         1 ns-nshadow+!
     end
 end
@@ -3582,7 +3582,7 @@ end
 word ns-shadowed?
     let a n lo in
         ns-nshadow @ SHADOWS min for i in
-            ns-shadows @ i HiddenName.[]
+            ns-shadows@ i HiddenName.[]
             let h:HiddenName in
                 h.name@ h.name_len@ a n s= and-if h.at@ a lo ns-scope-over? not end if 1 ret end
             end

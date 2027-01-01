@@ -12,7 +12,7 @@ global kx-on            # the rounds are made
 global kx-tab           # by word: what the round found (0: nothing)
 global kx-level         # how sure a kind must be to be used by the next round
 sized_global kx-name 208
-global kx-now           # what is found of the word gone through now (0: nothing)
+global kx-now:Found     # what is found of the word gone through now (0: nothing)
 global kx-zero          # the output joined may be a literal 0
 
 # What was found of a cell.
@@ -84,8 +84,8 @@ end
 [*, i:int, kind:int | sure:int] -> [*]
 word kx-note
     let i k sure in
-        i 0 == kx-now @ 0 == or if ret end
-        kx-now @ i 1 - Found.[]
+        i 0 == kx-now@ 0 == or if ret end
+        kx-now@ i 1 - Found.[]
         let f:Found in
             sure f.sure@ < if ret end
             sure f.sure@ > if
@@ -117,7 +117,7 @@ end
 [* | c:int] -> [*]
 word kx-summed
     let c in
-        kx-now @ c kx-sum? not and if kx-now @ c kx-first 1 - Found.[] 1 Found.sum! end
+        kx-now@ c kx-sum? not and if kx-now@ c kx-first 1 - Found.[] 1 Found.sum! end
     end
 end
 
@@ -130,7 +130,7 @@ word kx-given
     else kc-one kc-id end
     let i k in
         k 0 == if ret end
-        kw-callee @ kx-table
+        kw-callee@ kx-table
         let fs in
             fs 0 == if ret end
             fs i Found.[]
@@ -142,7 +142,7 @@ end
 # The kind of input i of the word called is a guess.
 [* | i:int] -> [* | bool]
 word kx-guess?
-    kw-callee @ kx-table
+    kw-callee@ kx-table
     let i fs in fs if fs i Found.[] Found.guess@ else 0 end end
 end
 
@@ -221,13 +221,13 @@ end
 # Before the ops of a word are gone through once (kx-now is made anew).
 [*] -> [*]
 word kx-start
-    kw-e @ kx-table kw-e @ kf-of
+    kw-e@ kx-table kw-e@ kf-of
     let at s:Sig in
         at kx-now!
         at 0 == if ret end
         s.ins@ 0xffffffff band s.outs@
         let nin nout in
-            nin nout + for i in kx-now @ i Found.[] let f:Found in 0 f.kind! 0 f.sure! 0 f.zero! 0 f.sum! end end
+            nin nout + for i in kx-now@ i Found.[] let f:Found in 0 f.kind! 0 f.sure! 0 f.zero! 0 f.sum! end end
             nin for i in
                 s i kf-cell SigCell.kind@ kc-id 0 == i 200 < and if i nin - i 1 + kx-value kw! end
             end
@@ -239,11 +239,11 @@ end
 [*, sig:Sig | d:int] -> [*]
 word kx-returns
     let s:Sig d in
-        kx-now @ 0 == if ret end
+        kx-now@ 0 == if ret end
         s.ins@ 0xffffffff band s.outs@
         let nin nout in
             nout for i in
-                kx-now @ nin i + Found.[] d nout - i + kw@
+                kx-now@ nin i + Found.[] d nout - i + kw@
                 let f:Found v in
                     v KC-CELL band if v kc-one v! end
                     v KC-ZERO band if

@@ -94,10 +94,10 @@ word fv-called
             d takes - d nd kw-forget
             a n fx-entry
             let e in
-                fv-outs @ 0 == if fv-outs 32 SigCell.size * halloc ! end
+                fv-outs@ 0 == if fv-outs 32 SigCell.size * halloc ! end
                 gives 32 > fx-outa @ 0 == or nd d - gives takes - != or if ret end
-                fv-outs @ fx-outa @ fx-outn @ e 1 kf-side
-                gives for i in nd gives - i + fv-outs @ i SigCell.[] SigCell.kind@ kw! end
+                fv-outs@ fx-outa @ fx-outn @ e 1 kf-side
+                gives for i in nd gives - i + fv-outs@ i SigCell.[] SigCell.kind@ kw! end
             end
         end
     end
@@ -302,7 +302,7 @@ end
 # A definition's text compiled, as at the literal's place.
 [*, a:ptr | n:int] -> [*]
 word fv-compile
-    fv-now @
+    fv-now@
     let a n r:FormatCall in
         r.lit@ addr-place
         let f at in
@@ -344,7 +344,7 @@ end
 # An error at a %v of the literal.
 [*, k:int, msg:ptr | n:int] -> [*]
 word fv-fail
-    fv-now @
+    fv-now@
     let k ma mn r:FormatCall in
         r k fv-place swap 1 -
         let at from in
@@ -390,9 +390,9 @@ word fv-tell
             "[format-kind-unknown] the kind of %v's value is not known here; say it with 'as KIND'" tb-append
         elif id 0 < if
             # (once a definition)
-            fv-now @ FormatCall.own@ let e in e fv-blind @ == if ret end fv-blind e ! fv-lost e fv-unknown ! fv-lost @ if ret end end
+            fv-now@ FormatCall.own@ let e in e fv-blind @ == if ret end fv-blind e ! fv-lost e fv-unknown ! fv-lost@ if ret end end
             "[format-kind-unknown] the kind of %v's value is not known: the stack of '" tb-append
-            fv-now @ FormatCall.own@ dup Entry.name@ swap Entry.name_len@ fx-source-name tb-append
+            fv-now@ FormatCall.own@ dup Entry.name@ swap Entry.name_len@ fx-source-name tb-append
             "' could not be followed to it; put the call in a word of its own, its inputs' types in its effect" tb-append
         else
             id kd-name fx-source-name
@@ -449,9 +449,9 @@ word fv-make
                     end
                 end
                 words if " end" tb-append end
-            elif fv-lost @ if
+            elif fv-lost@ if
                 # (its error is the program's)
-                " " tb-append fv-lost @ Ref.name@ fv-lost @ Ref.name_len@ tb-append
+                " " tb-append fv-lost@ Ref.name@ fv-lost@ Ref.name_len@ tb-append
             end
             " end\n" tb-append
             s tb-take str-text fv-compile
@@ -499,7 +499,7 @@ end
 
 global fv-done          # those before it have their words
 global fv-seeing        # the definitions are followed for the values' kinds
-global fv-outs          # a call's outputs, as kf-side reads them
+global fv-outs:SigCell  # a call's outputs, as kf-side reads them
 global fv-blind         # the definition last told not to be followed
-global fv-lost          # an unknown word that is why
-global fv-now           # the record whose word is being made
+global fv-lost:Ref      # an unknown word that is why
+global fv-now:FormatCall  # the record whose word is being made

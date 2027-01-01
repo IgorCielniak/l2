@@ -66,7 +66,7 @@ word cpop-def
     end
 end
 
-global af-file              # addr-file's last answer, and nfiles then
+global af-file:File         # addr-file's last answer, and nfiles then
 global af-n
 
 # The file whose text the address is in (0: none).
@@ -74,7 +74,7 @@ global af-n
 word addr-file
     let a in
         # (most often the file of the last address asked about)
-        af-n @ nfiles @ == if af-file @ let f:File in f.start@ a <= f.end@ a > and if f ret end end end
+        af-n @ nfiles @ == if af-file@ let f in f.start@ a <= f.end@ a > and if f ret end end end
         nfiles @ for
             nfiles @ r@ - files entry
             dup File.start@ a <= over File.end@ a > and if
@@ -1043,7 +1043,7 @@ end
 word pos-state
     pi-look
     let q in
-        q own-text @ dup if OwnText.first@ end < if
+        q own-text@ dup if OwnText.first@ end < if
             0 ret
         end
         q log-at
@@ -1075,7 +1075,7 @@ word pos-state
         # (in a finished import's text: its importer's read after it, the
         # state kept at the position; not in a body of its read on its own, nor
         # in a text that is not the file's: one put at the input's end)
-        mdepth @ mfloor @ == file @ 0 != and own-text @ 0 == and if
+        mdepth @ mfloor @ == file @ 0 != and own-text@ 0 == and if
             cur @ file @ File.start@ >= cur @ file @ File.end@ <= and if
                 file @ imp-cont-at @ if import-resume end
             end
@@ -1136,7 +1136,7 @@ word pos-move
         ct-tb-n @
         let s in
             wa wn tb-append ": l2s cannot move to position " tb-append q tb-dec
-            own-text @ dup if q swap OwnText.first@ < end if
+            own-text@ dup if q swap OwnText.first@ < end if
                 " (before the word that runs: it is in a text read on its own, and can go back only to where it began)" tb-append
                 s tb-take str-text fail-tok
             end

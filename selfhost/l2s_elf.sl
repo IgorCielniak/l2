@@ -33,29 +33,29 @@
 
 # The linker's variables.
 import lang/short_circuit.sl
-global lk-objs
-global lk-sos
-global lk-syms
+global lk-objs:LkVec
+global lk-sos:LkVec
+global lk-syms:LkVec
 global lk-smap
 global lk-kind
 global lk-pie
 global lk-strip
 global lk-dyn
 global lk-base
-global lk-osec
+global lk-osec:LkVec
 global lk-err
 global lk-why
-global lk-ldirs
+global lk-ldirs:LkVec
 global lk-rpath
 global lk-soname
 global lk-nplt
 global lk-ngot
 global lk-nrela
 global lk-ndsym
-global lk-dynstr
-global lk-rela
-global lk-dsyms
-global lk-maps
+global lk-dynstr:LkVec
+global lk-rela:LkVec
+global lk-dsyms:LkVec
+global lk-maps:LkVec
 global lk-sodefs
 global lk-soundefs
 global lk-libc
@@ -63,12 +63,12 @@ global lk-out
 global lk-bindnow
 global lk-expall
 global lk-groups
-global lk-ars
+global lk-ars:LkVec
 global lk-asneeded
 global lk-interp
-global lk-msg
-global lk-keep
-global lk-gotv
+global lk-msg:LkVec
+global lk-keep:LkVec
+global lk-gotv:LkVec
 global lk-mode
 global lk-unsup
 global lk-nlocal
@@ -76,9 +76,9 @@ global lk-ndtag
 global lk-copysz
 global lk-syn
 global lk-nph
-global lk-symtab
-global lk-strtab
-global lk-shstr
+global lk-symtab:LkVec
+global lk-strtab:LkVec
+global lk-shstr:LkVec
 global lk-rplt
 global lk-ehsz
 global lk-gotplt-g
@@ -99,7 +99,7 @@ global lk-relro-end
 global lk-vdelta
 global lk-ztext
 global lk-nverneed
-global lk-vers
+global lk-vers:LkVec
 global lk-nvn
 global lk-ngh
 global lk-gnb
@@ -110,8 +110,8 @@ global lk-fx
 global lk-f1x
 global lk-oldtags
 global lk-bstatic
-global lk-ehv
-global lk-nsecs
+global lk-ehv:LkVec
+global lk-nsecs:LkVec
 global lk-buildid            # 1: the output gets a build id
 
 # ---- Records -------------------------------------------------------------------
@@ -363,7 +363,7 @@ end
 # The block freed when the link ends.
 [* | addr:ptr] -> [* | addr:ptr]
 word lk-hold
-    lk-keep @ vec-add lk-keep @ swap vec-at over !
+    lk-keep@ vec-add lk-keep@ swap vec-at over !
 end
 
 # A copy with a NUL after it, freed when the link ends.
@@ -466,7 +466,7 @@ word buf-ptr swap LkVec.data@ + end
 
 # Text added to the message being made.
 [*, addr:ptr | n:int] -> [*]
-word msg lk-msg @ -rot buf-put drop end
+word msg lk-msg@ -rot buf-put drop end
 
 # A number added to the message, in decimal.
 [* | int] -> [*]
@@ -492,14 +492,14 @@ end
 [*] -> [*]
 word msg-out
     "\n" msg
-    2 lk-msg @ @ lk-msg @ vec-n write-all
-    lk-msg @ vec-empty
+    2 lk-msg@ @ lk-msg@ vec-n write-all
+    lk-msg@ vec-empty
 end
 
 # "[error] link: " starts a message of an error, which fails the link.
 [*] -> [*]
 word msg-error
-    lk-msg @ vec-empty
+    lk-msg@ vec-empty
     "[error] link: " msg
     1 lk-err+!
 end
@@ -520,19 +520,19 @@ end
 # lk-unsupported with a number after the text.
 [*, addr:ptr, n:int | int] -> [*]
 word lk-unsupported-n
-    lk-msg @ vec-empty
+    lk-msg@ vec-empty
     -rot msg msg-dec
-    lk-msg @ @ lk-msg @ vec-n lk-unsupported
-    lk-msg @ vec-empty
+    lk-msg@ @ lk-msg@ vec-n lk-unsupported
+    lk-msg@ vec-empty
 end
 
 # lk-unsupported with a name after the text.
 [*, addr:ptr, n:int, name:ptr | name-n:int] -> [*]
 word lk-unsupported-s
-    lk-msg @ vec-empty
+    lk-msg@ vec-empty
     2swap msg msg
-    lk-msg @ @ lk-msg @ vec-n lk-unsupported
-    lk-msg @ vec-empty
+    lk-msg@ @ lk-msg@ vec-n lk-unsupported
+    lk-msg@ vec-empty
 end
 
 # The C compiler links the program when the own linker cannot (--libc),
@@ -559,7 +559,7 @@ word lk-map
             0 n 1 2 fd 0 mmap
             fd syscall.close drop
             dup 0 < if drop 0 0 ret end
-            lk-maps @ vec-add lk-maps @ swap vec-at as LkText
+            lk-maps@ vec-add lk-maps@ swap vec-at as LkText
             2dup swap LkText.a! n LkText.n!
             n
         end
@@ -625,19 +625,19 @@ word vec-text vec-at as LkText dup LkText.a@ swap LkText.n@ end
 
 # The object's record.
 [* | oi:int] -> [* | o:LkObj]
-word lk-obj lk-objs @ swap vec-at end
+word lk-obj lk-objs@ swap vec-at end
 
 # The global symbol's record.
 [* | g:int] -> [* | gs:LkSym]
-word lk-g lk-syms @ swap vec-at end
+word lk-g lk-syms@ swap vec-at end
 
 # The shared library's record.
 [* | si:int] -> [* | s:LkSo]
-word lk-so lk-sos @ swap vec-at end
+word lk-so lk-sos@ swap vec-at end
 
 # The output section's record.
 [* | k:int] -> [* | os:LkOsec]
-word lk-os lk-osec @ swap vec-at end
+word lk-os lk-osec@ swap vec-at end
 
 # The object's section header k.
 [*, o:LkObj | k:int] -> [* | sh:ElfShdr]
@@ -678,7 +678,7 @@ word lk-gsym
         a n lk-gfind
         dup 0 >= if ret end
         drop
-        lk-syms @ vec-add
+        lk-syms@ vec-add
         let g in
             g lk-g
             dup a LkSym.name!
@@ -853,7 +853,7 @@ end
 word lk-add-obj
     let a:ElfHdr n nm in
         a n 1 lk-elf? not if nm "not an x86-64 ELF object" lk-bad-input ret end
-        lk-objs @ vec-add
+        lk-objs@ vec-add
         let oi in
             oi lk-obj
             let o:LkObj in
@@ -910,7 +910,7 @@ word lk-add-ar
             a 8 + 8 "/SYM64/ " streq if "an archive with a 64-bit index" lk-unsupported ret end
             nm "an archive without a symbol index (run ranlib on it)" lk-bad-input ret
         end
-        lk-ars @ vec-add lk-ars @ swap vec-at as LkAr
+        lk-ars@ vec-add lk-ars@ swap vec-at as LkAr
         let r:LkAr in
             a r.data! n r.len! nm r.name!
             a 68 +
@@ -928,7 +928,7 @@ end
 [*, ai:int | off:int] -> [* | n:int]
 word lk-ar-member
     let ai off in
-        lk-ars @ ai vec-at as LkAr
+        lk-ars@ ai vec-at as LkAr
         let r:LkAr in
             r.loaded@
             let lv in
@@ -956,15 +956,15 @@ end
 [* | ai:int] -> [* | n:int]
 word lk-ar-pull
     let ai in
-        0 0 lk-ars @ ai vec-at as LkAr LkAr.names@
+        0 0 lk-ars@ ai vec-at as LkAr LkAr.names@
         let cnt j p in
-            while j lk-ars @ ai vec-at as LkAr LkAr.nsym@ < do
+            while j lk-ars@ ai vec-at as LkAr LkAr.nsym@ < do
                 p dup strlen
                 let na nn in
                     na nn lk-gfind
                     dup 0 >= if
                         dup lk-g LkSym.state@ 0 == over 64 lk-g? and if
-                            cnt ai lk-ars @ ai vec-at as LkAr LkAr.offsets@ j 4 * + be32@ lk-ar-member + cnt!
+                            cnt ai lk-ars@ ai vec-at as LkAr LkAr.offsets@ j 4 * + be32@ lk-ar-member + cnt!
                         end
                     end
                     drop
@@ -983,7 +983,7 @@ word lk-pull
     begin
         0 0
         let cnt ai in
-            while ai lk-ars @ vec-n < do
+            while ai lk-ars@ vec-n < do
                 ai lk-ar-pull cnt+!
                 1 ai+!
             end
@@ -1001,7 +1001,7 @@ word lk-add-so
         a as ElfHdr dup ElfHdr.shoff@ a + swap ElfHdr.shnum@ 0
         let sh:ElfShdr shn dyn:ElfShdr in
             shn 0 == if "a shared library without section headers" lk-unsupported ret end
-            lk-sos @ vec-add
+            lk-sos@ vec-add
             let si in
                 si lk-so
                 let s:LkSo in
@@ -1232,7 +1232,7 @@ word lk-add-dirs
                 let b in
                     while i n < and-if a i + u8@ ':' != end do 1 i+! end
                     i b > if
-                        lk-ldirs @ vec-add lk-ldirs @ swap vec-at as LkText
+                        lk-ldirs@ vec-add lk-ldirs@ swap vec-at as LkText
                         dup a b + LkText.a! i b - LkText.n!
                     end
                     1 i+!
@@ -1248,8 +1248,8 @@ word lk-find
     let a n in
         0
         let i in
-            while i lk-ldirs @ vec-n < do
-                lk-ldirs @ i vec-at as LkText
+            while i lk-ldirs@ vec-n < do
+                lk-ldirs@ i vec-at as LkText
                 dup LkText.a@ swap LkText.n@ a n lk-path
                 dup lk-there? if ret end
                 drop
@@ -1284,8 +1284,8 @@ word lk-lib
             ar "lib" memcpy 2drop ar 3 + a n memcpy 2drop ar n 3 + + ".a" memcpy 2drop
             0
             let i in
-                while i lk-ldirs @ vec-n < do
-                    lk-ldirs @ i vec-at as LkText
+                while i lk-ldirs@ vec-n < do
+                    lk-ldirs@ i vec-at as LkText
                     let d:LkText in
                         d.a@ d.n@ so n 6 + lk-path
                         dup lk-there? lk-bstatic @ not and if so n 6 + depth lk-input ret end
@@ -1360,7 +1360,7 @@ word lk-has-sec?
     let a n in
         0
         let oi in
-            while oi lk-objs @ vec-n < do
+            while oi lk-objs@ vec-n < do
                 1
                 let k in
                     while k oi lk-obj LkObj.nshdr@ < do
@@ -1392,12 +1392,12 @@ word lk-sec-sym
                 na u8@ '.' == if 0 ret end
                 0
                 let i in
-                    while i lk-nsecs @ vec-n < do
-                        lk-nsecs @ i vec-at as LkNsec dup LkNsec.name@ swap LkNsec.name_len@ na nn streq if i 2 * stop + 16 + ret end
+                    while i lk-nsecs@ vec-n < do
+                        lk-nsecs@ i vec-at as LkNsec dup LkNsec.name@ swap LkNsec.name_len@ na nn streq if i 2 * stop + 16 + ret end
                         1 i+!
                     end
                     na nn lk-has-sec? not if 0 ret end
-                    lk-nsecs @ vec-add lk-nsecs @ swap vec-at as LkNsec dup na LkNsec.name! nn LkNsec.name_len!
+                    lk-nsecs@ vec-add lk-nsecs@ swap vec-at as LkNsec dup na LkNsec.name! nn LkNsec.name_len!
                     i 2 * stop + 16 +
                 end
             end
@@ -1413,7 +1413,7 @@ end
 word lk-bind-syms
     0
     let g in
-        while g lk-syms @ vec-n < do
+        while g lk-syms@ vec-n < do
             g lk-g
             let gs:LkSym in
                 gs.state@ 0 == if
@@ -1562,15 +1562,15 @@ word lk-need-got-k
         kd lk-got-cell
         let c in
             c @ 0 == if
-                lk-gotv @ vec-add
+                lk-gotv@ vec-add
                 dup 1 + c swap !
-                lk-gotv @ swap vec-at as LkGot
+                lk-gotv@ swap vec-at as LkGot
                 let e:LkGot in
                     rc.g @ 0 >= if rc.g @ e.g! -1 e.si! else rc.oi @ e.g! rc.si @ e.si! end
                     kd e.kind!
                 end
                 kd 2 == kd 4 == or kd 5 == or if
-                    lk-gotv @ vec-add lk-gotv @ swap vec-at as LkGot 3 LkGot.kind!
+                    lk-gotv@ vec-add lk-gotv@ swap vec-at as LkGot 3 LkGot.kind!
                 end
             end
         end
@@ -1830,7 +1830,7 @@ end
 word lk-dynrel
     rc.mode @ 2 != if 2drop drop 1 lk-nrela+! ret end
     let o i a in
-        lk-rela @ vec-add lk-rela @ swap vec-at as ElfRela
+        lk-rela@ vec-add lk-rela@ swap vec-at as ElfRela
         dup o ElfRela.offset! dup i ElfRela.info! a ElfRela.addend!
     end
 end
@@ -1931,7 +1931,7 @@ word lk-relocs
     rc.mode!
     0
     let oi in
-        while oi lk-objs @ vec-n < do
+        while oi lk-objs@ vec-n < do
             0
             let k in
                 while k oi lk-obj LkObj.nshdr@ < do
@@ -2004,7 +2004,7 @@ end
 [*, addr:ptr, n:int, type:int, flags:int, align:int | entsize:int] -> [*]
 word lk-osdef
     let a n ty fl al es in
-        lk-osec @ vec-add lk-os
+        lk-osec@ vec-add lk-os
         dup a LkOsec.name! dup n LkOsec.name_len! dup ty LkOsec.type! dup fl LkOsec.flags! dup al LkOsec.align! es LkOsec.entsize!
     end
 end
@@ -2047,13 +2047,13 @@ word lk-debug-os
     let a n in
         LK_NOS
         let k in
-            while k lk-osec @ vec-n < do
+            while k lk-osec@ vec-n < do
                 k lk-os dup LkOsec.name@ swap LkOsec.name_len@ a n streq if k ret end
                 1 k+!
             end
         end
         a n 1 0 1 0 lk-osdef
-        lk-osec @ vec-n 1 -
+        lk-osec@ vec-n 1 -
     end
 end
 
@@ -2070,7 +2070,7 @@ word lk-place
                 off sh.size@ + r.size!
                 r.align@ sh.addralign@ max r.align!
                 os LK_EHFRAME == if
-                    lk-ehv @ vec-add lk-ehv @ swap vec-at as LkEh
+                    lk-ehv@ vec-add lk-ehv@ swap vec-at as LkEh
                     dup oi lk-obj LkObj.data@ sh.offset@ + LkEh.data! dup off LkEh.off! sh.size@ LkEh.size!
                 end
             end
@@ -2145,7 +2145,7 @@ word lk-map-inits
         begin
             1000000 0
             let next oi in
-                while oi lk-objs @ vec-n < do
+                while oi lk-objs@ vec-n < do
                     1
                     let k in
                         while k oi lk-obj LkObj.nshdr@ < do
@@ -2174,10 +2174,10 @@ end
 word lk-map-named
     0
     let i in
-        while i lk-nsecs @ vec-n < do
-            lk-nsecs @ i vec-at as LkNsec 0
+        while i lk-nsecs@ vec-n < do
+            lk-nsecs@ i vec-at as LkNsec 0
             let r:LkNsec oi in
-                while oi lk-objs @ vec-n < do
+                while oi lk-objs@ vec-n < do
                     1
                     let k in
                         while k oi lk-obj LkObj.nshdr@ < do
@@ -2213,7 +2213,7 @@ word lk-map-secs
     lk-map-inits lk-map-named
     0
     let oi in
-        while oi lk-objs @ vec-n < do
+        while oi lk-objs@ vec-n < do
             1
             let k in
                 while k oi lk-obj LkObj.nshdr@ < do
@@ -2349,7 +2349,7 @@ word lk-prepare
     # (exports)
     0
     let g in
-        while g lk-syms @ vec-n < do
+        while g lk-syms@ vec-n < do
             g lk-g
             let gs:LkSym in
                 gs.state@ dup 1 == swap 3 == or gs.info@ 4 shr 0 != and
@@ -2375,7 +2375,7 @@ word lk-prepare
     # object's global name in .dynsym too, as ld's)
     0
     let g in
-        while g lk-syms @ vec-n < do
+        while g lk-syms@ vec-n < do
             g 4 lk-g? g 128 lk-g? not and if g lk-copy-aliases
             elif g 16 lk-g? g 4 lk-g? not and if g lk-weak-alias end
             1 g+!
@@ -2384,7 +2384,7 @@ word lk-prepare
     # (the commons, then the copies, at the end of .bss)
     0
     let g in
-        while g lk-syms @ vec-n < do
+        while g lk-syms@ vec-n < do
             g lk-g
             let gs:LkSym in
                 gs.state@ 3 == if gs.size@ gs.value@ 1 max lk-bss-add gs.value! end
@@ -2394,7 +2394,7 @@ word lk-prepare
     end
     0
     let g in
-        while g lk-syms @ vec-n < do
+        while g lk-syms@ vec-n < do
             g 4 lk-g? g 128 lk-g? not and if
                 g lk-g g lk-g LkSym.size@ dup lk-copy-align lk-bss-add LkSym.copy!
             end
@@ -2404,7 +2404,7 @@ word lk-prepare
     # (the PLT's entries, .dynsym's symbols)
     0
     let g in
-        while g lk-syms @ vec-n < do
+        while g lk-syms@ vec-n < do
             # (a symbol with a GOT entry too jumps through it: no .got.plt
             # slot, no JUMP_SLOT, as ld's .plt.got)
             g 1 lk-g? if
@@ -2413,21 +2413,21 @@ word lk-prepare
                 else g lk-g lk-njs @ 1 + LkSym.slot! 1 lk-njs+! end
             end
             g 16 lk-g? if
-                lk-dsyms @ vec-add
+                lk-dsyms@ vec-add
                 dup 1 + g lk-g swap LkSym.dynsym!
-                lk-dsyms @ swap vec-at as LkDsym g LkDsym.g!
+                lk-dsyms@ swap vec-at as LkDsym g LkDsym.g!
             end
             1 g+!
         end
     end
-    lk-dsyms @ vec-n lk-ndsym!
+    lk-dsyms@ vec-n lk-ndsym!
     lk-dsym-order
     # (the libraries needed: each name once; one needed only when used,
     # and not used, left out)
-    lk-dynstr @ 1 buf-zeros drop
+    lk-dynstr@ 1 buf-zeros drop
     0
     let si in
-        while si lk-sos @ vec-n < do
+        while si lk-sos@ vec-n < do
             si lk-so
             let s:LkSo in
                 -1 s.needed!
@@ -2441,7 +2441,7 @@ word lk-prepare
                             1 j+!
                         end
                         fresh if
-                            lk-dynstr @ s.name@ s.name_len@ buf-str s.needed!
+                            lk-dynstr@ s.name@ s.name_len@ buf-str s.needed!
                             1 lk-nneed+!
                         end
                     end
@@ -2451,13 +2451,13 @@ word lk-prepare
         end
     end
     lk-kind @ 1 == lk-pie @ or lk-nneed @ 0 > or lk-dyn!
-    lk-soname @ if lk-dynstr @ lk-soname @ lk-cstring-n buf-str lk-sonoff! end
-    lk-rpath @ if lk-dynstr @ lk-rpath @ lk-cstring-n buf-str lk-rpoff! end
+    lk-soname @ if lk-dynstr@ lk-soname @ lk-cstring-n buf-str lk-sonoff! end
+    lk-rpath @ if lk-dynstr@ lk-rpath @ lk-cstring-n buf-str lk-rpoff! end
     0
     let i in
         while i lk-ndsym @ < do
-            lk-dsyms @ i vec-at as LkDsym LkDsym.g@ lk-g
-            dup LkSym.dynname.addr swap dup LkSym.name@ swap LkSym.name_len@ lk-dynstr @ -rot buf-str !
+            lk-dsyms@ i vec-at as LkDsym LkDsym.g@ lk-g
+            dup LkSym.dynname.addr swap dup LkSym.name@ swap LkSym.name_len@ lk-dynstr@ -rot buf-str !
             1 i+!
         end
     end
@@ -2485,16 +2485,16 @@ word lk-sizes
                 LK_GNUHASH lk-os 16 lk-gmw @ 8 * + lk-gnb @ 4 * + lk-ngh @ 4 * + LkOsec.size!
             end
             LK_DYNSYM lk-os lk-ndsym @ 1 + ElfSym.size * LkOsec.size!
-            LK_DYNSTR lk-os lk-dynstr @ vec-n LkOsec.size!
-            lk-vers @ vec-n if
+            LK_DYNSTR lk-os lk-dynstr@ vec-n LkOsec.size!
+            lk-vers@ vec-n if
                 LK_VERSYM lk-os lk-ndsym @ 1 + 2 * LkOsec.size!
-                LK_VERNEED lk-os lk-nverneed @ lk-vers @ vec-n + 16 * LkOsec.size!
+                LK_VERNEED lk-os lk-nverneed @ lk-vers@ vec-n + 16 * LkOsec.size!
             end
         end
         LK_RELADYN lk-os lk-nrela @ ElfRela.size * LkOsec.size!
         LK_RELAPLT lk-os lk-njs @ ElfRela.size * LkOsec.size!
         lk-nplt @ if LK_PLT lk-os lk-nplt @ 1 + 16 * LkOsec.size! end
-        LK_GOT lk-os lk-gotv @ vec-n 8 * LkOsec.size!
+        LK_GOT lk-os lk-gotv@ vec-n 8 * LkOsec.size!
         lk-njs @ lk-gotplt-g @ or d and if LK_GOTPLT lk-os lk-njs @ 3 + 8 * LkOsec.size! end
         d if
             0 lk-ndtag!
@@ -2568,7 +2568,7 @@ word lk-dynamic
     drop
     0
     let si in
-        while si lk-sos @ vec-n < do
+        while si lk-sos@ vec-n < do
             si lk-so LkSo.needed@ dup 0 >= if 1 swap lk-dtag else drop end
             1 si+!
         end
@@ -2577,7 +2577,7 @@ word lk-dynamic
     lk-rpath @ if lk-oldtags @ if 15 else 29 end lk-rpoff @ lk-dtag end
     lk-hashst @ 1 band if 4 LK_HASH lk-os LkOsec.addr@ lk-dtag end
     lk-hashst @ 2 band if 0x6ffffef5 LK_GNUHASH lk-os LkOsec.addr@ lk-dtag end
-    lk-vers @ vec-n if
+    lk-vers@ vec-n if
         0x6ffffff0 LK_VERSYM lk-os LkOsec.addr@ lk-dtag
         0x6ffffffe LK_VERNEED lk-os LkOsec.addr@ lk-dtag
         0x6fffffff lk-nverneed @ lk-dtag
@@ -2625,8 +2625,8 @@ word lk-got-pass
     rc.mode!
     0
     let i in
-        while i lk-gotv @ vec-n < do
-            lk-gotv @ i vec-at as LkGot
+        while i lk-gotv@ vec-n < do
+            lk-gotv@ i vec-at as LkGot
             LK_GOT lk-os LkOsec.addr@ i 8 * +
             let e:LkGot at in
                 rc.mode @ 2 == if LK_GOT lk-os LkOsec.data@ i 8 * + rc.ptr! end
@@ -2692,7 +2692,7 @@ word lk-copy-pass
     rc.mode!
     0
     let g in
-        while g lk-syms @ vec-n < do
+        while g lk-syms@ vec-n < do
             g 4 lk-g? g 128 lk-g? not and if
                 g lk-g dup LkSym.addr@ swap LkSym.dynsym@ 32 shl 5 bor 0 lk-dynrel
             end
@@ -2771,7 +2771,7 @@ word lk-layout
         lk-base @ - lk-vdelta @ - bss swap LkOsec.offset!
         LK_NOS
         let k in
-            while k lk-osec @ vec-n < do
+            while k lk-osec@ vec-n < do
                 k lk-os
                 let os:LkOsec in
                     off os.align@ lk-al
@@ -2860,7 +2860,7 @@ end
 word lk-ldef-addr
     let c in
         c 16 >= if
-            lk-nsecs @ c 16 - 2 / vec-at as LkNsec
+            lk-nsecs@ c 16 - 2 / vec-at as LkNsec
             dup LkNsec.osec@ 1 - lk-os LkOsec.addr@ swap c 1 band if LkNsec.stop@ else LkNsec.start@ end + ret
         end
         c 1 == if LK_GOTPLT lk-os LkOsec.size@ if LK_GOTPLT else LK_GOT end lk-os LkOsec.addr@ ret end
@@ -2883,7 +2883,7 @@ end
 word lk-gaddrs
     0
     let g in
-        while g lk-syms @ vec-n < do
+        while g lk-syms@ vec-n < do
             g lk-g
             let gs:LkSym in
                 gs.state@
@@ -2904,7 +2904,7 @@ word lk-gaddrs
     end
     0
     let g in
-        while g lk-syms @ vec-n < do
+        while g lk-syms@ vec-n < do
             g 128 lk-g? if g lk-g dup LkSym.alias@ lk-g LkSym.addr@ LkSym.addr! end
             1 g+!
         end
@@ -2930,7 +2930,7 @@ word lk-g-shndx
                 # moves)
                 gs.value@
                 let c in
-                    c 16 >= if lk-nsecs @ c 16 - 2 / vec-at as LkNsec LkNsec.osec@ 1 -
+                    c 16 >= if lk-nsecs@ c 16 - 2 / vec-at as LkNsec LkNsec.osec@ 1 -
                     elif c 9 == c 11 == or if LK_BSS elif c 10 == if LK_DATA else -1 end
                     dup 0 < if drop 0xfff1 ret end
                     lk-os LkOsec.index@ dup 0 == if drop LK_TEXT lk-os LkOsec.index@ end
@@ -2960,7 +2960,7 @@ word elf-rela! let r:ElfRela o i a in o r.offset! i r.info! a r.addend! end end
 [*, name:int, info:int, other:int, shndx:int, value:int | size:int] -> [*]
 word lk-symout
     let no inf oth shn val sz in
-        lk-symtab @ vec-add lk-symtab @ swap vec-at as ElfSym
+        lk-symtab@ vec-add lk-symtab@ swap vec-at as ElfSym
         dup no ElfSym.name! dup inf ElfSym.info! dup oth ElfSym.other! dup shn ElfSym.shndx! dup val ElfSym.value! sz ElfSym.size!
     end
 end
@@ -2970,7 +2970,7 @@ end
 word lk-gsymout
     over lk-g
     let g bind gs:LkSym in
-        lk-strtab @ gs.name@ gs.name_len@ buf-str
+        lk-strtab@ gs.name@ gs.name_len@ buf-str
         gs.state@
         let no st in
             st 1 == st 3 == or st 4 == or g 4 lk-g? or if
@@ -2993,11 +2993,11 @@ end
 # the hidden ones and those the link defines as locals, then the globals.
 [*] -> [*]
 word lk-build-symtab
-    lk-strtab @ 1 buf-zeros drop
+    lk-strtab@ 1 buf-zeros drop
     0 0 0 0 0 0 lk-symout
     0
     let oi in
-        while oi lk-objs @ vec-n < do
+        while oi lk-objs@ vec-n < do
             oi lk-obj
             let o:LkObj in
                 1
@@ -3008,16 +3008,16 @@ word lk-build-symtab
                             s.info@ 15 band s.shndx@
                             let ty shn in
                                 ty 4 == if
-                                    lk-strtab @ o s lk-sym-name buf-str 4 0 0xfff1 0 0 lk-symout
+                                    lk-strtab@ o s lk-sym-name buf-str 4 0 0xfff1 0 0 lk-symout
                                 elif ty 3 == shn 0 == or if
                                 elif shn 0xfff1 == if
-                                    lk-strtab @ o s lk-sym-name buf-str s.info@ s.other@ 0xfff1 s.value@ s.size@ lk-symout
+                                    lk-strtab@ o s lk-sym-name buf-str s.info@ s.other@ 0xfff1 s.value@ s.size@ lk-symout
                                 elif shn 0xff00 < if
                                     o.places@ shn LkPlace.[] LkPlace.osec@
                                     dup 0 > if 1 - lk-os LkOsec.index@ else drop 0 end
                                     let osx in
                                         osx if
-                                            lk-strtab @ o s lk-sym-name buf-str s.info@ s.other@ osx
+                                            lk-strtab@ o s lk-sym-name buf-str s.info@ s.other@ osx
                                             oi shn lk-sec-addr s.value@ + ty 6 == if lk-dtpoff end s.size@ lk-symout
                                         end
                                     end
@@ -3034,7 +3034,7 @@ word lk-build-symtab
     # (hidden symbols and the link's are local in the output)
     0
     let g in
-        while g lk-syms @ vec-n < do
+        while g lk-syms@ vec-n < do
             g lk-g
             let gs:LkSym in
                 gs.state@ dup 1 == swap 3 == or gs.vis@ dup 1 == swap 2 == or and
@@ -3043,10 +3043,10 @@ word lk-build-symtab
             1 g+!
         end
     end
-    lk-symtab @ vec-n lk-nlocal!
+    lk-symtab@ vec-n lk-nlocal!
     0
     let g in
-        while g lk-syms @ vec-n < do
+        while g lk-syms@ vec-n < do
             g lk-g
             let gs:LkSym in
                 gs.state@ dup 1 == swap 3 == or gs.vis@ dup 1 == swap 2 == or and
@@ -3065,7 +3065,7 @@ word lk-dynsym-write
         0
         let i in
             while i lk-ndsym @ < do
-                lk-dsyms @ i vec-at as LkDsym LkDsym.g@
+                lk-dsyms@ i vec-at as LkDsym LkDsym.g@
                 dup lk-g d i 1 + ElfSym.[]
                 let g gs:LkSym e:ElfSym in
                     gs.dynname@ e.name!
@@ -3088,9 +3088,9 @@ word lk-dynsym-write
         end
     end
     lk-hashst @ 2 band if lk-gnu-hash-write end
-    lk-vers @ vec-n if lk-versions-write end
+    lk-vers@ vec-n if lk-versions-write end
     lk-hashst @ 1 band if lk-sysv-hash-write end
-    LK_DYNSTR lk-os LkOsec.data@ lk-dynstr @ @ lk-dynstr @ vec-n memcpy 2drop
+    LK_DYNSTR lk-os LkOsec.data@ lk-dynstr@ @ lk-dynstr@ vec-n memcpy 2drop
 end
 
 # The SysV hash table (DT_HASH).
@@ -3102,7 +3102,7 @@ word lk-sysv-hash-write
         1
         let i in
             while i nc < do
-                lk-dsyms @ i 1 - vec-at as LkDsym LkDsym.g@ lk-g dup LkSym.name@ swap LkSym.name_len@ lk-elf-hash nb u%
+                lk-dsyms@ i 1 - vec-at as LkDsym LkDsym.g@ lk-g dup LkSym.name@ swap LkSym.name_len@ lk-elf-hash nb u%
                 4 * h 8 + +
                 let b in
                     h 8 + nb 4 * + i 4 * + b u32@ u32!
@@ -3148,7 +3148,7 @@ word lk-dsym-order
     lk-ndsym @ 0 0
     let n nh i in
         while i n < do
-            lk-dsyms @ i vec-at as LkDsym
+            lk-dsyms@ i vec-at as LkDsym
             let r:LkDsym in
                 r.g@ lk-ghashed? if
                     r.g@ lk-g dup LkSym.name@ swap LkSym.name_len@ lk-gnu-hash r.hash!
@@ -3170,7 +3170,7 @@ word lk-dsym-order
             0
             let j in
                 while j n < do
-                    lk-dsyms @ j vec-at as LkDsym LkDsym.hash@
+                    lk-dsyms@ j vec-at as LkDsym LkDsym.hash@
                     dup -1 != if lk-gnb @ u% 1 + 8 * cnt + 1 +! else drop end
                     1 j+!
                 end
@@ -3187,7 +3187,7 @@ word lk-dsym-order
             0 0
             let j u in
                 while j n < do
-                    lk-dsyms @ j vec-at as LkDsym
+                    lk-dsyms@ j vec-at as LkDsym
                     let r:LkDsym in
                         r.hash@ -1 == if
                             u
@@ -3202,11 +3202,11 @@ word lk-dsym-order
                     1 j+!
                 end
             end
-            lk-dsyms @ @ tmp n LkDsym.size * memcpy 2drop
+            lk-dsyms@ @ tmp n LkDsym.size * memcpy 2drop
             0
             let j in
                 while j n < do
-                    lk-dsyms @ j vec-at as LkDsym LkDsym.g@ lk-g j 1 + LkSym.dynsym!
+                    lk-dsyms@ j vec-at as LkDsym LkDsym.g@ lk-g j 1 + LkSym.dynsym!
                     1 j+!
                 end
             end
@@ -3227,7 +3227,7 @@ word lk-gnu-hash-write
             0
             let i in
                 while i nh < do
-                    lk-dsyms @ off 1 - i + vec-at as LkDsym LkDsym.hash@
+                    lk-dsyms@ off 1 - i + vec-at as LkDsym LkDsym.hash@
                     let hv in
                         bl hv 6 shr mw 1 - band 8 * +
                         dup @ 1 hv 63 band shl bor 1 hv lk-gsh @ shr 63 band shl bor !
@@ -3235,7 +3235,7 @@ word lk-gnu-hash-write
                         let b in
                             bk b 4 * + u32@ 0 == if bk b 4 * + off i + u32! end
                             i 1 + nh == or-if
-                                lk-dsyms @ off i + vec-at as LkDsym LkDsym.hash@ nb u% b !=
+                                lk-dsyms@ off i + vec-at as LkDsym LkDsym.hash@ nb u% b !=
                             end
                             hv 1 bnot band bor
                             ch i 4 * + swap u32!
@@ -3288,7 +3288,7 @@ word lk-versions
     0
     let i in
         while i lk-ndsym @ < do
-            lk-dsyms @ i vec-at as LkDsym LkDsym.g@ lk-g
+            lk-dsyms@ i vec-at as LkDsym LkDsym.g@ lk-g
             let gs:LkSym in
                 1 gs.version!
                 gs.state@ 2 == if
@@ -3304,11 +3304,11 @@ word lk-versions
     0 lk-nverneed!
     0
     let si in
-        while si lk-sos @ vec-n < do
+        while si lk-sos@ vec-n < do
             0
             let j in
-                while j lk-vers @ vec-n < do
-                    lk-vers @ j vec-at as LkVer LkVer.so@ si == if 1 lk-nverneed+! break end
+                while j lk-vers@ vec-n < do
+                    lk-vers@ j vec-at as LkVer LkVer.so@ si == if 1 lk-nverneed+! break end
                     1 j+!
                 end
             end
@@ -3324,19 +3324,19 @@ word lk-ver-index
     let si a n in
         0
         let j in
-            while j lk-vers @ vec-n < do
-                lk-vers @ j vec-at as LkVer
+            while j lk-vers@ vec-n < do
+                lk-vers@ j vec-at as LkVer
                 let r:LkVer in
                     r.so@ si == r.name@ r.name_len@ a n streq and if r.index@ ret end
                 end
                 1 j+!
             end
         end
-        lk-vers @ vec-add lk-vers @ swap vec-at as LkVer
+        lk-vers@ vec-add lk-vers@ swap vec-at as LkVer
         let r:LkVer in
             si r.so! a r.name! n r.name_len!
-            lk-vers @ vec-n 1 + r.index!
-            lk-dynstr @ a n buf-str r.dynname!
+            lk-vers@ vec-n 1 + r.index!
+            lk-dynstr@ a n buf-str r.dynname!
             r.index@
         end
     end
@@ -3351,7 +3351,7 @@ word lk-versions-write
         0
         let i in
             while i lk-ndsym @ < do
-                vs i 1 + 2 * + lk-dsyms @ i vec-at as LkDsym LkDsym.g@ lk-g LkSym.version@ u16!
+                vs i 1 + 2 * + lk-dsyms@ i vec-at as LkDsym LkDsym.g@ lk-g LkSym.version@ u16!
                 1 i+!
             end
         end
@@ -3359,13 +3359,13 @@ word lk-versions-write
     LK_VERNEED lk-os LkOsec.data@ 0 0
     let p left si in
         lk-nverneed @ left!
-        while si lk-sos @ vec-n < do
+        while si lk-sos@ vec-n < do
             0
             let cnt in
                 0
                 let j in
-                    while j lk-vers @ vec-n < do
-                        lk-vers @ j vec-at as LkVer LkVer.so@ si == if 1 cnt+! end
+                    while j lk-vers@ vec-n < do
+                        lk-vers@ j vec-at as LkVer LkVer.so@ si == if 1 cnt+! end
                         1 j+!
                     end
                 end
@@ -3379,8 +3379,8 @@ word lk-versions-write
                     ElfVerneed.size p+!
                     0
                     let j in
-                        while j lk-vers @ vec-n < do
-                            lk-vers @ j vec-at as LkVer
+                        while j lk-vers@ vec-n < do
+                            lk-vers@ j vec-at as LkVer
                             let r:LkVer in
                                 r.so@ si == if
                                     -1 cnt+!
@@ -3417,7 +3417,7 @@ word lk-plt-write
         pd 12 + 0x00401f0f u32!
         0
         let g in
-            while g lk-syms @ vec-n < do
+            while g lk-syms@ vec-n < do
                 g 1 lk-g? if
                     g lk-g dup LkSym.plt@ swap LkSym.slot@ 1 -
                     let i js in
@@ -3542,8 +3542,8 @@ word lk-eh-prepare
     LK_EHFRAME lk-os LkOsec.size.addr dup @ 4 lk-al 4 + !
     0 0
     let nf i in
-        while i lk-ehv @ vec-n < do
-            lk-ehv @ i vec-at as LkEh dup LkEh.data@ dup rot LkEh.size@ +
+        while i lk-ehv@ vec-n < do
+            lk-ehv@ i vec-at as LkEh dup LkEh.data@ dup rot LkEh.size@ +
             let p e in
                 while p 8 + e <= and-if p u32@ end do
                     p 4 + u32@ if 1 nf+! end
@@ -3661,8 +3661,8 @@ word lk-eh-write
     let hd ha ed ea in
         0 0 0 0 0
         let n bad last pend i in
-            while i lk-ehv @ vec-n < do
-                lk-ehv @ i vec-at as LkEh dup LkEh.off@ dup rot LkEh.size@ +
+            while i lk-ehv@ vec-n < do
+                lk-ehv@ i vec-at as LkEh dup LkEh.off@ dup rot LkEh.size@ +
                 let o e in
                     last if last dup u32@ o pend - + u32! end
                     0 last!
@@ -3845,7 +3845,7 @@ word lk-emit
     let ix in
         0
         let k in
-            while k lk-osec @ vec-n < do
+            while k lk-osec@ vec-n < do
                 k lk-os
                 let os:LkOsec in
                     os.size@ 0 > if ix os.index! 1 ix+! end
@@ -3854,23 +3854,23 @@ word lk-emit
             end
         end
         lk-strip @ not if lk-build-symtab end
-        lk-shstr @ 1 buf-zeros drop
+        lk-shstr@ 1 buf-zeros drop
         0
         let k in
-            while k lk-osec @ vec-n < do
+            while k lk-osec@ vec-n < do
                 k lk-os
                 let os:LkOsec in
-                    os.index@ if lk-shstr @ os.name@ os.name_len@ buf-str os.shname! end
+                    os.index@ if lk-shstr@ os.name@ os.name_len@ buf-str os.shname! end
                 end
                 1 k+!
             end
         end
-        lk-shstr @ ".symtab" buf-str lk-shstr @ ".strtab" buf-str lk-shstr @ ".shstrtab" buf-str
+        lk-shstr@ ".symtab" buf-str lk-shstr@ ".strtab" buf-str lk-shstr@ ".shstrtab" buf-str
         lk-ehsz @ 8 lk-al
         let nsym nstr nsh symoff in
-            symoff lk-strip @ if 0 else lk-symtab @ vec-n ElfSym.size * end +
-            dup lk-strtab @ vec-n lk-strip @ if drop 0 end +
-            dup lk-shstr @ vec-n + 8 lk-al
+            symoff lk-strip @ if 0 else lk-symtab@ vec-n ElfSym.size * end +
+            dup lk-strtab@ vec-n lk-strip @ if drop 0 end +
+            dup lk-shstr@ vec-n + 8 lk-al
             lk-strip @ if ix 1 + else ix 3 + end
             let stroff shoff2 shoff shnum in
                 shoff shnum ElfShdr.size * +
@@ -3879,7 +3879,7 @@ word lk-emit
                     # (each section's bytes, in the file's)
                     0
                     let k in
-                        while k lk-osec @ vec-n < do
+                        while k lk-osec@ vec-n < do
                             k lk-os
                             let os:LkOsec in
                                 os.type@ 8 != if buf os.offset@ + os.data! end
@@ -3892,8 +3892,8 @@ word lk-emit
                     2 lk-got-pass
                     2 lk-copy-pass
                     lk-eh-write
-                    lk-rela @ vec-n lk-nrela @ != if "internal error: the dynamic relocations miscounted" lk-error end
-                    LK_RELADYN lk-os LkOsec.data@ lk-rela @ @ lk-rela @ vec-n ElfRela.size * memcpy 2drop
+                    lk-rela@ vec-n lk-nrela @ != if "internal error: the dynamic relocations miscounted" lk-error end
+                    LK_RELADYN lk-os LkOsec.data@ lk-rela@ @ lk-rela@ vec-n ElfRela.size * memcpy 2drop
                     lk-dyn @ if
                         lk-kind @ 0 == if LK_INTERP lk-os LkOsec.data@ lk-interp @ dup strlen memcpy 2drop end
                         lk-dynsym-write
@@ -3901,10 +3901,10 @@ word lk-emit
                     end
                     LK_GOTPLT lk-os LkOsec.size@ lk-nplt @ or if lk-plt-write end
                     lk-strip @ not if
-                        buf symoff + lk-symtab @ @ lk-symtab @ vec-n ElfSym.size * memcpy 2drop
-                        buf stroff + lk-strtab @ @ lk-strtab @ vec-n memcpy 2drop
+                        buf symoff + lk-symtab@ @ lk-symtab@ vec-n ElfSym.size * memcpy 2drop
+                        buf stroff + lk-strtab@ @ lk-strtab@ vec-n memcpy 2drop
                     end
-                    buf shoff2 + lk-shstr @ @ lk-shstr @ vec-n memcpy 2drop
+                    buf shoff2 + lk-shstr@ @ lk-shstr@ vec-n memcpy 2drop
                     # (the ELF header)
                     buf "7f454c46020101" lk-hex
                     buf as ElfHdr
@@ -3918,7 +3918,7 @@ word lk-emit
                     # (the section headers)
                     0
                     let k in
-                        while k lk-osec @ vec-n < do
+                        while k lk-osec@ vec-n < do
                             k lk-os
                             let os:LkOsec in
                                 os.index@ if
@@ -3934,11 +3934,11 @@ word lk-emit
                         end
                     end
                     lk-strip @ not if
-                        buf shoff + ix ElfShdr.[] nsym 2 0 0 symoff lk-symtab @ vec-n ElfSym.size *
+                        buf shoff + ix ElfShdr.[] nsym 2 0 0 symoff lk-symtab@ vec-n ElfSym.size *
                         ix 1 + lk-nlocal @ 8 24 lk-shdr-out
-                        buf shoff + ix 1 + ElfShdr.[] nstr 3 0 0 stroff lk-strtab @ vec-n 0 0 1 0 lk-shdr-out
+                        buf shoff + ix 1 + ElfShdr.[] nstr 3 0 0 stroff lk-strtab@ vec-n 0 0 1 0 lk-shdr-out
                     end
-                    buf shoff + shnum 1 - ElfShdr.[] nsh 3 0 0 shoff2 lk-shstr @ vec-n 0 0 1 0 lk-shdr-out
+                    buf shoff + shnum 1 - ElfShdr.[] nsh 3 0 0 shoff2 lk-shstr@ vec-n 0 0 1 0 lk-shdr-out
                     lk-buildid @ if buf total LK_BUILDID lk-os LkOsec.data@ build-id! end
                     lk-bad? not if
                         lk-out @ buf total 0x1ed lk-write-file not if
@@ -3985,7 +3985,7 @@ end
 word lk-copy-inputs
     0
     let oi in
-        while oi lk-objs @ vec-n < do
+        while oi lk-objs@ vec-n < do
             oi lk-obj
             let o:LkObj in
                 1
@@ -4127,8 +4127,8 @@ word lk-wl
                     elif oa on "-Bdynamic" streq oa on "-dy" streq or oa on "-call_shared" streq or if 0 lk-bstatic!
                     elif oa on lk-wl-ignored? if
                     else
-                        lk-msg @ vec-empty "the ld option " msg oa on msg
-                        lk-msg @ @ lk-msg @ vec-n lk-unsupported lk-msg @ vec-empty
+                        lk-msg@ vec-empty "the ld option " msg oa on msg
+                        lk-msg@ @ lk-msg@ vec-n lk-unsupported lk-msg@ vec-empty
                     end
                 end
                 1 i+!
@@ -4201,8 +4201,8 @@ word lk-zopt
         a n "origin" streq if lk-fx dup @ 1 bor ! lk-f1x dup @ 0x80 bor ! ret end
         a n "noexecstack" streq
         a n "separate-code" streq or a n "noseparate-code" streq or if ret end
-        lk-msg @ vec-empty "the ld option -z " msg a n msg
-        lk-msg @ @ lk-msg @ vec-n lk-unsupported lk-msg @ vec-empty
+        lk-msg@ vec-empty "the ld option -z " msg a n msg
+        lk-msg@ @ lk-msg@ vec-n lk-unsupported lk-msg@ vec-empty
     end
 end
 
@@ -4277,8 +4277,8 @@ word lk-lib-seen
                         f "lib" memcpy 2drop f 3 + na nn memcpy 2drop
                         f 3 + nn + k if ".a" else ".so" end memcpy 2drop
                     end
-                    lk-ldirs @ vec-n for i in
-                        lk-ldirs @ i vec-text f dup strlen lk-path
+                    lk-ldirs@ vec-n for i in
+                        lk-ldirs@ i vec-text f dup strlen lk-path
                         dup lk-there? if
                             files vec-add files swap vec-at as LkText
                             2dup swap LkText.a! swap strlen LkText.n!
@@ -4360,29 +4360,29 @@ word lk-done
     end
     0
     let i in
-        while i lk-maps @ vec-n < do
-            lk-maps @ i vec-text munmap drop
+        while i lk-maps@ vec-n < do
+            lk-maps@ i vec-text munmap drop
             1 i+!
         end
     end
     0
     let i in
-        while i lk-ars @ vec-n < do
-            lk-ars @ i vec-at as LkAr LkAr.loaded@ vec-drop
+        while i lk-ars@ vec-n < do
+            lk-ars@ i vec-at as LkAr LkAr.loaded@ vec-drop
             1 i+!
         end
     end
     0
     let i in
-        while i lk-keep @ vec-n < do
-            lk-keep @ i vec-at @ hfree
+        while i lk-keep@ vec-n < do
+            lk-keep@ i vec-at @ hfree
             1 i+!
         end
     end
-    lk-keep @ vec-drop lk-objs @ vec-drop lk-sos @ vec-drop lk-syms @ vec-drop
-    lk-ars @ vec-drop lk-ldirs @ vec-drop lk-maps @ vec-drop lk-gotv @ vec-drop
-    lk-rela @ vec-drop lk-dsyms @ vec-drop lk-ehv @ vec-drop lk-nsecs @ vec-drop lk-msg @ vec-drop lk-dynstr @ vec-drop
-    lk-symtab @ vec-drop lk-strtab @ vec-drop lk-shstr @ vec-drop lk-osec @ vec-drop lk-vers @ vec-drop
+    lk-keep@ vec-drop lk-objs@ vec-drop lk-sos@ vec-drop lk-syms@ vec-drop
+    lk-ars@ vec-drop lk-ldirs@ vec-drop lk-maps@ vec-drop lk-gotv@ vec-drop
+    lk-rela@ vec-drop lk-dsyms@ vec-drop lk-ehv@ vec-drop lk-nsecs@ vec-drop lk-msg@ vec-drop lk-dynstr@ vec-drop
+    lk-symtab@ vec-drop lk-strtab@ vec-drop lk-shstr@ vec-drop lk-osec@ vec-drop lk-vers@ vec-drop
     lk-smap @ smap_free lk-sodefs @ smap_free lk-soundefs @ smap_free lk-groups @ smap_free
 end
 
@@ -4405,7 +4405,7 @@ word elf-link
         lk-bad? not if lk-map-secs end
         lk-bad? not if 0 lk-relocs end
         lk-bad? not lk-textrel @ and lk-ztext @ 0 >= and if
-            lk-msg @ vec-empty "[warn] link: creating DT_TEXTREL in a " msg
+            lk-msg@ vec-empty "[warn] link: creating DT_TEXTREL in a " msg
             lk-kind @ 1 == if "shared object" else "PIE" end msg msg-out
         end
         lk-bad? not if lk-prepare end
@@ -4428,9 +4428,9 @@ word lk-ar-hdr
             h a n memcpy 2drop
             h.date.addr '0' u8! h.uid.addr '0' u8! h.gid.addr '0' u8!
             h.mode.addr m mn memcpy 2drop
-            lk-msg @ vec-empty sz msg-dec
-            h.len.addr lk-msg @ @ lk-msg @ vec-n memcpy 2drop
-            lk-msg @ vec-empty
+            lk-msg@ vec-empty sz msg-dec
+            h.len.addr lk-msg@ @ lk-msg@ vec-n memcpy 2drop
+            lk-msg@ vec-empty
             0 '`' h.magic![] 1 10 h.magic![]
         end
     end

@@ -15,9 +15,9 @@
 
 # (of the library, not of a context's)
 import lang/short_circuit.sl
-global lb-now           # the build the child compiles (0: l2_cli's)
+global lb-now:LibBuild  # the build the child compiles (0: l2_cli's)
 global lb-p             # where a diagnostic's line is read,
-global lb-w             # and its strings are written
+global lb-w:LibDiag     # and its strings are written
 
 # A build.  Its memory is alloc's: no context's heap.
 struct LibBuild
@@ -254,8 +254,8 @@ end
 word lb-open
     live-path str-text
     let a n in
-        lb-now @ LibBuild.nsrcs@ for i in
-            lb-now @ LibBuild.srcs@ i LibSource.size * +
+        lb-now@ LibBuild.nsrcs@ for i in
+            lb-now@ LibBuild.srcs@ i LibSource.size * +
             let s in
                 s LibSource.text@ if
                     s LibSource.path@ 0 == if s s LibSource.name@ dup strlen live-path LibSource.path! end
@@ -444,10 +444,10 @@ word lb-diagnostic
         b swap LibBuild.diagscap! b swap LibBuild.diags!
         b LibBuild.diags@ b LibBuild.ndiags@ LibDiag.size * +
         let d in
-            d lb-w @ LibDiag.json!
-            lb-w @ la ln copy-to lb-w @ ln + 0 u8!
+            d lb-w@ LibDiag.json!
+            lb-w@ la ln copy-to lb-w@ ln + 0 u8!
             # (read from the copy: a NUL ends it)
-            lb-p lb-w @ ! lb-w lb-w @ ln + 1 + !
+            lb-p lb-w@ ! lb-w lb-w@ ln + 1 + !
             d lb-string LibDiag.severity! d lb-string LibDiag.code!
             d lb-string LibDiag.message! d lb-string LibDiag.path!
             d lb-number LibDiag.line! d lb-number LibDiag.column! d lb-number LibDiag.length!
@@ -479,7 +479,7 @@ word lb-number
 end
 
 [* | byte:any] -> [*]
-word lb-put lb-w @ swap u8! lb-w lb-w @ 1 + ! end
+word lb-put lb-w@ swap u8! lb-w lb-w@ 1 + ! end
 
 # The character in UTF-8.
 [* | code:any] -> [*]
@@ -539,7 +539,7 @@ end
 # The next key's string, a C string (0: null).
 [*] -> [* | str:any]
 word lb-string
-    lb-value lb-w @
+    lb-value lb-w@
     let p at in
         p u8@ '"' != if 0 ret end
         1 p+!

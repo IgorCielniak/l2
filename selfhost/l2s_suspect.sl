@@ -144,20 +144,20 @@ global su-stk                  # the values on the stack, from the lowest on, an
 global su-via                  # the op (+ 1) each was read from a local with
 global su-nin
 global su-loc                  # the locals' values
-global su-slots
+global su-slots:SuSlot
 global su-nslots
 global su-frames
 global su-nframes
 global su-frame
-global su-facts
+global su-facts:SuFact
 global su-nfacts
 global su-memory               # the time of memory: a write is a new one
 global su-times
-global su-at                   # by op: the SuState that branches left there
+global su-at:SuState           # by op: the SuState that branches left there
 global su-rounds               # by op: how many rounds a `for` makes, + 1 (0: not known)
-global su-loops
+global su-loops:SuLoop
 global su-nloops
-global su-ops
+global su-ops:LogOp
 global su-n
 global su-sdep
 global su-seen
@@ -167,7 +167,7 @@ global su-end
 global su-ents
 global su-skip                 # the ops after this one that were looked at with it
 global su-pc
-global su-told                 # the op told of last
+global su-told:LogOp           # the op told of last
 global su-tries                # the word has a `try`: a store may be read after an error
 global su-block                # the last op where paths part or meet
 
@@ -341,7 +341,7 @@ end
 word su-learn
     let n t at in
         su-nfacts @ SU_FACTS >= if ret end
-        su-facts @ su-nfacts @ SuFact.[] let f:SuFact in n f.node! t f.truth! at f.at! end
+        su-facts@ su-nfacts @ SuFact.[] let f:SuFact in n f.node! t f.truth! at f.at! end
         su-nfacts @ 1 + su-nfacts!
         # (what follows from it)
         n su-op? not if ret end
@@ -426,9 +426,9 @@ word su-by-facts
         id su-literal? if 0 0 ret end
         id su-with-number let v c k ok in
             su-nfacts @ for i in
-                su-facts @ i SuFact.[] let f:SuFact in
+                su-facts@ i SuFact.[] let f:SuFact in
                     # (the code of a `defer` stands where its scope is left: after tests below it)
-                    su-ops @ f.at@ LogOp.[] su-op nr-before? not if continue end
+                    su-ops@ f.at@ LogOp.[] su-op nr-before? not if continue end
                     f.node@ id 6 su-same if f.at@ f.truth@ if 1 else 2 end ret end
                     ok if
                         f.node@ su-with-number let v2 c2 k2 ok2 in
@@ -459,7 +459,7 @@ word su-written-op? let o:LogOp in o.kind@ 3 == and-if o o.a@ o.n@ fx-source-nam
 [* | op:LogOp] -> [*]
 word su-tell-at
     let o:LogOp in
-        su-told @ o == if ct-tb-n lint-s @ ! ret end
+        su-told@ o == if ct-tb-n lint-s @ ! ret end
         o su-told!
         o nr-token nip let n in "suspicious" o n 1 max lint-at-op end
     end
@@ -469,11 +469,11 @@ end
 inline word su-begin ct-tb-n @ lint-s swap ! end
 
 [*] -> [* | op:LogOp]
-inline word su-op su-ops @ su-pc @ LogOp.[] end
+inline word su-op su-ops@ su-pc @ LogOp.[] end
 
 [* | pc:int] -> [*]
 word su-tb-line
-    su-ops @ swap LogOp.[] let o:LogOp in
+    su-ops@ swap LogOp.[] let o:LogOp in
         o.line@ su-op LogOp.line@ == if " on this line" tb-append else " on line " tb-append o.line@ tb-dec end
     end
 end
@@ -684,7 +684,7 @@ word su-index
         o nr-token let t tn in
             su-pc @ 1 - let p in
                 while p 0 >= su-pc @ p - 2000 < and do
-                    su-ops @ p LogOp.[] let f:LogOp in
+                    su-ops@ p LogOp.[] let f:LogOp in
                         f.kind@ 7 == and-if su-tgt @ p 8 * + @ su-pc @ > end if
                             f su-for-name t tn s= if SN_INDEX p su-rounds @ p 8 * + @ 1 - 0 as Entry 0 su-make ret end
                         end
@@ -785,7 +785,7 @@ word su-goes-on?
     dup 8 * su-tgt @ + @ let p stop in
         1 p+!
         while p stop < do
-            su-ops @ p LogOp.[] LogOp.kind@ let k in
+            su-ops@ p LogOp.[] LogOp.kind@ let k in
                 k is? [9 | 17] if 0 ret end
                 k is? [4 | 5] and-if su-tgt @ p 8 * + @ stop >= end if 0 ret end
                 k 3 == and-if su-ents @ p 8 * + @ dup if Entry.flags@ 0x800000000 band end end if 0 ret end
@@ -870,7 +870,7 @@ word su-local
                 f 0 == if -1 0 as SuSlot ret end
                 f su-frame-of let r:SuFrame in
                     k r.cells@ >= if -1 0 as SuSlot ret end
-                    r.base@ k + su-slots @ r.first@ k + SuSlot.[]
+                    r.base@ k + su-slots@ r.first@ k + SuSlot.[]
                 end
             end
         end
@@ -886,16 +886,16 @@ word su-jump
     let to d in
         to su-pc @ <= if ret end
         d su-cell 0 max 64 min su-nlocals let cells locals in
-            su-at @ to 8 * + @ as SuState let s:SuState in
+            su-at@ to 8 * + @ as SuState let s:SuState in
                 s 0 == if
                     SuState.size cells 2 * locals + 8 * + su-nfacts @ SuFact.size * + su-take s!
-                    su-at @ to 8 * + s !
+                    su-at@ to 8 * + s !
                     su-frame @ s.frame! su-memory @ s.memory! su-nfacts @ s.facts! cells s.cells! locals s.locals! 0 as bool s.joined!
                     s SuState.size + let p in
                         su-stk @ p cells 8 * copy-bytes cells 8 * p+!
                         su-via @ p cells 8 * copy-bytes cells 8 * p+!
                         su-loc @ p locals 8 * copy-bytes locals 8 * p+!
-                        su-facts @ p su-nfacts @ SuFact.size * copy-bytes
+                        su-facts@ p su-nfacts @ SuFact.size * copy-bytes
                     end
                 else s cells locals su-meet end
             end
@@ -923,7 +923,7 @@ word su-meet
                 s.facts@ for i in
                     p i SuFact.[] let f:SuFact in
                         su-nfacts @ for j in
-                            su-facts @ j SuFact.[] let g:SuFact in
+                            su-facts@ j SuFact.[] let g:SuFact in
                                 g.node@ f.node@ == g.truth@ f.truth@ == and if
                                     f p n SuFact.[] SuFact.size copy-bytes 1 n+! break
                                 end
@@ -949,7 +949,7 @@ word su-load
                 p su-stk @ cells 8 * copy-bytes cells 8 * p+!
                 p su-via @ cells 8 * copy-bytes cells 8 * p+!
                 p su-loc @ s.locals@ 8 * copy-bytes s.locals@ 8 * p+!
-                p su-facts @ s.facts@ SuFact.size * copy-bytes
+                p su-facts@ s.facts@ SuFact.size * copy-bytes
             end
             s.frame@ su-frame! s.memory@ su-memory! s.facts@ su-nfacts!
         end
@@ -967,14 +967,14 @@ word su-head
         # (its last op that goes back)
         -1 head let last i in
             while i su-n @ < do
-                su-ops @ i LogOp.[] LogOp.kind@ let k in
+                su-ops@ i LogOp.[] LogOp.kind@ let k in
                     k 5 == k 4 == or if su-tgt @ i 8 * + @ dup head == swap head 1 + == or if i last! end end
                     k 8 == if su-tgt @ i 8 * + @ head == if i last! break end end
                 end
                 1 i+!
             end
             last 0 < if su-all-new ret end
-            su-loops @ su-nloops @ SuLoop.[] let l:SuLoop in
+            su-loops@ su-nloops @ SuLoop.[] let l:SuLoop in
                 su-nloops @ 1 + su-nloops!
                 head l.head! last l.last! 0 l.exits! 0 as bool l.other!
                 values l.values! news l.news!
@@ -982,7 +982,7 @@ word su-head
                 su-wrote
                 head i!
                 while i last <= do
-                    su-ops @ i LogOp.[] let o:LogOp in
+                    su-ops@ i LogOp.[] let o:LogOp in
                         o.kind@ is? [4 | 5 | 7] and-if su-tgt @ i 8 * + @ last 1 + > end if
                             l.exits@ 1 + l.exits! o.kind@ 4 != if 1 as bool l.other! end
                         end
@@ -1005,7 +1005,7 @@ word su-all-new su-nlocals for i in su-loc @ i 8 * + su-new ! end su-wrote end
 word su-stored-in
     let from to in
         while from to <= do
-            su-ops @ from LogOp.[] let o:LogOp in
+            su-ops@ from LogOp.[] let o:LogOp in
                 o.kind@ 3 == and-if o.n@ 8 > end and-if o.a@ 8 "__local_" s= end and-if o.a@ 8 + u8@ is_digit? end and-if o LogOp.size + "@" kw-named? not end if
                     o.a@ 8 + o.n@ 8 - kw-number let q m d in q 1 + m 1 - kw-number nip nip d swap su-spoil end
                 end
@@ -1053,7 +1053,7 @@ word su-check-loop
         id su-literal? if ret end
         su-tgt @ su-pc @ 8 * + @ let to in
             su-nloops @ for i in
-                su-loops @ su-nloops @ 1 - i - SuLoop.[] let l:SuLoop in
+                su-loops@ su-nloops @ 1 - i - SuLoop.[] let l:SuLoop in
                     l.head@ su-pc @ <= l.last@ su-pc @ >= and to l.last@ 1 + > and if
                         l.exits@ 1 == l.other@ not and and-if id l 8 su-older? end if
                             su-begin "this loop ends by its test alone, and nothing in it changes what the test looks at" tb-append
@@ -1078,7 +1078,7 @@ word su-catch
             to 0 == if ret end
             d 1 - d! to 1 - to!
             to d su-jump
-            su-at @ to 8 * + @ as SuState let s:SuState in
+            su-at@ to 8 * + @ as SuState let s:SuState in
                 s 0 == if ret end
                 s SuState.size + s.cells@ 2 * 8 * + let p in
                     s.cells@ for i in s SuState.size + i 8 * + su-new ! s SuState.size + s.cells@ i + 8 * + 0 ! end
@@ -1105,7 +1105,7 @@ end
 [* | depth:int] -> [*]
 word su-branch
     let d in
-        su-pc @ and-if su-ops @ su-pc @ 1 - LogOp.[] "_try_save" kw-named? end if d su-catch ret end
+        su-pc @ and-if su-ops@ su-pc @ 1 - LogOp.[] "_try_save" kw-named? end if d su-catch ret end
         d 1 - su-get su-tgt @ su-pc @ 8 * + @ let id to in
             su-op nr-token let t tn in
                 t tn is? ["if" | "do" | "elif" | "while" | "until"] if id su-check-test id su-check-loop end
@@ -1148,16 +1148,16 @@ word su-check-sides
         # (the jump over the other side, then its label)
         b 2 - let j in
             j a <= b su-n @ >= or if ret end
-            su-ops @ j LogOp.[] LogOp.kind@ 5 != if ret end
+            su-ops@ j LogOp.[] LogOp.kind@ 5 != if ret end
             su-tgt @ j 8 * + @ 1 - let end_ in
                 end_ b - j a - != if ret end
                 j a - for i in
-                    su-ops @ a i + LogOp.[] su-ops @ b i + LogOp.[] let x:LogOp y:LogOp in
+                    su-ops@ a i + LogOp.[] su-ops@ b i + LogOp.[] let x:LogOp y:LogOp in
                         x.kind@ y.kind@ != x.kind@ is? [1 | 2 | 3 | 12 | 16] not or if ret end
                         x.kind@ is? [3 | 12] if x.a@ x.n@ y.a@ y.n@ s= else x.a@ y.a@ == end not if ret end
                     end
                 end
-                su-op nr-token su-ops @ j LogOp.[] nr-token su-same-text? not if ret end
+                su-op nr-token su-ops@ j LogOp.[] nr-token su-same-text? not if ret end
                 su-begin "both sides of this `if` do the same" tb-append
                 su-op su-tell-at
             end
@@ -1169,7 +1169,7 @@ end
 [* | via:int] -> [*, addr:ptr | n:int]
 word su-via-name
     dup 0 == if drop "" ret end
-    su-ops @ swap 1 - LogOp.[] nr-token
+    su-ops@ swap 1 - LogOp.[] nr-token
     # (`p` of `p.next@`)
     let a n in a n '.' index_of_byte 0 >= if "" else a n end end
 end
@@ -1224,7 +1224,7 @@ end
 # A struct's field read or written, its address or a number of it.
 [*, op:int, depth:int | nd:int] -> [* | done:bool]
 word su-field
-    sw-f @ sw-off @ let op d nd f:FieldRec off in
+    sw-f@ sw-off @ let op d nd f:FieldRec off in
         f 0 == if 0 ret end
         op SW-ADDR == if d 1 - d 1 - su-get off su-plus 0 su-put 1 ret end
         f.access@ 1 < f.access@ 8 > or f.count@ 0 >= or if 0 ret end
@@ -1293,7 +1293,7 @@ word su-enter
             su-frame @ f.outer! n f.cells! base f.base! su-nslots @ f.first! su-pc @ f.at!
             n for i in
                 su-loc @ base i + 8 * + su-new !
-                su-slots @ su-nslots @ i + SuSlot.[] SuSlot.size 0 fill-bytes
+                su-slots@ su-nslots @ i + SuSlot.[] SuSlot.size 0 fill-bytes
             end
             su-nslots @ n + su-nslots!
             su-nframes @ su-frame!
@@ -1331,7 +1331,7 @@ end
 [*] -> [* | bool]
 word su-fails?
     su-tries @ if 1 ret end
-    su-ops @ nr-token su-ops @ su-n @ 1 - LogOp.[] nr-token let a n e en in
+    su-ops@ nr-token su-ops@ su-n @ 1 - LogOp.[] nr-token let a n e en in
         n 0 > en 0 > and and-if e a > end if a e a - "on-failure" has-text? else 0 end
     end
 end
@@ -1349,7 +1349,7 @@ word su-store
             # (`n+!` reads it only for itself)
             tn 2 > and-if t tn + 2 - u8@ is? ['+' | '-'] end if s.reads@ 1 - s.reads! 0 s.unread!
             else
-                via and-if su-ops @ via 1 - LogOp.[] let r:LogOp in r.a@ r.n@ o.a@ o.n@ s= end end and-if via su-pc @ 1 - == end if
+                via and-if su-ops@ via 1 - LogOp.[] let r:LogOp in r.a@ r.n@ o.a@ o.n@ s= end end and-if via su-pc @ 1 - == end if
                     su-begin "a local stored in itself" tb-append o su-tell-at
                 end
             end
@@ -1437,8 +1437,8 @@ word su-check-drop
         id su-node let n:SuNode in
             # (a division is an error when it is by 0)
             n.code@ is? [SC_DIV | SC_MOD] if ret end
-            n.at@ su-pc @ 1 - == and-if su-ops @ n.at@ LogOp.[] su-written-op? o su-written-op? and end if
-                su-begin "the result of `" tb-append su-ops @ n.at@ LogOp.[] let p:LogOp in p.a@ p.n@ tb-append end "` is thrown away" tb-append
+            n.at@ su-pc @ 1 - == and-if su-ops@ n.at@ LogOp.[] su-written-op? o su-written-op? and end if
+                su-begin "the result of `" tb-append su-ops@ n.at@ LogOp.[] let p:LogOp in p.a@ p.n@ tb-append end "` is thrown away" tb-append
                 o su-tell-at
             end
         end
@@ -1449,7 +1449,7 @@ end
 [*] -> [*]
 word su-check-locals
     su-nslots @ for i in
-        su-slots @ i SuSlot.[] let s:SuSlot in
+        su-slots@ i SuSlot.[] let s:SuSlot in
             s.stored@ s.reads@ 0 <= and s.open@ not and and-if su-fails? not end if
                 s.stored@ 1 - su-pc!
                 su-op nr-token let t tn in
@@ -1465,14 +1465,14 @@ end
 [*] -> [*]
 word su-walk
     kw-n @ dup 0 == swap SU_OPS > or if ret end
-    lint-on @ 2048 band 0 == if kw-e @ mz-own? not if ret end end
-    kw-e @ sw-own? if ret end
+    lint-on @ 2048 band 0 == if kw-e@ mz-own? not if ret end end
+    kw-e@ sw-own? if ret end
     su-names-make
     nwords @ su-classes-n @ > if
         su-classes @ if su-classes @ hfree end
         nwords @ 1023 + -1024 band dup su-classes-n! dup halloc dup su-classes! swap 0 fill-bytes
     end
-    kw-ops @ su-ops! kw-n @ su-n! kw-sdep @ su-sdep! kw-seen @ su-seen! kw-tgt @ su-tgt! kw-lh @ su-heads! kw-end @ su-end! kw-ents @ su-ents!
+    kw-ops@ su-ops! kw-n @ su-n! kw-sdep @ su-sdep! kw-seen @ su-seen! kw-tgt @ su-tgt! kw-lh @ su-heads! kw-end @ su-end! kw-ents @ su-ents!
     kw-nin @ 0 max su-nin!
     su-nin @ 60 > if ret end
     fx-sp @ fx-bsp @ let base big in
@@ -1483,7 +1483,7 @@ end
 
 [*] -> [*]
 word su-go
-    0 0 0 0 0 su-ops @ let n i:int slots frames heads o:LogOp in
+    0 0 0 0 0 su-ops@ let n i:int slots frames heads o:LogOp in
         su-n @ n! 0 su-tries!
         while i n < do
             o.kind@ 3 == and-if o.n@ 12 > and-if o.a@ 12 "__let_enter_" s= end end if
@@ -1498,7 +1498,7 @@ word su-go
         slots 1 + 8 * su-take su-loc! slots 1 + SuSlot.size * su-take su-slots! 0 su-nslots!
         frames 2 + SuFrame.size * su-take su-frames! 0 su-nframes! 0 su-frame!
         SU_FACTS 1 + SuFact.size * su-take su-facts! 0 su-nfacts!
-        n 2 + 8 * su-take su-at! su-at @ n 2 + 8 * 0 fill-bytes
+        n 2 + 8 * su-take su-at! su-at@ n 2 + 8 * 0 fill-bytes
         n 2 + 8 * su-take su-rounds!
         heads 1 + SuLoop.size * su-take su-loops! 0 su-nloops!
         0 su-memory! 0 su-times! 0 su-told! 0 su-block!
@@ -1508,7 +1508,7 @@ word su-go
                 pc su-pc!
                 su-seen @ pc + u8@ if
                     su-sdep @ pc 8 * + @ let d in
-                        su-at @ pc 8 * + @ as SuState let s:SuState in
+                        su-at@ pc 8 * + @ as SuState let s:SuState in
                             s if
                                 live if pc 1 + su-pc! su-pc @ 1 - su-pc! s d su-cell 0 max 64 min su-nlocals su-meet end
                                 s d su-load 1 live!
@@ -1539,9 +1539,9 @@ word su-check-reached
     lint-want @ if lint-want @ "unreachable" list-index-text 0 >= if drop ret end end
     dup 1 - let pc q in
         # (past the label after a loop that nothing leaves)
-        while q 0 > and-if su-seen @ q + u8@ not end and-if su-ops @ q LogOp.[] LogOp.kind@ 6 == end do -1 q+! end
+        while q 0 > and-if su-seen @ q + u8@ not end and-if su-ops@ q LogOp.[] LogOp.kind@ 6 == end do -1 q+! end
         q 0 < or-if su-seen @ q + u8@ not end if ret end
-        su-ops @ q LogOp.[] su-ops @ pc LogOp.[] let b:LogOp o:LogOp in
+        su-ops@ q LogOp.[] su-ops@ pc LogOp.[] let b:LogOp o:LogOp in
             b.kind@ is? [5 | 9] not o.kind@ is? [1 | 2 | 3 | 12 | 16] not or if ret end
             b nr-token o nr-token let w wn t tn in
                 wn 0 == tn 0 == or if ret end
@@ -1570,7 +1570,7 @@ end
 [*, pc:int | d:int] -> [* | live:bool]
 word su-step
     let pc d in
-        su-ops @ pc LogOp.[] pc 1 + su-n @ >= if su-end @ else su-sdep @ pc 1 + 8 * + @ end let o:LogOp nd in
+        su-ops@ pc LogOp.[] pc 1 + su-n @ >= if su-end @ else su-sdep @ pc 1 + 8 * + @ end let o:LogOp nd in
             o.kind@ is? [1 | 2 | 3 | 12 | 16] not if pc su-block! end
             o.kind@ match
                 [1] => d o.a@ 0 su-literal 0 su-put 1

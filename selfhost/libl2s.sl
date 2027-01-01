@@ -1491,7 +1491,7 @@ word ev-before
     kd-init rw-init
     PARSE_CELLS 6 + 8 * halloc
     let b in
-        b kd-n @ ! b 8 + ks-n @ ! b 16 + asm-ready @ ! b 24 + nsyms @ ! b 32 + bo-count ! b 40 + rw-copies @ !
+        b kd-n @ ! b 8 + ks-n @ ! b 16 + asm-ready @ ! b 24 + nsyms @ ! b 32 + bo-count ! b 40 + rw-copies@ !
         b 48 + 1 parse-cells
         b
     end
@@ -1983,8 +1983,8 @@ word entries-clear
         # inputs' and outputs' kinds)
         kc-tab @ lo hi kc-tabc @ min lo max 8 rows-clear
         li-rfx @ lo hi li-rcap @ min lo max RstackMove.size rows-clear
-        hi ft-tabc @ min lo - 0 max for i in ft-tab @ lo i + FloatSig.[] FloatSig.sig@ sig-free end
-        ft-tab @ lo hi ft-tabc @ min lo max FloatSig.size rows-clear
+        hi ft-tabc @ min lo - 0 max for i in ft-tab@ lo i + FloatSig.[] FloatSig.sig@ sig-free end
+        ft-tab@ lo hi ft-tabc @ min lo max FloatSig.size rows-clear
         # (what an :asm word declares)
         ad-tab @ lo hi ad-cap @ min lo max 8 rows-clear
         at-tab @ lo hi at-cap @ min lo max 8 rows-clear
@@ -2522,8 +2522,8 @@ word texts-forget
     li-lit-tc -2 ! cli-lit-tc -2 ! fv-litc -2 ! fv-lit 0 ! pl-fr 0 ! kw-addr 0 ! mn-cur 0 ! ltok 0 !
     npoints 0 ! rec-diag 0 !
     dfr-clear 0 ! dfr-clear-to 0 ! dfr-clear-in 0 !
-    dfr-tab8 @ if dfr-tab8 @ DeferText.size 8 * 0 fill-bytes end
-    ow-tab @ if 64 for i in ow-tab @ i OriginWalk.[] 0 OriginWalk.text! end end
+    dfr-tab8@ if dfr-tab8@ DeferText.size 8 * 0 fill-bytes end
+    ow-tab@ if 64 for i in ow-tab@ i OriginWalk.[] 0 OriginWalk.text! end end
 end
 
 # What an eval made undone when its code ended in an error (a fault, a

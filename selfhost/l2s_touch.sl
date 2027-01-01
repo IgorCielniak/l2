@@ -45,12 +45,12 @@ table at-exit 264               # and where the text is left
 table at-cell 512               # AT_CELLS: what is stored in each
 table at-set 512                # a cell was stored
 table at-mnem 24                # the instruction, a C string
-global at-t                     # the AsmTouch being made
+global at-t:AsmTouch            # the AsmTouch being made
 global at-ptrs                  # the inputs that are addresses, by the effect
 global at-sp                    # how many bytes of the stack are taken before the line
 global at-moved                 # a fact changed: once more
 global at-dead                  # the line is not come to from the one before it
-global at-labels                # AtLabel, AT_LABELS at most
+global at-labels:AtLabel        # AtLabel, AT_LABELS at most
 global at-nlabels
 global at-num                   # the number moved to rax last (-1: none)
 global at-open                  # no jump came yet
@@ -188,7 +188,7 @@ word at-read
                 sp 1 == if
                     off at-cell-at let c in
                         c 0 < if at-give-up 0 ret end
-                        at-t @ as AsmTouch AsmTouch.nin@ 1 - c AT_TOP - - let i in
+                        at-t@ AsmTouch.nin@ 1 - c AT_TOP - - let i in
                             at-cell c 8 * + @ i 0 >= c AT_TOP >= and if 1 i shl bor elif at-set c 8 * + @ not if AT_LOADED bor end ret
                         end
                     end
@@ -209,7 +209,7 @@ end
 
 [* | bits:int] -> [*]
 word at-through-read
-    dup at-inputs at-t @ as AsmTouch let bits in_ t:AsmTouch in
+    dup at-inputs at-t@ let bits in_ t:AsmTouch in
         in_ 0 == if t.other@ 1 bor t.other! end
         t.reads@ in_ bor t.reads!
         at-open @ if t.sure@ in_ bor t.sure! end
@@ -217,12 +217,12 @@ word at-through-read
 end
 
 [*] -> [*]
-word at-give-up at-t @ as AsmTouch 0 AsmTouch.known! end
+word at-give-up at-t@ 0 AsmTouch.known! end
 
 # The bits put in the operand (merely: besides what is there; a write all the same).
 [*, bits:int, a:ptr | n:int] -> [*]
 word at-write
-    at-t @ as AsmTouch let bits a n t:AsmTouch in
+    at-t@ let bits a n t:AsmTouch in
         a n at-memory? if
             a n at-address let ab sp off in
                 sp 1 == if
@@ -283,10 +283,10 @@ end
 # The label of the name, with what comes to it from here.
 [*, a:ptr | n:int] -> [* | l:AtLabel|0]
 word at-to
-    at-labels @ 0 == if AT_LABELS AtLabel.size * halloc at-labels! end
+    at-labels@ 0 == if AT_LABELS AtLabel.size * halloc at-labels! end
     let a n in
         at-nlabels @ for i in
-            at-labels @ i AtLabel.[] let l:AtLabel in
+            at-labels@ i AtLabel.[] let l:AtLabel in
                 l.name@ l.name_len@ a n s= if
                     at-dead @ not if
                         l.sp@ at-sp @ != if at-give-up end
@@ -298,7 +298,7 @@ word at-to
         end
         at-dead @ if 0 ret end
         at-nlabels @ AT_LABELS >= if at-give-up 0 ret end
-        at-labels @ at-nlabels @ AtLabel.[] let l:AtLabel in
+        at-labels@ at-nlabels @ AtLabel.[] let l:AtLabel in
             1 at-nlabels+! 1 at-moved!
             a l.name! n l.name_len! at-sp @ l.sp!
             at-reg l.regs.addr AT_REGS 8 * copy-bytes
@@ -354,7 +354,7 @@ end
 
 [* | bits:int] -> [*]
 word at-through-write
-    at-inputs at-t @ as AsmTouch let in_ t:AsmTouch in
+    at-inputs at-t@ let in_ t:AsmTouch in
         in_ 0 == if t.other@ 2 bor t.other! end
         t.writes@ in_ bor t.writes!
         at-open @ if t.sure@ in_ bor t.sure! end
@@ -364,7 +364,7 @@ end
 # What is stored by an instruction that names no operand.
 [*, bits:int | at:int] -> [*]
 word at-through-keep
-    drop at-t @ as AsmTouch let bits t:AsmTouch in t.keeps@ bits AT_LOADED 1 - band bor t.keeps! end
+    drop at-t@ let bits t:AsmTouch in t.keeps@ bits AT_LOADED 1 - band bor t.keeps! end
 end
 
 # One that writes its first operand, made of the others only.
@@ -454,12 +454,12 @@ word at-insn
                 at-operand at-operand let a an b bn in
                     a an at-read b bn at-read let x y in
                         # (with itself or 0: whether there is one)
-                        a an b bn s= b bn "0" s= or if at-t @ as AsmTouch let t:AsmTouch in t.asked@ x AT_LOADED 1 - band bor t.asked! end end
+                        a an b bn s= b bn "0" s= or if at-t@ let t in t.asked@ x AT_LOADED 1 - band bor t.asked! end end
                     end
                 end
                 ret
             ["syscall"] =>
-                at-t @ as AsmTouch let t:AsmTouch in
+                at-t@ let t in
                     t.other@ 7 bor t.other!
                     7 at-of 6 at-of bor 2 at-of bor 10 at-of bor 8 at-of bor 9 at-of bor AT_LOADED 1 - band let bits in
                         at-num @ at-kept? if t.keeps@ bits bor t.keeps! else t.given@ bits at-inputs bor t.given! end

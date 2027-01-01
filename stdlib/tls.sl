@@ -58,6 +58,7 @@ extern void* TLS_server_method()
 extern void* SSL_CTX_new(void* method)
 extern void SSL_CTX_free(void* ctx)
 extern long SSL_CTX_ctrl(void* ctx, int cmd, long larg, void* parg)
+extern int SSL_CTX_set_cipher_list(void* ctx, char* list)
 extern int SSL_CTX_set_default_verify_paths(void* ctx)
 extern void SSL_CTX_set_verify(void* ctx, int mode, void* callback)
 extern int SSL_CTX_load_verify_locations(void* ctx, const char* file, const char* path)
@@ -146,9 +147,14 @@ word tls_client_ctx
 end
 
 # A server context; give it a certificate (tls_ctx_cert_files or
-# tls_ctx_self_signed).  0 on failure.
+# tls_ctx_self_signed).  0 on failure.  With TLS 1.2 it takes only ciphers
+# whose keys are new for each connection and that find a changed byte
+# (ECDHE with AES-GCM or ChaCha20): what every client of the last ten years has.
 [*] -> [* | own ctx:ptr]
-word tls_server_ctx TLS_server_method __tls_ctx end
+word tls_server_ctx
+    TLS_server_method __tls_ctx
+    dup 0 != if dup "ECDHE+AESGCM:ECDHE+CHACHA20" drop SSL_CTX_set_cipher_list drop end
+end
 
 # Releases the context (SSL_CTX_free).
 [* | ctx:ptr] -> [*]

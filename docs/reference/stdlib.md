@@ -1943,6 +1943,7 @@ They are fields of `HttpServer`, set before `http_run`:
 | `idle_ms` | 60 s | between two requests of a connection |
 | `answer_ms` | 60 s | for the word to send something (`http_allow` gives it more) |
 | `stop_ms` | 30 s | for the answers under way when the server ends |
+| `https_only_s` | 0 (not said) | so long, in seconds, a browser that came by https is to take no other way to this name (`Strict-Transport-Security`). Only for a site that keeps its certificate: there is no way back before |
 
 When all connections are taken, the one that has waited longest for a next request ends, and new
 ones wait in the kernel meanwhile.

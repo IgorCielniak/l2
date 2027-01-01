@@ -28,6 +28,7 @@ end
 [*] -> [*]
 word serve
     http_server_new tls_server_ctx let s:HttpServer ctx in
+        600 s.https_only_s!
         ctx "localhost" tls_ctx_self_signed assert-true
         https_ctx ctx tls_ctx_trust_ctx assert-true
         s "127.0.0.1" 0 ctx &answer https_listen_ctx let l:HttpListener in l http_listener_open 0 assert= l http_listener_port the_port! end
@@ -57,6 +58,9 @@ test "headers and bodies, safe and in the open"
         r http_resp_status 200 assert= r http_resp_body "Bearer x safe" assert-str= r http_resp_free
     end
     "GET" "/who" open_ "Authorization: Bearer x\r\n" "" 3000 https_ask 0 assert= let r in r http_resp_body "Bearer x" assert-str= r http_resp_free end
+    # (a browser is told to come by https from now on, where it did)
+    "GET" "/who" safe "" "" 3000 https_ask 0 assert= let r in r "Strict-Transport-Security" http_resp_header assert-true "max-age=600" assert-str= r http_resp_free end
+    "GET" "/who" open_ "" "" 3000 https_ask 0 assert= let r in r "Strict-Transport-Security" http_resp_header assert-false 2drop r http_resp_free end
     "POST" "/echo" safe "" "hello" 3000 https_ask 0 assert= let r in r http_resp_body "POST hello" assert-str= r http_resp_free end
     # (one without a body says so)
     "POST" "/echo" safe "" "" 3000 https_ask 0 assert= let r in r http_resp_status 200 assert= r http_resp_body "POST " assert-str= r http_resp_free end

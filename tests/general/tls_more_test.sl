@@ -123,6 +123,15 @@ word main
             dup x xn tls_ctx_trust_file puti 32 putc
             dup k kn tls_ctx_trust_file puti cr
             tls_ctx_free
+            # TLS 1.2 (SSL_CTRL_SET_MAX_PROTO_VERSION) with a cipher of today, and with one of before
+            2 for i in
+                tls_client_ctx
+                dup c cn tls_ctx_trust_file drop
+                dup 124 771 0 SSL_CTX_ctrl drop
+                dup i if "ECDHE-ECDSA-AES128-SHA" else "ECDHE-ECDSA-AES128-GCM-SHA256" end drop SSL_CTX_set_cipher_list puti cr
+                dup sctx swap "localhost" session
+                tls_ctx_free
+            end
             sctx tls_ctx_free
         end
         c cn unlink ignore k kn unlink ignore

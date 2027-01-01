@@ -9,6 +9,7 @@ l2c's said `(l2c)`).
 
 - **A start that is already finished**: `word make-table ... end prepared` ([lang/prepared.sl](stdlib/lang/prepared.sl), [the reference](docs/reference/modifiers.md#a-start-that-is-already-finished-langpreparedsl)) runs while the program is compiled, and the memory it made (maps, arrays, arenas, globals) is saved in the executable. What cannot be saved is an error at the word.
 - A field `next Nope*` of a type that does not exist is an error; it was taken without a word. Comments written as other languages do (`( )`, `/*`, `--`) are told how they are written in L2.
+- A TLS server (`tls_server_ctx`, so also web/server_tls.sl) takes only ciphers with new keys for each connection and a check of each record: with TLS 1.2 no CBC and no RSA key exchange. web/server.sl: `https_only_s`, the header `Strict-Transport-Security`.
 - More of what a first program has is told how it is written: `let x = 5`, a name of the effect used in the word, `6 x !` of a local, `'text'`, `struct P { ... }`, `[1, 2]`.
 - `--check-memory` starts its checks before the words that run at the program's start, which may allocate too.
 - **Git repositories** ([git.sl](stdlib/git.sl), [the reference](docs/reference/stdlib.md#git-repositories-gitsl)) are read from their files, without the git program: branches and tags, commits, folders and files, the history of all or of one path, the last commit for each entry of a folder, what two commits have different.

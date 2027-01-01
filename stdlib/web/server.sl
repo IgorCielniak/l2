@@ -131,6 +131,7 @@ struct HttpServer
     field move_ms i64           # for the next piece of a body or an answer (30 s)
     field answer_ms i64         # for a handler to send something (60 s)
     field stop_ms i64           # for the open answers when the server ends (30 s)
+    field https_only_s i64      # so long is a browser that came by https to take no other way (0: as it likes)
     field on_error ptr(HttpExchange int -> )    # makes the page for a status
     field log ptr(HttpExchange -> )             # called when an answer is out
     field ready ptr( -> )       # called once the server takes requests; a task_start in it
@@ -948,6 +949,9 @@ word __http_answer_head
         __http_date
         http_server HttpServer.alt_svc@ nip and-if x.conn@ HttpConn.listener@ HttpListener.transport@ let t:HttpTransport in t and-if t.serve@ 0 == end end end if
             "Alt-Svc: " strbuf_append http_server HttpServer.alt_svc@ strbuf_append "\r\n" strbuf_append
+        end
+        http_server HttpServer.https_only_s@ 0 > and-if x.conn@ HttpConn.listener@ HttpListener.transport@ 0 != end if
+            "Strict-Transport-Security: max-age=" strbuf_append http_server HttpServer.https_only_s@ strbuf_append_int "\r\n" strbuf_append
         end
         x.headers@ strbuf_str strbuf_append
         x.status@ __http_bodyless? not if

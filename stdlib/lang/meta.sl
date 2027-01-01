@@ -76,8 +76,9 @@ word ct-executing?
 	CT
 end
 
-# The source of the final selected definition named name, as text: [*, name_ptr:any | name_len:int] -> [*, src_ptr:any | src_len:int] (0 0 when unavailable); the lookup
-# needs --source-embed.  At compile time the name is one cell, [* | name:any] -> [*, src:ptr | src_len:int].
+# The source of the final selected definition named name, as text (0 0 when
+# unavailable); the lookup needs --source-embed.  At compile time the name is
+# one cell: [* | name:any] -> [*, src:ptr | src_len:int].
 [*, name_ptr:ptr | name_len:int] -> [*, src_ptr:ptr | src_len:int]
 word meta-runtime-get-source
 	CT 1 ==

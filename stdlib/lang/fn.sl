@@ -2,8 +2,8 @@ import ct_store.sl
 import macro_variadic.sl
 
 # Raises the error: it does not return.
-# While a statement is being compiled, errors point at its first token
-#; otherwise at the parser's current input.
+# While a statement is being compiled, the error points at its first token,
+# otherwise at the parser's current input.
 [* | message:any] -> [*]
 word fn-error
 	"fn.statement" ct-store-get if
@@ -159,8 +159,7 @@ compile-only
 # Infix to postfix over a list of token lexemes (shunting-yard). + and -
 # bind looser than *, /, and %; all are left-associative; ( and ) group and
 # are dropped. Only string elements and balanced parentheses are checked:
-# operand/operator placement is left to the caller. (Was the `shunt`
-# compiler built-in.)
+# operand/operator placement is left to the caller.
 [* | tokens:any] -> [* | postfix:any]
 word fn-infix>postfix
 	list-new list-new rot          # out ops tokens

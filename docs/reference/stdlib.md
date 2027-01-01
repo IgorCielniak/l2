@@ -153,7 +153,7 @@ Connection timed out
 
 | Word | Effect | What it does |
 |---|---|---|
-| `task_start` | `[* \| q:Quot] -> [*]` | starts a task that runs the quotation |
+| `task_start` | `[* \| q:( -> )] -> [*]` | starts a task that runs the quotation |
 | `task_call` | `[* \| q:Quot] -> [* \| call:TaskCall]` | the same for a quotation that leaves a result |
 | `task_result` | `[* \| call:TaskCall] -> [* \| value:int]` | waits for the result; throws `-ECANCELED` when the task ended without one |
 | `task_done?` | `[* \| call:TaskCall] -> [* \| bool]` | 1 when its task has ended |
@@ -331,10 +331,10 @@ end
 0
 ```
 
-- `async_output` `[*, cmd:ptr | most:int] -> [*, own out:str | code:int]` runs the command, frees it, and
+- `async_output` `[*, own cmd:ptr | most:int] -> [*, own out:str | code:int]` runs the command, frees it, and
   gives what it printed and its exit code. When it prints more than `most` bytes it is ended,
   and the code is `E2BIG neg`.
-- `process_start` `[* | cmd:ptr] -> [* | p:Process]` gives the program with its input and output in hand;
+- `process_start` `[* | own cmd:ptr] -> [* | own p:Process]` gives the program with its input and output in hand;
   it throws the error when it cannot be started. Always end with `process_end`, best in a `defer`:
   a program that still runs then is asked to end (SIGTERM) and waited for.
 - `process_write` `[*, p:Process | s:str] -> [* | ok:bool]`: 0 when it takes no more.
@@ -647,8 +647,8 @@ If `sudo` does not find `l2`, write `sudo "$(command -v l2)" top`.
 
 | Word | |
 |---|---|
-| `bpf_add_at` | `[*, n:int, key:ptr \| map:any] -> [*]`: adds n to the value of the key, and makes it when there is none. No count is lost when two processors do it at once |
-| `bpf_at` | `[*, key:ptr \| map:any] -> [* \| value:ptr]`: the value of the key, made of zeros when there is none; 0 when the map is full |
+| `bpf_add_at` | `[*, n:int, key:ptr \| map:BpfMap] -> [*]`: adds n to the value of the key, and makes it when there is none. No count is lost when two processors do it at once |
+| `bpf_at` | `[*, key:ptr \| map:BpfMap] -> [* \| value:ptr]`: the value of the key, made of zeros when there is none; 0 when the map is full |
 | `bpf_find`, `bpf_put`, `bpf_delete` | read, write and remove an entry |
 | `bpf_lost` | how often `bpf_at` and `bpf_add_at` found no room in the map |
 | `bpf_each` | calls a quotation with each key and value |
@@ -835,17 +835,17 @@ Mercury         4879
 |---|---|---|
 | `tui_table_new`, `tui_table_free` | `[* \| cells:any] -> [* \| t:any]`, `[* \| t:any] -> [*]` | cells: `[*, sb:any, row:int \| col:int] -> [* \| sb:int]`, appends a cell's text |
 | `tui_table_column` | `[*, t:any, title:any, len:int, width:int \| flags:any] -> [*]` | one more column |
-| `tui_table_set_count` | `[*, t:any \| n:int] -> [*]` | there are n rows now: after every change of the rows |
-| `tui_table_draw` | `[*, t:any, scr:any, row:int, col:int, height:int \| width:int] -> [*]` | |
-| `tui_table_key` | `[*, t:any \| key:any] -> [* \| result:any]` | 1 when it used the key, 2 to open the row (Enter, a click on the row selected), else 0 |
-| `tui_table_row`, `tui_table_sel` | `[* \| t:any] -> [* \| row:int]` | the row selected, or -1; its place on the list |
+| `tui_table_set_count` | `[*, t:TuiTable \| n:int] -> [*]` | there are n rows now: after every change of the rows |
+| `tui_table_draw` | `[*, t:TuiTable, scr:ptr, row:int, col:int, height:int \| width:int] -> [*]` | |
+| `tui_table_key` | `[*, t:TuiTable \| key:int] -> [* \| result:int]` | 1 when it used the key, 2 to open the row (Enter, a click on the row selected), else 0 |
+| `tui_table_row`, `tui_table_sel` | `[* \| t:TuiTable] -> [* \| row:int]` | the row selected, or -1; its place on the list |
 | `tui_table_select`, `tui_table_select_at` | `[*, t:any \| row:int] -> [* \| bool]`, `[*, t:any \| i:int] -> [*]` | |
 | `tui_table_count`, `tui_table_row_at` | `[* \| t:any] -> [* \| n:int]`, `[*, t:any \| i:int] -> [* \| row:int]` | the rows after the filter, and which is at place i |
-| `tui_table_sort` | `[*, t:any, col:int \| dir:any] -> [*]` | dir 1, or -1 for the greatest first; equal rows keep their order; col -1: unsorted |
-| `tui_table_sort_turn`, `tui_table_sort_step` | `[*, t:any \| col:int] -> [*]`, `[*, t:any \| by:any] -> [*]` | as a click on the title does; by the next column (1) or the one before (-1) |
+| `tui_table_sort` | `[*, t:TuiTable, col:int \| dir:int] -> [*]` | dir 1, or -1 for the greatest first; equal rows keep their order; col -1: unsorted |
+| `tui_table_sort_turn`, `tui_table_sort_step` | `[*, t:TuiTable \| col:int] -> [*]`, `[*, t:any \| by:any] -> [*]` | as a click on the title does; by the next column (1) or the one before (-1) |
 | `tui_table_filter` | `[*, t:any, text:any \| len:int] -> [*]` | only rows with each word of the text |
-| `tui_table_show`, `tui_table_title` | `[*, t:any, col:int \| bool] -> [*]`, `[*, t:any, col:int, title:any \| len:int] -> [*]` | hides or shows a column, another title |
-| `tui_table_refresh` | `[* \| t:any] -> [*]` | filters and sorts again |
+| `tui_table_show`, `tui_table_title` | `[*, t:TuiTable, col:int \| title:str] -> [*]`, `[*, t:any, col:int, title:any \| len:int] -> [*]` | hides or shows a column, another title |
+| `tui_table_refresh` | `[* \| t:TuiTable] -> [*]` | filters and sorts again |
 
 The width of a column is exact, or with a flag the least it gets. The flags are or-ed together:
 
@@ -1625,16 +1625,16 @@ end
 
 | Word | Effect | |
 |---|---|---|
-| `dec_parse` | `[*, addr:ptr \| len:int] -> [*, d:Dec \| ok:bool]` | `12`, `-0.50`, `.5`, `1.5e3`; `0 0` for another text |
-| `dec_new` | `[*, n:int \| scale:int] -> [* \| d:Dec]` | `1999 2` is 19.99 |
+| `dec_parse` | `[*, addr:ptr \| len:int] -> [*, own d:Dec \| ok:bool]` | `12`, `-0.50`, `.5`, `1.5e3`; `0 0` for another text |
+| `dec_new` | `[*, n:int \| scale:int] -> [* \| own d:Dec]` | `1999 2` is 19.99 |
 | `dec_from_int`, `dec_from_float`, `dec_from_big` | | from a cell, a double (its shortest text: 0.1 is 0.1; leaves `d ok`), a big and a scale |
-| `dec_to_str` | `[* \| d:Dec] -> [*, addr:ptr \| len:int]` | a new string, all digits: `1000.00` |
+| `dec_to_str` | `[* \| d:Dec] -> [*, own addr:ptr \| len:int]` | a new string, all digits: `1000.00` |
 | `dec_to_int` | `[*, d:Dec \| mode:Rounding] -> [*, n:int \| ok:bool]` | rounded to a whole number; `0 0` when no cell holds it |
 | `dec_to_float`, `dec_to_big` | | the nearest double; the number without its point |
-| `dec_add`, `dec_sub`, `dec_mul` | `[*, a:Dec \| b:Dec] -> [* \| d:Dec]` | the larger scale of the two; for a product the sum of both |
-| `dec_div` | `[*, a:Dec, b:Dec, places:int \| mode:Rounding] -> [* \| d:Dec]` | 0, no Dec, when b is zero |
-| `dec_round` | `[*, d:Dec, places:int \| mode:Rounding] -> [* \| d:Dec]` | exactly that many digits after the point: 2.5 to 2 is 2.50; below 0 to tens, hundreds |
-| `dec_trim` | `[* \| d:Dec] -> [* \| d:Dec]` | without the zeros at its end: 2.500 is 2.5 |
+| `dec_add`, `dec_sub`, `dec_mul` | `[*, a:Dec \| b:Dec] -> [* \| own d:Dec]` | the larger scale of the two; for a product the sum of both |
+| `dec_div` | `[*, a:Dec, b:Dec, places:int \| mode:Rounding] -> [* \| own d:Dec]` | 0, no Dec, when b is zero |
+| `dec_round` | `[*, d:Dec, places:int \| mode:Rounding] -> [* \| own d:Dec]` | exactly that many digits after the point: 2.5 to 2 is 2.50; below 0 to tens, hundreds |
+| `dec_trim` | `[* \| d:Dec] -> [* \| own d:Dec]` | without the zeros at its end: 2.500 is 2.5 |
 | `dec_cmp` | `[*, a:Dec \| b:Dec] -> [* \| c:int]` | -1, 0, 1; 1.0 and 1.00 are equal |
 | `dec_neg`, `dec_abs`, `dec_copy`, `dec_sign`, `dec_zero?`, `dec_scale`, `dec_free` | | |
 
@@ -1832,7 +1832,7 @@ end
 | `counter_new` | `[*, name:ptr, len:int, help:ptr \| len:int] -> [* \| c:Counter]` | a counter, or the one of that name |
 | `counter_inc`, `counter_add` | `[* \| c]`, `[*, c:any \| n:int] -> [*]` | one more, n more |
 | `gauge_new` | `[*, name:ptr, len:int, help:ptr, len:int \| unit:int] -> [* \| g:Gauge]` | |
-| `gauge_set`, `gauge_add` | `[*, g:Gauge \| int] -> [*]` | |
+| `gauge_set`, `gauge_add` | `[*, g:Gauge \| n:int] -> [*]` | |
 | `gauge_call` | `[*, name:ptr, len:int, help:ptr, len:int, unit:int \| q:Quot] -> [*]` | a gauge whose number the quotation gives when it is read |
 | `histogram_new` | `[*, name:ptr, len:int, help:ptr, len:int \| unit:int] -> [* \| h:Histogram]` | unit: `METRIC_COUNT`, `METRIC_NS`, `METRIC_BYTES` |
 | `histogram_observe` | `[*, h:Histogram \| int] -> [*]` | one more number |
@@ -1893,11 +1893,11 @@ What is asked:
 
 | Word | Effect | |
 |---|---|---|
-| `req_method`, `req_path`, `req_query`, `req_host` | `[* \| x:HttpExchange] -> [* \| str]` | as they were sent: the path is still percent-encoded |
+| `req_method`, `req_path`, `req_query`, `req_host` | `[* \| x:HttpExchange] -> [* \| host:str]` | as they were sent: the path is still percent-encoded |
 | `req_field` | `[*, x:HttpExchange \| name:str] -> [*, value:str \| found:bool]` | a header |
 | `req_body` | `[* \| x:HttpExchange] -> [* \| body:str]` | the whole body, good until the word returns |
 | `req_read` | `[*, x:HttpExchange, buf:ptr \| n:int] -> [* \| n:int]` | the next bytes of a body of any size, 0 at its end |
-| `req_peer`, `req_secure?` | `[* \| x:HttpExchange] -> [* \| ...]` | the client's address; whether it came over TLS |
+| `req_peer`, `req_secure?` | `[* \| x:HttpExchange] -> [*, ...]` | the client's address; whether it came over TLS |
 
 The answer:
 
@@ -3188,7 +3188,7 @@ and `rel64!` read and write one relative pointer at an address.
 | Word | Effect | |
 |---|---|---|
 | `rel_new`, `rel_free` | `[* \| max:RelBlock] -> [* \| b:any]`, `[* \| b:any] -> [*]` | a block that grows to at most max bytes and never moves; only what is used takes memory |
-| `rel_alloc`, `rel_str` | `[*, b:any \| n:int] -> [* \| p:any]`, `[*, b:any, addr:ptr \| len:int] -> [*, addr:ptr \| len:int]` | zeroed bytes in it, a copy of a string in it |
+| `rel_alloc`, `rel_str` | `[*, b:RelBlock \| n:str] -> [* \| p:str]`, `[*, b:any, addr:ptr \| len:int] -> [*, addr:ptr \| len:int]` | zeroed bytes in it, a copy of a string in it |
 | `S.new_in`, `S.array_in` | `[* \| b:any] -> [* \| s:any]`, `[*, b:any \| n:int] -> [* \| s:any]` | a zeroed S in the block, n of them |
 | `S.save` | `[*, b:any, root:any, version:any, path:any \| len:int] -> [* \| err:Err]` | writes the file, whole or not at all |
 | `S.seal` | `[*, b:any, root:any \| version:any] -> [*, addr:ptr \| len:int]` | the same bytes, in place |

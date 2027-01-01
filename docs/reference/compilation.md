@@ -715,7 +715,7 @@ is unknown. `--completion bash` prints what makes the shell complete them all:
 | `default-args` | `[*] -> [* \| args:List(str)]` | the arguments; options that do not go together are an error, exit status 2 |
 | `default-take` | `[*, args:List(str) \| name:str] -> [* \| given:bool]` | whether an option of yours was given, by any of its names; it is taken out |
 | `default-take-value` | `[*, args:List(str) \| name:str] -> [*, value:str \| given:bool]` | the same for one with a value |
-| `default-add` | `[*, args:List(str) \| text:str] -> [* \| args:List(str)]` | an option for the compiler, put before a `--` |
+| `default-add` | `[*, own args:List(str) \| text:str] -> [* \| own args:List(str)]` | an option for the compiler, put before a `--` |
 | `default-main` | `[* \| args:List(str)] -> [* \| status:int]` | `--help`, `--completion`, or the compile |
 
 `--watch` and `--clean` are libraries too, which the compiler itself uses:

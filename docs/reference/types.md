@@ -5,6 +5,10 @@ type, and templates: words and types written once for many types. (Part of the [
 
 - [`struct`, `cstruct` and `cunion`](#struct-cstruct-and-cunion)
   - [Fields of other types](#fields-of-other-types)
+  - [A whole struct at once (`lang/fill.sl`)](#a-whole-struct-at-once-langfillsl)
+  - [A struct's fields as locals: `let { x y }:T in`](#a-structs-fields-as-locals-let--x-y-t-in)
+  - [Fixed data: `const NAME T{ ... }` and `const NAME [ ... ]`](#fixed-data-const-name-t---and-const-name---)
+  - [An array of open length at the end](#an-array-of-open-length-at-the-end)
 - [Globals](#globals)
 - [Enums (`lang/enum.sl`)](#enums-langenumsl)
 - [Bit sets (`bits`, `lang/enum.sl`)](#bit-sets-bits-langenumsl)
@@ -106,7 +110,7 @@ A field of a `struct` may also be
 - a `struct`, `cstruct` or `cunion` defined before: it lies in the struct, its whole size;
 - `NAME*`, a pointer to a struct (8 bytes); NAME may be the struct itself or one defined
   later;
-- a kind of one cell (`kind`, `enum`, `bits`, a variant's name): 8 bytes;
+- a [kind](kinds.md) of one cell (made with `type`, `enum` or `bits`, or a variant's name): 8 bytes;
 - a kind of two cells K when there are words `K@` (`[* | p:ptr] -> [* | v:K]`) and `K!`
   (`[*, p:ptr | v:K] -> [*]`): 16 bytes, read and written by these. The vectors of
   `simd.sl` are such kinds (`field pos v4f`);
@@ -401,6 +405,7 @@ import lang/gvars.sl
 
 global counter
 
+[*] -> [*]
 word bump 1 counter+! end
 
 word main
@@ -443,8 +448,7 @@ are errors at the token (`ct-parser-error-raised`).
 A `match` whose first clause names a member of an enum (`[Color.red]`) is checked:
 when it has no `[_]` clause, the members no unguarded clause names are a warning at
 its `end` ("match on Color (line 12) has no clause for blue and no [_] clause"). A
-number, a character or a range (`[1..5]`) names the members with those values. The
-match itself is the built-in one: the members are constants.
+number, a character or a range (`[1..5]`) names the members with those values.
 
 ```l2
 import stdlib.sl
@@ -482,7 +486,7 @@ one, `Shape.rect` takes its fields' kinds and leaves a `Shape`.
 The form records each type in `lang/ct_store.sl`'s store, for tools and the kinds:
 `"enum.types"` lists the names, `"enum.type:NAME"` is a map (`form`, `name`,
 `members`: maps of `name`, `full` and `value`), and `"enum.case:NAME.MEMBER"` names
-the member's type. An enum is meant to be a kind of its own, distinct from `int`.
+the member's type.
 
 ## Bit sets (`bits`, `lang/enum.sl`)
 
@@ -627,15 +631,24 @@ struct Point field x i32 field y i32 field c Color end derive show eq hash json
 
 word main
   Point.size alloc as Point 64 strbuf_new let p sb in
-    p 3 Point.x! p -4 Point.y! p Color.blue Point.c!
-    sb p Point.show strbuf_str puts               # Point(x: 3, y: -4, c: Color.blue)
-    p Point.json json_to_str puts                 # {"x":3,"y":-4,"c":"blue"}
-    "{\"x\":1,\"y\":2,\"c\":\"red\"}" json_parse Point.from-json if
-      Point.x@ puti cr                            # 1
-    else drop end
+    3 p.x! -4 p.y! Color.blue p.c!
+    sb p Point.show strbuf_str puts
+    sb strbuf_free
+    p Point.json let node in
+      node json_to_str let text:str in text puts text str_free end
+      node Point.from-json if let q in q p Point.eq puti cr q hfree end else drop end
+      node json_free
+    end
+    p Point.size free
   end
   0
 end
+```
+
+```output
+Point(x: 3, y: -4, c: Color.blue)
+{"x":3,"y":-4,"c":"blue"}
+1
 ```
 
 `derive NAME ... [for TYPE]` takes the names up to the end of its line and makes
@@ -650,9 +663,9 @@ their words for the type read last in the file, or for `TYPE`:
 | | `T.from-json` | `[* \| node:ptr] -> [*, v:T \| ok:bool]`: and back; `0 0` when a field is missing, has another type or does not fit its type. A struct is on the heap (`hfree`) |
 | | `T.from-json.at` | `[*, node:ptr \| p:T] -> [* \| ok:bool]`: fills the struct at `p` (structs only) |
 
-`T` is a struct, a cstruct, an enum, a bits type, a variant or a `kind`. A field
+`T` is a struct, a cstruct, an enum, a bits type, a variant or a kind made with `type`. A field
 that is a struct, an enum, a bits type or a variant uses its type's word, which must
-exist (`derive show for Vec`, or written by hand); one of another `kind` uses its
+exist (`derive show for Vec`, or written by hand); one of another kind uses its
 word when there is one, else what the kind is over. A pointer `T*` counts as its
 address; JSON takes neither pointers nor bytes without a type (`field name 24`).
 Doubles are compared as `f==` does. A record's address 0 is a value too:
@@ -680,7 +693,11 @@ end end compile-only
 derive-register fields make-fields
 
 struct Pair field a field b end derive fields
-word main Pair.fields puti cr 0 end      # 2
+word main Pair.fields puti cr 0 end
+```
+
+```output
+2
 ```
 
 ## Types while the program runs (`lang/typeinfo.sl`)
@@ -710,7 +727,7 @@ end
 
 word main
   Point.size alloc as Point let p in
-    p 3 Point.x! p -4 Point.y! p Color.blue Point.c!
+    3 p.x! -4 p.y! Color.blue p.c!
     p type-of Point print_any
     Color.green type-of Color print_any
     type-of Point fields
@@ -752,8 +769,7 @@ variant.
 What is not asked for is not there. Without `type-info` and `--type-info` the program
 is the same, byte for byte, as without the import (only `--debug` names the file). To use the table then is an error
 (`type-info-invalid`), and so is `type-of` of a type that has no type info. The table takes about
-30 bytes for each field and name, and the names' texts: 1.3 KB for five types with 23
-members, 13 KB for the 31 types of the editor lev. In an `eval` and in the REPL the
+30 bytes for each field and name, and the names' texts. In an `eval` and in the REPL the
 table is made anew at each `type-info`.
 
 ### The table's format
@@ -789,7 +805,7 @@ template Stack(T)
   [* | cap:int] -> [* | s:Stack]
   word Stack.new
     Stack.size alloc as Stack let cap s in
-      0 s swap Stack.len! s cap Stack.cap! s cap 8 * alloc Stack.data! s
+      0 s.len! cap s.cap! cap 8 * alloc s.data! s
     end
   end
 
@@ -798,14 +814,14 @@ template Stack(T)
   word Stack.push
     let s:Stack v:T in
       s.len@ s.cap@ == if
-        s s.data@ s.cap@ 8 * s.cap@ 16 * realloc Stack.data! s s.cap@ 2 * Stack.cap!
+        s.data@ s.cap@ 8 * s.cap@ 16 * realloc s.data! s.cap@ 2 * s.cap!
       end
-      v s.data@ s.len@ 8 * + swap ! s s.len@ 1 + Stack.len!
+      s.data@ s.len@ 8 * + v ! 1 s.len+!
     end
   end
 
   [* | s:Stack] -> [* | v:T]
-  word Stack.pop let s:Stack in s s.len@ 1 - Stack.len! s.data@ s.len@ 8 * + @ as T end end
+  word Stack.pop let s:Stack in 1 s.len-! s.data@ s.len@ 8 * + @ as T end end
 end
 
 struct Point field x i32 field y i32 end
@@ -813,12 +829,17 @@ make Points Stack(Point)
 make Ints Stack(int)
 
 word main
-  Point.size alloc as Point let p in p 3 Point.x! p 4 Point.y!
-    2 Points.new let ps in ps p Points.push ps Points.pop Point.y@ puti cr end    # 4
+  Point.size alloc as Point let p in 3 p.x! 7 p.y!
+    2 Points.new let ps in ps p Points.push ps Points.pop Point.y@ puti cr end
   end
-  2 Ints.new let is in 5 for i in is i Ints.push end is Ints.pop puti cr end      # 4
+  2 Ints.new let is in 5 for i in is i Ints.push end is Ints.pop puti cr end
   0
 end
+```
+
+```output
+7
+4
 ```
 
 `template NAME(PARAM ...) [needs PARAM.WORD ...] DEFINITIONS end` keeps the
@@ -829,9 +850,9 @@ In the code and in the effects
   `s:Stack`, `Stack*`;
 - a parameter becomes its argument: `T`, `v:T`, `T.size`, `&T.eq`, `T*`.
 
-Strings stay as they are. The comment above a word is that of each word made from it:
-its effect gives the word its kinds, so `ps 5 as Fd Points.push` is a warning, and
-its text is what the REPL's `:doc` and an editor show for `Points.push`.
+Strings stay as they are. The effect above a word gives each word made from it its kinds, so
+`ps 5 as Fd Points.push` is an error. The comment above it is what the REPL's `:doc` and an
+editor show for `Points.push`.
 
 Everything a template defines has its name, `NAME` or `NAME.WORD`: a word called
 otherwise would be defined again by each `make`, and is an error. The other words it
@@ -868,9 +889,13 @@ make Two Pair(Point)
 make Ends Pair(int)
 
 word main
-  Ends.size alloc as Ends let e in e 5 Ends.a! e 5 Ends.b! e Ends.same? puti cr end   # 1
+  Ends.size alloc as Ends let e in 5 e.a! 5 e.b! e Ends.same? puti cr end
   0
 end
+```
+
+```output
+1
 ```
 
 An argument without one is an error at the `make`, which says what is missing and how
@@ -880,7 +905,7 @@ to get it:
 error[template-invalid]: template Pair needs Point.eq, which is not defined: `derive eq for Point` makes it (import lang/derive.sl), or define it (as int.eq [*, a:any | b:any] -> [* | bool])
 ```
 
-A `kind`, an `enum` or a `bits` type without a word of its own takes that of what it
+A kind made with `type`, an `enum` or a `bits` type without a word of its own takes that of what it
 is over. `lang/template.sl` has `int.eq`, `int.less` and `int.hash` (for any number), and
 `ptr.eq` and `ptr.hash` (the same address); a program can define others, `ptr.less`
 say. A word of the type's own must be defined before the `make` that would else take

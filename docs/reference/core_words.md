@@ -6,7 +6,7 @@ The words every program has. (Part of the [language reference](README.md).)
 - [Return stack](#return-stack)
 - [Arithmetic](#arithmetic)
 - [Comparison and logic](#comparison-and-logic)
-- [Memory](machine.md#memory)
+- [Memory](#memory)
 - [System and control](#system-and-control)
 - [Input and output](#input-and-output)
 - [Strings](#strings)
@@ -14,6 +14,28 @@ The words every program has. (Part of the [language reference](README.md).)
 These are the words of `stdlib/core/core.sl`, `core/mem.sl` and `core/io.sl`, which
 `import stdlib.sl` brings in. `l2s --docs` lists them and the rest of the stdlib
 (see [Standard library modules](stdlib.md)), each with its comment.
+
+An effect says what a word takes and leaves, the top of the stack last
+([Stack effects](definitions.md#stack-effects)): `swap` takes `a` and `b`, with `b` on top, and
+leaves `b` and `a`. In the tables `own` marks memory the caller has to free, `tmp` a result that
+a later call overwrites, and `err:Err` the error of a word that can fail, 0 when all went well.
+
+```l2
+import stdlib.sl
+
+word main
+  3 4 over + * puti cr           # 3 4 3, 3 7, 21
+  10 3 2dup / puti " " write_buf % puti cr
+  "hello" dup puti " " write_buf puts
+  0
+end
+```
+
+```output
+21
+3 1
+5 hello
+```
 
 ## Stack
 
@@ -93,9 +115,9 @@ caught outside a generator puts back the ones of the `try`.
 | `cells` | `[* \| n:int] -> [* \| bytes:int]`: n * 8 |
 | `cell@` | `[*, addr:ptr \| i:int] -> [* \| any]`: cell i of the array at addr |
 | `cell!` | `[*, addr:ptr, i:int \| any] -> [*]` |
-| `alloc` | `[* \| size:int] -> [* \| addr:ptr]`: zeroed memory (`mmap`; the arena's in an `arena-scope` that takes it) |
-| `free` | `[*, addr:ptr \| size:int] -> [*]` (`munmap`; nothing for an arena-scope's memory) |
-| `realloc` | `[*, addr:ptr, old_len:int \| new_len:int] -> [* \| new_addr:ptr]` |
+| `alloc` | `[* \| size:int] -> [* \| own addr:ptr]`: zeroed memory (`mmap`; the arena's in an `arena-scope` that takes it) |
+| `free` | `[*, own addr:ptr \| size:int] -> [*]` (`munmap`; nothing for an arena-scope's memory) |
+| `realloc` | `[*, own addr:ptr, old_len:int \| new_len:int] -> [* \| own new_addr:ptr]` |
 | `map_alloc`, `map_free`, `map_realloc` | the same, always mappings (never an arena-scope's) |
 | `memcpy` | `[*, dst:ptr, src:ptr \| len:int] -> [*, dst:ptr \| len:int]`: the regions must not overlap |
 | `memmove` | `[*, dst:ptr, src:ptr \| len:int] -> [*]`: the regions may overlap |
@@ -176,7 +198,7 @@ hi
 | `write_all` | `[*, fd:Fd, buf:ptr \| len:int] -> [* \| err:Err]`: writes until all `len` bytes are out |
 | `getc` | `[*] -> [*, char:int \| err:Err]`: a byte from stdin, -1 at the end (a read interrupted by a signal is retried) |
 | `geti` | `[*] -> [* \| n:int]`: a decimal integer read from stdin: spaces and tabs before it skipped, an optional `-`, the digits up to the end of the line or input (other characters skipped) |
-| `uint>str` | `[* \| n:int] -> [*, addr:ptr \| len:int]`: the digits, valid until the next `puti`, `putu` or `uint>str` |
+| `uint>str` | `[* \| n:int] -> [*, tmp addr:ptr \| len:int]`: the digits, valid until the next `puti`, `putu` or `uint>str` |
 
 The output words write with a system call each time; there is no buffer to flush.
 `stdlib/bufio.sl` has a buffered writer, and C's `printf` output needs `fflush`.
@@ -194,7 +216,7 @@ The output words write with a system call each time; there is no buffer to flush
 
 `core/mem.sl` also has the big-endian loads and stores `be16@`, `be32@`, `be64@`, `be16!`,
 `be32!`, `be64!` (`[* | addr:ptr] -> [* | any]`, `[*, addr:ptr | any] -> [*]`) and `cells_swap`
-(`[*, p:any | q:any] -> [*]`).
+(`[*, p:ptr | q:ptr] -> [*]`, the cells at two addresses exchanged).
 
 The rest are in `stdlib/str.sl` (`import str.sl`):
 
@@ -203,16 +225,16 @@ The rest are in `stdlib/str.sl` (`import str.sl`):
 | `starts_with?`, `ends_with?` | `[*, a:ptr, alen:int, b:ptr \| blen:int] -> [* \| bool]` |
 | `index_of`, `last_index_of` | `[*, a:ptr, alen:int, b:ptr \| blen:int] -> [* \| index:int]`: where `b` first (last) occurs in `a`, or -1; an empty `b` occurs at 0 (`last_index_of`: at the end) |
 | `contains?` | `[*, a:ptr, alen:int, b:ptr \| blen:int] -> [* \| bool]`: `index_of 0 >=` |
-| `count_byte`, `count_of` | `[*, addr:ptr, len:int \| byte:any] -> [* \| n:int]`, `[*, a:any, alen:any, b:any \| blen:any] -> [* \| n:int]`: how many times the byte (the string) occurs |
+| `count_byte`, `count_of` | `[*, addr:ptr, len:int \| byte:int] -> [* \| n:int]`, `[*, a:ptr, alen:int, b:ptr \| blen:int] -> [* \| n:int]`: how many times the byte (the string) occurs |
 | `is_space?` | `[* \| byte:int] -> [* \| bool]`: space, tab, newline, vertical tab, form feed, carriage return |
 | `trim`, `ltrim`, `rtrim` | `[*, addr:ptr \| len:int] -> [*, addr:ptr \| len:int]`: without the white space at both ends, the start, the end |
 | `parse_int` | `[*, addr:ptr \| len:int] -> [*, n:int \| ok:bool]`: an optional `-` and decimal digits, or `0x`, `0b`, `0o` and digits; anything else is `0 0` |
-| `int>str`, `int>hex`, `int>base` | `[* \| n:int] -> [*, addr:ptr \| len:int]`: the digits in a static buffer that the next of these calls overwrites (`str_copy` keeps them) |
-| `str_copy`, `str_cat` | `[*, addr:ptr \| len:int] -> [*, addr:ptr \| len:int]`, `[*, a:any, alen:any, b:any \| blen:any] -> [*, addr:ptr \| len:int]`: a new string; free it with `str_free` |
+| `int>str`, `int>hex`, `int>base` | `[* \| n:int] -> [*, tmp addr:ptr \| len:int]` (`int>base`: `[*, n:int \| base:int]`): the digits in a static buffer that the next of these calls overwrites (`str_copy` keeps them) |
+| `str_copy`, `str_cat` | `[*, addr:ptr \| len:int] -> [*, own addr:ptr \| len:int]`, `[*, a:ptr, alen:int, b:ptr \| blen:int] -> [*, own addr:ptr \| len:int]`: a new string; free it with `str_free` |
 | `split`, `split_char`, `join` | a string list of the parts between separators; the parts joined with a separator |
-| `lines` | `[*, addr:ptr \| len:int] -> [* \| sl:ptr]`: the lines, as a string list (a final newline does not start another line) |
+| `lines` | `[*, addr:ptr \| len:int] -> [* \| own sl:List(str)]`: the lines, as a string list (a final newline does not start another line) |
 | `glob_match?` | `[*, addr:ptr, len:int, pattern:ptr \| plen:int] -> [* \| bool]`: whether the whole string matches a glob (`*`, `?`, `[a-z]`, `[!x]` or `[^x]`, as fnmatch) |
-| `hex_digit_value`, `hex_char` | `[* \| byte:int] -> [* \| value:int]` (-1 for a non-digit), `[* \| value:any] -> [* \| byte:any]` (lowercase) |
+| `hex_digit_value`, `hex_char` | `[* \| byte:int] -> [* \| value:int]` (-1 for a non-digit), `[* \| value:int] -> [* \| byte:int]` (lowercase) |
 
 ```l2
 import stdlib.sl
@@ -294,7 +316,7 @@ integer for `%f` is told (`warning-kinds`), as two values in the wrong order are
 printed by `%x`, `%p` and the like.
 
 The words of `fmt.sl` have this from their modifier `takes-format`, which a word of
-yours that hands its arguments on takes as well:
+yours that hands its arguments on takes as well (`eprintf` is `printf` on stderr):
 
 ```
 [*, args ... | fmt:str] -> [*]

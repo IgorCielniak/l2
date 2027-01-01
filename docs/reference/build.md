@@ -150,15 +150,15 @@ kills them at once. The compilers run with an empty stdin.
 
 | Word | Does |
 |---|---|
-| `build-run [* \| sl:ptr] -> [* \| code:int]` | runs a command given as a string list (no shell): its exit code |
+| `build-run [* \| sl:List(str)] -> [* \| code:int]` | runs a command given as a string list (no shell): its exit code |
 | `build-sh [*, addr:ptr \| len:int] -> [* \| code:int]` | runs a shell command line |
 | `build-mtime [*, addr:ptr \| len:int] -> [* \| ns:int]` | a file's modification time, `-1` when it is missing |
-| `build-newest [* \| sl:ptr] -> [* \| ns:int]` | the newest of a list of files |
+| `build-newest [* \| sl:List(str)] -> [* \| ns:int]` | the newest of a list of files |
 | `build-stale? [*, outputs:ptr \| inputs:ptr] -> [* \| bool]` | an output is missing or older than an input (a missing input counts as new) |
 | `build-older? [*, path:ptr, path_len:int \| inputs:ptr] -> [* \| bool]` | the same for one output |
-| `build-glob [*, addr:ptr \| len:int] -> [* \| sl:ptr]` | the paths matching a pattern, sorted: `*`, `?` and `[...]` within a part, `**` for any number of directories (`"src/**/*.sl"`); names starting with `.` only for a part that does |
+| `build-glob [*, addr:ptr \| len:int] -> [* \| own sl:List(str)]` | the paths matching a pattern, sorted: `*`, `?` and `[...]` within a part, `**` for any number of directories (`"src/**/*.sl"`); names starting with `.` only for a part that does |
 | `build-copy [*, from:ptr, from_len:int, to:ptr \| to_len:int] -> [* \| err:Err]` | copies a file, making the target's directory; into a directory, under its own name |
-| `build-list-free [* \| sl:ptr] -> [*]` | frees a list of `build-glob`'s and its strings |
+| `build-list-free [* \| own sl:List(str)] -> [*]` | frees a list of `build-glob`'s and its strings |
 
 `fs.sl` and `process.sl` (which `build.sl` imports) have the rest: `mkdir_p`,
 `rm_tree`, `walk`, `file_write_atomic`, commands with environment changes and time

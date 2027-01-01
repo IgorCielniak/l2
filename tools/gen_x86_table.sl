@@ -1,6 +1,6 @@
 # The x86-64 instruction table of the own assembler, from NASM's.
 #
-# The native encoder (in selfhost/l2s_ssa_c.sl) encodes the instructions it has no hand-written
+# The native encoder (selfhost/l2s_x86.sl) encodes the instructions it has no hand-written
 # case for from NASM's instruction table, matched and encoded as NASM
 # matches and encodes them, so that it writes NASM's bytes.  This program
 # turns NASM's x86/insns.dat (with the operand flags of include/opflags.h
@@ -13,15 +13,15 @@
 # (numbers in hex; the bytecode is NASM's, as its insns.pl compiles it; the
 # iflags are the bits below), and x86/regs.dat into its register table.
 #
-#   build/gen_x86_table --nasm-src DIR           # rewrite the tables of selfhost/l2s_ssa_c.sl
+#   build/gen_x86_table --nasm-src DIR           # write selfhost/l2s_x86_table.sl
 #   build/gen_x86_table --nasm-src DIR --check   # up to date?
 #   build/gen_x86_table --nasm-src DIR --print   # print the table
 #
 # (build it with selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table)
 # DIR is a NASM 2.16.03 source tree (the table was made from that release).
-# The two texts, x86_table_text and x86_reg_text, are literals in
-# selfhost/l2s_ssa_c.sl, each on a line of its own; the program rewrites
-# those two lines (rebuild the compiler after, tools/build_l2_lib.sh --rebuild).
+# The two texts, x86_table and x86_reg_text, are literals in
+# selfhost/l2s_x86_table.sl, which the program writes (rebuild the compiler
+# after: ./build.sh).
 
 import stdlib.sl
 import str.sl
@@ -34,7 +34,7 @@ import argparse.sl
 import lang/short_circuit.sl
 import lang/is.sl
 
-const TARGET "selfhost/l2s_ssa_c.sl"
+const TARGET "selfhost/l2s_x86_table.sl"
 
 # (the template flags the encoder reads, one bit each; AR<n> is kept as n +
 # 1 in IF_AR_SHIFT's three bits)
@@ -1179,25 +1179,30 @@ word by-mnemonic
     end
 end
 
-# The lines of selfhost/l2s_ssa_c.sl that set the texts: the registers
-# (x86_reg_text), then NASM's license notice as a comment, then the
-# templates (x86_table_text), a literal each, the entries cut by \n
-# escapes (a backslash and an n).  --check requires all of it.
+# selfhost/l2s_x86_table.sl: the registers (x86_reg_text), then NASM's
+# license notice as a comment, then the templates (x86_table), a literal
+# each, the entries cut by \n escapes (a backslash and an n).
 [*, src:ptr | src_len:int] -> [*, addr:ptr | len:int]
 word table-text
     let sa sn in
         65536 strbuf_new
-        "    x86_reg_text \"" strbuf_append
+        "# The x86-64 instructions l2s encodes by a table: written by
+# tools/gen_x86_table.sl, not by hand.
+
+# The registers, a line each.
+[*] -> [* | text:ptr]
+word x86_reg_text \"" strbuf_append
         sa sn registers
-        "\" drop !\n" strbuf_append
+        "\" drop end\n\n" strbuf_append
         notice lines
         let ls in
             ls strlist_len for j in
-                j ls swap strlist_get "    # " 2swap str_cat let line:str in line rtrim strbuf_append 10 strbuf_append_char line str_free end
+                j ls swap strlist_get "# " 2swap str_cat let line:str in line rtrim strbuf_append 10 strbuf_append_char line str_free end
             end
             ls strlist_free
         end
-        "    x86_table_text \"" strbuf_append
+        "[*] -> [*, text:ptr | len:int]
+word x86_table \"" strbuf_append
         gx_table @ strbuf_str lines
         # (stable)
         dup da_data over strlist_len 16 q( by-mnemonic ) sort_records
@@ -1207,13 +1212,13 @@ word table-text
             end
             tl strlist_free
         end
-        "\" x86_table_len swap ! !\n" strbuf_append
+        "\" end\n" strbuf_append
         strbuf_detach
     end
 end
 
 word main
-    "gen_x86_table" "Writes the x86-64 instruction table of selfhost/l2s_ssa_c.sl from NASM's." ap_new
+    "gen_x86_table" "Writes the x86-64 instruction table selfhost/l2s_x86_table.sl from NASM's." ap_new
     "nasm-src" 0 "a NASM 2.16.03 source tree" ap_option
     "check" 0 "only check that the table is up to date" ap_flag
     "print" 0 "print the table" ap_flag
@@ -1228,27 +1233,15 @@ word main
             256 for gx_oppos @ ABSENT da_push drop end
             sa sn read-table
             ap "print" ap_flag? if gx_table @ strbuf_str write_buf 0 ret end
-            TARGET file_read not if "cannot read selfhost/l2s_ssa_c.sl (run it in the repository)" fail-run end
-            let ma mn in
-                ma mn "\n    x86_reg_text \"" index_of
-                ma mn "\n    x86_table_text \"" index_of
-                let s t in
-                    s 0 < t 0 < or if "selfhost/l2s_ssa_c.sl has no x86 table lines" fail-run end
-                    ma mn "\" x86_table_len swap ! !\n" t index_of_from
-                    let e in
-                        e 0 < if "selfhost/l2s_ssa_c.sl's x86_table_text is not closed" fail-run end
-                        256 strbuf_new ma s 1 + strbuf_append sa sn table-text strbuf_append
-                        ma e + 25 + mn e - 25 - strbuf_append strbuf_detach
-                        let na nn in
-                            na nn ma mn streq if 0 ret end
-                            ap "check" ap_flag? if
-                                "selfhost/l2s_ssa_c.sl's x86 table is out of date: run build/gen_x86_table" eputs 1 ret
-                            end
-                            TARGET na nn file_write 0 < if "cannot write selfhost/l2s_ssa_c.sl" fail-run end
-                            0
-                        end
-                    end
+            sa sn table-text
+            let na nn in
+                TARGET file_read not if "cannot read selfhost/l2s_x86_table.sl (run it in the repository)" fail-run end
+                na nn streq if 0 ret end
+                ap "check" ap_flag? if
+                    "selfhost/l2s_x86_table.sl is out of date: run build/gen_x86_table" eputs 1 ret
                 end
+                TARGET na nn file_write 0 < if "cannot write selfhost/l2s_x86_table.sl" fail-run end
+                0
             end
         end
     end

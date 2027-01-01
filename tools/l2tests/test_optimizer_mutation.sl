@@ -22,7 +22,7 @@
 # L2_OPT_DISABLE takes them; every rule by default.)
 #
 # The passes of -O3's SSA form are swept the same way: each pass that
-# L2_IR_OFF can turn off (the names selfhost/l2s_ssa_c.sl asks
+# L2_IR_OFF can turn off (the names selfhost/l2s_ssa_*.sl ask
 # ir_pass_off for) is turned off in turn for the programs of
 # tests/optimizer with an .expected file, built at -O3 (with
 # L2_IR_VERIFY=1); each must still print what it expects, and the pass is
@@ -410,12 +410,27 @@ end
 
 global __mut_ir_found
 
+# The text of the files selfhost/l2s_ssa*.sl.
+[*] -> [*, text:ptr | len:int]
+word ssa-sources
+    65536 strbuf_new "selfhost" root-path listdir
+    let sb dl in
+        dl dl_len for j in
+            j dl swap dl_name
+            2dup "l2s_ssa" starts_with? if
+                "selfhost/" 2swap str_cat root-path file_read assert-true sb -rot strbuf_append drop
+            else 2drop end
+        end
+        dl dl_free sb strbuf_str
+    end
+end
+
 # The passes L2_IR_OFF turns off (`"NAME" drop ir_pass_off` in
-# selfhost/l2s_ssa_c.sl, each once, sorted), or those L2_MUTATION_IR_PASSES
+# selfhost/l2s_ssa_*.sl, each once, sorted), or those L2_MUTATION_IR_PASSES
 # names; the test fails naming the ones it does not have.
 [*] -> [* | sl:List(str)]
 word ir-pass-names
-    "selfhost/l2s_ssa_c.sl" root-path file_read not if "cannot read selfhost/l2s_ssa_c.sl" fail-test end
+    ssa-sources
     let t tn in
         strlist_new t tn "\"(ir_[a-z_0-9]+)\" drop ir_pass_off" firsts
         strlist_new
@@ -425,7 +440,7 @@ word ir-pass-names
                 uniq 2 pick 2 pick strlist_contains? if 2drop else uniq -rot strlist_push uniq! end
             end
             uniq strlist_sort
-            dup strlist_len 0 == if "selfhost/l2s_ssa_c.sl: no passes (ir_pass_off)" fail-test end
+            dup strlist_len 0 == if "selfhost/l2s_ssa_*.sl: no passes (ir_pass_off)" fail-test end
             "L2_MUTATION_IR_PASSES" getenv not over 0 == or if 2drop ret end
             "," split
             let have want in

@@ -1,8 +1,8 @@
 # The own assembler's encoder against NASM, instruction by instruction, in
 # the compiler under test (support.sl's compiler-path).
 #
-# Every template of the x86-64 instruction table (selfhost/l2s_ssa_c.sl's
-# x86_table_text: the table tools/gen_x86_table.sl makes from NASM's
+# Every template of the x86-64 instruction table (selfhost/l2s_x86_table.sl's
+# x86_table: the table tools/gen_x86_table.sl makes from NASM's
 # insns.dat) is written out as instructions (its operands as registers,
 # memory and immediates of the kinds it takes, with the EVEX decorators it
 # allows); NASM assembles the ones it accepts, and the compiler
@@ -57,19 +57,19 @@ const X86_BR_BITS32 0x400
 const X86_BR_BITS64 0x800
 
 # The instruction table's templates, a line each: the text of
-# selfhost/l2s_ssa_c.sl's x86_table_text literal (it has no quote or
+# selfhost/l2s_x86_table.sl's x86_table literal (it has no quote or
 # backslash but its \n escapes), cut at those (the test fails when the
 # file has no such literal).
 [*] -> [* | sl:List(str)]
 word table-rows
-    "selfhost/l2s_ssa_c.sl" root-path file_read not if "cannot read selfhost/l2s_ssa_c.sl" fail-test end
+    "selfhost/l2s_x86_table.sl" root-path file_read not if "cannot read selfhost/l2s_x86_table.sl" fail-test end
     let a n in
-        a n "x86_table_text \"" index_of
+        a n "word x86_table \"" index_of
         let b in
-            b 0 < if "selfhost/l2s_ssa_c.sl has no x86-64 instruction table" fail-test end
+            b 0 < if "selfhost/l2s_x86_table.sl has no x86-64 instruction table" fail-test end
             a n "\"" b 16 + index_of_from
             let e in
-                e 0 < if "selfhost/l2s_ssa_c.sl's x86_table_text is not closed" fail-test end
+                e 0 < if "selfhost/l2s_x86_table.sl's x86_table is not closed" fail-test end
                 a b + 16 + e b - 16 -
             end
         end

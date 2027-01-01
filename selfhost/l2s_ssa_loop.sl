@@ -1,4 +1,4 @@
-# -O3's vector loops, for l2s_ssa_c.sl: a loop of one block over arrays, with
+# -O3's vector loops: a loop of one block over arrays, with
 # its rounds done several at once in xmm registers.
 #
 #   n for i in c i 8 * + a i 8 * + @ b i 8 * + @ + ! end

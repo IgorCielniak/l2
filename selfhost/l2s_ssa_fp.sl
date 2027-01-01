@@ -1,4 +1,4 @@
-# -O3's float values, for l2s_ssa_c.sl: a double stays in an xmm register
+# -O3's float values: a double stays in an xmm register
 # between the operations on it.
 #
 # An operation on doubles is an instruction of the form of its own (kind 39,

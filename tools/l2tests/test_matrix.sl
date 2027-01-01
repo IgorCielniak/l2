@@ -152,10 +152,10 @@ test "--changed: test_own_asm without its largest objects until the assembler ch
     out "[RUNS ] test_own_asm's largest objects: selfhost/l2s_asm.sl differs from " assert-contains
     "test_own_asm.sl large= " ran? assert-true
     # (the encoder's tables, and a file that is gone)
-    "cd r && git checkout -q HEAD~1 selfhost/l2s_asm.sl && echo t > selfhost/l2s_ssa_c.sl" sh-ok
+    "cd r && git checkout -q HEAD~1 selfhost/l2s_asm.sl && echo t > selfhost/l2s_x86_table.sl" sh-ok
     "--changed --only own_asm" matrix ok
-    out "largest objects: selfhost/l2s_ssa_c.sl differs from " assert-contains
-    "cd r && rm selfhost/l2s_ssa_c.sl selfhost/l2s_asm.sl" sh-ok
+    out "largest objects: selfhost/l2s_x86_table.sl differs from " assert-contains
+    "cd r && rm selfhost/l2s_x86_table.sl selfhost/l2s_asm.sl" sh-ok
     "--changed --only own_asm" matrix ok
     out "[RUNS ] test_own_asm's largest objects: selfhost/l2s_asm.sl differs from " assert-contains
 end

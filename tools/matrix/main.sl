@@ -328,9 +328,9 @@ const NO_LARGE "L2_OWN_ASM_LARGE=0"
 word tier-paths
     let name:str in
         name "Build " starts_with? name "" streq or if "" ret end
-        # (l2s_ssa_c.sl has the encoder's tables, l2s_asm.sl the assembler)
+        # (l2s_x86.sl has the encoder by tables, l2s_asm.sl the assembler)
         name LARGE_OBJECTS streq if
-            "selfhost/l2s_ssa_c.sl tools/l2tests/test_own_asm.sl tools/l2tests/asm_support.sl tools/l2tests/support.sl tools/l2tests/nasm_cache.sl selfhost/l2s_asm.sl"
+            "selfhost/l2s_x86.sl selfhost/l2s_x86_table.sl tools/l2tests/test_own_asm.sl tools/l2tests/asm_support.sl tools/l2tests/support.sl tools/l2tests/nasm_cache.sl selfhost/l2s_asm.sl"
             ret
         end
         "selfhost/*.sl stdlib libs tests extra_tests examples docs README.md tools build.sh build.sl"

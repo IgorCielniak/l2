@@ -3169,7 +3169,7 @@ word ran-as-expected
     end
 end
 
-# -O3: the SSA form (selfhost/l2s_ssa.sl and l2s_ssa_c.sl) on its tests:
+# -O3: the SSA form (selfhost/l2s_ssa*.sl) on its tests:
 # each builds, --ir-report tells what was recorded of the program's own
 # words, and the programs print what they expect.
 @timeout 300000

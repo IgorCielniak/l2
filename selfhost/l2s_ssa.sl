@@ -1,22 +1,20 @@
 # l2s's SSA form (-O3): the pass over each definition's ops into a graph
 # of values in SSA form, its passes over that graph, the allocation of
 # registers and the code written from it, with the words called with
-# their arguments in registers (wr_NAME), is l2s_ssa_c.sl, whose code has
-# the shape of C.  This file is the C world that code sees: its memory
+# their arguments in registers (wr_NAME), is in the files imported at the
+# end, whose code has the shape of C.  This file is the C world that code sees: its memory
 # model, the C library it calls, and the structures it reads (Word,
 # Definition, Op, EmitContext ...: "the form's" below) made from l2s's
 # dictionary and ops.
 #
-# The memory model of l2s_ssa_c.sl: scalar locals are
+# Their memory model: scalar locals are
 # let names, a cell each; a word's struct and array locals are its frame
 # (struct NAMEFrame, fr in the word) on a stack of their own (cstk), which
-# each way out of the word gives back; globals are in a block of memory
-# (cglob).  A 32-bit int is kept sign-extended in its cell (sx32 where C
+# each way out of the word gives back.  A 32-bit int is kept sign-extended in its cell (sx32 where C
 # narrows).  The structs made by the million (IrValue, IrBlock, IrEdge ...)
 # hold their ints in 4 bytes and their flags in 1.
 
 var cstk                        # the struct and array locals' stack (its top)
-var cglob                       # the translated code's globals
 var tx-stk                      # the texts being formatted (24 bytes each:
 var tx-n                        # address, length, room), how many
 var ssa-ctx                     # the form's EmitContext, the Dictionary, the
@@ -3572,14 +3570,14 @@ word ssa-say dup c-strlen put nl end
 
 var c-ready                     # the C world made
 
-# The translated code's memory: its stack of struct and array locals, its
-# globals.
+# The C world's memory: its stack of struct and array locals, and the
+# tables of l2s_ssa_records.sl.
 [*] -> [*]
 word c-world
     c-ready @ if ret end
     c-ready 1 !
     cstk 8388608 ca-alloc !
-    cglob-init
+    globals-init
 end
 
 # The C world and the form's structures made, the effects found by the
@@ -3601,9 +3599,7 @@ word ssa-setup
     emit_inline_ops rc-inline-ops !
     # (nor with ct-program-call-lines: a caller left by a jump is on no stack)
     emit_tail_calls opt-leak @ opt-prof @ 2 band or not !
-    emit_no_string_dedup opt-nodedup @ !
     emit_ct_run_main ct-main? !
-    g_ir_enabled 1 !
     g_ir_report opt-irrep @ 1 band !
     g_ir_annot opt-annot @ if 1 elif opt-pgo @ if 2 else 0 end !
     # (--check-dstack: a word's cells on the data stack when it is called,
@@ -3612,7 +3608,6 @@ word ssa-setup
     # (L2_IR_JT_MIN: the fewest values of a jump table, for measuring)
     g_ir_jt_min "L2_IR_JT_MIN" drop c-getenv dup if c-atoi else drop 5 end !
     g_ir_dump opt-irdump @ !
-    stdout 1 !
     # (the built-in syscall: l2s's first word)
     AsmDefinition.size c-zalloc
     dup "syscall" drop AsmDefinition.name!
@@ -3816,10 +3811,29 @@ word rc-slot
     end
 end
 
-import l2s_ssa_c.sl
-import l2s_ssa_fp.sl
-import l2s_ssa_vec.sl
-import l2s_ssa_pair.sl
-import l2s_ssa_step.sl
-import l2s_ssa_loop.sl
+import l2s_ssa_records.sl       # the form's records and globals
+import l2s_ssa_base.sl          # maps, strings, the text of an :asm body
+import l2s_ssa_state.sl         # values, blocks, the edges between them, and the stack as each block has it
+import l2s_ssa_inline.sl        # words known by their bodies, and bodies put in place of calls
+import l2s_ssa_asm.sl           # :asm words as calls in registers
+import l2s_ssa_build.sl         # a definition's ops made into values
+import l2s_ssa_simplify.sl      # what nothing uses dropped, ifs made values, sums of constants made
+import l2s_ssa_gvn.sl           # which block comes before which, and values made twice made once
+import l2s_ssa_branch.sl        # branches whose way is known, code shared by both ways, blocks merged
+import l2s_ssa_loops.sl         # loops that count, and the stack's cells they keep made values
+import l2s_ssa_memory.sl        # what is stored and read again
+import l2s_ssa_hoist.sl         # what a loop does not change made before it
+import l2s_ssa_alloc.sl         # a register or a place in the frame for each value
+import l2s_ssa_insn.sl          # the code of one value
+import l2s_ssa_flow.sl          # moves at the edges, jumps, returns, switches, tail calls
+import l2s_ssa_fuse.sl          # instructions that do the work of several, and where the jumps and lines go
+import l2s_ssa_lower.sl         # a whole form written out, shown and checked
+import l2s_ssa_unroll.sl        # loops unrolled, and the code seldom run put last
+import l2s_ssa_word.sl          # a word from its ops to its code, and which words take their arguments in registers
+import l2s_x86.sl               # instructions encoded by the table
+import l2s_ssa_fp.sl            # doubles kept in registers
+import l2s_ssa_vec.sl           # 128-bit vectors kept in registers
+import l2s_ssa_pair.sl          # two doubles next to each other computed at once
+import l2s_ssa_step.sl          # addresses that go on with the loop
+import l2s_ssa_loop.sl          # loops over arrays done several rounds at once
 import lang/short_circuit.sl

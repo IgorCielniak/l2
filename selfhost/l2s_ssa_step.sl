@@ -1,4 +1,4 @@
-# -O3's running addresses, for l2s_ssa_c.sl: in a loop that counts, an index
+# -O3's running addresses: in a loop that counts, an index
 # times a struct's size is not multiplied on each round but goes on by the
 # size itself.
 #

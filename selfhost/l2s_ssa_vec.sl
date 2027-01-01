@@ -1,4 +1,4 @@
-# -O3's vectors, for l2s_ssa_c.sl: 128 bits that stay in an xmm register
+# -O3's vectors: 128 bits that stay in an xmm register
 # between the operations on them.
 #
 # An :asm word with a vector among its operands (stdlib/simd.sl) is read

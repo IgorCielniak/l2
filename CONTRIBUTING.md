@@ -388,9 +388,14 @@ how).
 
 ## The own assembler and `-O3` in `l2s`
 
-`l2s`'s SSA form (`-O3`) and its table encoder (the own assembler's instructions
-that its hand-written cases do not cover) are in `selfhost/l2s_ssa_c.sl`,
-translated once from the C compiler and edited by hand since.
+`l2s`'s SSA form (`-O3`) is in `selfhost/l2s_ssa_*.sl` (`l2s_ssa.sl` lists them, each with
+what it does), its table encoder (the own assembler's instructions that its hand-written
+cases do not cover) in `selfhost/l2s_x86.sl`. Both were translated once from the C compiler
+and have been edited by hand since.
+
+The compiler's variables and tables are declared with `var` and `table`
+(`selfhost/l2s_vars.sl`): `var NAME`, `var NAME TYPE`, `var NAME BYTES`, `table NAME BYTES`.
+An `:asm` body writes `[rel v_NAME]`.
 
 Without an `-O`, and at `-O2`, the words with loops go through the form too, as many as a budget of
 operations allows (`hot-plan` in `selfhost/l2s_ssa.sl`: 4 percent of the program's, 10000
@@ -400,9 +405,8 @@ word with a loop or called in one.
 
 The encoder's instruction table comes from NASM's `x86/insns.dat`
 (`build/gen_x86_table --nasm-src DIR`, a NASM 2.16.03 source tree; build it
-with `selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table`; it rewrites the
-two table texts in `selfhost/l2s_ssa_c.sl`, and `--check` tells whether they are
-up to date), and
+with `selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table`; it writes
+`selfhost/l2s_x86_table.sl`, and `--check` tells whether that is up to date), and
 CI's nasm is 2.16.03. NASM 3 encodes some instructions differently (fewer
 prefixes, shorter forms such as `cdqe` for `movsxd rax, eax`, other jump sizes,
 operand sizes it assumes), so the byte-for-byte comparisons with nasm

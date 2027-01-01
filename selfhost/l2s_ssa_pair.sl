@@ -1,4 +1,4 @@
-# -O3's pairs of doubles, for l2s_ssa_c.sl: what is computed the same way for
+# -O3's pairs of doubles: what is computed the same way for
 # two doubles next to each other in memory, computed for both at once.
 #
 #   a a Body.vx@ dx m f* f- Body.vx!        is one load, one mulpd, one subpd

@@ -54,7 +54,7 @@ end
 
 # The file's text (a new string), "" when it cannot be read.
 [* | path:str] -> [* | text:str]
-word __users_text file_read not if 2drop "" str_copy end end
+word __users_text file_read if 2drop "" str_copy end end
 
 [*, id:int | path:str] -> [* | name:str]
 word __users_name
@@ -108,21 +108,19 @@ word user_group_id
 end
 
 # Makes the process one of that user, in the user's own group and no other, for
-# good: 0, -ENOENT for a name that is not known, or the negative errno of what
-# was refused (only root may do it).  For a server that is started as root to
+# good (only root may do it).  The error is -ENOENT for a name that is not known.  For a server that is started as root to
 # open a port below 1024.  Not once threads run: it is for the one that calls.
-[* | name:str] -> [* | res:int]
+[* | name:str] -> [* | err:Err]
 word become_user
     let name:str in
         name user_id name user_group_id let uid known gid grouped in
-            known grouped and not if ENOENT neg ret end
-            0 0 syscall.setgroups dup 0 < if ret end drop
-            gid gid gid syscall.setresgid dup 0 < if ret end drop
-            uid uid uid syscall.setresuid dup 0 < if ret end drop
+            known grouped and not if ENOENT fail-ret end
+            0 0 syscall.setgroups ?ret
+            gid gid gid syscall.setresgid ?ret
+            uid uid uid syscall.setresuid ?ret
             # (it must not be able to come back)
-            uid 0 != and-if 0 0 0 syscall.setresuid 0 == end if EPERM neg ret end
+            uid 0 != and-if 0 0 0 syscall.setresuid 0 == end if EPERM fail-ret end
             0
         end
     end
 end
-must-use

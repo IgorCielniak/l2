@@ -351,8 +351,8 @@ word le-to-start ctb le-start-line ctb swap tb_line_start cpos! clamp-normal set
 word le-show
     le-save
     let e:LearnExercise in
-        g_le @ e learn_work let p:str res in
-            res 0 < if p res strerror "learn: cannot write %s: %s" sprintf say-err-str p str_free ret end
+        g_le @ e learn_work let p:str err in
+            err if p err strerror "learn: cannot write %s: %s" sprintf say-err-str p str_free ret end
             # (the window for the file: the one of the file before, else one without the page)
             g_le_page @ le-win-of g_le_buf @ le-win-of
             let pw cw in
@@ -419,7 +419,7 @@ word le-checked
             le-own? not if "learn: the tests are not the page's any more (:learn reset sets the file back)" say-err ret end
             g_le_ex @ LearnExercise.state@ LEARN_DONE != if
                 g_le @ g_le_ex @ LEARN_DONE learn_mark
-                let res in res 0 < if res strerror "learn: what is done cannot be kept: %s" sprintf say-err-str end end
+                let err in err if err strerror "learn: what is done cannot be kept: %s" sprintf say-err-str end end
             end
         end
         le-save

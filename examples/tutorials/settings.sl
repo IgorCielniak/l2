@@ -42,9 +42,10 @@ noreturn
 [*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word text-of
   let path:str in
-    path file_read not if
-      nip
-      let errno in errno path errno strerror "%s: %s" sprintf err_new throw end
+    path file_read
+    let text:str err in
+      err if err as int path err strerror "%s: %s" sprintf err_new throw end
+      text
     end
   end
 end

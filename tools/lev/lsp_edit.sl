@@ -593,14 +593,14 @@ word lsp-uri-edits
         drop
         ua un lsp_uri_to_path
         let pa pn in
-            pa pn file_read
+            pa pn file_read 0 ==
             if
                 2dup tb_from -rot str_free
                 let tb in
                     s tb es 0 lsp-apply-edits drop
                     tb tb_text
                     let ta tn in
-                        pa pn ta tn file_write 0 <
+                        pa pn ta tn file_write
                         ta tn str_free
                     end
                     tb tb_free
@@ -636,7 +636,7 @@ word lsp-op-rename
         c "oldUri" json_get json_str lsp_uri_to_path
         c "newUri" json_get json_str lsp_uri_to_path
         let oa on na nn in
-            oa on na nn rename 0 < if
+            oa on na nn rename if
                 "lsp: cannot rename " oa on str_cat say-err-str
             else
                 oa on buf-find
@@ -655,7 +655,7 @@ end
 word lsp-op-delete
     let c in
         c "uri" json_get json_str lsp_uri_to_path
-        let pa pn in pa pn unlink drop pa pn str_free end
+        let pa pn in pa pn unlink ignore pa pn str_free end
         1 g_lsp_files+!
     end
 end

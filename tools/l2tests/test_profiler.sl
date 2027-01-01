@@ -143,7 +143,7 @@ test-each "profile and hot words" ( "nasm" ) ( "native" )
                 scratch l2s-in src srcn exe exen b bn "" profile-build
                 exe exen in-scratch
                 code 0 assert= out "180000600\n" assert-str=
-                "l2prof.out" scratch-path file_size 80 assert>
+                "l2prof.out" scratch-path file_size 0 assert= 80 assert>
                 exe exen " l2prof.out --hot hot.txt" str_cat l2prof
                 "l2prof" ok
                 out lines
@@ -152,7 +152,7 @@ test-each "profile and hot words" ( "nasm" ) ( "native" )
                     sl 2 0 field 80 more-than? assert-true
                 end
                 "hot.txt" read-scratch split_ws "slow" strlist_contains? assert-true
-                "l2prof.out" scratch-path unlink drop
+                "l2prof.out" scratch-path unlink ignore
             end
             # --hot-words inlines the hot word
             scratch l2s-in src srcn cmd_arg "--no-cache -O1 --emit-asm -o -" args 300000 cmd_timeout run
@@ -265,14 +265,14 @@ test "a program that evals"
     code 0 assert=
     "e l2prof.out --hot hot.txt" l2prof
     "l2prof" ok
-    "l2prof.out" scratch-path file_size 800 assert>
+    "l2prof.out" scratch-path file_size 0 assert= 800 assert>
     "hot.txt" read-scratch split_ws "slow" strlist_contains? assert-true
 end
 
 # (--profile's plugin takes nothing from the program: neither the stdlib
 # it does not import nor a word of the same name)
 test "--profile of a program without the stdlib, and beside a plugins/profile.sl of its own"
-    "plugins" scratch-path mkdir_p drop
+    "plugins" scratch-path mkdir_p ignore
     "plugins/profile.sl" "word plugin-init nosuchword end compile-only\n" write-scratch 2drop
     "own.sl" ":asm puts { mov rdi, 7 } ;\nword main puts 3 end\n" write-scratch 2drop
     scratch l2s-in "own.sl --no-cache --profile -o own" args run
@@ -359,7 +359,7 @@ test-each "call chains" ( "-O0" "nasm" ) ( "-O0" "native" ) ( "-O3" "nasm" ) ( "
                 let whole total in
                     whole 10 * total 9 * assert>
                 end
-                "l2prof.out" scratch-path unlink drop
+                "l2prof.out" scratch-path unlink ignore
             end
         end
     end

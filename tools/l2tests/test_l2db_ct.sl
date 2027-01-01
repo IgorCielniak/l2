@@ -258,13 +258,13 @@ global g_linen
 # l2db --ct --control on the scratch directory's p.sl.
 [*] -> [*]
 word ctl-start
-    open_pipe open_pipe
+    open_pipe 0 assert= open_pipe 0 assert=
     let r1 w1 r2 w2 in
         r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
         __db_tool "l2db" _sup_tool dup strlen cmd_new "--ct" cmd_arg
         "--control" cmd_arg r1 as int int>str "," str_cat w2 as int int>str str_cat cmd_arg compiler-path cmd_arg "p.sl" cmd_arg
         scratch cmd_cwd "L2_ROOT" root cmd_env
-        dup cmd_spawn g_db! cmd_free
+        dup cmd_spawn 0 assert= g_db! cmd_free
         r1 syscall.close drop w2 syscall.close drop
         w1 g_cmds! r2 g_answers!
     end
@@ -279,7 +279,7 @@ word ctl g_cmds @ -rot "\n" str_cat write_all ignore end
 word answer
     256 strbuf_new
     begin
-        g_answers @ POLLIN 20000 wait_fd 0 <= if break end
+        g_answers @ POLLIN 20000 wait_fd ignore not if break end
         g_answers @ g_line 1 syscall.read 1 != if break end
         g_line @ 255 band dup 10 == if drop break end
         strbuf_append_char

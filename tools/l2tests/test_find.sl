@@ -192,7 +192,7 @@ word shout to_upper \"!\" str_cat end
 word total 0 let a n s in n for i in a i 8 * + @ s+! end s end end
 
 [* | n:int] -> [* | m:int]
-word writes \"HARM\" \"x\" file_write drop 7000 + end
+word writes \"HARM\" \"x\" file_write ignore 7000 + end
 
 [* | n:int] -> [* | m:int]
 word writes_far writes end
@@ -271,7 +271,7 @@ end
 
 test "the project's words, and its change"
     "project.sl" "import src/main.sl\n" write-scratch 2drop
-    "src" scratch-path mkdir_p drop
+    "src" scratch-path mkdir_p ignore
     "src/main.sl" "import stdlib.sl\n[* | n:int] -> [* | m:int]\nword odd_one 77777 + end\nword main 0 end\n" write-scratch 2drop
     "1 -> 77778" "" find ok out "odd_one  [* | n:int] -> [* | m:int]  main.sl\n" assert-str=
     "src/main.sl" "import stdlib.sl\n[* | n:int] -> [* | m:int]\nword other_one 77777 + end\nword main 0 end\n" write-scratch 2drop
@@ -334,10 +334,10 @@ end
 
 # The modules whose words are not tried: they change the program they are in,
 # belong to one of its kinds, or are for files.
-const NOT_SEARCHED "async_test.sl async_uring.sl build.sl core/blocks.sl core/control.sl core/modifier_words.sl debug.sl elf.sl eval.sl fault.sl file_lines.sl find.sl find_all.sl formats.sl fuzz.sl fuzz_state.sl l2build.sl lang/fn.sl lang/gvars.sl lang/is.sl lang/lock_guards.sl lang/macro_switch.sl lang/macro_variadic.sl lang/maptype.sl lang/match_clauses.sl lang/match_name.sl lang/match_pattern.sl lang/max_stack.sl lang/metaprogram.sl lang/rewrite_trace.sl lang/short_circuit.sl lang/stackdepth.sl lang/template.sl lang/typetable.sl live.sl live_client.sl lsp.sl map_guard.sl memcheck.sl nob.sl password.sl proc.sl search.sl sqlite/select.sl sqlite/sql.sl sqlite/sqlite.sl sqlite/tables.sl sqlite/write.sl stdlib.sl test.sl text.sl threadcheck.sl threadorder.sl uring.sl"
+const NOT_SEARCHED "async_test.sl async_uring.sl build.sl core/blocks.sl core/control.sl core/modifier_words.sl debug.sl elf.sl eval.sl fault.sl file_lines.sl find.sl find_all.sl formats.sl fuzz.sl fuzz_state.sl l2build.sl lang/during.sl lang/fill.sl lang/fn.sl lang/foreach.sl lang/gvars.sl lang/is.sl lang/lock_guards.sl lang/macro_switch.sl lang/macro_variadic.sl lang/maptype.sl lang/match_clauses.sl lang/match_name.sl lang/match_pattern.sl lang/max_stack.sl lang/metaprogram.sl lang/rewrite_trace.sl lang/short_circuit.sl lang/stackdepth.sl lang/template.sl lang/typetable.sl live.sl live_client.sl lsp.sl map_guard.sl memcheck.sl nob.sl password.sl proc.sl search.sl sqlite/select.sl sqlite/sql.sl sqlite/sqlite.sl sqlite/tables.sl sqlite/write.sl stdlib.sl test.sl text.sl threadcheck.sl threadorder.sl uring.sl"
 
 test "each module of the library is searched, or known not to be"
-    "stdlib/find_all.sl" root-path file_read assert-true NOT_SEARCHED split_ws 256 strbuf_new let all:str out_ left in
+    "stdlib/find_all.sl" root-path file_read 0 assert= NOT_SEARCHED split_ws 256 strbuf_new let all:str out_ left in
         library-files let l in
             l strlist_len for i in
                 l i strlist_get let n:str in

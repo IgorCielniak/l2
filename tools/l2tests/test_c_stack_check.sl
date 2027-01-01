@@ -58,7 +58,7 @@ end
 # name whose effect has a side written with "...".
 [*] -> [* | sl:List(str)]
 word documented-rows
-    "docs/reference/compile_time_api.md" root-path file_read not if
+    "docs/reference/compile_time_api.md" root-path file_read if
         2drop "cannot read docs/reference/compile_time_api.md" fail-test strlist_new ret
     end
     "(?m)^[- ] `([^`]+)` `\\[([^\\]]*)\\]\\s*->\\s*\\[([^\\]]*)\\]" 0 regex_compile
@@ -91,7 +91,7 @@ end
 # the first for a name, as ct-effect finds it.
 [*] -> [* | sl:List(str)]
 word table-rows
-    "selfhost/l2s_messages.sl" root-path file_read not if 2drop "cannot read selfhost/l2s_messages.sl" fail-test strlist_new ret end
+    "selfhost/l2s_messages.sl" root-path file_read if 2drop "cannot read selfhost/l2s_messages.sl" fail-test strlist_new ret end
     let src srcn in
         src srcn "# BEGIN CT EFFECTS" index_of
         src srcn "# END CT EFFECTS" index_of

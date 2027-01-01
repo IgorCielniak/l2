@@ -121,7 +121,7 @@ Worth keeping: a line each.
 [*, page:ptr | page_len:int] -> [*]
 word docs
     let page:str in
-        "pages/tutorials" scratch-path mkdir_p drop "xdg/l2-learn/one" scratch-path mkdir_p drop
+        "pages/tutorials" scratch-path mkdir_p ignore "xdg/l2-learn/one" scratch-path mkdir_p ignore
         "pages/README.md" "- [One](tutorials/one.md)\n- [None](tutorials/none.md), [gone](tutorials/gone.md)\n" write-scratch 2drop
         "pages/tutorials/one.md" page write-scratch 2drop
         "pages/tutorials/none.md" "# Nothing\n" write-scratch 2drop
@@ -253,7 +253,7 @@ Try it with *yours*.
 [*] -> [*]
 word project-docs
     PAGE docs
-    "pages/projects" scratch-path mkdir_p drop
+    "pages/projects" scratch-path mkdir_p ignore
     "pages/README.md" "- [Sum](projects/sum.md)\n- [One](tutorials/one.md)\n" write-scratch 2drop
     "pages/projects/sum.md" STEPS write-scratch 2drop
 end
@@ -361,7 +361,7 @@ test "the file one writes"
                 p file_read ignore "import stdlib.sl\n\nword double end\n\n# ---- The tests (leave them as they are) ----\n\nimport test.sl\n" assert-starts-with
                 # (what one wrote stays, tests that were changed are the page's again)
                 p "word double 1 end\n\n# ---- The tests (leave them as they are) ----\n\ntest \"no\" end\n" file_write ignore
-                l e learn_work drop 2drop
+                l e learn_work ignore 2drop
                 p file_read ignore 2dup "word double 1 end\n\n# ---- The tests" assert-starts-with "4 double 8 assert=" assert-contains
                 l e learn_reset 0 assert=
                 p file_read ignore e learn_text assert-str=
@@ -705,16 +705,16 @@ end
 
 test "a program that reads and has arguments"
     project-docs
-    "xdg/l2-learn/sum" scratch-path mkdir_p drop
+    "xdg/l2-learn/sum" scratch-path mkdir_p ignore
     "xdg/l2-learn/sum/read.sl" "import stdlib.sl\nimport str.sl\nimport bufio.sl\nword main\n    0 64 br_new let r in while r br_line do parse_int drop 2 * 1 arg parse_int drop * puti cr end 2drop r br_free end\n    2 arg \"x\" streq not\nend\n" write-scratch 2drop
     "--check sum/read" learn ok
 end
 
 test "a program that writes a file does not write it here"
     project-docs
-    "xdg/l2-learn/sum" scratch-path mkdir_p drop
-    "xdg/l2-learn/sum/read.sl" "import stdlib.sl\nimport fs.sl\nword main \"made.txt\" \"x\" file_write puti cr 0 end\n" write-scratch 2drop
-    "--check sum/read" learn out "shall be: 20\n" assert-contains out "but it is: 1\n" assert-contains
+    "xdg/l2-learn/sum" scratch-path mkdir_p ignore
+    "xdg/l2-learn/sum/read.sl" "import stdlib.sl\nimport fs.sl\nword main \"made.txt\" \"x\" file_write as int puti cr 0 end\n" write-scratch 2drop
+    "--check sum/read" learn out "shall be: 20\n" assert-contains out "but it is: 0\n" assert-contains
     "made.txt" scratch-path exists? assert-false
 end
 
@@ -725,7 +725,7 @@ test "a project's --list, --verify and --plain"
     out "\n\nProjects: a program each, built in steps\nsum                       0 of  2  ..\n\n0 of 4 exercises are done.\n" assert-ends-with
     "--verify sum" learn ok out "" assert-str=
     # (the last program is the example's)
-    "examples" scratch-path mkdir_p drop
+    "examples" scratch-path mkdir_p ignore
     "examples/sum.sl" "word twice 2 * end\n" write-scratch 2drop
     "--verify sum" learn code 1 assert=
     out "sum/read: the last program and " assert-contains out "only in the second: word twice\n" assert-contains

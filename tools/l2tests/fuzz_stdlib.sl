@@ -463,15 +463,15 @@ end
 word fuzz_dns_name
     let m n off in
         off 0 max off!
-        DNS_NAME_SIZE halloc let out in m n off out dns_name_read 2drop out hfree end
-        m n off dns_name_skip drop
+        DNS_NAME_SIZE halloc let out in m n off out dns_name_read ignore 2drop out hfree end
+        m n off dns_name_skip ignore drop
     end
 end
 
 [*, m:str, id:int | aaaa:bool] -> [*]
 word fuzz_dns_answers
     let m n id t in
-        64 halloc let out in m n id t if DNS_AAAA else DNS_A end out 4 dns_answers drop out hfree end
+        64 halloc let out in m n id t if DNS_AAAA else DNS_A end out 4 dns_answers ignore drop out hfree end
     end
 end
 
@@ -479,9 +479,9 @@ end
 word fuzz_dns_query
     let a n id in
         DNS_MSG_SIZE halloc let b in
-            b id a n DNS_A dns_query_build let k in
-                k 0 > if
-                    DNS_NAME_SIZE halloc let out in b k 12 out dns_name_read nip 0 < if "query name" die end out hfree end
+            b id a n DNS_A dns_query_build let k err in
+                err 0 == if
+                    DNS_NAME_SIZE halloc let out in b k 12 out dns_name_read nip nip if "query name" die end out hfree end
                 end
             end
             b hfree
@@ -711,7 +711,7 @@ global g_elf_n
 [*] -> [* | s:str]
 word an_elf
     g_elf @ 0 == if
-        "L2_FUZZ_ELF" getenv not if 2drop "/proc/self/exe" end file_read not if "no program to read" die end g_elf_n! g_elf!
+        "L2_FUZZ_ELF" getenv not if 2drop "/proc/self/exe" end file_read if "no program to read" die end g_elf_n! g_elf!
     end
     g_elf @ g_elf_n @
 end

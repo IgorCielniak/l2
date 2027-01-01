@@ -103,7 +103,7 @@ end
 [* | s:Store] -> [*]
 word store_clear
     let s:Store in
-        s.map@ q( value_free 2drop ) smap_each
+        s.map@ as Map(str Value) foreach value_free 2drop end
         s.map@ smap_clear drop
     end
 end
@@ -207,7 +207,7 @@ Worth keeping: one word makes a thing, one frees it, and every way out of the ma
 ## Step 2: in order
 
 A map has no order: its entries lie where the hash of the key puts them. For a list that people
-read, the keys are sorted when it is made. `smap_each` calls a quotation with each entry, the key
+read, the keys are sorted when it is made. `foreach` runs its body with each entry, the key
 and the value on top of what was on the stack. So the list of keys can lie below, and grow.
 
 ### To do
@@ -255,8 +255,8 @@ end
 <details>
 <summary>Hints</summary>
 
-1. In the quotation the key and the value are on top, the list below them: `q( drop strlist_push )`.
-2. `strlist_new s.map@ q( ... ) smap_each` leaves the list. `strlist_sort` sorts it.
+1. In the loop the key and the value are on top, the list below them: `drop strlist_push`.
+2. `strlist_new s.map@ as Map(str Value) foreach ... end` leaves the list. `strlist_sort` sorts it.
 3. `keys foreach` runs its body with each string, and `"%-8s %s\n" printf` prints a line.
 
 </details>
@@ -267,7 +267,7 @@ end
 ```l2 solution
 # The keys in the order of the alphabet (a strlist of views; free the list).
 [* | s:Store] -> [* | keys:ptr]
-word store_keys strlist_new swap Store.map@ q( drop strlist_push ) smap_each strlist_sort end
+word store_keys strlist_new swap Store.map@ as Map(str Value) foreach drop strlist_push end strlist_sort end
 
 # A line for each entry.
 [* | s:Store] -> [*]
@@ -569,13 +569,12 @@ word store_text drop "" str_copy end
 [*, s:Store, text:ptr | len:int] -> [*]
 word store_read 2drop drop end
 
-# Writes the file and empties the journal: 0, or a negative errno.
-[* | s:Store] -> [* | res:int]
+# Writes the file and empties the journal.
+[* | s:Store] -> [* | err:Err]
 word store_save drop -1 end
 
-# The store as the file has it; 0, and nothing is changed, when it cannot be
-# read.
-[* | s:Store] -> [* | ok:bool]
+# The store as the file has it; nothing is changed when it cannot be read.
+[* | s:Store] -> [* | err:Err]
 word store_load drop 0 end
 ```
 
@@ -610,10 +609,10 @@ test "saved and loaded"
     "t.kv" let path:str in
         path store_new let s in
             s "name" "Ada" store_set
-            s store_load 0 assert= s store_len 1 assert=
+            s store_load 0 assert!= s store_len 1 assert=
             s store_save 0 assert=
             s "other" "x" store_set
-            s store_load 1 assert= s "name=Ada\n" text_is
+            s store_load 0 assert= s "name=Ada\n" text_is
             s store_free
         end
         path unlink 0 assert=
@@ -628,9 +627,11 @@ end
    `strbuf_detach` leaves the string.
 2. `store_read`: take line after line with `text 10 str_cut drop`, and split each with
    `line '=' str_cut`. Only the first `=` counts. The flag says whether there was one.
-3. `store_save`: `s.path@ text file_write_atomic` leaves 0, or a negative number that says what went
-   wrong. After a success, `s.log@ unlink ignore`.
-4. `store_load`: read the file first. Empty the store only when that worked.
+3. `store_save`: `s.path@ text file_write_atomic` leaves an error, and `?ret` hands it on. The text
+   has to be freed on that way out too, so `defer text str_free end` before it. After a success,
+   `s.log@ unlink ignore`, and 0 for "no error".
+4. `store_load`: read the file first. `s.path@ file_read ?ret` leaves when that did not work, so the
+   store is emptied only after it.
 
 </details>
 
@@ -674,35 +675,32 @@ word store_read
     end
 end
 
-# Writes the file and empties the journal: 0, or a negative errno.
-[* | s:Store] -> [* | res:int]
+# Writes the file and empties the journal.
+[* | s:Store] -> [* | err:Err]
 word store_save
     let s:Store in
         s store_text
         let text:str in
-            s.path@ text file_write_atomic
-            text str_free
+            defer text str_free end
+            s.path@ text file_write_atomic ?ret
         end
-        dup 0 < if ret end
         s.log@ unlink ignore                     # (there may be none)
+        0
     end
 end
 
-# The store as the file has it; 0, and nothing is changed, when it cannot be
-# read.
-[* | s:Store] -> [* | ok:bool]
+# The store as the file has it; nothing is changed when it cannot be read.
+[* | s:Store] -> [* | err:Err]
 word store_load
     let s:Store in
-        s.path@ file_read
-        let text:str ok in
-            ok if
-                s store_clear
-                s text store_read
-                s.log@ unlink ignore             # (what it had changed is gone)
-            end
+        s.path@ file_read ?ret
+        let text:str in
+            s store_clear
+            s text store_read
+            s.log@ unlink ignore                 # (what it had changed is gone)
             text str_free
-            ok
         end
+        0
     end
 end
 ```
@@ -751,9 +749,9 @@ word store_open store_new end
 word save_command
     let s:Store in
         s store_save
-        let res in
-            res 0 < if res "save: cannot write the file (%d)\n" printf ret end
-            s store_len s.path@ file_size "saved %d keys (%d bytes)\n" printf
+        let err in
+            err if err as int "save: cannot write the file (%d)\n" printf ret end
+            s store_len s.path@ file_size ignore "saved %d keys (%d bytes)\n" printf
         end
     end
 end
@@ -781,7 +779,7 @@ test "a program that ended without a save"
         path store_open let s:Store in
             s "set a 1" change 1 assert= s "set b 2" change 1 assert=
             s "del x" change 0 assert= s "del a" change 1 assert=
-            s.log@ file_read assert-true let log:str in
+            s.log@ file_read 0 assert= let log:str in
                 log "set a 1\nset b 2\ndel a\n" assert-str= log str_free
             end
             path exists? assert-false
@@ -804,9 +802,9 @@ end
 1. `change`: `s line apply dup if ... end` keeps the result. `line "\n" str_cat` is a new string, and
    `file_append` adds it to the file.
 2. `replay`: go on while the text still has a newline: `text 10 index_of_byte 0 >=`.
-3. `store_open`: `store_new`, then `file_read` of `s.path@` and, if it is there, `store_read`. Then
-   the same with `s.log@` and `replay`, and a `store_save`.
-4. `file_read` leaves a string to free also when it could not read.
+3. `store_open`: `store_new`, then `file_read` of `s.path@` and `store_read`. A file that is not
+   there gives an empty text, and a new store is empty: `ignore` the error.
+4. Then `file_read` of `s.log@`. Only when there is a journal, `replay` it, and `store_save`.
 
 </details>
 
@@ -821,7 +819,7 @@ word change
         s line apply dup if
             line "\n" str_cat
             let entry:str in
-                s.log@ entry file_append 0 < if "cannot write the journal" eputs end
+                s.log@ entry file_append if "cannot write the journal" eputs end
                 entry str_free
             end
         end
@@ -848,15 +846,16 @@ end
 word store_open
     store_new
     let s:Store in
-        s.path@ file_read
-        let text:str ok in ok if s text store_read end text str_free end
+        # (a new store has no file yet: an empty text)
+        s.path@ file_read ignore
+        let text:str in s text store_read text str_free end
         s.log@ file_read
-        let text:str ok in
-            ok if
+        let text:str err in
+            err 0 == if
                 s text replay
-                s store_save 0 < if "cannot save the store" eputs end
+                s store_save if "cannot save the store" eputs end
+                text str_free
             end
-            text str_free
         end
         s
     end
@@ -895,7 +894,7 @@ word command
                     ["count"] => s store_len puti cr
                     ["save"] => s save_command
                     ["load"] =>
-                        s store_load if s store_len "loaded %d keys\n" printf
+                        s store_load 0 == if s store_len "loaded %d keys\n" printf
                         else "load: cannot read the file" puts
                         end
                     ["clear"] => s line change drop
@@ -948,7 +947,7 @@ test "a file, and what was not saved"
             path run_file
             log exists? assert-false log str_free
         end
-        path file_read assert-true let text:str in text "a=1\nb=2\n" assert-str= text str_free end
+        path file_read 0 assert= let text:str in text "a=1\nb=2\n" assert-str= text str_free end
         path unlink ignore
     end
 end
@@ -962,8 +961,8 @@ end
 <summary>Hints</summary>
 
 1. `run_file` is `store_open`, `run_commands` and `store_free`.
-2. `"l2-kvstore-" mkdtemp` leaves the path and 0 when it worked. `dir "store.kv" path_join` is the
-   file.
+2. `"l2-kvstore-" mkdtemp` leaves the path and an error, 0 when it worked. `dir "store.kv" path_join`
+   is the file.
 3. `rmdir` removes only an empty directory. So `unlink` the file and the journal first. One of them
    may not be there: `ignore`.
 
@@ -983,7 +982,7 @@ end
 # The commands on a store in a new directory, removed after them.
 [*] -> [*]
 word run_temporary
-    "l2-kvstore-" mkdtemp 0 < if "cannot make a directory" die end
+    "l2-kvstore-" mkdtemp if "cannot make a directory" die end
     let dir:str in
         dir "store.kv" path_join
         let path:str in

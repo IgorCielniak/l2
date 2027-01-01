@@ -69,11 +69,6 @@ word add-id
   end
 end
 
-# 0, or a negative errno.
-[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | res:int]
-word save file_write 0 min end
-must-use
-
 [*] -> [* | n:int]
 word names-read names @ end stat "names"
 [*] -> [* | n:int]
@@ -119,8 +114,8 @@ word main
     end
     2drop
     argc 1 > if
-      1 arg sb strbuf_str save
-      dup 0 < if strerror "shortid: %s\n" eprintf 2 ret end drop
+      1 arg sb strbuf_str file_write
+      dup if strerror "shortid: %s\n" eprintf 2 ret end drop
     else
       sb strbuf_str write_buf
     end

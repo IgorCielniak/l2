@@ -66,7 +66,7 @@ end
 [*, name_addr:ptr | name_len:int] -> [* | sl:List(str)]
 word read-ucd
     dir_a @ dir_n @ 2swap path_join
-    2dup file_read not if
+    2dup file_read if
         drop drop "gen_unicode: cannot read " ewrite_buf ewrite_buf ecr 1 exit
     end
     2swap str_free

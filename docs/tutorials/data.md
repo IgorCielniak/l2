@@ -484,20 +484,21 @@ end
 [*] -> [* | arr:ptr]
 word ranked
     16 da_new
-    pages @ q( nip nip da_push ) smap_each
+    pages @ as Map(str Page) foreach nip nip da_push end
     q( by-hits ) da_sort_by
 end
 ```
 
-`smap_each` runs its quotation with a key (two cells) and a value on the stack. Below
+`foreach` runs its body with a key (two cells) and a value on the stack. Below
 them is what was there before, here the array. So `nip nip` throws the key away and
-`da_push` adds the page to the array.
+`da_push` adds the page to the array. `q( by-hits )` is a *quotation*: code in brackets
+that is handed to another word, which runs it when it needs to, here for each two pages
+it compares.
 
 The words of `dyn_arr.sl` and `arr.sl` for this are:
 
 | Word | The quotation takes | and leaves |
 |---|---|---|
-| `da_each` | an element | nothing |
 | `da_map` | an element | the new element |
 | `da_filter` | an element | 1 to keep it |
 | `da_sort_by` | two elements | below 0 when the first comes first |
@@ -514,8 +515,8 @@ word main
         let threes in
             threes q( dup * ) da_map
             let squares in
-                squares q( puti 32 putc ) da_each cr
-                0 squares q( + ) da_each puti cr
+                squares foreach puti 32 putc end cr
+                0 squares foreach + end puti cr
                 squares da_free
             end
             threes da_free
@@ -531,7 +532,7 @@ end
 126
 ```
 
-The last `da_each` adds: the sum is on the stack below the elements.
+The last loop adds: the sum is on the stack below the elements.
 
 What a word gives its quotation stands in the word's effect, which `l2 docs da_sort_by` shows:
 `cmp:(a:any b:any -> order:int)`. The compiler holds you to it. `numbers q( drop ) da_filter`

@@ -11,7 +11,7 @@ global far_end
 [* | text:str] -> [* | req:ptr]
 word request
     let text:str in
-        SOCK_STREAM socketpair near_end! far_end!
+        SOCK_STREAM socketpair ignore near_end! far_end!
         far_end @ as Fd text write_all ignore
         1024 http_request_new dup near_end @ as Fd http_read ignore
     end

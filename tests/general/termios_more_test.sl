@@ -19,7 +19,7 @@ const TIOCSPTLCK 1074025521
 # A new pseudo-terminal's two ends (negative errnos when there is none).
 [*] -> [*, master:Fd | slave:Fd]
 word open_pty
-    "/dev/ptmx" O_RDWR O_NOCTTY bor 0 open_file
+    "/dev/ptmx" O_RDWR O_NOCTTY bor 0 open_file ignore
     8 alloc
     let m buf in
         m 0 < if m m else
@@ -28,7 +28,7 @@ word open_pty
             m TIOCGPTN buf syscall.ioctl drop
             m
             "/dev/pts/" buf u32@ int>str str_cat
-            2dup O_RDWR O_NOCTTY bor 0 open_file
+            2dup O_RDWR O_NOCTTY bor 0 open_file ignore
             -rot str_free
         end
         buf 8 free

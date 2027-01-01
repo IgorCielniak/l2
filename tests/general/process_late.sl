@@ -13,7 +13,7 @@ word nap drop 60000 sleep_ms 0 end
 [* | q:Quot] -> [* | pid:any]
 word child
     getpid let q parent in
-        fork let pid in
+        fork if "no fork" die end let pid in
             pid 0 == if
                 1 SIGKILL 0 0 0 syscall.prctl drop       # PR_SET_PDEATHSIG
                 getppid parent == if q qcall end 0 exit
@@ -45,8 +45,8 @@ word main
     "works" q( spin ) child look
     "sleeps" q( 60000 sleep_ms ) child look
     "sleeps again and again" q( begin 20 sleep_ms again ) child look
-    "a thread works" q( &spin 0 thread_spawn ignore 60000 sleep_ms ) child look
-    "a thread sleeps" q( &nap 0 thread_spawn ignore 60000 sleep_ms ) child look
+    "a thread works" q( &spin 0 thread_spawn ignore drop 60000 sleep_ms ) child look
+    "a thread sleeps" q( &nap 0 thread_spawn ignore drop 60000 sleep_ms ) child look
     "a child sleeps" q( q( 10000 sleep_ms ) child wait_code ignore ) child look
     "a child has ended" q( q( 0 drop ) child ignore 60000 sleep_ms ) child look
     # (a child that works: the process does not wait)

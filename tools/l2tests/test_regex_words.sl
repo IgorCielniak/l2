@@ -151,7 +151,7 @@ end
 # that begins to note them at once: what is for long texts happens in short ones.
 [*] -> [* | path:str]
 word small-library
-    "stdlib/regex_words.sl" root-path file_read 1 assert= let t:str in
+    "stdlib/regex_words.sl" root-path file_read 0 assert= let t:str in
         t "lea r9, [4 * rdx + 2000]" "mov r9d, 3" replace
         "const __RG_ROOM 1024" "const __RG_ROOM 64" replace
         "mov eax, 65536" "mov eax, 80" replace

@@ -23,7 +23,7 @@ const WAKEUP "word waiter
     0
 end
 word main
-    &waiter 0 thread_spawn
+    &waiter 0 thread_spawn ignore
     let t in
         1 ready!
         fut 1 1 0 0 0 syscall.futex drop
@@ -39,7 +39,7 @@ word one drop a @ mutex_lock thread_yield b @ mutex_lock b @ mutex_unlock a @ mu
 word two drop b @ mutex_lock thread_yield a @ mutex_lock a @ mutex_unlock b @ mutex_unlock 0 end
 word main
     mutex_new a! mutex_new b!
-    &one 0 thread_spawn &two 0 thread_spawn
+    &one 0 thread_spawn ignore &two 0 thread_spawn ignore
     let t u in t thread_join drop u thread_join drop end
     0
 end
@@ -53,7 +53,7 @@ word one drop A@ mutex_lock B@ mutex_lock \"one\" puts cr B@ mutex_unlock A@ mut
 word two drop B@ mutex_lock A@ mutex_lock \"two\" puts cr A@ mutex_unlock B@ mutex_unlock 0 end
 word main
     mutex_new A! mutex_new B!
-    &one 0 thread_spawn &two 0 thread_spawn
+    &one 0 thread_spawn ignore &two 0 thread_spawn ignore
     let t u in t thread_join drop u thread_join drop end
     0
 end
@@ -68,7 +68,7 @@ word finish k@ drop end
 word w drop 10 for m@ mutex_lock bump m@ mutex_unlock k 1 atomic_add drop end 0 end
 word main
     mutex_new m!
-    &w 0 thread_spawn &w 0 thread_spawn
+    &w 0 thread_spawn ignore &w 0 thread_spawn ignore
     let t u in t thread_join drop u thread_join drop end
     finish 0
 end
@@ -78,7 +78,7 @@ const LETTERS "word w let c in 6 for c putc end 0 end end
 word main
     32 alloc
     let ts in
-        4 for i in ts i 8 * + &w 'a' i + thread_spawn ! end
+        4 for i in ts i 8 * + &w 'a' i + thread_spawn ignore ! end
         4 for i in ts i 8 * + @ thread_join drop end
     end
     cr 0
@@ -93,7 +93,7 @@ word add drop
     0
 end
 word main
-    &add 0 thread_spawn &add 0 thread_spawn
+    &add 0 thread_spawn ignore &add 0 thread_spawn ignore
     thread_join drop thread_join drop
     n @ 2 !=
 end
@@ -136,7 +136,7 @@ word worker
 end
 word main
     mutex_new m! mutex_new m2! cond_new bell! rw_new rw! 1 sem_new s! 1 chan_new q!
-    &worker 1 thread_spawn &worker 2 thread_spawn &worker 3 thread_spawn
+    &worker 1 thread_spawn ignore &worker 2 thread_spawn ignore &worker 3 thread_spawn ignore
     m@ mutex_lock 1 ready! bell@ cond_broadcast m@ mutex_unlock
     0 3 for q@ chan_get drop + end
     let a b d sum in
@@ -219,9 +219,9 @@ word twice drop
 word later 9 for thread_yield end end
 word main
     0 sem_new S! 64 map_alloc A! cond_new V! rw_new R! 2 chan_new Q!
-    &reader 0 thread_spawn drop &reader 0 thread_spawn drop later
-    &writer 0 thread_spawn drop &waits 0 thread_spawn drop &gets 0 thread_spawn drop
-    &twice 0 thread_spawn drop &ends 0 thread_spawn thread_join drop
+    &reader 0 thread_spawn ignore drop &reader 0 thread_spawn ignore drop later
+    &writer 0 thread_spawn ignore drop &waits 0 thread_spawn ignore drop &gets 0 thread_spawn ignore drop
+    &twice 0 thread_spawn ignore drop &ends 0 thread_spawn ignore thread_join drop
     A@ 8 + mutex_lock
     0
 end
@@ -248,7 +248,7 @@ test "a lock taken before the first thread, and who holds one when no order is a
 word w drop A@ mutex_lock 0 end
 word main
     mutex_new A! A@ mutex_lock
-    &w 0 thread_spawn thread_join drop 0
+    &w 0 thread_spawn ignore thread_join drop 0
 end
 " made
     "record order 1\nrun\nquit\n" l2db
@@ -265,7 +265,7 @@ word w let k in k 10 * deep 0 end end
 word look told@ drop end
 word main
     mutex_new m! m@ mutex_lock
-    &w 4 thread_spawn &w 5 thread_spawn
+    &w 4 thread_spawn ignore &w 5 thread_spawn ignore
     let t u in
         20 for thread_yield end
         7 told!
@@ -318,10 +318,10 @@ test "a process made while an order is looked for has none of l2db's int3s"
 word w drop m@ mutex_lock m@ mutex_unlock 0 end
 word main
     mutex_new m!
-    &w 0 thread_spawn
-    fork let kid in
+    &w 0 thread_spawn ignore
+    fork ignore let kid in
         kid 0 == if m@ mutex_trylock if m@ mutex_unlock end 7 exit end
-        kid 0 waitpid let id s in s 8 shr puti cr end
+        kid 0 waitpid ignore let id s in s 8 shr puti cr end
     end
     thread_join drop 0
 end
@@ -371,7 +371,7 @@ end
 
 test "a program that ends before its thread did: the exit code says so"
     "word w drop thread_yield 1 ready! 0 end
-word main &w 0 thread_spawn drop thread_yield ready @ if 0 else 3 end end
+word main &w 0 thread_spawn ignore drop thread_yield ready @ if 0 else 3 end end
 " made
     "record order 1:200\nrun\ninfo\nquit\n" l2db
     1 answer "The program is about to end with exit code 3" assert-contains
@@ -382,7 +382,7 @@ end
 test "a breakpoint ends the search; nothing to try with one thread; what is no seed"
     "word w drop thread_yield 1 ready! 0 end
 word bad drop end
-word main &w 0 thread_spawn thread_yield ready @ if 0 bad end thread_join drop 0 end
+word main &w 0 thread_spawn ignore thread_yield ready @ if 0 bad end thread_join drop 0 end
 " made
     "break bad\nrecord order 1:200\nrun\nquit\n" l2db
     2 answer "Breakpoint 1, bad at p.sl:10\n" starts_with? 1 assert=
@@ -396,7 +396,7 @@ end
 
 test "a deadlock without a seed too, and of the last thread; a wait with a time or a timer is none"
     "word w drop 0 end
-word main &w 0 thread_spawn thread_join drop fut 0 0 0 0 0 syscall.futex drop 0 end
+word main &w 0 thread_spawn ignore thread_join drop fut 0 0 0 0 0 syscall.futex drop 0 end
 " made
     "record\nrun\nthreads\nquit\n" l2db
     1 answer "Deadlock: " starts_with? 1 assert=
@@ -408,11 +408,11 @@ word main
     64 alloc
     let b in
         b 0 ! b 8 + 0 ! b 16 + 0 ! b 24 + 60000 ! 0 b 0 syscall.setitimer drop
-        &waits 0 thread_spawn thread_join drop
+        &waits 0 thread_spawn ignore thread_join drop
     end
     \"woken\" puts
     # (the time is over: ETIMEDOUT)
-    16 alloc let t in t 0 ! t 8 + 60000000 ! &timed t thread_spawn thread_join puti cr end
+    16 alloc let t in t 0 ! t 8 + 60000000 ! &timed t thread_spawn ignore thread_join puti cr end
     0
 end
 word waits drop begin fut @ if break end fut 0 0 0 0 0 syscall.futex drop again 0 end
@@ -452,7 +452,7 @@ word add drop
     count swap atomic_store 0
 end
 word main
-    &add 0 thread_spawn &add 0 thread_spawn
+    &add 0 thread_spawn ignore &add 0 thread_spawn ignore
     thread_join drop thread_join drop
     count atomic_load 2 !=
 end
@@ -488,7 +488,7 @@ word main
     64 map_alloc forks!
     40 alloc
     let ts in
-        5 for i in ts i 8 * + &phil i thread_spawn ! end
+        5 for i in ts i 8 * + &phil i thread_spawn ignore ! end
         5 for i in ts i 8 * + @ thread_join drop end
     end
     0
@@ -508,7 +508,7 @@ word add drop
 end
 word main
     mutex_new M!
-    &add 0 thread_spawn &add 0 thread_spawn
+    &add 0 thread_spawn ignore &add 0 thread_spawn ignore
     thread_join drop thread_join drop
     \"the count is \" puts N@ puti cr
     N@ 100 !=
@@ -591,7 +591,7 @@ end
 
 test "l2 db --order: a signal, and an exit code nobody waited for"
     "p.sl" HEAD "word w drop thread_yield ready @ drop thread_yield 1 ready! 0 end
-word main &w 0 thread_spawn drop thread_yield thread_yield ready @ if 0 else 1 as ptr 0 ! 0 end end
+word main &w 0 thread_spawn ignore drop thread_yield thread_yield ready @ if 0 else 1 as ptr 0 ! 0 end end
 " str_cat write-scratch 2drop
     "1:100" db-order
     code 1 assert=

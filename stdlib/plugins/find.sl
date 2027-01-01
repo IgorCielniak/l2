@@ -27,7 +27,7 @@ compile-only
 [* | name:any] -> [* | bool]
 word _find-outside?
     " " swap string-append " " string-append
-    " arg active_arg arg_commented? getenv thread_note_read thread_note_write io-transfer-step "
+    " arg active_arg arg_commented? getenv thread_note_read thread_note_write "
     swap string-contains?
 end
 compile-only

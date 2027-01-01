@@ -17,7 +17,7 @@ global br-stack
 global br-maps                      # the tables: next, the BpfMap, how many, entries
 
 [*, n:int | what:str] -> [*]
-word br_die let n what:str in n what "bpf_run: %s (%d)" sprintf eputs 97 exit end end
+word br_die let n what:str in what n "bpf_run: %s (%d)" sprintf eputs 97 exit end end
 
 # ---- Maps ------------------------------------------------------------------------
 

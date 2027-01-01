@@ -62,9 +62,8 @@ noinline
 ;
 noinline
 
-# Up to 256 random bytes of the kernel's at addr (getrandom): how many, or a
-# negative errno.
-[*, addr:ptr:rdi | len:int:rsi] -> [* | got:int:rax]
+# Up to 256 random bytes of the kernel's at addr (getrandom): how many.
+[*, addr:ptr:rdi | len:int:rsi] -> [* | got:int|Err:rax]
 :asm __random_bytes {
     mov eax, 318
     xor edx, edx

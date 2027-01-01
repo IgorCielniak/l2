@@ -390,10 +390,10 @@ word lsp-try-write
                         monotonic_ns dl >= if s lsp-hung break end
                         # (the server may be writing to lev: read while waiting)
                         s lsp-read-avail
-                        s Ls.infd@ 0 >= if s Ls.infd@ POLLOUT 100 wait_fd drop end
+                        s Ls.infd@ 0 >= if s Ls.infd@ POLLOUT 100 wait_fd ignore drop end
                     else
                         s Ls.w_in@ 0 == if
-                            s g_loop @ s Ls.infd@ EPOLLOUT q( s | drop s lsp-on-room ) ev_on_fd Ls.w_in!
+                            s g_loop @ s Ls.infd@ EPOLLOUT q( s | drop s lsp-on-room ) ev_on_fd ignore Ls.w_in!
                         end
                         break
                     end
@@ -593,7 +593,7 @@ word lsp-wait-ms
                 s.outfd@ 0 < if break end
                 dl monotonic_ns - 1000000 / 1 +
                 dup 1 < if drop break end
-                s.outfd@ POLLIN rot wait_fd drop
+                s.outfd@ POLLIN rot wait_fd ignore drop
                 s lsp-read-avail
             again
         end
@@ -792,8 +792,8 @@ word lsp-reap
         let dl in
             begin
                 pid WNOHANG waitpid
+                if 2drop -1 ret end
                 over pid == if nip exit_code ret end
-                over 0 < if 2drop -1 ret end
                 2drop
                 monotonic_ns dl >= if
                     pid SIGKILL kill ignore pid wait_code ret
@@ -853,7 +853,7 @@ word lsp-ended
             64 strbuf_new "it ended (exit code " strbuf_append code strbuf_append_int "); started again" strbuf_append
             dup strbuf_str s -rot lsp-say-err strbuf_free
             g_headless @ not if
-                s g_loop @ 250 s Ls.deaths@ 1 - shl 8000 min 0 q( s | drop s 0 Ls.timer! s lsp-start ) ev_timer Ls.timer!
+                s g_loop @ 250 s Ls.deaths@ 1 - shl 8000 min 0 q( s | drop s 0 Ls.timer! s lsp-start ) ev_timer ignore Ls.timer!
             end
         end
     end
@@ -989,15 +989,19 @@ word lsp-start
                 parts lsp-sl-free ret
             end
             open_pipe open_pipe open_pipe
-            let in_r in_w out_r out_w err_r err_w in
+            let in_r in_w why1 out_r out_w why2 err_r err_w why3 in
+                why1 why2 or why3 or if
+                    s LS_FAILED Ls.state! s "no pipe for the server" lsp-say-err
+                    parts lsp-sl-free ret
+                end
                 parts 0 strlist_get cmd_new
                 parts strlist_len 1 - for j in j parts swap 1 + strlist_get cmd_arg end
                 s Ls.root@ s Ls.rootn@ cmd_cwd
                 dup in_r out_w err_w cmd_spawn_fds
-                swap cmd_free
+                rot cmd_free
                 in_r close ignore out_w close ignore err_w close ignore
-                let pid in
-                    pid 0 < if
+                let pid err in
+                    err if
                         in_w close ignore out_r close ignore err_r close ignore
                         s LS_FAILED Ls.state!
                         s "cannot run " parts 0 strlist_get str_cat lsp-say-err-str
@@ -1008,9 +1012,9 @@ word lsp-start
                     s LS_INIT Ls.state! s 1 Ls.synced!
                     s Ls.rbuf@ strbuf_reset drop s 0 Ls.rpos! s Ls.wbuf@ strbuf_reset drop s Ls.queue@ strbuf_reset drop
                     g_headless @ not if
-                        s g_loop @ out_r EPOLLIN q( s | drop s lsp-read-avail ) ev_on_fd Ls.w_out!
-                        s g_loop @ err_r EPOLLIN q( s | drop s lsp-on-err ) ev_on_fd Ls.w_err!
-                        s g_loop @ pid q( s | s swap lsp-ended ) ev_child Ls.w_child!
+                        s g_loop @ out_r EPOLLIN q( s | drop s lsp-read-avail ) ev_on_fd ignore Ls.w_out!
+                        s g_loop @ err_r EPOLLIN q( s | drop s lsp-on-err ) ev_on_fd ignore Ls.w_err!
+                        s g_loop @ pid q( s | s swap lsp-ended ) ev_child ignore Ls.w_child!
                     end
                 end
             end

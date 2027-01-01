@@ -6,7 +6,7 @@
 # on, and files in ~/.cache/l2 that only earlier versions of L2 made.
 # `l2 doctor` tells of them and `l2 clean --leftovers` removes them.
 #
-#   "l2-bench-" scratch_dir               # [*, dir:str | res:int]
+#   "l2-bench-" scratch_dir               # [*, dir:str | err:Err]
 #
 # makes a temporary folder with the process id in its name, and removes those
 # of earlier runs that were killed.
@@ -159,8 +159,7 @@ word disk_of
         p lstat not if 0 ret end
         st-disk
         st-dir? if
-            p listdir let dl in
-                dl 0 < if ret end
+            p listdir ignore let dl in
                 dl dl_len for i in p dl i dl_name path_join let q:str in q disk_of + q str_free end end
                 dl dl_free
             end
@@ -196,8 +195,7 @@ word __scratch
             "TMPDIR" getenv over 0 > and not if 2drop "/tmp" end let t:str in
                 strlist_new t strlist_push t "/tmp" streq not if "/tmp" strlist_push end let dirs in
                     dirs strlist_len for d in
-                        dirs d strlist_get listdir let dl in
-                            dl 0 < if continue end
+                        dirs d strlist_get listdir ignore let dl in
                             dl dl_len for i in
                                 dl i dl_name let n:str in
                                     n.ptr u8@ is? ['l' | 'a'] not if continue end
@@ -242,8 +240,8 @@ end
 word __sockets
     let list in
         strlist_new "XDG_RUNTIME_DIR" getenv drop let gone d:str in
-            d.len if d listdir else -1 end let dl in
-                dl 0 >= if
+            d listdir ignore let dl in
+                dl if
                     dl dl_len for i in
                         dl i dl_name "l2-live-#" scratch_fits let pid in
                             pid 0 > if d dl i dl_name path_join let p:str in p pid live_dead? if gone p strlist_push gone! end end end
@@ -255,8 +253,8 @@ word __sockets
             list "l2-live-#" "of --live programs that were killed" 1 gone __leave list!
         end
         strlist_new mux_dir let gone d:str in
-            d listdir let dl in
-                dl 0 >= if
+            d listdir ignore let dl in
+                dl if
                     dl dl_len for i in
                         d dl i dl_name path_join let p:str in
                             p lstat and-if st-socket? st-uid syscall.geteuid == and end if
@@ -286,8 +284,8 @@ word leftovers
     cache_home strlist_new let list base:str old in
         base.len if
             base "l2" path_join let d:str in
-                d listdir let dl in
-                    dl 0 >= if
+                d listdir ignore let dl in
+                    dl if
                         dl dl_len for i in
                             dl i dl_name cache_old_name? if old d dl i dl_name path_join strlist_push old! end
                         end
@@ -302,12 +300,12 @@ end
 
 # A new folder NAMEPID-RANDOM (l2-bench-812-x3k...) for temporary files, as mkdtemp makes one.  Those
 # of the same name and user whose process is gone are removed first.
-[* | name:str] -> [*, dir:str | res:int]
+[* | name:str] -> [*, dir:str | err:Err]
 word scratch_dir
     let name:str in
         name "#-*" str_cat "TMPDIR" getenv over 0 > and not if 2drop "/tmp" end let pat:str t:str in
-            t listdir let dl in
-                dl 0 >= if
+            t listdir ignore let dl in
+                dl if
                     dl dl_len for i in
                         dl i dl_name pat scratch_fits let pid in
                             pid 0 > if

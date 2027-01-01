@@ -83,13 +83,28 @@ console and descriptor I/O. Every other module is imported by its path below `st
 
 ## Errors
 
-A word that can fail returns a negative errno (`-2` for ENOENT), or a flag on top
-of its results (`parse_int` leaves `value ok`). The comment says which. In a word with a
-`defer on-failure`, return the error with `ENOENT fail-ret`: a plain `ret` is no failure.
+- A word that can fail leaves an error on top of its results, `-> [*, fd:Fd | err:Err]` or
+  `-> [* | err:Err]`: 0 when all went well, else a negative number. For the system's errors
+  it is `-ENOENT` and its like (errno.sl).
+- A module's own errors are constants below -1000, with names, and its comment says what
+  they mean.
+- The values under an error are 0, as `?ret` and `fail-ret` leave them: a caller who drops
+  the error with `ignore` has an empty text or a 0, and nothing to free.
+- Hand an error on with `?ret`, and make one with `ENOENT fail-ret`. A plain `ret` with an
+  error does not run a `defer on-failure`.
+- Such a word needs no `must-use`: an error that is dropped is a warning by itself. The
+  comment does not repeat that the word can fail. It says what is special: `-ENOENT when it
+  is not there`.
+- A flag on top says only found or not (`parse_int`, `hm_find`), and an address that may
+  be missing is `ptr|0`. Neither has a reason to tell. A flag is named `found` or `ok`, and is
+  true when there is a value; an error is named `err`, and is true when something went wrong.
+- A raw system call (`syscall.NAME`) leaves the kernel's one number, `X|Err`: `checked`
+  makes a value and an error of it.
+- An exit code stays one number: `wait_code`, `cmd_run`, `sh`.
 
 `sqlite/sqlite.sl` and `sqlite/write.sl` are an exception: their words throw (except.sl), an error record with a code and
 a text. Any read of a value may come upon a damaged page, so nearly every word can fail,
-also those in the condition of a loop. A result that has to be looked at after each of
+also those in the condition of a loop. An error that has to be looked at after each of
 them would be overlooked, and wrong data taken for right. Such a module says at its top
 that it throws, and gives its codes names.
 

@@ -29,7 +29,7 @@ end
 # failed.
 [*] -> [* | failed:int]
 word compile-all
-    "build" mkdir_p ignore
+    "build" mkdir_p if "cannot make the directory build" die end
     4 da_new
     "src/hello.sl" "build/hello" program da_push
     "src/count.sl" "build/count" program da_push
@@ -80,6 +80,6 @@ word main
     "src/*.sl" build-glob target-inputs "lib/*.sl" build-glob target-inputs
     "build/hello" target-output "build/count" target-output "build/libshapes.a" target-output
     "test" q( run-tests ) target-add "all" target-dep
-    "clean" q( "build" rm_tree ) target-add
+    "clean" q( "build" rm_tree as int ) target-add
     targets-main
 end

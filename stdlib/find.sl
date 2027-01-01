@@ -334,7 +334,7 @@ end
 
 # From here on no system call but those for the process's own memory: 0, or a negative
 # errno when the kernel has no filters.
-[*] -> [* | res:int]
+[*] -> [* | err:Err]
 word _find_sandbox
     256 strbuf_new let sb in
         # (another architecture's calls: no)
@@ -351,7 +351,7 @@ word _find_sandbox
             prog sb strbuf_len 8 / !
             prog 8 + sb strbuf_data !
             # (PR_SET_NO_NEW_PRIVS, PR_SET_SECCOMP)
-            38 1 0 0 0 syscall.prctl ?ret drop
+            38 1 0 0 0 syscall.prctl ?ret
             22 2 prog 0 0 syscall.prctl
         end
     end
@@ -1110,17 +1110,17 @@ end
 [*, pid:Pid | until:int] -> [* | status:int]
 word _find_wait
     let pid until in
-        pid pidfd_open 16 halloc let fd p in
+        pid pidfd_open ignore 16 halloc let fd p in
             p 0x100000000 fd bor !
             begin
-                pid 1 waitpid let got status in
+                pid 1 waitpid ignore let got status in
                     got pid == if
                         fd close ignore p hfree
                         status wifexited if status wexitstatus else -1 end ret
                     end
                 end
                 until monotonic_ns - 1000000 / let left in
-                    left 0 <= if pid 9 kill ignore pid 0 waitpid ignore ignore fd close ignore p hfree -2 ret end
+                    left 0 <= if pid 9 kill ignore pid 0 waitpid ignore 2drop fd close ignore p hfree -2 ret end
                     p 1 left 100 min syscall.poll ignore
                 end
             again
@@ -1132,9 +1132,9 @@ end
 [*, f:Find | path:ptr] -> [* | status:int]
 word _find_run
     let f:Find path in
-        fork let pid in
-            pid 0 == if f path _find_child end
-            pid 0 < if "l2 find: fork failed\n" ewrite_buf 2 exit end
+        fork let pid err in
+            err 0 == pid 0 == and if f path _find_child end
+            err if "l2 find: fork failed\n" ewrite_buf 2 exit end
             pid f.until@ _find_wait dup _FD_DONE 1 + == if
                 "l2 find: this kernel has no seccomp filters, so the words cannot be kept from doing harm\n" ewrite_buf 2 exit
             end
@@ -1468,9 +1468,9 @@ word find_files _find_files_n! _find_files! end
 # Whether none of these files changed since the program was made.
 [*] -> [* | bool]
 word _find_fresh?
-    "/proc/self/exe" file_mtime_ns _find_files @ _find_files_n @ '\n' split_char let made l in
+    "/proc/self/exe" file_mtime_ns ignore _find_files @ _find_files_n @ '\n' split_char let made l in
         l strlist_len for i in
-            l i strlist_get dup if file_mtime_ns let t in t 0 < t made >= or if 0 ret end end else 2drop end
+            l i strlist_get dup if file_mtime_ns let t err in err t made >= or if 0 ret end end else 2drop end
         end
         1
     end

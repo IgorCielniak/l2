@@ -2188,7 +2188,7 @@ word _tc_end
     end
 end
 
-[*, fn:ptr, arg:any, ds:int, rs:int, ns:int, flags:int | place:ptr] -> [* | handle:any]
+[*, fn:ptr, arg:any, ds:int, rs:int, ns:int, flags:int | place:ptr] -> [*, handle:ptr | err:Err]
 word _tci__thread_spawn_flags
     let fn arg ds rs ns fl p in
         __in
@@ -2203,14 +2203,14 @@ word _tci__thread_spawn_flags
                 t __tick
                 t __out
                 &_tc_run c ds rs ns fl _thread_spawn_flags
-                let r in
-                    r 0 < if 1 c.over! r ret end
+                let r err in
+                    err if 1 c.over! err fail-ret end
                     1 _tc_on!
                     __in drop
                     r __sync c __Sync.thread!
                     r c.handle! r 32 + @ c.size!
                     t __out
-                    r
+                    r 0
                 end
             end
         end
@@ -2287,7 +2287,7 @@ end
 # its address at once.
 [*, addr:ptr, len:int | place:any] -> [*]
 word __unmapped let a n p in a p __taken a n __unkept end end
-[*, addr:ptr, len:int | place:any] -> [* | res:int]
+[*, addr:ptr, len:int | place:any] -> [* | err:Err]
 word _tci_munmap
     let a n p in
         a n p __unmapped
@@ -2327,8 +2327,8 @@ end
 
 [*, size:int | place:int] -> [* | ptr]
 word _tci_halloc let n p in __inside n halloc n p __new end end
-[*, size:int | place:int] -> [* | ptr]
-word _tci_try_halloc let n p in __inside n try_halloc n p __new end end
+[*, size:int | place:int] -> [* | ptr|0]
+word _tci_try_halloc let n p in __inside n try_halloc as ptr n p __new end end
 [*, size:int | place:int] -> [* | ptr]
 word _tci_slab_alloc let n p in __inside n slab_alloc n p __new end end
 [*, size:int | place:int] -> [* | ptr]
@@ -2343,9 +2343,9 @@ word _tci_sfree over 0 == if 2drop ret end over swap __taken __inside swap sfree
 word _tci_hrealloc
     let a n p in a if a p __taken end __inside a n hrealloc n p __new end
 end
-[*, ptr, size:int | place:int] -> [* | ptr:ptr]
+[*, ptr, size:int | place:int] -> [* | ptr:ptr|0]
 word _tci_try_hrealloc
-    let a n p in a if a p __taken end __inside a n try_hrealloc n p __new end
+    let a n p in a if a p __taken end __inside a n try_hrealloc as ptr n p __new end
 end
 [*, ptr, size:int | place:int] -> [* | ptr:ptr]
 word _tci_srealloc

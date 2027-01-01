@@ -572,7 +572,7 @@ end
 # realpath of a new string, which it frees.
 [*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]
 word __ll_real
-    2dup realpath 0 ==
+    2dup realpath not
     let pa pn ra rn ok in
         pa pn str_free
         ok if ra rn 1 else ra rn str_free 0 0 0 end
@@ -701,7 +701,7 @@ word __ll_shown_type
         a n _ll_number? if "int" ret end
         a n match
             # (`field x` alone: the next field is read)
-            ["field" | "end"] => "any"
+            ["field" | "end" | "="] => "any"
             ["f32" | "f64" | "float" | "double"] => "float"
             ["u8" | "u16" | "u32" | "u64" | "i8" | "i16" | "i32" | "i64" | "char" | "short" | "long" | "unsigned" | "signed" | "size_t"] => "int"
             [_] => a n
@@ -729,14 +729,15 @@ word __ll_field_type
                     na nn ".size" str_cat 2dup ll_find 0 >= rot rot str_free if na nn ll_find else -1 end
                     na nn str_free
                     # (`field x` alone: a cell)
-                    ta tn is? ["field" | "end"] if 1 0 ret end
+                    ta tn is? ["field" | "end" | "="] if 1 0 ret end
                     ta tn _ll_number? if ta tn is? ["1" | "2" | "4" | "8"] else 1 end
                     # (a count: the last token before the next field or end)
                     f t_ _ll_next t_!
                     while t_ f _ll_ftoks ll_ntoks < do
                         f t_ _ll_tok_text
                         let xa xn in
-                            xa xn is? ["field" | "cfield" | "end"] if 0 ret end
+                            # (after the = its value where it is not named)
+                            xa xn is? ["field" | "cfield" | "end" | "="] if 0 ret end
                             xa xn _ll_number? if 1 ret end
                             xa xn is? ["..."] if 2 ret end
                         end
@@ -1485,8 +1486,8 @@ word __ll_import
                             ka kn str_free
                             if ra rn str_free ret end
                         end
-                        ra rn file_mtime_ns
-                        ra rn file_read not if
+                        ra rn file_mtime_ns ignore
+                        ra rn file_read if
                             # (a file that cannot be read now may be later)
                             2drop drop __ll_missed @ "" str_copy strlist_push ra rn strlist_push __ll_missed! ret
                         end
@@ -1739,7 +1740,7 @@ end
 [*] -> [* | bool]
 word __ll_files_same?
     ll_paths @ strlist_len 1 - for j in
-        j 1 + dup ll_paths @ swap strlist_get file_mtime_ns swap __ll_stamps @ swap da_get != if 0 ret end
+        j 1 + dup ll_paths @ swap strlist_get file_mtime_ns ignore swap __ll_stamps @ swap da_get != if 0 ret end
     end
     __ll_missed @ strlist_len 2 / for j in
         j 2 * dup __ll_missed @ swap strlist_get rot 1 + __ll_missed @ swap strlist_get
@@ -2499,26 +2500,39 @@ end
 word __ll_walk_header
     let w:StackWalk i to in
         w BK_LET -1 __ll_walk_open drop
-        0 i 1 + 8 da_new
-        let cells k bare in
+        0 i 1 + 8 da_new 0
+        let cells k bare fields in
             while k to < do
                 w.file@ k _ll_tok_kind LK_COMMENT != if
                     w.file@ k _ll_tok_text
                     let ta tn in
                         ta tn "in" streq if break end
-                        ta tn 58 _ll_cut
-                        let na nn in
-                            # (`NAME:TYPE` among the locals is what is known of its type)
-                            nn tn < if w.locals@ ta tn strlist_push w.locals!
-                            else bare na da_push nn da_push cells da_push bare! end
-                            w.locals@ na nn strlist_push 1 cells+!
-                            # (a str: two cells, its parts named too)
-                            nn tn < and-if ta nn + 1 + tn nn - 1 - "str" streq end if
-                                na nn ".ptr" __ll_name2 strlist_push
-                                na nn ".len" __ll_name2 strlist_push
-                                1 cells+!
+                        # (a struct's fields take one cell, its address)
+                        ta tn "{" streq if 1 fields! 1 cells+!
+                        elif ta tn "}" streq if 0 fields!
+                        elif ta tn _ll_names_local? if
+                            ta tn 58 _ll_cut let na nn in
+                                # (`NAME:TYPE` among the locals is what is known of its type)
+                                fields if
+                                    w.file@ k ll_taken_type let t:str in
+                                        t.len if
+                                            ":" t str_cat let c:str in w.locals@ na nn c __ll_name2 strlist_push w.locals! c str_free end
+                                        end
+                                    end
+                                else
+                                    nn tn < if w.locals@ ta tn strlist_push w.locals!
+                                    else bare na da_push nn da_push cells da_push bare! end
+                                    1 cells+!
+                                end
+                                w.locals@ na nn strlist_push
+                                # (a str: two cells, its parts named too)
+                                nn tn < and-if ta nn + 1 + tn nn - 1 - "str" streq end if
+                                    na nn ".ptr" __ll_name2 strlist_push
+                                    na nn ".len" __ll_name2 strlist_push
+                                    1 cells+!
+                                end
+                                w.locals!
                             end
-                            w.locals!
                         end
                     end
                 end
@@ -2754,10 +2768,10 @@ word __ll_walk_block
                 again
                 w b __ll_walk_way ret
             end
-            a n is? ["continue" | "ret"] if w __ll_walk_leave __ll_st_free ret end
-            # (their value stays; the text after ?fail is the message)
-            a n "?ret" streq if ret end
-            a n "?fail" streq if 1 + ret end
+            a n is? ["continue" | "ret" | "fail-ret"] if w __ll_walk_leave __ll_st_free ret end
+            # (they take the error; the text after ?fail is the message)
+            a n "?ret" streq if w 1 __ll_walk_pop ret end
+            a n "?fail" streq if w 1 __ll_walk_pop 1 + ret end
             a n "loop-index" streq if w 1 __ll_walk_pop w "index:int" __ll_walk_push ret end
             drop 0
         end
@@ -2951,6 +2965,40 @@ word ll_field_def
     end
 end
 
+# The type of the local that token i, a name in `{ x y: height }:Point` of a let, is: what
+# the field's word gives, ptr for one that gives its address; "" when it is not known.
+[*, file:int | i:int] -> [*, addr:ptr | len:int]
+word ll_taken_type
+    let f i in
+        f i _ll_tok_text
+        i 0 > and-if f i 1 - _ll_tok_text ":" ends_with? end if 2drop f i 1 - _ll_tok_text 1 - end
+        i f _ll_ftoks ll_ntoks let field_:str j n in
+            while j n < and-if f j "}" _ll_tok_is? not end do 1 j+! end
+            j 1 + n >= if "" ret end
+            f j 1 + _ll_tok_text let t:str in
+                t ":" starts_with? not if "" ret end
+                "." field_ str_cat let p:str in
+                    p "@" str_cat let q:str in
+                        t.ptr 1 + t.len 1 - q ll_field_find
+                        t.ptr 1 + t.len 1 - p ll_field_find
+                        q str_free p str_free
+                    end
+                end
+            end
+        end
+        let d whole in
+            d 0 < if whole 0 < if "" else "ptr" end ret end
+            d ll_effect "" _ll_items not if 2drop "" ret end
+            let ins outs in
+                ins strlist_free
+                outs strlist_len if outs outs strlist_len 1 - strlist_get else "" end
+                outs strlist_free
+                let t:str in t ':' index_of_byte 1 + let at in t.ptr at + t.len at - end end
+            end
+        end
+    end
+end
+
 # ---- The uses of a local
 
 # A block open where a definition's names are looked up.
@@ -3049,7 +3097,9 @@ word __lu_names_to
     let i in
         i while dup __lu_to @ < and-if dup "in" __lu_is? not end do 1 + end
         let j in
-            j i - 0 max for k in __lu_f @ i k + _ll_tok_kind LK_WORD == if i k + dup __lu_declare end end
+            j i - 0 max for k in
+                __lu_f @ i k + _ll_tok_kind LK_WORD == and-if i k + __lu_text _ll_names_local? end if i k + dup __lu_declare end
+            end
             j 1 +
         end
     end
@@ -3098,7 +3148,7 @@ word __lu_opener?
     let a n in
         a n match
             ["if" | "while" | "for" | "range" | "begin" | "defer" | "arena-scope" | "task-group" | "task-group-ms"
-                | "and-if" | "or-if" | "try" | "foreach"
+                | "and-if" | "or-if" | "try" | "foreach" | "during"
                 | "sq-insert" | "sq-update" | "sq-transaction"] => 1
             [_] => a n ".foreach" ends_with?
         end
@@ -3173,6 +3223,27 @@ word ll_local_places
                     out
                 end
             end
+        end
+    end
+end
+
+# Whether the name at that offset is both a struct's field and the local made of it, as x
+# in `let { x y }:Point in`: renamed it is `x: NEW`.
+[*, file:int | offset:int] -> [* | bool]
+word ll_field_local?
+    let f off in
+        f off ll_tok_index 0 let i seen in
+            i 0 > and-if f i 1 - _ll_tok_text ":" ends_with? end if 0 ret end
+            while i 0 > do
+                -1 i+!
+                f i _ll_tok_text let t:str in
+                    t is? ["in" | "word" | "end"] if 0 ret end
+                    t "}" streq if seen not if 0 ret end end
+                    t "{" streq if 1 seen! end
+                    t "let" streq if seen ret end
+                end
+            end
+            0
         end
     end
 end
@@ -3318,13 +3389,23 @@ end
 #  Of a token
 # ---------------------------------------------------------------------------
 
-# Whether token i of the file is that word.
+# Whether token i of the file is that word or bracket.
 [*, file:int, i:int, word:ptr | word_len:int] -> [* | bool]
 word _ll_tok_is?
     let f i a n in
         i f _ll_ftoks ll_ntoks >= if 0 ret end
-        f i _ll_tok_kind LK_WORD != if 0 ret end
+        f i _ll_tok_kind is? [LK_WORD | LK_PUNCT] not if 0 ret end
         f i _ll_tok_text a n streq
+    end
+end
+
+# Whether a token among a let's names names a local: what is no brace, no `:Point` after
+# a struct's fields and no field's name before a local's (`x:` of `{ x: across }:Point`).
+[*, addr:ptr | len:int] -> [* | bool]
+word _ll_names_local?
+    let a n in
+        n 0 == if 0 ret end
+        a u8@ is? ['{' | '}' | ':'] a n + 1 - u8@ ':' == or not
     end
 end
 

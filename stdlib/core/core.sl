@@ -779,16 +779,17 @@ endif
 :asm cell! { mov [rdx + rcx * 8], rax }
 ;
 
-# The mmap system call: the mapping's address, or a negative errno.
-[*, addr:ptr:rdi, len:int:rsi, prot:int:rdx, flags:int:r10, fd:any:r8 | offset:int:r9] -> [* | res:any:rax]
+# The mmap system call: the mapping's address, or a negative number (an Err; `checked`
+# tells them apart).
+[*, addr:ptr:rdi, len:int:rsi, prot:int:rdx, flags:int:r10, fd:any:r8 | offset:int:r9] -> [* | addr:ptr|Err:rax]
 :asm mmap {
     mov rax, 9             ; syscall: mmap
     syscall
 }
 ;
 
-# The munmap system call: 0, or a negative errno.
-[*, addr:ptr:rdi | len:int:rsi] -> [* | res:int:rax]
+# The munmap system call.
+[*, addr:ptr:rdi | len:int:rsi] -> [* | err:Err:rax]
 :asm munmap {
     mov rax, 11            ; syscall: munmap
     syscall
@@ -1289,31 +1290,54 @@ end
 immediate
 compile-only
 
+# What a word leaves on top when it can fail: 0 when it did not, else what went wrong, a
+# negative number (-2 for ENOENT, see errno.sl).
+type Err int error
+
 # What fail-ret returns: an error number (ENOENT) negated, a negative one as it is, and
 # for 0, which is none, EINVAL's.
-[* | err:int] -> [* | err:int]
-inline word _fail_code dup 0 > if neg end dup 0 == if drop -22 end end
+[* | err:any] -> [* | err:Err]
+inline word _fail_code dup 0 > if neg end dup 0 == if drop -22 end as Err end
 
-# After fail-ret's `?ret`, which always returns.
-[*] -> [*]
-:asm _fail-ret { ud2 } ;
-noreturn
-
-# `ENOENT fail-ret`, [* | err:any] -> [*], leaves the word with the error -ENOENT: a `?ret` that
-# always returns, so the scopes left fail (on_failure.sl's `defer on-failure` runs), and
-# the stack check knows that no code follows.  `res fail-ret` returns a negative res as
-# it is.  As at a `?ret`, the stack holds what the word returns, the error on top.
+# `ENOENT fail-ret`, [* | err:any] -> [*], leaves the word with the error -ENOENT on top and
+# zeros for its other results, whatever lies on the stack.  The scopes left fail
+# (on_failure.sl's `defer on-failure` runs), and no code follows.  `err fail-ret` returns a
+# negative err as it is.
 [*] -> [*]
 word fail-ret
     # (without `let`: core.sl under a name has none)
     ct-parser-current list-new
     over "_fail_code" token-with-lexeme list-append
-    over "?ret" token-with-lexeme list-append
-    swap "_fail-ret" token-with-lexeme list-append
+    swap "_err_ret" token-with-lexeme list-append
     ct-parser-inject
 end
 immediate
 compile-only
+
+# An error looked at (?ret, ?fail): an Err, no value that may be one.
+[* | err:Err] -> [*, err:Err | failed:Err]
+inline word _err_dup dup end pure
+
+# `?ret`, [* | err:Err] -> [*], hands an error on: the word is left with it, as by fail-ret,
+# unless it is 0.  Then it is taken off the stack.
+#   path O_RDONLY 0 open_file ?ret       # the descriptor is there
+[*] -> [*]
+word ?ret
+    ct-parser-current list-new
+    over "_err_dup" token-with-lexeme list-append
+    over "if" token-with-lexeme list-append
+    over "_err_ret" token-with-lexeme list-append
+    over "end" token-with-lexeme list-append
+    swap "drop" token-with-lexeme list-append
+    ct-parser-inject
+end
+immediate
+compile-only
+
+# A system call's result as a word leaves it: the value and 0, or 0 and what went wrong.
+#   path cstr O_RDONLY 0 syscall.open checked ?ret
+[* | r:a] -> [*, r:a | err:Err]
+inline word checked dup dup 63 sar band tuck bxor swap as Err end pure
 
 # The chain of scopes with defers (thread block cell 24; except.sl's throw
 # runs it): a linked scope's frame (rbp) has the scope before it at
@@ -1353,7 +1377,7 @@ returns-twice
 
 # The time of a clock: 0 the real time (since 1970), 1 the monotonic one, or
 # another of clock_gettime(2)'s (2 this process' CPU time, 3 this thread's).
-# A negative errno and 0 for one there is not.
+# An error's negative number and 0 for one there is not.
 #
 # The kernel puts a clock_gettime that needs no system call into every
 # program's memory (the vDSO, a small ELF file whose address is in the

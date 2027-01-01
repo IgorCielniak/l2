@@ -35,14 +35,14 @@ global the_port
 # the session, and the one for the next time.
 [*, client:ptr | session:ptr] -> [*, pid:int, reused:bool | session:ptr]
 word visits
-    INADDR_LOOPBACK the_port @ tcp_connect as Fd 4096 alloc let client session fd:Fd buf in
+    INADDR_LOOPBACK the_port @ tcp_connect 0 assert= 4096 alloc let client session fd:Fd buf in
         defer fd close ignore buf 4096 free end
         client fd "localhost" tls_new_client let ssl in
             defer ssl tls_close end
             session if ssl session SSL_set_session 1 assert= session SSL_SESSION_free end
-            ssl tls_handshake 1 assert=
-            ssl "GET / HTTP/1.1\r\nHost: a\r\n\r\n" tls_write 0 assert>
-            ssl buf 4096 tls_read 0 max buf swap let text:str in
+            ssl tls_handshake 0 assert=
+            ssl "GET / HTTP/1.1\r\nHost: a\r\n\r\n" tls_write 0 assert= 0 assert>
+            ssl buf 4096 tls_read ignore buf swap let text:str in
                 text "\r\n\r\n" index_of 4 + let at in
                     text.ptr at + text.len at - parse_int drop
                 end
@@ -56,10 +56,10 @@ end
 test "a session goes on in another process"
     20000 free_port the_port!
     "/proc/self/exe" cmd_new "serve" cmd_arg the_port @ int>str cmd_arg cmd_tied
-    fork let cmd pid in
+    fork if "no fork" die end let cmd pid in
         pid 0 == if cmd cmd_exec ignore 127 exit end
         250 for
-            INADDR_LOOPBACK the_port @ tcp_connect let fd in fd 0 >= if fd as Fd close ignore break end end
+            INADDR_LOOPBACK the_port @ tcp_connect 0 == if close ignore break end drop
             20 sleep_ms
         end
         tls_client_ctx let client in

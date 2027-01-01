@@ -511,8 +511,7 @@ end
 [* | ms:int] -> [* | g:TaskGroup]
 word _group_open_ms
     dup 0 <= if drop -1 as Fd __group_open dup ETIMEDOUT neg __group_fail ret end
-    _async_timer
-    dup 0 < if throw end
+    _async_timer dup if as int throw end drop
     let fd in
         fd __group_open
         let g:TaskGroup in

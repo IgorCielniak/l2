@@ -2838,8 +2838,8 @@ end
 word __do_load_buffer
     let k:MuxCall in
         k k 0 mux_word __file_named let path:str in
-            path file_read let text:str ok in
-                ok if k text __buffer_set text str_free else "cannot read " path str_cat let t:str in k t mux_fail t str_free end end
+            path file_read let text:str err in
+                err if text str_free "cannot read " path str_cat let t:str in k t mux_fail t str_free end else k text __buffer_set text str_free end
             end
             path str_free
         end
@@ -2853,9 +2853,9 @@ word __do_save_buffer
         k.m@ Mux.buffers@ k 'b' 0 __number_opt let l n in
             n l strlist_len u< not if k "nothing was copied" mux_fail ret end
             k k 0 mux_word __file_named let path:str in
-                path O_WRONLY O_CREAT bor O_CLOEXEC bor k 'a' mux_opt? if O_APPEND else O_TRUNC end bor 384 open_file let fd in
-                    fd 0 < if -1 else fd as Fd l n strlist_get write_all fd as Fd close ignore end
-                    0 < if "cannot write " path str_cat let t:str in k t mux_fail t str_free end end
+                path O_WRONLY O_CREAT bor O_CLOEXEC bor k 'a' mux_opt? if O_APPEND else O_TRUNC end bor 384 open_file let fd err in
+                    err if err else fd l n strlist_get write_all fd close ignore end
+                    if "cannot write " path str_cat let t:str in k t mux_fail t str_free end end
                 end
                 path str_free
             end
@@ -3210,8 +3210,8 @@ end
 [*, k:MuxCall | path:str] -> [* | ok:bool]
 word mux_source
     let k:MuxCall path:str in
-        path file_read let text:str ok in
-            ok not if text str_free 0 ret end
+        path file_read let text:str err in
+            err if text str_free 0 ret end
             text k.file@ let rest:str outer in
                 1 k.file!
                 1 let line in

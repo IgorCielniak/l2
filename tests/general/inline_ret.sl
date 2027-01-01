@@ -42,7 +42,8 @@ inline word kinds
     match
         [0] => 100
         [1] => count ret
-        [2] => -5 ?ret drop 6
+        [2] => 1 2 -5 as Err ?ret 2drop 6
+        [5] => 41 0 as Err ?ret
         [3 | 4] => begin 1 if 34 ret end again
         [_] => 3 ret
     end
@@ -66,6 +67,25 @@ inline word closed
         arena_current 0 !=
     end
 end
+
+# An error handed on leaves it too, with zeros under the error and its defers run.
+[* | n:int] -> [*, r:int, s:int | err:Err]
+inline word failing
+    let n in
+        defer "D" write_buf end
+        3 for i in
+            i n == if 7 8 9 i 1 + neg as Err ?ret 2drop drop end
+            i 1 + n == if n fail-ret end
+        end
+        n n 1 + 0
+    end
+end
+
+# Its caller goes on; one that hands the error on itself leaves too.
+[* | n:int] -> [* | r:int]
+word caller let n in 70 n failing if 2drop else + + end end end
+[* | n:int] -> [*, r:int | err:Err]
+word passing failing ?ret + 0 end
 
 # The ret of a quotation in it is the quotation's.
 [* | n:int] -> [* | r:int]
@@ -106,9 +126,11 @@ end
 
 word main
     1 frames 3 frames
-    6 for i in i kinds puti " " write_buf end cr
+    7 for i in i kinds puti " " write_buf end cr
     0 twice puti " " write_buf 1 twice puti " " write_buf 3 twice puti cr
     0 closed puti 1 closed puti arena_current puti cr
+    5 for i in i 1 - caller puti " " write_buf end cr
+    5 for i in i 1 - passing as int puti "," write_buf puti " " write_buf end cr
     1 quoted puti " " write_buf 4 quoted puti cr
     2 cleanup 8 cleanup
     # called, it does the same

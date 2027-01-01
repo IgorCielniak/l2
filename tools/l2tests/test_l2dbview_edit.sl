@@ -14,7 +14,7 @@ import ../dbview/edit.sl
 [*] -> [* | f:DbvFile]
 word shop
     "shop.db" scratch-path let path:str in
-        path exists? if path unlink drop end
+        path exists? if path unlink ignore end
         path sq_create let db:Sqlite in
             db sq_no_sync
             db sq-transaction
@@ -182,7 +182,7 @@ test-each "a typed text is what the column makes of it"
     ( "NUMERIC" "9223372036854775808" "real 9.22337203685478e+18" )
     let type:str typed:str want:str in
         "typed.db" scratch-path let path:str in
-            path exists? if path unlink drop end
+            path exists? if path unlink ignore end
             path sq_create let db:Sqlite in
                 db sq_no_sync
                 "CREATE TABLE t(a " type str_cat ")" str_cat let sql:str in db sq_begin db sql sq_define drop db sq_commit end
@@ -514,7 +514,7 @@ test-each "a table that is refused says why, and the writer refuses it too"
     let sql:str why:str n in
         sqlite3? not if "sqlite3 is not installed" skip-test end
         "refused.db" scratch-path let path:str in
-            path exists? if path unlink drop end
+            path exists? if path unlink ignore end
             path sql " insert into t default values;" str_cat sqlite3 2drop
             path dbv_open let f:DbvFile in
                 f.db@ "t" sq_table let t:SqTable in
@@ -535,11 +535,11 @@ test "damaged files: an error or not, but no crash"
     shop dbv_close
     "shop.db" scratch-path "hurt.db" scratch-path let path:str hurt:str in
         _sqt_rng 77 xs64_init drop
-        path file_read assert-true let whole_:str in
+        path file_read 0 assert= let whole_:str in
             400 for i in
                 whole_ str_copy let text:str in
                     6 for k in text.ptr k 2 < if 100 below else text.len below end + 256 below u8! end
-                    hurt text file_write 0 > assert-true
+                    hurt text file_write 0 assert=
                     text str_free
                 end
                 dbe_new let e:DbEdits in

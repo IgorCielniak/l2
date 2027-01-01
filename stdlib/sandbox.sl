@@ -351,16 +351,13 @@ word sandbox_max_memory_each __RLIMIT_AS swap __limit end
 
 const __CGROUPS "/sys/fs/cgroup"
 
-# The text in a file of the folder: 0 or a negative errno.
-[*, dir:str, name:str | text:str] -> [* | res:int]
+# The text in a file of the folder.
+[*, dir:str, name:str | text:str] -> [* | err:Err]
 word __cgroup_write
     let dir:str name:str text:str in
         dir name path_join let path:str in
-            path O_WRONLY O_CLOEXEC bor 0 open_file as int let fd in
-                path str_free
-                fd 0 < if fd ret end
-                fd as Fd text write_all as int fd syscall.close drop
-                0 min
+            path O_WRONLY O_CLOEXEC bor 0 open_file path str_free ?ret let fd in
+                fd text write_all fd close ignore
             end
         end
     end
@@ -370,7 +367,7 @@ end
 [*, dir:str | name:str] -> [* | own text:str]
 word __cgroup_read
     path_join let path:str in
-        path file_read not if 2drop "" str_copy end
+        path file_read if 2drop "" str_copy end
         path str_free
     end
 end
@@ -390,7 +387,7 @@ end
 # program's own cannot have others in it, as long as the program is in it.
 [*] -> [* | own dir:str]
 word __cgroup_parent
-    "/proc/self/cgroup" file_read not if 2drop "" str_copy ret end
+    "/proc/self/cgroup" file_read if 2drop "" str_copy ret end
     let text:str in
         defer text str_free end
         text "0::/" index_of let at in
@@ -410,14 +407,13 @@ end
 [* | dir:str] -> [*]
 word __cgroup_sweep
     let dir:str in
-        dir listdir let all in
-            all 0 < if ret end
+        dir listdir ignore let all in
             all dl_len for i in
                 all i dl_name let name:str in
                     name "l2-sandbox-" starts_with? if
                         name.ptr 11 + name.len 11 - '-' cut_char 2drop parse_int let pid ok in
                             ok pid 0 > and and-if pid as Pid 0 kill ESRCH neg == end if
-                                dir name path_join let path:str in path rmdir drop path str_free end
+                                dir name path_join let path:str in path rmdir ignore path str_free end
                             end
                         end
                     end
@@ -430,26 +426,26 @@ end
 
 # Limits what all commands of the sandbox use together, by a cgroup (version 2): so many bytes of
 # memory, files in memory too, and so many processes (0: no limit).  When it takes more memory, the
-# kernel kills in it.  res is 0, or a negative errno where the program may make no cgroup: then
+# kernel kills in it.  err: the program may make no cgroup: then
 # nothing is limited, and only the other words' limits count.  It works where the cgroup around the
 # program's own belongs to the user: in a login of systemd, and in a service of it with
 # `Delegate=yes` and `DelegateSubgroup=main`.
-[*, sb:Sandbox, bytes:int | processes:int] -> [*, sb:Sandbox | res:int]
+[*, sb:Sandbox, bytes:int | processes:int] -> [*, sb:Sandbox | err:Err]
 word sandbox_cgroup
     let sb:Sandbox bytes processes in
         __cgroup_parent let up:str in
             defer up str_free end
-            up.len 0 == if sb ENOENT neg ret end
+            up.len 0 == if sb ENOENT neg as Err ret end
             up "cgroup.procs" path_join let procs:str in
                 procs __cstr procs str_free
-                dup 2 syscall.access swap hfree
-                let res in res 0 < if sb res ret end end
+                dup 2 syscall.access as Err swap hfree
+                let err in err if sb err ret end end
             end
             up "cgroup.subtree_control" __cgroup_read let on:str in
                 on "memory" __has_word? on "pids" __has_word? and on str_free
                 not if
                     up "cgroup.subtree_control" "+memory +pids" __cgroup_write
-                    let res in res 0 < if sb res ret end end
+                    let err in err if sb err ret end end
                 end
             end
             sb.cgroup@ 0 == if
@@ -458,24 +454,23 @@ word sandbox_cgroup
                 "-" strbuf_append monotonic_ns strbuf_append_int strbuf_detach
                 let dir:str in
                     defer dir str_free end
-                    dir mkdir let res in res 0 < if sb res ret end end
+                    dir mkdir let err in err if sb err ret end end
                     dir __cstr sb.cgroup!
                 end
             end
             sb.cgroup@ dup strlen let dir:str in
                 dir "memory.max" bytes 0 > if bytes int>str else "max" end __cgroup_write
-                let res in res 0 < if sb __cgroup_drop sb res ret end end
+                let err in err if sb __cgroup_drop sb err ret end end
                 # (without swap there is no such file)
-                dir "memory.swap.max" bytes 0 > if "0" else "max" end __cgroup_write drop
+                dir "memory.swap.max" bytes 0 > if "0" else "max" end __cgroup_write ignore
                 # (one more: the sandbox's own first process)
                 dir "pids.max" processes 0 > if processes 1 + int>str else "max" end __cgroup_write
-                let res in res 0 < if sb __cgroup_drop sb res ret end end
+                let err in err if sb __cgroup_drop sb err ret end end
             end
             sb 0
         end
     end
 end
-must-use
 
 # Removes the cgroup; what still runs in it is ended.
 [* | sb:Sandbox] -> [*]
@@ -485,7 +480,7 @@ word __cgroup_drop
         sb.cgroup@ dup strlen let dir:str in
             100 for i in
                 dir rmdir EBUSY neg != if break end
-                dir "cgroup.kill" "1" __cgroup_write drop
+                dir "cgroup.kill" "1" __cgroup_write ignore
                 10 sleep_ms
             end
         end
@@ -1154,22 +1149,22 @@ word __run_free
     end
 end
 
-# Notes what failed, with the errno in words, and why that may be; leaves the errno.
-[*, cmd:ptr, err:int, what:str | name:ptr] -> [* | pid:Pid]
+# Notes what failed, with the error in words, and why that may be; leaves the error.
+[*, cmd:ptr, err:Err, what:str | name:ptr] -> [*, pid:Pid | err:Err]
 word __failed
     let cmd err what:str name in
         96 strbuf_new what strbuf_append
         name if " " strbuf_append name dup strlen strbuf_append end
         ": " strbuf_append err strerror strbuf_append
         err EPERM neg == err EACCES neg == or if
-            "/proc/sys/kernel/apparmor_restrict_unprivileged_userns" file_read drop let on:str in
+            "/proc/sys/kernel/apparmor_restrict_unprivileged_userns" file_read ignore let on:str in
                 on "1" starts_with? if " (kernel.apparmor_restrict_unprivileged_userns is on)" strbuf_append end
                 on str_free
             end
         end
         err ENOSYS neg == if " (Linux 5.12 or later is needed)" strbuf_append end
         let text in cmd text strbuf_str _cmd_error! text strbuf_free end
-        err as Pid
+        0 as Pid err
     end
 end
 
@@ -1184,15 +1179,18 @@ word __above_stdio
 end
 
 # How process.sl starts a command that has a sandbox.
-[*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:Pid]
+[*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [*, pid:Pid | err:Err]
 word __start
     let cmd in_fd out_fd err_fd in
         cmd _cmd_start_data as Sandbox let sb:Sandbox in
             cmd "" _cmd_error!
-            sb.wrong@ if cmd sb.wrong@ strbuf_str _cmd_error! EINVAL neg as Pid ret end
+            sb.wrong@ if cmd sb.wrong@ strbuf_str _cmd_error! EINVAL fail-ret end
             # (root inside is another user, but files of root's in /proc/sys would be its own)
-            syscall.geteuid 0 == if cmd "a sandbox is not for root: become another user first" _cmd_error! EPERM neg as Pid ret end
-            open_pipe __above_stdio swap __above_stdio swap getpid pidfd_open __above_stdio
+            syscall.geteuid 0 == if cmd "a sandbox is not for root: become another user first" _cmd_error! EPERM fail-ret end
+            open_pipe getpid pidfd_open let told tell err me err2 in
+                err if cmd err "cannot watch over the start" 0 as ptr __failed me if me close ignore end ret end
+                err2 if cmd err2 "cannot watch over the start" 0 as ptr __failed told close ignore tell close ignore ret end
+                told __above_stdio tell __above_stdio me __above_stdio
             let told tell me in
                 defer
                     told 0 >= if told syscall.close drop end
@@ -1200,7 +1198,7 @@ word __start
                     me 0 >= if me syscall.close drop end
                 end
                 told tell min me min let bad in
-                    bad 0 < if cmd bad "cannot watch over the start" 0 as ptr __failed ret end
+                    bad 0 < if cmd bad as Err "cannot watch over the start" 0 as ptr __failed ret end
                 end
                 cmd sb __run_new let r:__Run in
                     defer r __run_free end
@@ -1226,10 +1224,10 @@ word __start
                         again
                         let n in
                             r.buf@ as __Failure let f:__Failure in
-                                n __Failure.size == and-if f.err@ 0 == end if pid as Pid ret end
-                                pid as Pid 0 waitpid ignore ignore
+                                n __Failure.size == and-if f.err@ 0 == end if pid as Pid 0 ret end
+                                pid as Pid 0 waitpid ignore 2drop
                                 n __Failure.size == if
-                                    cmd f.err@ f.what@ f.name@ __failed
+                                    cmd f.err@ as Err f.what@ f.name@ __failed
                                 else
                                     cmd EIO neg "the sandbox ended while it was made" 0 as ptr __failed
                                 end
@@ -1239,6 +1237,7 @@ word __start
                 end
             end
         end
+    end
     end
 end
 

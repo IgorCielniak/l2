@@ -32,8 +32,9 @@
 # and pq_ (which take cells for keys).  With words of the program's own the
 # same tables are searched by them.
 #
-# Every container has new, len, empty?, clear, each (calls a quotation with
-# each element) and free; `foreach` goes over a Vec.
+# Every container has new, len, empty?, clear and free, and foreach goes over it: over a Map
+# or a StrMap with `let k v in`, and over what has no order in none.  The body may take
+# elements out of a Map or a Set, and may not add any.
 
 import stdlib.sl
 import dyn_arr.sl
@@ -65,15 +66,20 @@ end
 immediate
 compile-only
 
-# `_map-type NAME K V`: the type NAME, a hashmap.sl Map(K V) (in the template
-# Map that name is the new type's).
+# `_type-of TEXT NAME T ...`, to the end of the line: the type NAME, one of the library's of
+# the name in the text (in a template Map that name is the new type's).
 [*] -> [*]
-word _map-type
-    ct-parser-consume ct-parser-consume ct-parser-consume let name k v in
+word _type-of
+    ct-parser-consume ct-parser-consume let lib name in
         list-new
         name "type" token-with-lexeme list-append name list-append
-        name "Map" token-with-lexeme list-append name "(" token-with-lexeme list-append
-        k list-append v list-append name ")" token-with-lexeme list-append
+        name lib token-lexeme dup string-length 1 - 1 swap string-slice token-with-lexeme list-append
+        name "(" token-with-lexeme list-append
+        begin
+            0 ct-parser-peek token-line name token-line != if break end
+            ct-parser-consume list-append
+        again
+        name ")" token-with-lexeme list-append
         ct-parser-inject
     end
 end
@@ -177,17 +183,13 @@ template Vec(T)
     [*, v:Vec | f:Quot] -> [* | part:Vec]
     inline word Vec.filter da_filter as Vec end
 
-    # Calls the quotation f with each T, first to last.
-    [*, v:Vec | f:Quot] -> [*]
-    inline word Vec.each da_each end
-
 end
 
 # ---- Queue --------------------------------------------------------------------
 
 # A queue of T that both ends can be used of.
 template Queue(T)
-    type Queue ptr
+    _type-of "Queue" Queue T
 
     # An empty Queue with room for cap T; it grows.
     [* | cap:int] -> [* | q:Queue]
@@ -236,9 +238,6 @@ template Queue(T)
     [* | q:Queue] -> [* | q:Queue]
     inline word Queue.clear dq_clear as Queue end
 
-    # Calls the quotation f with each T, front to back.
-    [*, q:Queue | f:Quot] -> [*]
-    inline word Queue.each dq_each end
 end
 
 # ---- Map ----------------------------------------------------------------------
@@ -246,7 +245,7 @@ end
 # A map from K to V. Keys are the same when K.eq says so, and K.hash of two
 # such keys is the same number.
 template Map(K V) needs K.hash K.eq
-    _map-type Map K V
+    _type-of "Map" Map K V
 
     # An empty Map with room for about cap keys; it grows.
     [* | cap:int] -> [* | m:Map]
@@ -283,11 +282,6 @@ template Map(K V) needs K.hash K.eq
 
     [* | m:Map] -> [* | m:Map]
     inline word Map.clear hm_clear as Map end
-
-    # Calls the quotation f with each key and its value, in no order. f may
-    # remove keys, and may not add any.
-    [*, m:Map | f:Quot] -> [*]
-    inline word Map.each hm_each end
 
     # The slot of k, or the free one to put it in.
     [*, m:Map | k:K] -> [*, slot:int | found:bool]
@@ -398,10 +392,6 @@ template StrMap(V)
     [* | m:StrMap] -> [* | m:StrMap]
     inline word StrMap.clear smap_clear as StrMap end
 
-    # Calls the quotation f with each key and its value, in no order. f may
-    # not add keys.
-    [*, m:StrMap | f:Quot] -> [*]
-    inline word StrMap.each smap_each end
 end
 
 # ---- Set ----------------------------------------------------------------------
@@ -410,7 +400,7 @@ end
 # the same number.
 template Set(T) needs T.hash T.eq
     make Set.__M Map(T int)
-    _map-type Set T int
+    _type-of "Set" Set T
 
     # An empty Set with room for about cap members; it grows.
     [* | cap:int] -> [* | s:Set]
@@ -440,18 +430,13 @@ template Set(T) needs T.hash T.eq
     [* | s:Set] -> [* | s:Set]
     inline word Set.clear iset_clear as Set end
 
-    # Calls the quotation f with each member, in no order. f may remove
-    # members, and may not add any.
-    [*, s:Set | f:Quot] -> [*]
-    inline word Set.each iset_each end
-
     [*, s:Set | T] -> [*, s:Set | added:bool]
     word Set.__add
         let s:Set x:T in
             s as Set.__M Set.__M.__room
             s as Set.__M x Set.__M.__find let at found in
                 s
-                found if 0 else s x 1 at 0 _hm_put 1 end
+                found if 0 else s as Set.__M x 1 at 0 _hm_put 1 end
             end
         end
     end
@@ -468,7 +453,7 @@ end
 # A queue the least T comes out of first, by T.less; of two neither of which is
 # less, the one put in first.
 template PriorityQueue(T) needs T.less
-    type PriorityQueue ptr
+    _type-of "PriorityQueue" PriorityQueue T
 
     # An empty PriorityQueue; it grows.
     [*] -> [* | pq:PriorityQueue]
@@ -499,11 +484,11 @@ template PriorityQueue(T) needs T.less
     [* | pq:PriorityQueue] -> [* | pq:PriorityQueue]
     inline word PriorityQueue.clear pq_clear as PriorityQueue end
 
-    # Calls the quotation f with each T, in no order.
-    [*, pq:PriorityQueue | f:Quot] -> [*]
-    word PriorityQueue.each
-        let pq f in pq pq_len for i in pq @ i 24 * + 16 + @ f qcall end end
-    end
+    # T number i, in no order.
+    [*, pq:PriorityQueue | i:int] -> [* | T]
+    word PriorityQueue._get 24 * swap @ + 16 + @ as T end
+
+    each-with PriorityQueue pq_len PriorityQueue._get
 
     # x (put in as number seq) comes out before the entry at the address.
     [*, x:T, seq:int | at:ptr] -> [* | bool]

@@ -49,10 +49,6 @@ word cc-add
     2dup g_cc_pa @ g_cc_pn @ starts_with? if str_copy g_cc @ -rot strlist_push g_cc! else 2drop end
 end
 
-# smap_each's word for the : commands' names.
-[*, addr:ptr, len:int | value:any] -> [*]
-word cc-add-cmd drop cc-add end
-
 # The files and directories the prefix starts the name of (a / after a
 # directory's; dot files only for a prefix with a dot there).
 [*] -> [*]
@@ -67,8 +63,8 @@ word cc-files
                 else a dl str_copy end
             end
             let da dn in
-                da dn listdir
-                dup 0 >= if
+                da dn listdir ignore
+                dup if
                     let l in
                         l dl_len for j in
                             j l swap dl_name
@@ -117,7 +113,7 @@ word cc-gather
     let k a n in
         g_cc_pa a ! g_cc_pn n !
         strlist_new g_cc!
-        k 0 == if g_cmds @ q( cc-add-cmd ) smap_each g_cc @ strlist_sort drop ret end
+        k 0 == if g_cmds @ as Map(str any) foreach drop cc-add end g_cc @ strlist_sort drop ret end
         k 1 == if cc-files ret end
         k 2 == if
             g_bufs @ da_len for j in

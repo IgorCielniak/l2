@@ -123,14 +123,14 @@ end
 [*] -> [* | arr:ptr]
 word ranked
     16 da_new
-    pages @ q( nip nip da_push ) smap_each
+    pages @ as Map(str Page) foreach nip nip da_push end
     q( by-hits ) da_sort_by
 end
 
 [* | arr:ptr] -> [*]
 word print-table
     "path" "hits" "errors" "bytes" "%-16s%6s%8s%9s\n" printf
-    q( let p:Page in p Page.name p.hits@ p.errors@ p.bytes@ "%-16s%6d%8d%9d\n" printf end ) da_each
+    as List(Page) foreach let p in p Page.name p.hits@ p.errors@ p.bytes@ "%-16s%6d%8d%9d\n" printf end end
 end
 
 [* | p:Page] -> [* | node:ptr]
@@ -146,7 +146,7 @@ end
 
 [* | arr:ptr] -> [*]
 word print-json
-    json_new_array swap q( page-json json_push ) da_each
+    json_new_array swap as List(Page) foreach page-json json_push end
     let list in
         256 strbuf_new list 2 json_emit_pretty
         dup strbuf_str puts strbuf_free
@@ -158,7 +158,7 @@ end
 [* | file:str] -> [*]
 word load-rules
     let file:str in
-        file file_read not if 2drop file "weblog: cannot read %s\n" eprintf 1 exit end
+        file file_read if 2drop file "weblog: cannot read %s\n" eprintf 1 exit end
         let text:str in
             text json_parse rules!
             text str_free
@@ -177,14 +177,14 @@ word main
     rules @ "skip" json_get patterns
     let skip in
         skip read-log
-        skip q( regex_free ) da_each skip da_free
+        skip as List foreach regex_free end skip da_free
     end
     ranked let arr in
         arr rules @ "top" json_get json_int arr da_len min 0 max da_truncate
         rules @ "format" json_get json_str "json" streq if print-json else print-table end
         arr da_free
     end
-    pages @ q( nip nip Page.free ) smap_each
+    pages @ as Map(str Page) foreach nip nip Page.free end
     pages @ smap_free
     rules @ json_free
     0

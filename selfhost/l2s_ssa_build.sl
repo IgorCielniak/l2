@@ -1212,8 +1212,9 @@ word ir_build_ops
             dup 9 == if drop 11 else
             dup 10 == if drop 12 else
             dup 17 == if drop 14 else
+            dup 18 == if drop 15 else
             drop 13
-            end end end end end end end end end end end end end end
+            end end end end end end end end end end end end end end end
             sw!
             sw 0 == if
                 b ops i ir_qcall_fold
@@ -1416,6 +1417,16 @@ word ir_build_ops
                 end
                 b b 4 b.st.rvals.data@ n_2 2 - 3 shl + @ b.st.rvals.data@ n_2 1 - 3 shl + @ ir_binary ir_push
                 goto sw_end_ir_build_ops_1
+            end
+            sw 15 == if
+                # (a return with an error: what is under it goes, zeros come)
+                b ir_pop_value
+                op.data@ as ErrorExit let e x:ErrorExit in
+                    x.drop@ for b ir_pop_value drop end
+                    x.zeros@ for b b 0 ir_const ir_push end
+                    b e ir_push
+                end
+                -1 sw!
             end
             sw 13 == if
                 b tx-begin "an op it does not take (" tx-append op.kind@ tx-int ")" tx-append tx-string ir_fail

@@ -330,9 +330,9 @@ word tz_load
     let a n in
         "/usr/share/zoneinfo" a n path_from
         2dup file_read
-        let pa pn fa fn ok in
+        let pa pn fa fn err in
             pa pn str_free
-            ok not if 0 ret end
+            err if 0 ret end
             fa fn tz_from_tzif
             fa fn str_free
         end

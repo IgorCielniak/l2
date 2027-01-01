@@ -864,7 +864,7 @@ word stdin-buf
     "[stdin]" str_copy
     let b:Buf na nn in na b.name! nn b.namen! b end
     # (the keys: the terminal, as stdin was a pipe)
-    "/dev/tty" O_RDWR 0 open_file dup 0 >= if dup 0 syscall.dup2 drop close ignore else drop end
+    "/dev/tty" O_RDWR 0 open_file if drop else dup 0 syscall.dup2 drop close ignore end
 end
 
 # After the init script and the session: the files' windows (-o -O -p),
@@ -918,7 +918,7 @@ end
 # A fault without a terminal: as on one (rec-crash), then lev ends with
 # the signal (sent again, as __tui_on_crash does).
 [* | sig:int] -> [*]
-word lev-fault rec-crash dup signal_default drop raise drop end
+word lev-fault rec-crash dup signal_default ignore raise ignore end
 callback void lev-fault(int sig)
 
 # The keys on a screen of that size, without a terminal (each part
@@ -988,13 +988,13 @@ word run-tui
     &rec-crash tui_on_crash
     # (a mapped file cut by another program reads as zeros)
     map_guard ignore
-    SIGALRM lev-tick.cb signal_handle_onstack drop
+    SIGALRM lev-tick.cb signal_handle_onstack ignore
     g_mouse @ tui_mouse
-    ev_new g_loop!
+    ev_new ignore g_loop!
     g_loop @ &on-key quot tui_ev_attach
     # (SIGHUP and SIGTERM: the recovery copies written, then lev ends)
-    g_loop @ SIGHUP q( drop rec-all 1 g_rec_keep! g_loop @ ev_stop ) ev_signal drop
-    g_loop @ SIGTERM q( drop rec-all 1 g_rec_keep! g_loop @ ev_stop ) ev_signal drop
+    g_loop @ SIGHUP q( drop rec-all 1 g_rec_keep! g_loop @ ev_stop ) ev_signal ignore drop
+    g_loop @ SIGTERM q( drop rec-all 1 g_rec_keep! g_loop @ ev_stop ) ev_signal ignore drop
     load-init
     load-session
     start-layout
@@ -1091,7 +1091,7 @@ word main
         rows if rows cols ka kn run-headless else run-tui end
     end
     lv-end rj-stop
-    g_run_out @ if g_run_out @ g_run_out_n @ unlink drop end
+    g_run_out @ if g_run_out @ g_run_out_n @ unlink ignore end
     # (ended as asked: no recovery copy wanted)
     g_rec_keep @ not if rec-drop-all end
     # (a check still running: stopped, its copy of the file removed)

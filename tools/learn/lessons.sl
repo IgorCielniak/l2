@@ -165,7 +165,7 @@ end
 
 # file_read, "" for a file that cannot be read.
 [*, path:ptr | len:int] -> [*, text:ptr, len:int | ok:bool]
-word __learn_read file_read dup not if drop 2drop 0 0 0 end end
+word __learn_read file_read 0 == end
 
 # ---------------------------------------------------------------------------
 #  Reading a page
@@ -916,17 +916,16 @@ word __learn_progress
     end
 end
 
-# The exercise's state set and kept: 0, or a negative errno.  (The file is read
+# The exercise's state set and kept.  (The file is read
 # again first: another program may have changed it.)
-[*, learn:Learn, exercise:LearnExercise | state:int] -> [* | res:int]
+[*, learn:Learn, exercise:LearnExercise | state:int] -> [* | err:Err]
 word learn_mark
     let l:Learn e:LearnExercise state in
         l __learn_progress
         # (a skipped one that was solved before stays solved)
         state LEARN_SKIPPED == e.state@ LEARN_DONE == and if 0 ret end
         state e.state!
-        l.dir@ l.dirn@ mkdir_p
-        let res in res 0 < if res ret end end
+        l.dir@ l.dirn@ mkdir_p ?ret
         1024 strbuf_new
         let sb in
             l.lessons@ foreach
@@ -942,7 +941,6 @@ word learn_mark
             end
             l.dir@ l.dirn@ "progress" path_join
             let p:str in p sb strbuf_str file_write_atomic p str_free end
-            0 min
             sb strbuf_free
         end
     end
@@ -1015,29 +1013,29 @@ word learn_path
     end
 end
 
-# The file as it was at the start: 0, or a negative errno.
-[*, learn:Learn | exercise:LearnExercise] -> [* | res:int]
+# The file as it was at the start.
+[*, learn:Learn | exercise:LearnExercise] -> [* | err:Err]
 word learn_reset let l e in l e l e learn_start end learn_write end
 
 # The page's program of the step before in place of one's own.
-[*, learn:Learn | exercise:LearnExercise] -> [* | res:int]
+[*, learn:Learn | exercise:LearnExercise] -> [* | err:Err]
 word learn_take dup learn_text learn_write end
 
-# The exercise's file with the text (taken): 0, or a negative errno.
-[*, learn:Learn, exercise:LearnExercise, text:ptr | len:int] -> [* | res:int]
+# The exercise's file with the text (taken).
+[*, learn:Learn, exercise:LearnExercise, text:ptr | len:int] -> [* | err:Err]
 word learn_write
     let l:Learn e:LearnExercise t:str in
         l e learn_path t
         let p:str t:str in
-            p path_dir mkdir_p dup 0 < not if drop p t file_write 0 min end
+            p path_dir mkdir_p dup 0 == if drop p t file_write end
             p str_free t str_free
         end
     end
 end
 
 # The exercise's file, made when it is not there (a new string), with the
-# page's tests: 0, or a negative errno.
-[*, learn:Learn | exercise:LearnExercise] -> [*, path:ptr, len:int | res:int]
+# page's tests.
+[*, learn:Learn | exercise:LearnExercise] -> [*, path:ptr, len:int | err:Err]
 word learn_work
     let l:Learn e:LearnExercise in
         l e learn_path
@@ -1046,11 +1044,11 @@ word learn_work
             let t:str ok in
                 ok if
                     e e t __learn_own __learn_with_tests
-                    let now:str in now t streq if 0 else p now file_write 0 min end now str_free end
+                    let now:str in now t streq if 0 else p now file_write end now str_free end
                 else l e learn_reset end
                 t str_free
             end
-            let res in p res end
+            let err in p err end
         end
     end
 end
@@ -1237,11 +1235,11 @@ end
 word __learn_wait
     let exe:str cmd in
         monotonic_ns cmd cmd_spawn 0
-        let start pid code in
-            pid 0 < if pid code!
+        let start pid err code in
+            err if err as int code!
             else
                 begin
-                    pid WNOHANG waitpid code!
+                    pid WNOHANG waitpid ignore code!
                     pid == if code exit_code code! break end
                     pid __LEARN_RUN_S 1000 * start process_late
                     let why ms in
@@ -1254,7 +1252,7 @@ word __learn_wait
                 again
             end
             "" str_copy
-            exe ".err" str_cat let p:str in p file_read not if 2drop "" str_copy end p str_free end
+            exe ".err" str_cat let p:str in p file_read if 2drop "" str_copy end p str_free end
             code
         end
     end
@@ -1509,7 +1507,8 @@ word __learn_same
             let t:str in
                 t "in" streq if 0 naming! end
                 t __learn_base let k in
-                    naming if names t.ptr k strlist_push names! end
+                    # (the braces, the type and a field's name before a local's: no locals)
+                    naming and-if k 0 > t ":" ends_with? not and t.ptr u8@ is? ['{' | '}'] not and end if names t.ptr k strlist_push names! end
                     -1
                     let at in
                         names foreach j in t.ptr k streq if j at! end end

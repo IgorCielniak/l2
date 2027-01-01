@@ -400,9 +400,9 @@ module.exports = grammar({
 
     guard: $ => seq('when', repeat($._item)),
 
-    // The stdlib's loop macros (arr.sl, gen.sl), closed by `end`.
+    // The stdlib's loop macros (lang/foreach.sl, lang/during.sl), closed by `end`.
     loop_block: $ => seq(
-      choice('foreach', 'range'),
+      choice('foreach', 'range', 'during'),
       repeat($._item),
       $._end,
     ),

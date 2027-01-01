@@ -54,8 +54,8 @@ word resolve-input
             b bn p pn path_from
             let fa fn in
                 fa fn realpath
-                let ra rn res in
-                    res 0 == if in_set @ ra rn smap_find not if drop -1 end else -1 end
+                let ra rn err in
+                    err 0 == if in_set @ ra rn smap_find not if drop -1 end else -1 end
                     ra rn str_free
                 end
                 fa fn str_free
@@ -125,7 +125,7 @@ end
 [*, path:ptr, path_len:int, base:ptr | base_len:int] -> [* | ok:bool]
 word read-report
     let p pn b bn in
-        p pn file_read not if 2drop 0 ret end
+        p pn file_read if 2drop 0 ret end
         0
         let t tn i in
             while i tn < do
@@ -184,28 +184,28 @@ word job-start
                 k ".err" job-file
                 let ea en in
                     ea en O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
-                    dup 0 < if
+                    dup if nip
                         strerror
                         let ma mn in
                             "cannot write " ea en str_cat ": " str_cat ma mn str_cat
                             2dup k -rot set-status str_free
                         end
                         ea en str_free cmd_free 0 ret
-                    end
+                    end drop
                     ea en str_free
                 end
                 let cmd fd in
                     cmd j_null @ j_null @ fd cmd_spawn_fds
                     cmd cmd_free
                     fd close ignore
-                    dup 0 < if
+                    dup if nip
                         strerror
                         let ma mn in
                             "cannot run " o_l2s @ o_l2s_n @ str_cat ": " str_cat ma mn str_cat
                             2dup k -rot set-status str_free
                         end
                         0 ret
-                    end
+                    end drop
                     j_pid @ k rot da_set_at
                     j_start @ monotonic_ns k swap da_set_at
                     1
@@ -257,7 +257,7 @@ word job-done
                             sb "l2s exited with " strbuf_append code strbuf_append_int drop
                             k ".err" job-file
                             let ea en in
-                                ea en file_read if
+                                ea en file_read 0 == if
                                     let ta tn in
                                         ta tn first-error dup if sb ": " strbuf_append -rot strbuf_append drop else 2drop end
                                         ta tn str_free
@@ -283,16 +283,16 @@ word job-done
                     sb strbuf_free
                 end
             end
-            ra rn unlink drop ra rn str_free
+            ra rn unlink ignore ra rn str_free
         end
-        k ".err" job-file 2dup unlink drop str_free
+        k ".err" job-file 2dup unlink ignore str_free
     end
 end
 
 # A compile that ended taken (1), or 0 when none had.
 [*] -> [* | bool]
 word job-reap
-    -1 WNOHANG waitpid
+    -1 WNOHANG waitpid ignore
     let pid st in
         pid 0 <= if 0 ret end
         in_reals @ strlist_len for k in
@@ -347,9 +347,9 @@ word reports?
             cmd cmd_free oa on str_free ea en str_free
             code 0 == if
                 ra rn file_read
-                let ta tn ok in
-                    ok and-if ta tn "else\t" starts_with? end
-                    ok if ta tn str_free end
+                let ta tn err in
+                    err 0 == and-if ta tn "else\t" starts_with? end
+                    err 0 == if ta tn str_free end
                 end
             else 0 end
         end
@@ -379,14 +379,14 @@ word compile-all
     in_reals @ strlist_len
     let n in
         "l2migrate-" mkdtemp
-        let d dn res in
-            res 0 != if d dn str_free "cannot make a temporary directory" error ret end
+        let d dn err in
+            err if d dn str_free "cannot make a temporary directory" error ret end
             j_dir d ! j_dir_n dn !
         end
         reporter? not if j_dir @ j_dir_n @ rm_tree ignore ret end
         n zeros j_pid! n zeros j_start! n zeros j_late!
         n 2 * zeros j_cwd!
-        "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file j_null!
+        "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file if drop -1 as Fd end j_null!
         0 0
         let next running in
             while next n < running 0 > or do
@@ -440,8 +440,8 @@ word choose-l2s
         2drop "no compiler at" o_l2s @ o_l2s_n @ error-of 0 ret
     end
     "/proc/self/exe" realpath
-    let e en res in
-        res 0 == if
+    let e en err in
+        err 0 == if
             e en path_dir path_dir "selfhost/seed/l2s" path_join
             2dup which if set-seed else 2drop end str_free
             e en path_dir path_dir "selfhost/l2s" path_join
@@ -682,6 +682,6 @@ word elif-file
         i tok-kind Kind.string == if i elif-string end
     end
     e_count @ cur_i @ da_get e_seen @ cur_i @ da_get > if
-        e_map @ q( elif-stray ) hm_each
+        e_map @ as Map(int int) foreach elif-stray end
     end
 end

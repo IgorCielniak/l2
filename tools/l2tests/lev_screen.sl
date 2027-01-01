@@ -17,7 +17,7 @@ global g_lev_vt
 [*, cmd:ptr, rows:int | cols:int] -> [*]
 word screen-start
     let cmd rows cols in
-        cmd rows cols pty_spawn g_lev_fd! g_lev_pid!
+        cmd rows cols pty_spawn 0 assert= g_lev_fd! g_lev_pid!
         rows cols vt_new g_lev_vt!
     end
 end
@@ -38,7 +38,7 @@ end
 # What it wrote within that time drawn (0: nothing).
 [* | ms:int] -> [* | n:int]
 word lev-take
-    g_lev_fd @ POLLIN rot wait_fd 0 <= if 0 ret end
+    g_lev_fd @ POLLIN rot wait_fd ignore not if 0 ret end
     65536 halloc
     let buf in
         g_lev_fd @ buf 65536 syscall.read
@@ -72,7 +72,7 @@ word wait-screen
                 monotonic_ns dl > if break end
                 1000 lev-take 0 == if
                     # (it ended)
-                    g_lev_fd @ POLLIN 0 wait_fd 0 > if break end
+                    g_lev_fd @ POLLIN 0 wait_fd ignore if break end
                 end
             again
         end
@@ -100,7 +100,7 @@ end
 # may write nothing for long and still have keys to do).
 [*] -> [* | bool]
 word lev-at-work?
-    "/proc/" g_lev_pid @ int>s str_cat "/stat" str_cat file_read not if str_free 0 ret end
+    "/proc/" g_lev_pid @ int>s str_cat "/stat" str_cat file_read if str_free 0 ret end
     let a n in
         # PID (NAME) STATE ...
         a n 41 last_index_of_byte 2 + a + u8@ dup 82 == swap 68 == or

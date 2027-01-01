@@ -103,7 +103,7 @@ word main go 0 end
         end
     end
     # (mem.sl's __oom_data runs once, at its import)
-    err profile-calls "go=1\nmem.sl:__oom_data=1\nsq=4\ntwice=2\n" assert-str=
+    err profile-calls "?ret=1\ngo=1\nmem.sl:__oom_data=1\nsq=4\ntwice=2\n" assert-str=
 end
 
 # Builds the source (-o x -v 1, the build directory t); it must succeed:
@@ -146,7 +146,7 @@ test-each "a body read later has its definition's rules, hooks and packs"
         "tests/ct/ct_rules_of_definition.sl" root-path " --no-cache -o rules " str_cat f fn str_cat comp
         rc 0 assert=
         f fn "--script" streq if out else "rules" exe-out end
-        "tests/ct/ct_rules_of_definition.expected" root-path file_read assert-true assert-str=
+        "tests/ct/ct_rules_of_definition.expected" root-path file_read 0 assert= assert-str=
     end
 end
 

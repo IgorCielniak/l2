@@ -8,7 +8,7 @@
 #   word spin ... end no-alloc never syscall     # several on one word
 #   no-alloc inline word gain ... end            # or in front
 #
-#   trust da_each no-alloc                       # da_each keeps it: my word
+#   trust da_map no-alloc                        # da_map keeps it: my word
 #   trust sin no-alloc never syscall             # a C function too
 #
 # A promise holds for the word and everything it calls, at any depth.  A
@@ -34,7 +34,7 @@
 # (promise-unproved), which names the words.  `trust NAME PROMISE ...`, a line
 # outside the words, is the author's word that NAME keeps the promises: NAME
 # is not looked into.  An address (`&f`, a quotation) counts as a call where
-# it is taken, so a trusted da_each does not hide what it is given.
+# it is taken, so a trusted da_map does not hide what it is given.
 #
 # See docs/reference/modifiers.md, "Promises: never.sl".
 

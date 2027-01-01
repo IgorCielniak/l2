@@ -11,6 +11,7 @@ import core/io.sl
 import fs.sl
 import process.sl
 import evloop.sl
+import except.sl
 import dyn_arr.sl
 import loop.sl
 import server.sl
@@ -167,11 +168,11 @@ end
 [*, g:Given | command:str] -> [*]
 word run-alone
     let g:Given command:str in
-        ev_new let loop in
+        ev_new ?fail "no event loop" let loop in
             loop mux_new let m:Mux in
                 m mux_commands m mux_scripts_on
                 m g configured
-                monotonic_ns 2000000000 + let until in while m mux_scripts_busy? monotonic_ns until < and do loop m mux_turn dup 0 < if drop 50 end 50 min ev_run_once drop end end
+                monotonic_ns 2000000000 + let until in while m mux_scripts_busy? monotonic_ns until < and do loop m mux_turn dup 0 < if drop 50 end 50 min ev_run_once ignore drop end end
                 m 24 80 "TERM" getenv drop "COLORTERM" getenv drop mux_term_colors "terminal" mux_client_new let c_:MuxClient in
                     c_ 0 mux_tty_open not if "needs a terminal" wrong end
                     getcwd let cwd:str in
@@ -182,14 +183,14 @@ word run-alone
                         cwd str_free
                     end
                     c_ mux_fit
-                    loop SIGWINCH q( c_ | drop c_ as MuxClient mux_tty_size ) ev_signal drop
-                    loop SIGTERM q( c_ | drop c_ as MuxClient "ended by a signal" mux_client_leave ) ev_signal drop
-                    loop SIGHUP q( c_ | drop c_ as MuxClient "the terminal is gone" mux_client_leave ) ev_signal drop
+                    loop SIGWINCH q( c_ | drop c_ as MuxClient mux_tty_size ) ev_signal ignore drop
+                    loop SIGTERM q( c_ | drop c_ as MuxClient "ended by a signal" mux_client_leave ) ev_signal ignore drop
+                    loop SIGHUP q( c_ | drop c_ as MuxClient "the terminal is gone" mux_client_leave ) ev_signal ignore drop
                     c_ mux_tty_on
                     begin
                         m mux_turn let wait in
                             c_.left@ nip m.stop@ or if break end
-                            loop wait ev_run_once drop
+                            loop wait ev_run_once ignore drop
                         end
                     again
                     c_ mux_tty_off
@@ -239,9 +240,9 @@ word run-server
         g socket-path let path:str in
             # (twice: a server that was about to end takes nothing any more)
             2 for
-                path words starts? g config-path mux_connect let sock in
-                    sock 0 < if
-                        sock ENOENT neg == sock ECONNREFUSED neg == or if "no server is running on " path str_cat else path ": " str_cat sock as int strerror str_cat end
+                path words starts? g config-path mux_connect let sock err in
+                    err if
+                        err ENOENT neg == err ECONNREFUSED neg == or if "no server is running on " path str_cat else path ": " str_cat err strerror str_cat end
                         let why:str in "l2 mux: " ewrite_buf why eputs end
                         1 ret
                     end
@@ -250,7 +251,7 @@ word run-server
                         sock close ignore
                         code 3 == if
                             "[the server is gone, and all that ran in it]" puts
-                            path ".log" str_cat let log:str in log file_size 0 > if "what it said last is in " write_buf log puts end end
+                            path ".log" str_cat let log:str in log file_size ignore 0 > if "what it said last is in " write_buf log puts end end
                             1 ret
                         end
                         code 2 != if code ret end

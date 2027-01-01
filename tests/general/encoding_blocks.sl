@@ -216,8 +216,8 @@ end
 
 word main
     AREA 3 * alloc
-    dup AREA munmap drop
-    dup AREA 2 * + AREA munmap drop
+    dup AREA munmap ignore
+    dup AREA 2 * + AREA munmap ignore
     AREA + area!
     77 seed!
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_" drop DIGITS!
@@ -230,6 +230,6 @@ word main
         area @ AREA + 39 - 39 decoders
     end
     bad @ 0 == if "ok" puts end
-    area @ AREA munmap drop
+    area @ AREA munmap ignore
     0
 end

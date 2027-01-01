@@ -11,12 +11,16 @@ import lang/quot.sl
 import taskgroup.sl
 import async_uring.sl
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 global got              # bytes the reader took
 global sent             # bytes given to y (a writer may be given up first)
 
 # Two connected non-blocking sockets.
 [*] -> [*, a:Fd | b:Fd]
-word pair 1 socketpair dup set_nonblocking drop over set_nonblocking drop end
+word pair 1 socketpair ignore dup set_nonblocking ignore over set_nonblocking ignore end
 
 # n bytes at once, by no task's operation.
 [*, fd:Fd | n:int] -> [*]
@@ -25,7 +29,7 @@ word send
 end
 
 [*, Fd | b:ptr] -> [*]
-word read_some 32 async_read dup 0 > if got+! else drop end end
+word read_some 32 async_read either dup 0 > if got+! else drop end end
 
 # How many bytes are still in the socket.
 [*, Fd | b:ptr] -> [* | n:int]
@@ -63,7 +67,7 @@ word main
     q( let x y b in
         pair let p r in
             task-group
-                q( p b | p b 32 + 1 async_read ignore task_group_current task_group_cancel ) task_start
+                q( p b | p b 32 + 1 async_read ignore drop task_group_current task_group_cancel ) task_start
                 q( r y | 3 for yield end r 1 send y 10 send -1 sent+! ) task_start
                 x b read_some
             end

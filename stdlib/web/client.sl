@@ -219,9 +219,8 @@ word http_response_head
     end
 end
 
-# Writes the buffer's contents to fd and frees the buffer; the bytes
-# written, or a negative errno.
-[*, fd:Fd | own sb:ptr] -> [* | written:int|Errno]
+# Writes the buffer's contents to fd and frees the buffer.
+[*, fd:Fd | own sb:ptr] -> [* | err:Err]
 word http_send
     dup strbuf_str
     let fd sb addr len in
@@ -243,9 +242,8 @@ word http_build_response
     end
 end
 
-# Writes a whole response (see http_build_response); the bytes written, or
-# a negative errno.
-[*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:bool] -> [* | written:int|Errno]
+# Writes a whole response (see http_build_response).
+[*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:bool] -> [* | err:Err]
 word http_respond
     http_build_response http_send
 end
@@ -460,16 +458,16 @@ word http_resp_free
     hfree
 end
 
-# A response from the bytes read (which it takes over), or -71 (EPROTO,
-# the bytes freed) when they do not start with a status line.
-[*, addr:ptr | len:int] -> [* | resp:any]
+# A response from the bytes read (which it takes over).  The error is -EPROTO
+# (the bytes freed) when they do not start with a status line.
+[*, addr:ptr | len:int] -> [*, resp:ptr|0 | err:Err]
 word __http_parse_resp
     let a n in
-        n 12 < if a n str_free -71 ret end
-        a "HTTP/" drop 5 memeq not if a n str_free -71 ret end
+        n 12 < if a n str_free -71 fail-ret end
+        a "HTTP/" drop 5 memeq not if a n str_free -71 fail-ret end
         a n 32 index_of_byte
-        dup 0 < over 4 + n > or if drop a n str_free -71 ret end
-        a + 1 + 3 parse_int not over 100 < or over 999 > or if drop a n str_free -71 ret end
+        dup 0 < over 4 + n > or if drop a n str_free -71 fail-ret end
+        a + 1 + 3 parse_int not over 100 < or over 999 > or if drop a n str_free -71 fail-ret end
         64 halloc dup 64 memzero
         let st resp in
             resp a ! resp 8 + n ! resp 16 + st !
@@ -490,7 +488,7 @@ word __http_parse_resp
                     end
                 end
             end
-            resp
+            resp 0
         end
     end
 end
@@ -526,63 +524,56 @@ word _http_request_text
 end
 
 # A connection to the URL's host, each receive and send of which may take
-# ms: the socket, or a negative error as http_fetch's.
-[*, url:ptr | ms:int] -> [* | fd:int]
+# ms.
+[*, url:ptr | ms:int] -> [*, fd:Fd | err:Err]
 word _http_dial
-    SOCKADDR_SIZE alloc let url ms sa in
-        url url_host url url_port sa dns_resolve_sa
-        dup 1 != if
-            dup 0 == if drop DNS_E_NAME end
-        else
-            drop sa tcp_connect_sa
-            # (without the limit, a refused option: it only waits longer)
-            dup 0 >= if dup as Fd ms sock_set_timeout ignore end
-        end
-        sa SOCKADDR_SIZE free
+    SOCKADDR_SIZE halloc let url ms sa in
+        defer sa hfree end
+        url url_host url url_port sa dns_resolve_sa ?ret
+        not if DNS_E_NAME fail-ret end
+        sa tcp_connect_sa ?ret
+        # (without the limit, a refused option: it only waits longer)
+        dup ms sock_set_timeout ignore 0
     end
 end
 
 # The response from all the bytes that came (freed) and how reading them ended.
-[*, own a:ptr, n:int | res:int] -> [* | resp:any]
+[*, own a:ptr, n:int | err:Err] -> [*, own resp:ptr|0 | err:Err]
 word _http_response
-    let ra rn res in
-        res 0 < rn 0 == and if ra rn str_free res ret end
+    let ra rn err in
+        rn 0 == if ra rn str_free err dup if fail-ret end drop -71 fail-ret end
         ra rn __http_parse_resp
     end
 end
 
 # Sends a request (the body, when there is one, with its Content-Length)
 # to an http:// URL and reads the whole response: a new resp (free it with
-# http_resp_free), or a negative error: an errno (-22 for a URL that is not
-# one, -93 for one that is not http://, -71 for a reply that is not
-# HTTP), or one of dns.sl's DNS_E_ errors.  (web/client_tls.sl's https_ask takes
+# http_resp_free).  The errors: -EINVAL for a URL that is not one,
+# -EPROTONOSUPPORT for one that is not http://, -EPROTO for a reply that is
+# not HTTP, and dns.sl's DNS_E_ ones.  (web/client_tls.sl's https_ask takes
 # https:// too, and headers.)
-[*, method_addr:ptr, method_len:int, url_addr:ptr, url_len:int, body_addr:ptr | body_len:int] -> [* | own resp:any]
+[*, method_addr:ptr, method_len:int, url_addr:ptr, url_len:int, body_addr:ptr | body_len:int] -> [*, own resp:ptr|0 | err:Err]
 word http_fetch
     let m mn u un b bn in
-        u un url_parse dup 0 == if drop -22 ret end
+        u un url_parse dup 0 == if -22 fail-ret end
         let url in
             defer url url_free end
-            url url_scheme "http" streq_ci url url_host nip 0 > and not if -93 ret end
-            url HTTP_TIMEOUT_MS _http_dial as Fd let fd:Fd in
-                fd as int 0 < if fd as int ret end
+            url url_scheme "http" streq_ci url url_host nip 0 > and not if -93 fail-ret end
+            url HTTP_TIMEOUT_MS _http_dial ?ret let fd in
+                defer fd close ignore end
                 m mn url "" b bn _http_request_text let sb in
                     fd sb strbuf_str sock_send_all
                     sb strbuf_free
-                    dup 0 < if fd close ignore ret end
-                    drop
+                    ?ret
                 end
-                fd fd_read_all
-                fd close ignore
-                _http_response
+                fd fd_read_all _http_response
             end
         end
     end
 end
-must-use
 
 # http_fetch with GET and no body.
-[*, url_addr:ptr | url_len:int] -> [* | own resp:any]
+[*, url_addr:ptr | url_len:int] -> [*, own resp:ptr|0 | err:Err]
 word http_get
     "GET" 2swap 0 0 http_fetch
 end

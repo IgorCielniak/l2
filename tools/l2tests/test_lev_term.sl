@@ -26,7 +26,7 @@ test "a fault and a runaway script are stopped, and lev goes on"
     "t.txt" 20 60 lev-start "t.txt" wait-screen
     ":l2 0 @\r" keys "script: it faulted: SIGSEGV" wait-screen
     # (Ctrl-C is a key until the script runs: sent when its file is there)
-    ":l2 \"runs\" \"\" file_write drop begin again\r" keys "runs" wait-file
+    ":l2 \"runs\" \"\" file_write ignore begin again\r" keys "runs" wait-file
     "^C" ctl keys "stopped (Ctrl-C)" wait-screen
     "ihi\e:wq\r" keys
     lev-end 0 assert= str_free
@@ -65,7 +65,7 @@ test "a crash, a hangup while a script runs without end: the changes are kept"
     "rm -r state" sh
     "t.txt" 20 60 lev-start "hi" wait-screen
     "ohi\e" keys "2 hi" wait-screen
-    ":l2 \"runs\" \"\" file_write drop begin again\r" keys "runs" wait-file
+    ":l2 \"runs\" \"\" file_write ignore begin again\r" keys "runs" wait-file
     g_lev_pid @ SIGHUP kill 0 assert=
     lev-end drop "\e[?1049l" assert-contains
     recovered "/t.txt\nhi\nhi\n" assert-ends-with
@@ -86,7 +86,7 @@ echo start ${1##*/} | sed 's/lev-[0-9]*/lev/' >> log
 [ $slow ] && exec sleep 1000
 echo '{\"severity\":\"warning\",\"code\":\"\",\"message\":\"quick\",\"path\":\"'$1'\",\"line\":1,\"column\":1,\"length\":1,\"notes\":[],\"helps\":[],\"fixes\":[]}'
 echo done >> log
-" write-scratch 0x1ed chmod drop
+" write-scratch 0x1ed chmod ignore
     "a.sl" "word main 0 end\n" write-scratch 2drop
     "b.sl" "word main 0 end\n" write-scratch 2drop
     "a.sl --compiler ./cc" 20 60 lev-start "a.sl" wait-screen

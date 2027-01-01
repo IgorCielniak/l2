@@ -266,7 +266,7 @@ word __file_weight
     let p:str in
         __extra @ p smap_find if ret end drop
         __extra @ p 0 smap_set __extra!
-        p file_read not if 2drop 0 ret end
+        p file_read if 2drop 0 ret end
         let t:str in
             # (what it imports is named from its own folder)
             __w_dir @ __w_dirn @ p path_dir __w_dirn! __w_dir!
@@ -358,14 +358,14 @@ word __start
             i t.at! s t.text! -1 t.holds!
             __r @ let r:Reducer in
                 1 r.runs+!
-                fork let pid in
+                fork let pid err in
+                    err if "l2 reduce: cannot start a process\n" ewrite_buf 2 exit end
                     pid 0 == if
                         0 0 syscall.setpgid ignore
                         # (it goes when this program does, and a Ctrl-C is this one's affair)
                         1 9 0 0 0 syscall.prctl ignore
                         s r.still@ qcall if 0 else 1 end exit
                     end
-                    pid 0 < if "l2 reduce: cannot start a process\n" ewrite_buf 2 exit end
                     pid pid syscall.setpgid ignore
                     pid t.pid!
                 end
@@ -378,7 +378,7 @@ end
 [* | t:__Try] -> [*]
 word __drop_try
     let t:__Try in
-        t.pid@ if t.pid@ 9 kill_tree ignore t.pid@ 9 kill ignore t.pid@ 0 waitpid ignore ignore end
+        t.pid@ if t.pid@ 9 kill_tree ignore t.pid@ 9 kill ignore t.pid@ 0 waitpid ignore 2drop end
         t.text@ str_free t hfree
     end
 end
@@ -397,9 +397,9 @@ word __look
                 l da_len for i in
                     l i da_get let t:__Try in
                         t.pid@ if
-                            t.pid@ 1 waitpid let got status in
-                                got 0 != if
-                                    0 t.pid! got 0 > status 0 == and t.holds! 1 done!
+                            t.pid@ 1 waitpid let got status err in
+                                err got or if
+                                    0 t.pid! err 0 == status 0 == and t.holds! 1 done!
                                 end
                             end
                         end
@@ -668,6 +668,8 @@ word __token_effect
             a n _ll_number? if d 0 1 __cells ret end
             a n __name_find dup if d 0 rot __cells ret end drop
             a n is? ["ret" | "break" | "continue"] if 1 d.leaves! d 0 0 __cells ret end
+                        a n "fail-ret" streq if 1 d.leaves! d 1 -1 __cells ret end
+                        a n "?ret" streq if d 1 -1 __cells ret end
             a u8@ '&' == n 1 > and if d 0 1 __cells ret end
             a n + 1 - u8@ '!' == if
                 a n 1 - __name_find dup if d swap dup 0 swap - __cells ret end drop
@@ -803,10 +805,15 @@ end
 # The names from the token to `in`, in scope from here on.
 [*] -> [* | cells:any]
 word __names_header
-    0 let cells in
+    0 0 let cells fields in
         while __at @ __end @ < do
             "in" __take if break end
-            0 __at @ _ll_tok_kind LK_WORD == if
+            # (a struct's fields take one cell, its address)
+            __at @ __tk "{" streq if 1 fields! 1 cells+! end
+            __at @ __tk "}" streq if 0 fields! end
+            fields if
+                __at @ __tk _ll_names_local? if __at @ __tk 1 __name_push end
+            elif 0 __at @ _ll_tok_kind LK_WORD == and-if __at @ __tk _ll_names_local? end if
                 __at @ __tk let a n in
                     a n ':' index_of_byte let c in
                         c 0 < if a n 1 __name_push cells 1 +
@@ -947,7 +954,7 @@ word __node
                 elif a n "as" streq if
                     1 __at+! d 0 0 __cells
                 elif a n "?fail" streq if
-                    __at @ 1 + __end @ min __at! d 1 0 __cells
+                    __at @ 1 + __end @ min __at! d 1 -1 __cells
                 else d __token_effect end
                 __names @ up da_truncate __names!
             end
@@ -1244,7 +1251,7 @@ word __local_text
     let sb p:str seen in
         seen p strlist_contains? if sb seen ret end
         seen p str_copy strlist_push seen!
-        p file_read not if 2drop sb seen ret end
+        p file_read if 2drop sb seen ret end
         let t:str in
             t lines let l in
                 l strlist_len for i in
@@ -1327,7 +1334,7 @@ word __p_imports
         i __import_at? if
             ll_root @ ll_root_n @ "stdlib" path_join let root:str in
             i 1 + __tk root 2swap path_from let f:str in
-                f file_read if
+                f file_read 0 == if
                     __own lines let l in
                         l strlist_len for k in
                             l k strlist_get split_ws let ws in
@@ -1369,7 +1376,7 @@ word __loop_ends?
                         p.cond_to@ a > b p.cond_from@ > and if 1 ret end
                         b a - for k in
                             a k + __tk let s n in
-                                "break ret ?ret ?fail exit throw end again else elif do" s n _ll_word_in? if
+                                "break ret fail-ret ?ret ?fail exit throw end again else elif do" s n _ll_word_in? if
                                     # (of blocks that go whole these do not matter)
                                     s n is? ["end" | "else" | "elif" | "do" | "again"] not if 1 ret end
                                 end
@@ -1687,7 +1694,7 @@ word __p_calls
                             calls 1 == d 2 ll_def LD_WORD == and if
                                 d ll_body let from to in
                                     0 let rets in
-                                        to from - for k in from k + "ret" __word? from k + "?ret" __word? or if 1 rets! end end
+                                        to from - for k in from k + "ret" __word? from k + "?ret" __word? from k + "fail-ret" __word? or or if 1 rets! end end
                                         rets not from to < and if
                                             0 _ll_ftoks from 0 ll_tok 0 _ll_ftoks to 1 - 1 ll_tok let s e in
                                                 8 da_new at at 1 + __base @ s + e s - __edit a b __edit_out __change
@@ -1999,7 +2006,7 @@ word __p_names
             i "let" __word? if
                 i 1 + let j in
                     while j n < and-if j "in" __word? not end do
-                        0 j _ll_tok_kind LK_WORD == if names j __tk ':' _ll_cut __add_name names! end
+                        0 j _ll_tok_kind LK_WORD == and-if j __tk _ll_names_local? end if names j __tk ':' _ll_cut __add_name names! end
                         1 j+!
                     end
                 end

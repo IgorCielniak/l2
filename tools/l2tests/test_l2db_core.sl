@@ -163,7 +163,7 @@ word bad
         0
     end
 end
-word main &bad 1 thread_spawn &bad 2 thread_spawn &bad 3 thread_spawn 2drop g_up 1 atomic_add drop thread_join end
+word main &bad 1 thread_spawn ignore &bad 2 thread_spawn ignore &bad 3 thread_spawn ignore 2drop g_up 1 atomic_add drop thread_join end
 "
 
 [*, options:ptr | options_len:int] -> [*]
@@ -195,11 +195,11 @@ end
 [*, options:ptr | options_len:int] -> [*, name:ptr, len:int | made:int]
 word kernel-core
     build
-    "/proc/sys/kernel/core_pattern" file_read not if 2drop "|" end trim let a n in
+    "/proc/sys/kernel/core_pattern" file_read if 2drop "|" end trim let a n in
         n 0 == a n "|" starts_with? or a n "/" contains? or a n "%" contains? or if "" 0 ret end
         "sh" cmd_new "-c" cmd_arg "ulimit -c unlimited && exec ./p a" cmd_arg scratch cmd_cwd 60000 cmd_timeout run
         code 139 assert=
-        scratch listdir let d in
+        scratch listdir ignore let d in
             d dl_len for i in d i dl_name 2dup a n starts_with? if str_copy 1 ret end 2drop end
         end
         # (a limit that cannot be raised)

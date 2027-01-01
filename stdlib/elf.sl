@@ -122,7 +122,7 @@ end
 # The program read, or 0 when it cannot be read or is no ELF64 x86-64 file.
 [*, path:ptr | path_len:int] -> [* | own elf:ptr|0]
 word elf_open
-    file_read not if 2drop 0 ret end
+    file_read if 2drop 0 ret end
     let a n in a n elf_of a n str_free end
 end
 

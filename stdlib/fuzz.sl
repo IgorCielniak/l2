@@ -337,9 +337,9 @@ const _FZ_RET 6
 const _FZ_ALLOW 0x7fff0000
 const _FZ_TRAP 0x00030000
 
-# No system call from here on that changes anything outside the process: 0,
-# or a negative errno when the kernel has no filters.
-[*] -> [* | res:int]
+# No system call from here on that changes anything outside the process.  (The
+# error: the kernel has no filters.)
+[*] -> [* | err:Err]
 word _fz_sandbox
     1024 strbuf_new getpid let sb me in
         # (another architecture's calls: no)
@@ -366,7 +366,7 @@ word _fz_sandbox
             prog sb strbuf_len 8 / !
             prog 8 + sb strbuf_data !
             # (PR_SET_NO_NEW_PRIVS, PR_SET_SECCOMP)
-            38 1 0 0 0 syscall.prctl ?ret drop
+            38 1 0 0 0 syscall.prctl ?ret
             22 2 prog 0 0 syscall.prctl
         end
     end
@@ -495,12 +495,12 @@ ifdef __L2_CHECK_MEMORY
     let f:Fuzz w c in
         f _fz_leaked dup 0 == if ret end drop
         # (what it says the first time is enough)
-        0 2 as Fd 0 1 seek let n said in
+        0 2 as Fd 0 1 seek ignore let n said in
             3 for
                 _mc_live f w c _fz_call let before in
                     f _fz_leaked n!
-                    2 said syscall.ftruncate ignore 2 as Fd said 0 seek ignore
-                    n 0 == _mc_live before <= or if 2 0 syscall.ftruncate ignore 2 as Fd 0 0 seek ignore 0 ret end
+                    2 said syscall.ftruncate ignore 2 as Fd said 0 seek ignore drop
+                    n 0 == _mc_live before <= or if 2 0 syscall.ftruncate ignore 2 as Fd 0 0 seek ignore drop 0 ret end
                 end
             end
             n
@@ -584,7 +584,7 @@ word _fz_told
                 end
             end
             f.vs@ vals_memory? if sb "\ninputs after it: " strbuf_append f.shown_vs@ f.vs@ Vals.args@ f.vs@ vals_show drop end
-            f.out@ as Fd 0 1 seek let n in
+            f.out@ as Fd 0 1 seek ignore let n in
                 n 0 > if
                     n FUZZ_TEXT min let k in
                         k halloc let b in
@@ -595,7 +595,7 @@ word _fz_told
                         end
                     end
                     f.out@ 0 syscall.ftruncate ignore
-                    f.out@ as Fd 0 0 seek ignore
+                    f.out@ as Fd 0 0 seek ignore drop
                 end
             end
             sb strbuf_str w _fz_keep_text
@@ -637,7 +637,7 @@ ifdef __L2_CHECK_MEMORY
     let f:Fuzz c in
         f _fz_leaked let n in
             n 0 == if 0 ret end
-            2 0 syscall.ftruncate ignore 2 as Fd 0 0 seek ignore
+            2 0 syscall.ftruncate ignore 2 as Fd 0 0 seek ignore drop
             f 0 c _fz_call f _fz_leaked n >= if 0 ret end
             f 1 c _fz_call
             f 1 c _fz_leaks
@@ -655,7 +655,7 @@ word _fz_quiet_call
         f.vs@ vals_close
         k f.list! f w c _fz_call
         f.threw@ if f.err@ err_free end
-        f.out@ 0 syscall.ftruncate ignore f.out@ as Fd 0 0 seek ignore
+        f.out@ 0 syscall.ftruncate ignore f.out@ as Fd 0 0 seek ignore drop
     end
 end
 
@@ -789,7 +789,7 @@ word _fz_child
                 lim 0 ! lim 8 + 0 ! 4 lim syscall.setrlimit ignore
             end
             f.system@ not if
-                _fz_sandbox 0 < if "l2 fuzz: this kernel has no seccomp filters, so the word cannot be kept from changing files and starting programs: --allow-system runs it anyway\n" ewrite_buf FUZZ_NOTED _fz_exit end
+                _fz_sandbox if "l2 fuzz: this kernel has no seccomp filters, so the word cannot be kept from changing files and starting programs: --allow-system runs it anyway\n" ewrite_buf FUZZ_NOTED _fz_exit end
             end
             f.single@ if f f.cur@ _fz_run if FUZZ_NOTED else FUZZ_DONE end _fz_exit end
             0 _fz_grown monotonic_ns let i first t0 in
@@ -797,7 +797,7 @@ word _fz_child
                     sh.runs@ f.max_runs@ >= t0 f.until@ >= or if FUZZ_DONE _fz_exit end
                     i 255 band 255 == if
                         _fz_grown first - 131072 > if FUZZ_AGAIN _fz_exit end
-                        2 as Fd 0 1 seek 65536 > if 2 0 syscall.ftruncate ignore 2 as Fd 0 0 seek ignore end
+                        2 as Fd 0 1 seek ignore 65536 > if 2 0 syscall.ftruncate ignore 2 as Fd 0 0 seek ignore drop end
                     end
                     1 i+!
                     f _fz_next
@@ -851,10 +851,10 @@ end
 word _fz_wait
     let f:Fuzz in
         f.sh@ let sh:FuzzShared in
-            f.pid@ pidfd_open sh.runs@ sh.which@ monotonic_ns let fd runs which since in
+            f.pid@ pidfd_open ignore sh.runs@ sh.which@ monotonic_ns let fd runs which since in
                 begin
-                    f.pid@ 1 waitpid let got status in
-                        got f.pid@ == if fd 0 >= if fd close ignore end status ret end
+                    f.pid@ 1 waitpid ignore let got status in
+                        got f.pid@ == if fd if fd close ignore end status ret end
                     end
                     fd f _fz_poll
                     f _fz_progress
@@ -879,7 +879,7 @@ end
 [*, fd:Fd | f:Fuzz] -> [*]
 word _fz_poll
     let fd f:Fuzz in
-        fd 0 < if 1 sleep_ms ret end
+        fd 0 == if 1 sleep_ms ret end
         f.pollfd@ let p in
             p 0x100000000 fd bor ! 
             p 1 f.limit@ 5 / 1 max 20 min syscall.poll ignore
@@ -891,8 +891,8 @@ end
 [*, ms:int | f:Fuzz] -> [*]
 word _fz_give
     let ms f:Fuzz in
-        f.pid@ pidfd_open let fd in
-            fd 0 < if ms sleep_ms ret end
+        f.pid@ pidfd_open let fd err in
+            err if ms sleep_ms ret end
             f.pollfd@ 0x100000000 fd bor !
             f.pollfd@ 1 ms syscall.poll ignore
             fd close ignore
@@ -906,11 +906,11 @@ word _fz_start
     let f:Fuzz in
         f.sh@ let sh:FuzzShared in
             FUZZ_IDLE sh.state! 0 sh.kind! 0 sh.which! 0 sh.detail! 0 sh.sig! 0 sh.at! 0 sh.from_kill! 0 sh.sysno! 0 sh.text_len! 0 sh.text2_len!
-            f.errs@ 0 syscall.ftruncate ignore f.errs@ as Fd 0 0 seek ignore
-            f.out@ 0 >= if f.out@ 0 syscall.ftruncate ignore f.out@ as Fd 0 0 seek ignore end
-            fork let pid in
-                pid 0 == if f _fz_child end
-                pid 0 < if "l2 fuzz: fork failed\n" ewrite_buf 2 exit end
+            f.errs@ 0 syscall.ftruncate ignore f.errs@ as Fd 0 0 seek ignore drop
+            f.out@ 0 >= if f.out@ 0 syscall.ftruncate ignore f.out@ as Fd 0 0 seek ignore drop end
+            fork let pid err in
+                err 0 == pid 0 == and if f _fz_child end
+                err if "l2 fuzz: fork failed\n" ewrite_buf 2 exit end
                 pid f.pid!
                 f _fz_wait
             end
@@ -1139,7 +1139,7 @@ word _fz_test_path
                 begin
                     sb base strbuf_truncate k 1 > if "_" strbuf_append k strbuf_append_int end ".sl" strbuf_append drop
                     f.save@ f.save_len@ sb strbuf_str path_join
-                    2dup file_size 0 < if ret end
+                    2dup exists? not if ret end
                     2drop 1 k+!
                 again
             end
@@ -1553,7 +1553,7 @@ word fuzz_main
             "l2fuzz\0" drop 0 syscall.memfd_create f.errs!
             f.same@ if "l2fuzz\0" drop 0 syscall.memfd_create else -1 end f.out!
             f.same@ if _fs_all @ _fz_shared _fs_keep end
-            "/dev/null" 2 0 open_file as int f.null!
+            "/dev/null" 2 0 open_file ?fail "no /dev/null" as int f.null!
             2 as Fd isatty f.tty!
             monotonic_ns let t0 in
                 t0 f.shown! t0 f.seconds@ 1000000000 * + f.until!
@@ -1600,12 +1600,12 @@ end
 [*, law:str, place:str | fn:ptr] -> [*]
 word fuzz_law
     "l2fuzz\0" drop 0 syscall.memfd_create let a n p pn fn out in
-        fork let pid in
+        fork ?fail "cannot start a process for a law" let pid in
             pid 0 == if
                 out 1 syscall.dup2 ignore
                 _fz_laws_map @ _fz_laws_len @ fuzz_start fn call fuzz_main exit
             end
-            pid 0 waitpid let got status in
+            pid 0 waitpid ignore let got status in
                 FUZZ_TEXT 4 * halloc let b in
                     out b FUZZ_TEXT 4 * 0 syscall.pread64 0 max let k in
                         status wifexited if status wexitstatus else 2 end 0 == if

@@ -84,15 +84,15 @@ word contents-id
         store_dirn @ 0 == if id idn ret end
         store_dir @ store_dirn @ "/.nasm-" str_cat id idn 80 alloc sha256_hex str_cat
         let f fn in
-            f fn file_read if dup 64 == if ret end end 2drop
-            p pn file_read not if 2drop id idn ret end
+            f fn file_read ignore dup 64 == if ret end 2drop
+            p pn file_read if 2drop id idn ret end
             80 alloc sha256_hex
             let h hn in
-                store_dir @ store_dirn @ mkdir_p drop
+                store_dir @ store_dirn @ mkdir_p ignore
                 f fn "." str_cat getpid as int int>str str_cat
                 let t tn in
-                    t tn h hn file_write 0 < if t tn unlink ignore
-                    elif t tn f fn rename 0 < if t tn unlink ignore end
+                    t tn h hn file_write if t tn unlink ignore
+                    elif t tn f fn rename if t tn unlink ignore end
                 end
                 h hn
             end
@@ -237,9 +237,9 @@ end
 word write-sparse
     let p pn h hn d n in
         p pn O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 438 open_file
-        let fd in
-            fd 0 < if 0 ret end
-            hn if fd h hn write_all 0 < if fd close ignore 0 ret end end
+        let fd err in
+            err if 0 ret end
+            hn if fd h hn write_all if fd close ignore 0 ret end end
             0
             let i in
                 while i n < do
@@ -249,7 +249,7 @@ word write-sparse
                         d i + k zeros? if
                             fd k 1 syscall.lseek drop
                         else
-                            fd d i + k write_all 0 < if fd close ignore 0 ret end
+                            fd d i + k write_all if fd close ignore 0 ret end
                         end
                         k i+!
                     end
@@ -264,7 +264,7 @@ end
 # Writes the output from the entry, when there is a right one.
 [*] -> [* | bool]
 word hit
-    entry @ entry_n @ file_read not if 2drop 0 ret end
+    entry @ entry_n @ file_read if 2drop 0 ret end
     let a n in
         n HEAD < if 0 ret end
         a @ MAGIC != a 8 + @ n HEAD - != or if 0 ret end
@@ -278,12 +278,12 @@ end
 # Keeps the output as the entry; when that cannot be done, nothing is kept.
 [*] -> [*]
 word store
-    output @ output_n @ file_read not if 2drop ret end
+    output @ output_n @ file_read if 2drop ret end
     HEAD alloc entry @ entry_n @ "." str_cat getpid as int int>str str_cat
     let d n h t tn in
         h MAGIC ! h 8 + n ! h 16 + d n crc32c !
         t tn h HEAD d n write-sparse if
-            t tn entry @ entry_n @ rename 0 < if t tn unlink ignore end
+            t tn entry @ entry_n @ rename if t tn unlink ignore end
         else
             t tn unlink ignore
         end
@@ -300,9 +300,7 @@ word trim-store
     256 alloc 64 da_new 0
     "L2_NASM_CACHE_MB" getenv if parse_int not if drop 256 end else 2drop 256 end 1048576 *
     let d dn st files total_ limit in
-        d dn listdir
-        dup 0 < if drop ret end
-        let dl in
+        d dn listdir ignore let dl in
             dl dl_len for j in
                 j d dn dl 3 pick dl_name path_join rot drop
                 let p pn in
@@ -345,7 +343,7 @@ word main
         VERSION keyed
         real @ real_n @ keyed nasms @ strbuf_str keyed
         read-args not if run-real end
-        source @ source_n @ file_read not if 2drop run-real end
+        source @ source_n @ file_read if 2drop run-real end
         let t tn in
             t tn reads-more? if run-real end
             format @ format_n @ "bin" streq not if source @ source_n @ keyed end
@@ -362,7 +360,7 @@ word main
                 oa on write_buf ea en ewrite_buf
                 code 0 < if "cannot run nasm" fail end
                 code on or en or if code ret end
-                dir dirn mkdir_p drop
+                dir dirn mkdir_p ignore
                 store
                 "L2_NASM_CACHE_TRIM" getenv nip nip
                 hash hashn 2 - + 2 "00" streq or hash hashn 2 - + 2 "40" streq or

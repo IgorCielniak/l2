@@ -353,12 +353,12 @@ end
 [*, path:ptr | len:int] -> [* | ok:bool]
 word core-read
     let a n in
-        a n O_RDONLY 0 open_file let fd in
-            fd 0 < if "cannot read " put a n put ": " put fd strerror say 0 ret end
-            a n file_size let size in
-                size 64 < if fd close ignore a n put size 0 <= if " is empty: the core file was not written (ulimit -c, or a full disk)" else " is not a core file" end say 0 ret end
+        a n O_RDONLY 0 open_file let fd err in
+            err if "cannot read " put a n put ": " put err strerror say 0 ret end
+            a n file_size ignore let size in
+                size 64 < if fd close ignore a n put size 0 == if " is empty: the core file was not written (ulimit -c, or a full disk)" else " is not a core file" end say 0 ret end
                 0 size 1 2 fd 0 syscall.mmap fd close ignore
-                dup 0 < over -4096 > and if "cannot map " put a n put ": " put strerror say 0 ret end
+                dup 0 < over -4096 > and if "cannot map " put a n put ": " put as Err strerror say 0 ret end
                 g_core! size g_core_n!
             end
         end
@@ -550,8 +550,8 @@ word core-open
         "Core file of process " put g_pid @ say-int
         g_core_ps @ if ": " put g_core_ps @ 56 + 80 0 index_of_byte dup 0 < if drop 80 end g_core_ps @ 56 + swap trim put end
         thr-count 1 > if " (" put thr-count say-int " threads)" put end "" say
-        a n file_mtime_ns let made in
-            pa pn file_mtime_ns made > g_elf @ core-build-id 1 != and if pa pn put " was built again since: if it changed, what follows is wrong" say
+        a n file_mtime_ns ignore let made in
+            pa pn file_mtime_ns ignore made > g_elf @ core-build-id 1 != and if pa pn put " was built again since: if it changed, what follows is wrong" say
             else made said-sources end
         end
         g_core_threads @ 0 da_get 12 + u16@ dup g_sig! core-why
@@ -574,7 +574,7 @@ end
 [*] -> [*, addr:ptr | len:int]
 word core-help
     512 strbuf_new "core FILE [PROGRAM]: a program that crashed, from its core file.\n" strbuf_append
-    "/proc/sys/kernel/core_pattern" file_read not if 2drop "core" end trim let pa pn in
+    "/proc/sys/kernel/core_pattern" file_read if 2drop "core" end trim let pa pn in
         pa pn "|" starts_with? if
             pa pn "systemd-coredump" contains? if
                 "Here systemd keeps them: `coredumpctl list`, then `coredumpctl dump PID -o core`.\n" strbuf_append
@@ -650,10 +650,10 @@ word gc-process
     PRPSINFO_SIZE alloc let b in
         b PRPSINFO_SIZE memzero
         b 24 + g_pid @ u32!
-        g_pid @ "cmdline" proc-path file_read not if 2drop "" end let a n in
+        g_pid @ "cmdline" proc-path file_read if 2drop "" end let a n in
             n 0 max 79 min for i in a i + u8@ dup 0 == if drop 32 end b 56 + i + swap u8! end
         end
-        g_pid @ "comm" proc-path file_read not if 2drop "" end trim let a n in b 40 + a n 15 min memcpy 2drop end
+        g_pid @ "comm" proc-path file_read if 2drop "" end trim let a n in b 40 + a n 15 min memcpy 2drop end
         NOTE_PRPSINFO b PRPSINFO_SIZE gc-note
         b PRPSINFO_SIZE free
     end
@@ -664,7 +664,7 @@ word gc-process
             b 128 free
         end
     end
-    g_pid @ "auxv" proc-path file_read if NOTE_AUXV -rot gc-note else 2drop end
+    g_pid @ "auxv" proc-path file_read if 2drop else NOTE_AUXV -rot gc-note end
 end
 
 # A line of /proc/PID/maps taken into g_gc_maps, and the file mapped there
@@ -704,7 +704,7 @@ end
 [*] -> [*]
 word gc-memory
     64 strbuf_new 256 strbuf_new 0 let ranges names count in
-        g_pid @ "maps" proc-path file_read not if 2drop "" end 2dup lines let ma mn ls in
+        g_pid @ "maps" proc-path file_read if 2drop "" end 2dup lines let ma mn ls in
             ls strlist_len for i in
                 ls i strlist_get 2dup let la ln in
                     gc-map if
@@ -758,7 +758,7 @@ word gc-headers
                 end
             end
             sb g_gc_notes @ strbuf_str strbuf_append sb!
-            fd at syscall.ftruncate 0 == and-if fd sb strbuf_str write_all sb strbuf_len == end
+            fd at syscall.ftruncate 0 == and-if fd sb strbuf_str write_all 0 == end
             sb strbuf_free
         end
     end
@@ -838,7 +838,7 @@ end
 [*, addr:ptr, n:int, fd:Fd | mem:Fd] -> [*]
 word gc-write
     let a n fd mem in
-        g_pid @ "pagemap" proc-path O_RDONLY 0 open_file GC_BUF 4096 + alloc g_gc_buf!
+        g_pid @ "pagemap" proc-path O_RDONLY 0 open_file if drop -1 as Fd end GC_BUF 4096 + alloc g_gc_buf!
         let map in
             fd gc-headers let ok in
                 0 g_gc_maps @ da_len 5 / for k in
@@ -861,8 +861,8 @@ word cmd-gcore
     trim dup 0 == if 2drop "core." g_pid @ int>str str_cat end
     let a n in
         # (the program first: a core file without its memory is none, and a file that is there stays)
-        g_pid @ "mem" proc-path O_RDONLY 0 open_file let mem in
-            mem 0 < if "cannot write " put a n put ": the program's memory cannot be read: " put mem strerror say ret end
+        g_pid @ "mem" proc-path O_RDONLY 0 open_file let mem err in
+            err if "cannot write " put a n put ": the program's memory cannot be read: " put err strerror say ret end
             1024 strbuf_new g_gc_notes! 64 da_new g_gc_maps!
             # (first the thread looked at: the one it is about)
             g_tid @ thr-find gc-thread
@@ -871,8 +871,8 @@ word cmd-gcore
             g_gc_maps @ da_len 0 == if
                 "cannot write " put a n put ": where the program has memory (/proc/PID/maps) cannot be read" say
             else
-                a n O_RDWR O_CREAT bor O_TRUNC bor 384 open_file let fd in
-                    fd 0 < if "cannot write " put a n put ": " put fd strerror say
+                a n O_RDWR O_CREAT bor O_TRUNC bor 384 open_file let fd err in
+                    err if "cannot write " put a n put ": " put err strerror say
                     else a n fd mem gc-write fd close ignore end
                 end
             end

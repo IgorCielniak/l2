@@ -172,8 +172,7 @@ end
 [*, dir:str | t:Tree] -> [*]
 word measure
     let dir:str t:Tree in
-        dir listdir let dl in
-            dl 0 < if ret end
+        dir listdir ignore let dl in
             dl dl_len for i in
                 dir dl i dl_name path_join let p:str in
                     p lstat if
@@ -234,7 +233,7 @@ end
 [*, tree:str | key:str] -> [* | value:str]
 word record-of
     let tree:str key:str in
-        tree "INSTALL" path_join file_read not if 2drop "" ret end
+        tree "INSTALL" path_join file_read if 2drop "" ret end
         lines let l in
             l strlist_len for i in
                 l i strlist_get let line:str in
@@ -251,18 +250,17 @@ word record root 2swap record-of end
 
 # Of an installation; "" for a tree that is none.
 [* | tree:str] -> [* | commit:str]
-word commit-of "COMMIT" path_join file_read if trim else 2drop "" end end
+word commit-of "COMMIT" path_join file_read if 2drop "" else trim end end
 
 # Whether a source of the compiler (selfhost/*.sl) is newer than the file.
 [* | built:str] -> [* | bool]
 word newer-source?
-    file_mtime "selfhost" in-root 2dup listdir let built dir:str dl in
+    file_mtime ignore "selfhost" in-root 2dup listdir ignore let built dir:str dl in
         defer dir str_free end
-        dl 0 < if 0 ret end
         0
         dl dl_len for i in
             dl i dl_name ".sl" ends_with? and-if
-                dir dl i dl_name path_join let file:str in file file_mtime built > file str_free end
+                dir dl i dl_name path_join let file:str in file file_mtime ignore built > file str_free end
             end
             if drop 1 break end
         end
@@ -365,7 +363,7 @@ word check-ages
                     l i strlist_get in-root let lib:str in
                         lib is_file? l2s is_file? and if
                             g_checkout @ if lib newer-source?
-                            else lib file_mtime l2s file_mtime - abs 3600 > end
+                            else lib file_mtime ignore l2s file_mtime ignore - abs 3600 > end
                             if odd l i strlist_get path_base strlist_push odd! end
                         end
                     end
@@ -465,13 +463,13 @@ word check-path
 end
 
 [*] -> [* | seconds:int]
-word tree-age g_l2s @ g_l2s_n @ file_mtime end
+word tree-age g_l2s @ g_l2s_n @ file_mtime ignore end
 
 # Whether the compiler of the tree is older.
 [*, seconds:int | tree:str] -> [* | bool]
 word older-tree?
     let t:str in
-        t "l2s" path_join file_mtime let m in m 0 <= if t "selfhost/l2s" path_join file_mtime m! end m 0 > swap m > and end
+        t "l2s" path_join file_mtime ignore let m in m 0 <= if t "selfhost/l2s" path_join file_mtime ignore m! end m 0 > swap m > and end
     end
 end
 
@@ -683,12 +681,12 @@ word trial
             name t.name! options t.options!
             list da_len "t%d" sprintf let base:str in
                 base ".sl" str_cat source file_write ignore
-                base ".out" str_cat O_RDWR O_CREAT bor O_TRUNC bor O_CLOEXEC bor 384 open_file t.out!
+                base ".out" str_cat O_RDWR O_CREAT bor O_TRUNC bor O_CLOEXEC bor 384 open_file if drop -1 as Fd end t.out!
                 g_l2s @ g_l2s_n @ cmd_new base ".sl" str_cat cmd_arg "--run" cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "./" base str_cat cmd_arg
                 "--temp-dir" cmd_arg base ".tmp" str_cat cmd_arg
                 options split_ws let o in o strlist_len for i in o i strlist_get cmd_arg end end
                 "" cmd_stdin cmd_group cmd_tied 20000 cmd_timeout t.cmd!
-                t.cmd@ -1 as Fd t.out@ t.out@ cmd_spawn_fds t.pid!
+                t.cmd@ -1 as Fd t.out@ t.out@ cmd_spawn_fds ignore t.pid!
             end
             list t da_push
         end
@@ -702,7 +700,7 @@ word trial-text
         t.pid@ 0 > if t.cmd@ t.pid@ cmd_wait_status let status in
             status -110 == if "it did not end within 20 seconds" ret end
         end end
-        t.out@ 0 SEEK_SET seek ignore
+        t.out@ 0 SEEK_SET seek ignore drop
         t.out@ fd_read_all ignore t.out@ close ignore
     end
 end
@@ -715,7 +713,7 @@ global g_trials_dirn
 [*] -> [*]
 word start-trials
     g_l2s @ g_l2s_n @ 1 may? not if ret end
-    "l2-doctor-" mkdtemp 0 < if g_trials_dirn! g_trials_dir! ret end
+    "l2-doctor-" mkdtemp if g_trials_dirn! g_trials_dir! ret end
     g_trials_dirn! g_trials_dir!
     getcwd let back:str in
         g_trials_dir @ g_trials_dirn @ chdir ignore
@@ -762,13 +760,13 @@ end
 #  What the kernel allows
 # ---------------------------------------------------------------------------
 
-# res: what the system call gave, a negative errno when it was refused.
+# res: what the system call gave, a negative number when it was refused.
 [*, name:str, res:int, what:str | fix:str] -> [*]
 word kernel-check
     let name:str res what:str fix:str in
         res 0 >= if name State.ok "works: " what cat "" found
         else
-            name State.note res neg ENOSYS == if "this kernel has it not" else "refused (" res neg strerror cat ")" cat end
+            name State.note res neg ENOSYS == if "this kernel has it not" else "refused (" res as Err strerror cat ")" cat end
             ", so not available: " cat what cat fix found
         end
     end
@@ -776,13 +774,13 @@ end
 
 # A number in /proc/sys, 0 when it is not there.
 [* | path:str] -> [* | n:int]
-word proc-number file_read if trim parse_int drop else 2drop 0 end end
+word proc-number file_read if 2drop 0 else trim parse_int drop end end
 
 # Whether a child may be followed.
 [*] -> [* | res:int]
 word try-ptrace
-    fork let pid in
-        pid 0 < if pid ret end
+    fork let pid err in
+        err if err as int ret end
         # (PTRACE_TRACEME)
         pid 0 == if 0 0 0 0 syscall.ptrace neg syscall.exit drop end
         pid wait_code neg
@@ -829,7 +827,7 @@ word check-kernel
     # (the filter's address 0: EFAULT where there are filters, and nothing is changed)
     "system call filters" 22 2 0 0 0 syscall.prctl let r in r EFAULT neg == if 0 else r end end
     "l2 find EXAMPLE, l2 fuzz and l2 extract, which run words where they can do no harm (seccomp BPF)" "" kernel-check
-    "pseudo-terminals" pty_open let m s in m as int 0 >= if s close ignore m close ignore end m as int end "l2 mux and lev's :term" "" kernel-check
+    "pseudo-terminals" pty_open let m s err in err 0 == if s close ignore m close ignore end err as int end "l2 mux and lev's :term" "" kernel-check
 end
 
 # ---------------------------------------------------------------------------
@@ -875,10 +873,10 @@ word cache-fault
         name ".asm" ends_with? if
             st-size left > if left 0 ret end
             left st-size - left!
-            p file_read if content-name name.ptr name.len 4 - streq not else 2drop 1 end left swap ret
+            p file_read if 2drop 1 else content-name name.ptr name.len 4 - streq not end left swap ret
         end
         name ".manifest" ends_with? if
-            p file_read if "l2s-build-cache " starts_with? not else 2drop 1 end left swap ret
+            p file_read if 2drop 1 else "l2s-build-cache " starts_with? not end left swap ret
         end
         left name ".image" ends_with? name ".tmp" contains? or name ".new" ends_with? or name ".lock" ends_with? or if 0 else 2 end
     end
@@ -891,8 +889,8 @@ global g_left                   # how many bytes of the caches may still be read
 word check-build-cache
     let name:str dir:str in
         dir is_dir? not if ret end
-        0 0 strs strs dir listdir let size files damaged foreign dl in
-            dl 0 < if name State.wrong dir tilde " cannot be read" cat "chmod u+rwx " dir sh-word cat found ret end
+        0 0 strs strs dir listdir let size files damaged foreign dl err in
+            err if name State.wrong dir tilde " cannot be read" cat "chmod u+rwx " dir sh-word cat found ret end
             dl dl_len for i in
                 dir dl i dl_name path_join let p:str in
                     p lstat if
@@ -1013,12 +1011,11 @@ word one-rm sh-word "rm -r " 2swap cat end
 [* | dir:str] -> [*]
 word check-old-files
     let dir:str in
-        dir listdir strs 0 let dl old size in
-            dl 0 < if ret end
+        dir listdir ignore strs 0 let dl old size in
             dl dl_len for i in
                 dl i dl_name let n:str in
                     # (cleaned: when the limit was looked at last)
-                    "run find bisect upgrade try-packages cleaned" split-kept n strlist_contains? n cache_old_name? or not if
+                    "run find mux bisect upgrade try-packages cleaned" split-kept n strlist_contains? n cache_old_name? or not if
                         dir n path_join let p:str in
                             old p strlist_push old!
                             p tree-of Tree.disk@ size+!
@@ -1053,12 +1050,11 @@ word check-leftovers
     end
     0 let servers in
         mux_dir let d:str in
-            d listdir let dl in
-                dl 0 < if ret end
+            d listdir ignore let dl in
                 dl dl_len for i in
                     d dl i dl_name path_join let p:str in
                         p lstat and-if st-socket? end if
-                            p unix_connect let fd in fd 0 >= if 1 servers+! fd as Fd close ignore end end
+                            p unix_connect let fd err in err 0 == if 1 servers+! fd close ignore end end
                         end
                     end
                 end
@@ -1125,7 +1121,7 @@ end
 [* | pid:Pid] -> [* | bool]
 word mux-reachable?
     let pid in
-        "/proc/net/unix" file_read not if 2drop 1 ret end
+        "/proc/net/unix" file_read if 2drop 1 ret end
         lines let l in
             pid "/proc/%d/fd/3" sprintf let p:str in
                 g_reader @ p proc_link not if 2drop 1 ret end

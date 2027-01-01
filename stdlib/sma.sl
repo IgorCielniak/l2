@@ -48,7 +48,7 @@ end
 # The index of ptr's entry, or -1.
 [* | ptr] -> [* | index:int]
 word __sma_hfind
-    __sma_hprobe ?ret
+    __sma_hprobe dup 0 < if ret end
     8 * __sma_hash @ + @ 1 -
 end
 

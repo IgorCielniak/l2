@@ -112,7 +112,7 @@ word __wd_plain "\"" strip_prefix drop "\"" strip_suffix drop end
 
 [* | path:str] -> [* | crc:int]
 word __wd_crc
-    file_read let text:str ok in ok if text crc32 text str_free else -1 end end
+    file_read let text:str err in err if -1 else text crc32 text str_free end end
 end
 
 [* | dir:str] -> [*]
@@ -120,7 +120,7 @@ word __wd_watched
     let dir:str in
         __wd_dirs @ as List(str) dir strlist_contains? if ret end
         __wd_dirs @ as List(str) dir strlist_push __wd_dirs!
-        __wd_watch @ as Fd dir IN_CLOSE_WRITE IN_MOVED_TO bor inotify_add ignore
+        __wd_watch @ as Fd dir IN_CLOSE_WRITE IN_MOVED_TO bor inotify_add ignore drop
     end
 end
 
@@ -243,7 +243,7 @@ word __wd_all
     256 strbuf_new 4096 halloc let fd:Fd sb room in
         begin
             fd await_readable
-            fd room 4096 async_read as int let n in
+            fd room 4096 async_read ignore let n in
                 n 0 <= if break end
                 sb room n strbuf_append sb!
             end
@@ -261,9 +261,9 @@ enum __WdTaken taken wrong unfit end
 [*, f:__WdFile | text:str] -> [*, own said:str | how:__WdTaken]
 word __wd_take
     let f:__WdFile text:str in
-        getpid as int f.path@ 1 text live_connect let fd in
-            fd 0 < if "the program takes no changes: is XDG_RUNTIME_DIR set, to a directory only you can write in?\n" str_copy __WdTaken.wrong ret end
-            fd as Fd __wd_all let said:str in
+        getpid as int f.path@ 1 text live_connect let fd err in
+            err if "the program takes no changes: is XDG_RUNTIME_DIR set, to a directory only you can write in?\n" str_copy __WdTaken.wrong ret end
+            fd __wd_all let said:str in
                 defer said str_free end
                 said "ok\n" strip_prefix let rest:str ok in
                     # (words of other files have a constant's value from before in them)
@@ -283,8 +283,8 @@ end
 # The program started again in this process's place: it is the new one's file by now.
 [*] -> [*]
 word __wd_restart
-    "/proc/self/cmdline" file_read let all:str ok in
-        ok not if ret end
+    "/proc/self/cmdline" file_read let all:str err in
+        err if ret end
         all.len 1 + 8 * halloc 0 0 let args n from in
             all.len for i in
                 all.ptr i + u8@ 0 == if args n 8 * + all.ptr from + ! 1 n+! i 1 + from! end
@@ -310,13 +310,13 @@ word __wd_build
         end
         "the running program cannot take this: building it anew" __wd_note
         1 __wd_busy! __wd_tell
-        open_pipe let out:Fd in_:Fd in
+        open_pipe ignore let out:Fd in_:Fd in
             "/bin/sh" cmd_new "-c" cmd_arg command cmd_arg let cmd in
-                cmd -1 as Fd in_ in_ cmd_spawn_fds let pid:Pid in
+                cmd -1 as Fd in_ in_ cmd_spawn_fds let pid:Pid err in
                     in_ close ignore cmd cmd_free
                     out __wd_all let said:str in
                         defer said str_free end
-                        pid as int 0 < if "sh cannot be started" __wd_wrong
+                        err if "sh cannot be started" __wd_wrong
                         elif pid wait_code 0 == if "built: starting again" __wd_note __wd_restart "The program was built, but it cannot be started again: do it by hand." __wd_wrong
                         else said __wd_wrong end
                     end
@@ -364,8 +364,8 @@ word __wd_take_all
                 files da_len for i in
                     files i da_get as __WdFile let f:__WdFile in
                         f.waits@ if
-                            monotonic_ns f.path@ file_read let from text:str ok in
-                                ok if
+                            monotonic_ns f.path@ file_read let from text:str err in
+                                err 0 == if
                                     f text __wd_take let said:str how in
                                         how match
                                             [__WdTaken.taken] =>
@@ -403,12 +403,12 @@ end
 word __wd_task
     4096 halloc let room in
         # (nothing, so that the compiler has read the program when the first change comes)
-        getpid as int "<begin>" 1 "" live_connect let fd in fd 0 >= if fd as Fd __wd_all str_free end end
+        getpid as int "<begin>" 1 "" live_connect let fd err in err 0 == if fd __wd_all str_free end end
         begin
             __wd_look if __wd_take_all end
             __wd_watch @ as Fd await_readable
             __WD_QUIET_MS async_sleep_ms
-            while __wd_watch @ as Fd room 4096 inotify_read 0 > do end
+            while __wd_watch @ as Fd room 4096 inotify_read ignore 0 > do end
         again
     end
 end
@@ -419,7 +419,7 @@ word web_debug_begin
     __wd_start @ if ret end
     realtime_ns 1000000 / __wd_start!
     32 da_new __wd_files! 8 da_new __wd_listeners! strlist_new __wd_dirs! 256 strbuf_new __wd_error!
-    inotify_new as int __wd_watch!
+    inotify_new ?fail "web: no watch for the files" as int __wd_watch!
     "/proc/self/exe" realpath ignore drop __wd_exe!
     # the files of the table: a path and a text each, after five shorter tables
     __wd_info 8 + 5 for dup @ 16 * + 8 + end let at in
@@ -434,7 +434,7 @@ word web_debug_begin
     # (and what they name beside them, once all are known)
     __wd_files @ da_len for i in
         __wd_files @ i da_get as __WdFile let f:__WdFile in
-            f.path@ file_read let text:str ok in ok if f text __wd_named text str_free end end
+            f.path@ file_read ignore let text:str in text.ptr if f text __wd_named text str_free end end
         end
     end
     "the pages are shown as their files are now" __wd_note

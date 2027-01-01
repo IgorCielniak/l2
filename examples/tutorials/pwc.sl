@@ -26,7 +26,7 @@ struct Job
   field lines
   field words
   field bytes
-  field err               # 0, or the negative errno of the read
+  field err Err           # of the read, 0 when it worked
 end
 
 global queue            # the channel of jobs
@@ -54,10 +54,11 @@ end
 [* | job:Job] -> [*]
 word work
   let job in
-    job Job.path@ job Job.path_len@ file_read if
-      let text:str in job text count text str_free end
-    else
-      nip job swap Job.err!
+    job Job.path@ job Job.path_len@ file_read
+    let text:str err in
+      err if job err Job.err! ret end
+      job text count
+      text str_free
     end
   end
 end
@@ -87,7 +88,7 @@ word report
   let jobs:List lines words bytes bad in
     jobs foreach
       let job in
-        job Job.err@ 0 < if
+        job Job.err@ if
           job Job.path@ job Job.path_len@ job Job.err@ strerror "pwc: %s: %s\n" eprintf
           1 bad!
           continue
@@ -110,7 +111,7 @@ word run-workers
   let n threads in
     n for
       &worker 0 thread_spawn
-      dup 0 < if strerror "cannot start a thread: %s\n" dief end
+      dup if strerror "cannot start a thread: %s\n" dief end drop
       threads swap da_push threads!
     end
     threads foreach dup thread_join drop thread_free end

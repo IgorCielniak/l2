@@ -195,9 +195,9 @@ end
 word use_dict
     let path:str in
         start path VERSION Dict.open
-        let m in
+        let m err in
             "open it" took
-            m 0 < if m as int rel_error eputs ret end
+            err if err rel_error eputs ret end
             start m Dict.root "7368" dict_find drop "find one word" took
             start m Dict.root look_up "find all, 1000 more" took puti cr
             start m Dict.verify "check every pointer" took puti cr
@@ -205,7 +205,7 @@ word use_dict
             m rel_close
         end
         # (after a change of the program's data, its files are refused)
-        path VERSION 1 + Dict.open as int rel_error puts
+        path VERSION 1 + Dict.open nip rel_error puts
     end
 end
 
@@ -220,7 +220,7 @@ word time_text
 end
 
 word main
-    "/tmp/mapped_dict." temp_file close ignore
+    "/tmp/mapped_dict." temp_file if "cannot make a file in /tmp" die end close ignore
     let path:str in
         path save_dict
         path use_dict

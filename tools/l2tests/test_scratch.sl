@@ -11,7 +11,7 @@ import ./support.sl
 test \"keeps its files\"
     \"mine\" \"here\" write-scratch 2drop
     \"WHO\" getenv not if 2drop \"\" end let who:str in
-        who \"-pid\" str_cat root-path getppid int>s file_write drop
+        who \"-pid\" str_cat root-path getppid int>s file_write ignore
         who \"slow\" streq if
             begin \"over\" root-path exists? if break end 20 sleep_ms again
         end
@@ -32,7 +32,7 @@ end
 # A tree with that suite, run.sh and support.sl; the suite built.
 [*] -> [*]
 word tree
-    "tree/tools/l2tests" scratch-path mkdir_p drop
+    "tree/tools/l2tests" scratch-path mkdir_p ignore
     "tree/tools/l2tests/test_one.sl" SUITE write-scratch 2drop
     "sh" cmd_new "-c" cmd_arg "cp tools/l2tests/run.sh tools/l2tests/support.sl \"$0\"" cmd_arg "tree/tools/l2tests" scratch-path cmd_arg run
     code 0 assert=

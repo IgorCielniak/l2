@@ -410,7 +410,9 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `name file_read` leaves the text and whether that worked. The text is a new string: free it.
+1. `name file_read` leaves the text and an error, so `name file_read if ... end` is for a file that
+   cannot be read. The text is a new string: free it. After an error there is none, just two cells
+   to drop.
 2. The message: `name "minigrep: %s: cannot read the file\n" eprintf`.
 
 </details>
@@ -423,13 +425,11 @@ end
 [*, g:Grep, name:ptr | len:int] -> [* | ok:bool]
 word grep_file
     let g name:str in
-        name file_read
-        let text:str ok in
-            ok if g name text grep_text text str_free
-            else name "minigrep: %s: cannot read the file\n" eprintf
-            end
-            ok
+        name file_read if
+            2drop name "minigrep: %s: cannot read the file\n" eprintf 0 ret
         end
+        let text:str in g name text grep_text text str_free end
+        1
     end
 end
 ```
@@ -468,7 +468,7 @@ global stdin_len
 # Standard input, read to its end the first time.
 [*] -> [*, text:ptr | len:int]
 word stdin_text
-    stdin_addr @ 0 == if read_stdin drop stdin_len! stdin_addr! end
+    stdin_addr @ 0 == if read_stdin if "cannot read standard input" die end stdin_len! stdin_addr! end
     stdin_addr @ stdin_len @
 end
 

@@ -7,6 +7,29 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- **One way to fail.** A word of the library that can fail leaves an error on top of its results, an `Err`: 0 when all went well, else a negative number (`-2` for ENOENT). Where it once left a negative number in the place of a value, a flag, or how many bytes it had written, it is now `open_file  # fd err`, `file_read  # addr len err`, `write_all  # err`. The values under an error mean nothing.
+  - `?ret` takes the error: 0 is dropped, any other one leaves the word at once, with zeros for its other results, whatever lies on the stack. `ENOENT fail-ret` always leaves it so. `?fail "cannot save"` ([except.sl](stdlib/except.sl)) throws. They are words of the library now ([core.sl](stdlib/core/core.sl)), and work in every block, in `for` loops and inline words too.
+  - An `Err` that is dropped right after the call is a warning; `ignore` says that it is meant. The words need no `must-use` for it.
+  - `syscall.NAME` leaves what the kernel gives, as before; `checked` takes it apart into the value and the error.
+  - `Errno` is `Err`. `strerror` and `errno_name` take an `Err`. `try_alloc`, `try_halloc` and `try_hrealloc` leave the address or 0. Exit codes (`wait_code`, `cmd_run`, `sh` ...) stay one number.
+  - `l2 migrate --rule errors` writes a program anew for this as far as the code after a call tells, and lists the other calls. The rule `qret` is gone.
+  - New messages: a word that returns with an error and whose effect has no place for it, or where the stack's depth is not known.
+- **A whole struct at once** ([lang/fill.sl](stdlib/lang/fill.sl), [the reference](docs/reference/types.md#a-whole-struct-at-once-langfillsl)). `ADDRESS Point{ x: 3  y: 4 }` sets every field and leaves the address; a struct or an array in it is written the same way (`at: Point{ ... }`, `tags: [ 1 2 3 ]`).
+  - `field port int = 80` gives a field a value for where it is not named. A field without one that is left out is an error.
+  - `const ORIGIN Point{ x: 0  y: 0 }`, `const DAYS [ 31 28 31 ]` and lists of structs are fixed data: made by the compiler, in the program, never set up or freed, and not to be written to.
+  - `let { x y }:Point in` makes locals of a struct's fields, `{ x: across }:Point` under another name, among other names too.
+  - `l2 fmt` indents what goes on over lines. For libraries: `ct-type-words`, `ct-let-names` and `ct-address-word`, and `value` in the maps of a type's fields.
+- **`foreach` goes over everything** ([lang/foreach.sl](stdlib/lang/foreach.sl), [the reference](docs/reference/control.md#foreach)): maps (the key and the value), sets, queues, priority queues, sorted maps, the lines of a `BufReader`, lists of texts. `ages foreach let name:str age in ... end end`.
+  - A type of yours has two new ways to say how: `each-with TYPE by STEP`, from one place to the next, and `each-with TYPE through START [FREE]`, by something made for the loop and given back after it, also after a `break`, a `ret` or a `throw`.
+  - The types `Set(a)`, `Queue(a)`, `PriorityQueue(a)`, `SortedMap(v)` and `BufReader`. A list of texts alone, `["a" "b"]`, is an `Arr(str)`.
+  - The type of what a word with `|| [* | more:bool]` leaves is known after it.
+  - Gone: `da_each`, `strlist_each`, `hm_each`, `smap_each`, `iset_each`, `sset_each`, `dq_each`, `pq_each`, `sm_each`, `gen_each` and the templates' `.each`. `xs q( BODY ) da_each` is `xs foreach BODY end`. (`gen_each` freed the generator too: `gen_free` after the loop.)
+- `16 base during ... end` ([lang/during.sl](stdlib/lang/during.sl)): a global has another value while a block runs, and its old one again however the block is left.
+- An error that is given a name with `let` and never looked at is a warning too (`must-use`).
+- Fixed: that warning came for a name that is looked at after a loop inside the `let`.
+- Fixed: a second context of libl2 found the library's constant tables empty.
+- Fixed: `?ret` and `fail-ret` in a `defer` are refused with the message that says why. `--explain` said of three warnings that are on that they are off.
+- The stack check follows a `call` and a `qcall` where a type says what the code does: an input `what:ptr(int -> int)` or `q:(int -> )`, a field, a result. Words that call something so were not checked before.
 - `l2s --help` lists the options of every day; `--help-all` lists all of them. A metaprogram's options are in both (`option_everyday` in [meta/options.sl](stdlib/meta/options.sl) puts one of the compiler's in the first).
 - libl2: a failed `eval` gives back its memory where a module it imported renames the library's words or changes the rewrite rules (`async_uring.sl`, `async_test.sl`, `sqlite/tables.sl`: up to 47 MB each time), and the words it renamed have their names again: after a failed import of `async_uring.sl` there was no `close`.
 - `-W unused-import` is fast in a program of many files, and passes by code that was made under the name of no file.

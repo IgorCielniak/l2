@@ -147,7 +147,7 @@ word __hw_hear
     HTTP_TELL_MOST halloc let buf in
         defer buf hfree end
         begin
-            __hw_line @ as Fd buf HTTP_TELL_MOST async_read let n in
+            __hw_line @ as Fd buf HTTP_TELL_MOST async_read ignore let n in
                 n 0 <= if break end
                 http_server HttpServer.told@ let told in told if buf n told call end end
             end
@@ -232,7 +232,7 @@ word __hw_become
     let m:__Master slot ready:Fd line:Fd passed:Fd elder:Fd in
         # (a group of its own: Ctrl-C is for the one that watches, which tells)
         0 0 syscall.setpgid drop
-        SIGTERM sig_unblock drop SIGINT sig_unblock drop SIGHUP sig_unblock drop SIGCHLD sig_unblock drop
+        SIGTERM sig_unblock ignore SIGINT sig_unblock ignore SIGHUP sig_unblock ignore SIGCHLD sig_unblock ignore
         64 strbuf_new getppid as int strbuf_append_int
         ' ' strbuf_append_char ready as int strbuf_append_int ' ' strbuf_append_char line as int strbuf_append_int
         ' ' strbuf_append_char passed as int strbuf_append_int ' ' strbuf_append_char elder as int strbuf_append_int
@@ -257,7 +257,7 @@ word __hw_become
             argc 1 - for i in i 1 + arg cmd_arg end
             __hw_env said strbuf_str cmd_env
             cmd_exec let err in
-                "cannot start" 0 err neg strerror __hw_say
+                "cannot start" 0 err strerror __hw_say
             end
         end
         127 exit
@@ -272,7 +272,7 @@ word __hw_pass_on
         w.line@ let line:Fd in
             defer buf hfree line close ignore end
             begin
-                line buf HTTP_TELL_MOST async_read let n in
+                line buf HTTP_TELL_MOST async_read ignore let n in
                     n 0 <= if break end
                     0 let i in
                         while i m.workers@ da_len < do
@@ -329,10 +329,10 @@ word __hw_start
                 &pair u32@ as Fd close ignore &pair 4 + u32@ as Fd close ignore 0 ret
             end
             &pair u32@ as Fd &pair 4 + u32@ as Fd &mail u32@ as Fd &mail 4 + u32@ as Fd let line:Fd its:Fd passes:Fd passed:Fd in
-                fork let pid:Pid in
-                    pid 0 == if m slot to its passed elder __hw_become end
+                fork let pid:Pid err in
+                    err 0 == pid 0 == and if m slot to its passed elder __hw_become end
                     to close ignore its close ignore passed close ignore
-                    pid 0 < if from close ignore line close ignore passes close ignore 0 ret end
+                    err if from close ignore line close ignore passes close ignore 0 ret end
                     from set_nonblocking drop
                     __Worker.size halloc as __Worker let w:__Worker in
                         w __Worker.size memzero
@@ -352,7 +352,7 @@ end
 [* | w:__Worker] -> [* | serves:bool]
 word __hw_wait_ready
     0 let w:__Worker byte in
-        w.ready@ &byte 1 async_read 1 == let ok in
+        w.ready@ &byte 1 async_read ignore 1 == let ok in
             w.ready@ close ignore
             -1 as Fd w.ready!
             ok w.serves!
@@ -420,7 +420,7 @@ end
 word __hw_reap
     __hw let m:__Master in
         begin
-            -1 as Pid WNOHANG waitpid let pid status in
+            -1 as Pid WNOHANG waitpid ignore let pid status in
                 pid 0 <= if break end
                 -1 m.workers@ da_len for i in
                     m.workers@ i da_get __Worker.pid@ pid == if drop i end
@@ -521,11 +521,11 @@ end
 # Calls the word for each of the signals that comes.
 [*, sig:int | what:ptr( -> )] -> [*]
 word __hw_on
-    swap signalfd_new let what fd:Fd in
+    swap signalfd_new ignore let what fd:Fd in
         defer fd close ignore end
         begin
             fd await_readable
-            while fd signalfd_read 0 > do what call end
+            while fd signalfd_read ignore do what call end
         again
     end
 end
@@ -580,8 +580,8 @@ word __hw_watch
         end
         __hw_user @ if
             syscall.geteuid 0 == if
-                __hw_user @ as ptr __hw_user_len @ become_user let res in
-                    res 0 < if "cannot become the user" 0 res neg strerror __hw_say 1 ret end
+                __hw_user @ as ptr __hw_user_len @ become_user let err in
+                    err if "cannot become the user" 0 err strerror __hw_say 1 ret end
                 end
             end
         end

@@ -17,9 +17,9 @@ word within let x lo hi in x lo >= x hi < and end end
 word main
     # a timer's accuracy: 50 ms, not early
     monotonic_ns t0!
-    ev_new
+    ev_new ignore
     let loop in
-        loop 50 0 q( drop ms-since 50 500 within "on time " write_buf puti cr ) ev_timer drop
+        loop 50 0 q( drop ms-since 50 500 within "on time " write_buf puti cr ) ev_timer ignore drop
         # a repeating timer: 4 runs, 20 ms apart
         0 box_new
         let n in
@@ -28,7 +28,7 @@ word main
                 n box@ 4 == if
                     ms-since 80 600 within "four ticks " write_buf puti cr
                     loop ev_stop
-                end ) ev_timer drop
+                end ) ev_timer ignore drop
             loop ev_run
             n box_free
         end

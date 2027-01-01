@@ -16,7 +16,7 @@ import ./parity_support.sl
 # {name: text}}}, a key being the test it came from and its number there.
 [*] -> [* | node:ptr]
 word scenarios
-    "tools/l2tests/data/goldens/ct_scenarios.json" root-path file_read not if
+    "tools/l2tests/data/goldens/ct_scenarios.json" root-path file_read if
         2drop "cannot read tools/l2tests/data/goldens/ct_scenarios.json" fail-test 0 ret
     end
     json_parse dup 0 == if "tools/l2tests/data/goldens/ct_scenarios.json is not JSON" fail-test end
@@ -62,12 +62,12 @@ word replay
             d dn "/src" str_cat scratch-path
             d dn "/build" str_cat scratch-path
             let src srcn out outn in
-                src srcn mkdir_p drop out outn mkdir_p drop
+                src srcn mkdir_p ignore out outn mkdir_p ignore
                 sc "files" json_get
                 let fs in
                     fs json_len for j in
                         src srcn fs j json_key_at path_join
-                        fs j json_at json_str file_write 0 < if "cannot write a scenario's file" fail-test end
+                        fs j json_at json_str file_write if "cannot write a scenario's file" fail-test end
                     end
                 end
                 src srcn l2s-in

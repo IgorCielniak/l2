@@ -36,7 +36,7 @@ end
 [*, page:ptr | page_len:int] -> [*, addr:ptr | len:int]
 word page-text
     let p:str in
-        p root-path file_read if ret end
+        p root-path file_read 0 == if ret end
         2drop "cannot read " p str_cat fail-test ""
     end
 end

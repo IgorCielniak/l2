@@ -69,7 +69,7 @@ word log
         "--log" opt not if 2drop ret end
         let pa pn in
             a n "\n" str_cat
-            let la ln in pa pn la ln file_append drop la ln str_free end
+            let la ln in pa pn la ln file_append ignore la ln str_free end
         end
     end
 end

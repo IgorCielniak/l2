@@ -55,9 +55,9 @@ word round
                 k str_free
             end
         end
-        m q( note fnv1a64 note ) smap_each m smap_len note
-        s q( fnv1a64 note ) sset_each s sset_len note
-        o q( note note ) sm_each
+        m as Map(str any) foreach note fnv1a64 note end m smap_len note
+        s as Set(str) foreach fnv1a64 note end s sset_len note
+        o as SortedMap(int) foreach note note end
         m smap_clear "x" 1 smap_set smap_len note
         s sset_clear "y" sset_add note drop
     end

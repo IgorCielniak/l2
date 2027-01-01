@@ -1,8 +1,8 @@
 # fs - paths, files and directories
 #
 #   "logs" "today.txt" path_join          # a new string: logs/today.txt
-#   2dup "hello\n" file_write drop        # create or truncate, then write
-#   2dup file_read drop ... str_free      # the whole file as a new string
+#   2dup "hello\n" file_write ignore      # create or truncate, then write
+#   2dup file_read ignore ... str_free    # the whole file as a new string
 #   str_free
 #
 #   "/usr/lib/libc.so.6" path_base        # libc.so.6 (a part of the input)
@@ -12,8 +12,9 @@
 # each one is copied into a static buffer for the system call (so a path
 # must be shorter than 4096 bytes, else the call fails with -36,
 # ENAMETOOLONG, and hold no NUL byte, else it fails with -22, EINVAL).
-# The calls return 0 (or a count) on success and a negative errno on
-# failure, as the system calls do.
+# What can fail leaves an error on top (an Err: 0 when all went well, else
+# the system call's, -2 for a file that is not there): test it, hand it on
+# with ?ret, or write `ignore`.
 #
 # path_base, path_dir, path_ext and path_stem return a part of their input
 # (or a constant such as "."), nothing to free.  path_join and file_read
@@ -78,18 +79,17 @@ __fs_reserve
 # The path copied, NUL-terminated, into path buffer 0 or 1; -36
 # (ENAMETOOLONG) when it is too long, -22 (EINVAL) when it holds a NUL
 # byte (the system would read a shorter path than the one given).
-[*, addr:ptr, len:int | slot:int] -> [* | cstr:any]
+[*, addr:ptr, len:int | slot:int] -> [*, cstr:ptr | err:Err]
 word _fs_cpath
     4096 * __fs_path_buf +
     let a n buf in
         n 4096 >= if
-            -36
+            -36 fail-ret
         elif a n 0 index_of_byte 0 >= if
-            -22
-        else
-            buf a n memcpy + 0 u8!
-            buf
+            -22 fail-ret
         end
+        buf a n memcpy + 0 u8!
+        buf 0
     end
 end
 
@@ -191,11 +191,11 @@ end
 #  File information
 # ---------------------------------------------------------------------------
 
-# stat() into the static stat buffer: 0 or a negative errno.
-[*, addr:ptr | len:int] -> [* | res:int]
+# stat() into the static stat buffer.
+[*, addr:ptr | len:int] -> [* | err:Err]
 word __fs_stat
     0 _fs_cpath ?ret
-    _fs_stat_buf syscall.stat
+    _fs_stat_buf syscall.stat as Err
 end
 
 # 1 when the path names something (a symbolic link is followed).
@@ -218,50 +218,50 @@ word is_file?
     end
 end
 
-# The size in bytes, or a negative errno.
-[*, addr:ptr | len:int] -> [* | size:int]
+# The size in bytes.
+[*, addr:ptr | len:int] -> [*, size:int | err:Err]
 word file_size
-    __fs_stat dup 0 == if drop _fs_stat_buf 48 + @ end
+    __fs_stat ?ret
+    _fs_stat_buf 48 + @ 0
 end
-must-use
 
-# The time of the last change of the contents (seconds since 1970), or a
-# negative errno.
-[*, addr:ptr | len:int] -> [* | seconds:int]
+# The time of the last change of the contents (seconds since 1970; 0 when there is no such
+# file, so that it is older than any).
+[*, addr:ptr | len:int] -> [*, seconds:int | err:Err]
 word file_mtime
-    __fs_stat dup 0 == if drop _fs_stat_buf 88 + @ end
+    __fs_stat ?ret
+    _fs_stat_buf 88 + @ 0
 end
-must-use
 
-# The type and permission bits (st_mode), or a negative errno.
-[*, addr:ptr | len:int] -> [* | mode:int]
+# The type and permission bits (st_mode).
+[*, addr:ptr | len:int] -> [*, mode:int | err:Err]
 word file_mode
-    __fs_stat dup 0 == if drop _fs_stat_buf 24 + u32@ end
+    __fs_stat ?ret
+    _fs_stat_buf 24 + u32@ 0
 end
-must-use
 
 # ---------------------------------------------------------------------------
 #  Changing the file system
 # ---------------------------------------------------------------------------
 
 # Creates a directory with the permission bits mode (less the umask).
-[*, addr:ptr, len:int | mode:int] -> [* | res:int]
+[*, addr:ptr, len:int | mode:int] -> [* | err:Err]
 word mkdir_mode
-    -rot 0 _fs_cpath dup 0 < if nip ret end
-    swap syscall.mkdir
+    -rot 0 _fs_cpath ?ret
+    swap syscall.mkdir as Err
 end
 
 # Creates a directory (permissions 0777 less the umask).
-[*, addr:ptr | len:int] -> [* | res:int]
+[*, addr:ptr | len:int] -> [* | err:Err]
 word mkdir 511 mkdir_mode end
 
 # Creates a directory and any missing parents; 0 also when it exists.
-[*, addr:ptr | len:int] -> [* | res:int]
+[*, addr:ptr | len:int] -> [* | err:Err]
 word mkdir_p
     1 let a n i in
         while i n < do
             a i + u8@ 47 == if
-                a i mkdir dup 0 < over -17 != and if ret end drop
+                a i mkdir dup -17 != if ?ret else drop end
             end
             1 i+!
         end
@@ -271,25 +271,25 @@ word mkdir_p
 end
 
 # Removes an empty directory.
-[*, addr:ptr | len:int] -> [* | res:int]
+[*, addr:ptr | len:int] -> [* | err:Err]
 word rmdir
     0 _fs_cpath ?ret
-    syscall.rmdir
+    syscall.rmdir as Err
 end
 
 # Removes a file.
-[*, addr:ptr | len:int] -> [* | res:int]
+[*, addr:ptr | len:int] -> [* | err:Err]
 word unlink
     0 _fs_cpath ?ret
-    syscall.unlink
+    syscall.unlink as Err
 end
 
 # Renames (moves) a file or directory, replacing an existing target file.
-[*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | res:int]
+[*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | err:Err]
 word rename
-    1 _fs_cpath dup 0 < if nip nip ret end
-    -rot 0 _fs_cpath dup 0 < if nip ret end
-    swap syscall.rename
+    1 _fs_cpath ?ret
+    -rot 0 _fs_cpath ?ret
+    swap syscall.rename as Err
 end
 
 # ---------------------------------------------------------------------------
@@ -298,126 +298,91 @@ end
 
 # Opens the path (no NUL needed) with the open(2) flags (O_RDONLY,
 # O_WRONLY O_CREAT bor O_TRUNC bor, ...: see linux.sl) and the permission
-# bits for a file it creates (0o644 is 420): the descriptor, or a
-# negative errno (-36, ENAMETOOLONG, for a path of 4096 bytes or more).
-[*, path_addr:ptr, path_len:int, flags:int | mode:int] -> [* | fd:Fd]
+# bits for a file it creates (0o644 is 420): the descriptor.  (The error is
+# -36, ENAMETOOLONG, for a path of 4096 bytes or more.)
+[*, path_addr:ptr, path_len:int, flags:int | mode:int] -> [*, fd:Fd | err:Err]
 word open_file
-    2swap 0 _fs_cpath dup 0 < if nip nip ret end
-    -rot syscall.open
+    2swap 0 _fs_cpath ?ret
+    -rot syscall.open checked
 end
-must-use
 
 # The whole file as a new string (NUL-terminated; free it with str_free).
-# On failure ok is 0, addr 0 and len the negative errno.
-[*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | ok:bool]
+[*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | err:Err]
 word file_read
-    O_RDONLY O_CLOEXEC bor 0 open_file
-    dup 0 < if 0 swap 0 ret end
+    O_RDONLY O_CLOEXEC bor 0 open_file ?ret
     # the size is only a hint: files in /proc report 0
     dup _fs_stat_buf syscall.fstat drop
     _fs_stat_buf 48 + @ 0 max 1 + strbuf_new
     let fd sb in
-        begin
-            sb strbuf_cap sb strbuf_len == if sb 4096 strbuf_reserve drop end
-            fd sb strbuf_data sb strbuf_len +
-            sb strbuf_cap sb strbuf_len - read
-            dup -4 == if drop continue end
-            dup 0 < if
-                fd syscall.close drop
-                sb strbuf_free
-                0 swap 0 ret
-            end
-            dup 0 == if drop break end
-            sb 8 + sb strbuf_len rot + !
-        again
-        fd syscall.close drop
-        sb strbuf_detach 1
+        sb fd strbuf_read_fd nip
+        fd close ignore
+        let err in err if sb strbuf_free err fail-ret end end
+        sb strbuf_detach 0
     end
 end
-must-use
 
 # Reads the file into buf, at most cap bytes (no allocation): the number of
-# bytes read, or a negative errno.  It reads until buf is full or the file
-# ends; an error after some bytes were read gives those bytes.
-[*, path_addr:ptr, path_len:int, buf:ptr | cap:int] -> [* | n:int]
+# bytes read.  It reads until buf is full or the file ends.
+[*, path_addr:ptr, path_len:int, buf:ptr | cap:int] -> [*, n:int | err:Err]
 word file_read_into
-    0 let pa pl buf cap got_ in
-        pa pl O_RDONLY O_CLOEXEC bor 0 open_file
-        ?ret
-        let fd in
-            begin
-                got_ cap >= if break end
-                fd buf got_ + cap got_ - read
-                dup -4 == if drop continue end
-                dup 0 < if got_ 0 > if drop else fd syscall.close drop ret end break end
-                dup 0 == if drop break end
-                got_+!
-            again
-            fd syscall.close drop
-            got_
-        end
+    2swap O_RDONLY O_CLOEXEC bor 0 open_file ?ret
+    let buf cap fd in
+        fd buf cap read_all
+        fd close ignore
     end
 end
-must-use
 
-# Appends everything that can be read from fd until the end of its input.
-# res is 0 when the input ended, or the negative errno of a read that failed;
-# what was read before it is in the buffer either way.  A program that reads
+# Appends everything that can be read from fd until the end of its input;
+# what was read before an error is in the buffer too.  A program that reads
 # many files keeps one buffer for them (strbuf_reset empties it).
-[*, sb:ptr | fd:Fd] -> [*, sb:ptr | res:int]
+[*, sb:ptr | fd:Fd] -> [*, sb:ptr | err:Err]
 word strbuf_read_fd
     let sb fd in
         begin
             sb strbuf_cap sb strbuf_len - 0 == if sb 4096 strbuf_reserve drop end
             fd sb strbuf_data sb strbuf_len +
-            sb strbuf_cap sb strbuf_len - read
+            sb strbuf_cap sb strbuf_len - syscall.read
             dup -4 == if drop continue end
             dup 0 <= if break end
             sb 8 + sb strbuf_len rot + !
         again
-        sb swap
+        sb swap as Err
     end
 end
-must-use
 
 # Everything that can be read from fd until the end of its input, as a new
-# string (free it with str_free).  res is 0 when the input ended, or the
-# negative errno of a read that failed; the string holds what was read
-# before it either way.
-[* | fd:Fd] -> [*, own addr:ptr, len:int | res:int]
+# string (free it with str_free); it holds what was read before an error too.
+[* | fd:Fd] -> [*, own addr:ptr, len:int | err:Err]
 word fd_read_all
-    256 strbuf_new swap strbuf_read_fd let sb res in sb strbuf_detach res end
+    256 strbuf_new swap strbuf_read_fd let sb err in sb strbuf_detach err end
 end
-must-use
 
 # fd_read_all of standard input.
-[*] -> [*, own addr:ptr, len:int | res:int]
-word read_stdin 0 fd_read_all end
+[*] -> [*, own addr:ptr, len:int | err:Err]
+word read_stdin 0 as Fd fd_read_all end
 
 # Opens the path with oflags (permissions 0666 less the umask), writes all
-# the data and closes it: the number of bytes written, or a negative errno.
-[*, path_addr:ptr, path_len:int, data_addr:ptr, data_len:int | oflags:int] -> [* | res:int]
+# the data and closes it.
+[*, path_addr:ptr, path_len:int, data_addr:ptr, data_len:int | oflags:int] -> [* | err:Err]
 word __fs_write
     let pa pl da dl oflags in
-        pa pl oflags O_CLOEXEC bor 438 open_file
-        ?ret
+        pa pl oflags O_CLOEXEC bor 0o666 open_file ?ret
         let fd in
             fd da dl write_all
-            fd syscall.close drop
+            fd close ignore
         end
     end
 end
 
 # Creates or truncates the file and writes the data (permissions 0666 less
-# the umask): the number of bytes written, or a negative errno.
-[*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | res:int]
+# the umask).
+[*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | err:Err]
 word file_write
     O_WRONLY O_CREAT bor O_TRUNC bor __fs_write
 end
-must-use
 
 # Appends the data to the file, creating it if needed.
-[*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | res:int]
+[*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | err:Err]
 word file_append
     O_WRONLY O_CREAT bor O_APPEND bor __fs_write
 end
@@ -426,9 +391,9 @@ end
 #  Listing a directory
 # ---------------------------------------------------------------------------
 
-# The number of entries in the listing.
-[* | dl:ptr] -> [* | n:int]
-word dl_len @ end
+# The number of entries in the listing (0 for a listing of 0, none).
+[* | dl:ptr|0] -> [* | n:int]
+word dl_len dup if @ end as int end
 
 # The address of entry i's 24-byte record (name offset, name length,
 # type); i is not checked.
@@ -447,9 +412,10 @@ end
 [*, dl:ptr | i:int] -> [* | type:int]
 word dl_type __dl_entry 16 + @ end
 
-# Frees the listing: its names, its entries and the listing itself.
-[* | dl:ptr] -> [*]
+# Frees the listing: its names, its entries and the listing itself (0: nothing).
+[* | dl:ptr|0] -> [*]
 word dl_free
+    dup 0 == if drop ret end
     dup 8 + @ strbuf_free
     dup 16 + @ strbuf_free
     hfree
@@ -506,12 +472,11 @@ word __dl_put
     end
 end
 
-# The entries of a directory (without . and ..), sorted by name, or a
-# negative errno.  Free the listing with dl_free.
-[*, addr:ptr | len:int] -> [* | own dl:ptr]
+# The entries of a directory (without . and ..), sorted by name.  Free the
+# listing with dl_free; it is 0, which has no entries, when there is an error.
+[*, addr:ptr | len:int] -> [*, own dl:ptr|0 | err:Err]
 word listdir
-    O_RDONLY O_CLOEXEC bor 65536 bor 0 open_file
-    ?ret
+    O_RDONLY O_CLOEXEC bor 65536 bor 0 open_file ?ret
     32768 alloc
     24 halloc
     let fd buf dl in
@@ -522,10 +487,10 @@ word listdir
             fd buf 32768 syscall.getdents64
             dup -4 == if drop continue end
             dup 0 < if
-                fd syscall.close drop
+                fd close ignore
                 buf 32768 free
                 dl dl_free
-                ret
+                fail-ret
             end
             dup 0 == if drop break end
             # walk the records: length at +16, type at +18, name at +19
@@ -549,12 +514,11 @@ word listdir
             end
             2drop
         again
-        fd syscall.close drop
+        fd close ignore
         buf 32768 free
-        dl dup __dl_sort
+        dl dup __dl_sort 0
     end
 end
-must-use
 
 # ---------------------------------------------------------------------------
 #  The working directory and absolute paths
@@ -570,13 +534,12 @@ word getcwd
     strbuf_detach
 end
 
-# Makes the directory the working directory: 0, or a negative errno.
-[*, addr:ptr | len:int] -> [* | res:int]
+# Makes the directory the working directory.
+[*, addr:ptr | len:int] -> [* | err:Err]
 word chdir
     0 _fs_cpath ?ret
-    syscall.chdir
+    syscall.chdir as Err
 end
-must-use
 
 # The path with no empty, "." or "dir/.." parts, as a new string (free it
 # with str_free), from the text alone (symbolic links are not followed):
@@ -633,27 +596,24 @@ word path_abs
 end
 
 # The path with every symbolic link, "." and ".." resolved, as a new
-# string, and 0; or 0 0 (nothing to free) and a negative errno (the path must
-# exist).
-[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | res:int]
+# string (the path must exist).
+[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | err:Err]
 word realpath
-    2097152 0 open_file
-    dup 0 < if 0 as ptr 0 rot ret end
+    2097152 0 open_file ?ret
     let fd in
         64 strbuf_new "/proc/self/fd/" strbuf_append fd as int strbuf_append_int
         0 strbuf_append_char
         4096 strbuf_new
         let link sb in
             link strbuf_data sb strbuf_data 4096 syscall.readlink
-            dup 0 >= if sb 8 + swap ! 0 end
             link strbuf_free
-            fd syscall.close drop
-            dup if sb strbuf_free 0 as ptr 0 rot ret end
-            drop sb strbuf_detach 0
+            fd close ignore
+            dup 0 < if sb strbuf_free fail-ret end
+            sb 8 + swap !
+            sb strbuf_detach 0
         end
     end
 end
-must-use
 
 # The names between the slashes of a path, none empty, as a string list
 # of parts of it.
@@ -708,47 +668,42 @@ end
 # 1 when the path itself is a symbolic link (lstat: it is not followed).
 [*, addr:ptr | len:int] -> [* | bool]
 word is_symlink?
-    0 _fs_cpath dup 0 < if drop 0 ret end
+    0 _fs_cpath if drop 0 ret end
     _fs_stat_buf syscall.lstat 0 == and-if
         _fs_stat_buf 24 + u32@ S_IFMT band 40960 ==
     end
 end
 
-# The time of the last change of the contents in nanoseconds since 1970,
-# or a negative errno.
-[*, addr:ptr | len:int] -> [* | ns:int]
+# The time of the last change of the contents in nanoseconds since 1970 (0
+# when there is no such file).
+[*, addr:ptr | len:int] -> [*, ns:int | err:Err]
 word file_mtime_ns
-    __fs_stat dup 0 == if
-        drop _fs_stat_buf 88 + @ 1000000000 * _fs_stat_buf 96 + @ +
-    end
+    __fs_stat ?ret
+    _fs_stat_buf 88 + @ 1000000000 * _fs_stat_buf 96 + @ + 0
 end
-must-use
 
-# Sets the permission bits of the file (0o644 = 420): 0 or a negative
-# errno.
-[*, addr:ptr, len:int | mode:int] -> [* | res:int]
+# Sets the permission bits of the file (0o644 = 420).
+[*, addr:ptr, len:int | mode:int] -> [* | err:Err]
 word chmod
-    -rot 0 _fs_cpath dup 0 < if nip ret end
-    swap syscall.chmod
+    -rot 0 _fs_cpath ?ret
+    swap syscall.chmod as Err
 end
-must-use
 
 # ---------------------------------------------------------------------------
 #  Copying, removing and walking trees
 # ---------------------------------------------------------------------------
 
 # Copies the file's contents to a new or emptied file with the same
-# permission bits: 0, or a negative errno.
-[*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | res:int]
+# permission bits.
+[*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | err:Err]
 word copy_file
     let f fn t tn in
-        f fn O_RDONLY O_CLOEXEC bor 0 open_file
-        dup 0 < if ret end
+        f fn O_RDONLY O_CLOEXEC bor 0 open_file ?ret
         dup _fs_stat_buf syscall.fstat drop
         _fs_stat_buf 24 + @ 4095 band
         let src mode in
             t tn O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor mode open_file
-            dup 0 < if src syscall.close drop ret end
+            dup if src close ignore fail-ret end drop
             let out in
                 0
                 begin
@@ -757,28 +712,26 @@ word copy_file
                     dup -4 == if continue end
                     dup 0 <= if break end
                 again
-                0 min
                 out mode syscall.fchmod drop
-                out syscall.close drop
-                src syscall.close drop
+                out close ignore
+                src close ignore
+                as Err
             end
         end
     end
 end
-must-use
 
 # Removes the file, or the directory and everything in it (symbolic links
-# themselves, not what they point to): 0, or the first negative errno
-# met (after removing what it could).  0 also when nothing is there.
-[*, addr:ptr | len:int] -> [* | res:int]
+# themselves, not what they point to).  The first error met is handed on
+# after removing what it could; that nothing is there is none.
+[*, addr:ptr | len:int] -> [* | err:Err]
 word rm_tree
     let a n in
         a n is_symlink? a n is_dir? not or if
             a n unlink dup -2 == if drop 0 end ret
         end
-        a n listdir
-        ?ret
-        0
+        a n listdir ?ret
+        0 as Err
         let dl res in
             dl dl_len for j in
                 j dl swap dl_name a n 2swap path_join
@@ -791,19 +744,17 @@ word rm_tree
         end
     end
 end
-must-use
 
 # Calls the quotation fn for every
 # file and directory under the directory (not the directory itself), a
 # directory before what is in it, names in order; type is DT_DIR, DT_REG,
 # DT_LNK, ...  Symbolic links are not followed.  The path is valid only
-# during the call.  0, or the negative errno of a directory that could not
-# be listed (the walk goes on past it).
-[*, addr:ptr, len:int | fn:(... path:str type:int -> ...)] -> [* | res:int]
+# during the call.  The error is that of a directory that could not be
+# listed (the walk goes on past it).
+[*, addr:ptr, len:int | fn:(... path:str type:int -> ...)] -> [* | err:Err]
 word walk
-    0 let a n fn res in
-        a n listdir
-        dup 0 < if ret end
+    0 as Err let a n fn res in
+        a n listdir ?ret
         let dl in
             dl dl_len for i in
                 dl i dl_name a n 2swap path_join
@@ -826,7 +777,6 @@ word walk
         res
     end
 end
-must-use
 
 # ---------------------------------------------------------------------------
 #  Temporary files and safe writes
@@ -857,62 +807,55 @@ end
 
 # Creates a new directory (permissions 0700) named the prefix and random
 # characters, in $TMPDIR or /tmp when the prefix has no '/': its path as a
-# new string (free it with str_free, also on failure), and 0 or a negative
-# errno.
-[*, prefix_addr:ptr | prefix_len:int] -> [*, own addr:ptr, len:int | res:int]
+# new string (free it with str_free).
+[*, prefix_addr:ptr | prefix_len:int] -> [*, own addr:ptr, len:int | err:Err]
 word mkdtemp
     let p pn in
         8 for
             p pn __fs_tmp_name
-            2dup 448 mkdir_mode
-            dup -17 != if ret end
-            drop str_free
+            2dup 0o700 mkdir_mode
+            dup 0 == if ret end
+            -rot str_free
+            dup -17 != if fail-ret end drop
         end
-        p pn __fs_tmp_name -17
+        -17 fail-ret
     end
 end
-must-use
 
 # Creates and opens (read and write, permissions 0600) a new file named
 # the prefix and random characters, as mkdtemp names directories: its path
-# as a new string (free it with str_free, also on failure) and the
-# descriptor, or a negative errno.
-[*, prefix_addr:ptr | prefix_len:int] -> [*, own addr:ptr, len:int | fd:Fd]
+# as a new string (free it with str_free) and the descriptor.
+[*, prefix_addr:ptr | prefix_len:int] -> [*, own addr:ptr, len:int, fd:Fd | err:Err]
 word temp_file
     let p pn in
         8 for
             p pn __fs_tmp_name
-            2dup O_RDWR O_CREAT bor O_EXCL bor O_CLOEXEC bor 384 open_file
-            dup -17 != if ret end
-            drop str_free
+            2dup O_RDWR O_CREAT bor O_EXCL bor O_CLOEXEC bor 0o600 open_file
+            dup 0 == if ret end
+            nip -rot str_free
+            dup -17 != if fail-ret end drop
         end
-        p pn __fs_tmp_name -17
+        -17 fail-ret
     end
 end
-must-use
 
 # Writes the file so that readers see the old contents or the new, never a
 # part: the data goes to a new file beside it, which is synced and renamed
-# over the path.  0, or a negative errno (the path unchanged).
-[*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | res:int]
+# over the path, which is unchanged when there is an error.
+[*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | err:Err]
 word file_write_atomic
     let p pn d dn in
         p pn 47 index_of_byte 0 < if "./" p pn str_cat else p pn str_copy end
         2dup ".tmp-" str_cat 2swap str_free
-        let t tn in
-            t tn temp_file
-            let fd in
-                fd 0 < if fd else
-                    fd d dn write_all
-                    dup dn == if drop fd syscall.fsync elif dup 0 >= if drop -5 end
-                    fd syscall.close drop
-                    dup 0 == if drop 2dup p pn rename end
-                    dup 0 < if >r 2dup unlink drop r> end
-                end
-                >r str_free r>
-            end
+        let pre:str in pre temp_file pre str_free end
+        ?ret
+        let t tn fd in
+            fd d dn write_all
+            dup 0 == if drop fd syscall.fsync as Err end
+            fd close ignore
+            dup 0 == if drop t tn p pn rename end
+            dup if t tn unlink ignore end
             t tn str_free
         end
     end
 end
-must-use

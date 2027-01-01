@@ -135,9 +135,9 @@ word main
         l arr_free
     end
     3000 queue
-    # the queue's own order (pq_each's), after pushes and a pop
+    # the queue's own order (foreach's), after pushes and a pop
     pq_new 12 for j in j dup 5 * 7 % swap pq_push end pq_pop 2drop
-    dup q( let p v in p puti ":" write_buf v puti " " write_buf end ) pq_each cr
+    dup foreach let p v in p puti ":" write_buf v puti " " write_buf end end cr
     pq_free
     bad @ 0 == if "ok" puts end
     A @ 400 cells free B @ 400 cells free slots @ 301 24 * free

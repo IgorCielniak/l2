@@ -1,8 +1,8 @@
 # inotify - changes to files and directories, read from a descriptor
 #
-#   inotify_new                                   # fd (or a negative errno)
-#   dup "src" IN_CREATE IN_MODIFY bor IN_DELETE bor inotify_add drop
-#   dup buf 4096 inotify_read                     # bytes of events, 0: none
+#   inotify_new ?fail "inotify"                   # fd
+#   dup "src" IN_CREATE IN_MODIFY bor IN_DELETE bor inotify_add ignore drop
+#   dup buf 4096 inotify_read ignore              # bytes of events, 0: none
 #   buf swap while dup 0 > do inotify_next        # each event:
 #       dup inev_mask puti  inev_name puts        #   what, and the name
 #   end 2drop
@@ -11,7 +11,7 @@
 # descriptor, what happened (IN_ bits), a cookie pairing the two halves
 # of a rename, and for a watched directory the name of the file in it.
 # The descriptor is nonblocking: inotify_read gives 0 when nothing
-# happened.  Errors are negative errnos.
+# happened.
 
 import stdlib.sl
 import core/linux.sl
@@ -44,33 +44,29 @@ const IN_ONESHOT 2147483648
 const IN_NONBLOCK 2048
 const IN_CLOEXEC 524288
 
-# A new inotify descriptor (nonblocking, close-on-exec), or a negative
-# errno.
-[*] -> [* | fd:Fd]
-word inotify_new IN_NONBLOCK IN_CLOEXEC bor syscall.inotify_init1 end
-must-use
+# A new inotify descriptor (nonblocking, close-on-exec).
+[*] -> [*, fd:Fd | err:Err]
+word inotify_new IN_NONBLOCK IN_CLOEXEC bor syscall.inotify_init1 checked end
 
 # Watches the file or directory for the events in mask: a watch
-# descriptor (the same one again for a path already watched), or a
-# negative errno.
-[*, fd:Fd, path_addr:ptr, path_len:int | mask:int] -> [* | wd:int]
+# descriptor (the same one again for a path already watched).
+[*, fd:Fd, path_addr:ptr, path_len:int | mask:int] -> [*, wd:int | err:Err]
 word inotify_add
     let fd a n mask in
         a n 0 _fs_cpath ?ret
-        fd swap mask syscall.inotify_add_watch
+        fd swap mask syscall.inotify_add_watch checked
     end
 end
-must-use
 
 # Stops a watch (an IN_IGNORED event for it follows).
-[*, fd:Fd | wd:int] -> [* | res:int]
+[*, fd:Fd | wd:int] -> [* | err:Err]
 word inotify_remove syscall.inotify_rm_watch end
 
 # Reads the waiting events into buf: their bytes (whole events; 4096
-# bytes always hold one), 0 when none waits, or a negative errno.
-[*, fd:Fd, buf:ptr | cap:int] -> [* | n:int]
+# bytes always hold one), 0 when none waits.
+[*, fd:Fd, buf:ptr | cap:int] -> [*, n:int | err:Err]
 word inotify_read
-    syscall.read dup -11 == if drop 0 end
+    syscall.read dup -11 == if drop 0 end checked
 end
 
 # Splits the first event off events read by inotify_read: the rest, then

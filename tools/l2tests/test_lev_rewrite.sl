@@ -28,7 +28,7 @@ word d \"dup 0 ==\" puts end
 [*, keys:ptr | keys_len:int] -> [*]
 word lev-on
     let ka kn in
-        "sub" scratch-path mkdir_p drop
+        "sub" scratch-path mkdir_p ignore
         "one.sl" ONE write-scratch 2drop "sub/two.sl" TWO write-scratch 2drop
         g_lev_tool "lev" _sup_tool dup strlen cmd_new 120000 cmd_timeout cmd_tied
         "--screen" cmd_arg "24x110" cmd_arg "-u" cmd_arg "NONE" cmd_arg "--keys" cmd_arg ka kn cmd_arg

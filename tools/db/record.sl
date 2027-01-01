@@ -284,7 +284,7 @@ word rc-halt 1 g_rc_halt! SIGSTOP rt-kill-one end
 [*] -> [* | status:int]
 word rc-quick
     g_pid @ WAIT_ALL WNOHANG bor waitpid
-    let p s in p 0 == if -1 elif p 0 < if 0 else s rc-heard end end
+    let p s err in err if 0 elif p 0 == if -1 else s rc-heard end end
 end
 
 # waitpid for g_pid.
@@ -699,7 +699,7 @@ word ck-after ck-index 1 + dup ck-count < if g_rc_cks @ swap da_get else drop 0 
 word kb-of
     let p na nn in
         p "smaps_rollup" proc-file
-            not if 2drop 0 ret end
+            if 2drop 0 ret end
             let a n in
                 a n na nn index_of
                 let k in
@@ -714,7 +714,7 @@ word kb-of
 end
 
 # Its /proc/PID/name, a new string.
-[*, pid:Pid, name:ptr | name_len:int] -> [*, addr:ptr, len:int | ok:bool]
+[*, pid:Pid, name:ptr | name_len:int] -> [*, addr:ptr, len:int | err:Err]
 word proc-file
     let p na nn in
         64 strbuf_new "/proc/" strbuf_append p as int strbuf_append_int "/" strbuf_append na nn strbuf_append
@@ -735,7 +735,7 @@ end
 # The machine's memory that is still to be had.
 [*] -> [* | bytes:int]
 word mem-left
-    "/proc/meminfo" file_read not if 2drop -1 1 shr ret end
+    "/proc/meminfo" file_read if 2drop -1 1 shr ret end
     let a n in
         a n "MemAvailable:" index_of
         let k in
@@ -1242,7 +1242,7 @@ word sig-caught? "SigCgt:" rot sig-in? end
 [*, set:ptr, set_len:int | sig:int] -> [* | bool]
 word sig-in?
     let na nn sig in
-        g_pid @ "status" proc-file not if 2drop 0 ret end
+        g_pid @ "status" proc-file if 2drop 0 ret end
         let a n in
             a n na nn index_of
             let k in
@@ -3680,7 +3680,7 @@ word rc-gone
 end
 
 # The process's /proc/PID/maps.
-[*] -> [*, addr:ptr, len:int | ok:bool]
+[*] -> [*, addr:ptr, len:int | err:Err]
 word maps-of g_pid @ "maps" proc-file end
 
 # Finds a syscall instruction, and looks for memory shared with others; the
@@ -3688,7 +3688,7 @@ word maps-of g_pid @ "maps" proc-file end
 # calls.
 [*] -> [* | ok:bool]
 word rc-look-maps
-    maps-of not if 2drop "cannot read the program's maps" say 0 ret end
+    maps-of if 2drop "cannot read the program's maps" say 0 ret end
     let a n in
         a n lines
         let l in
@@ -3814,7 +3814,7 @@ end
 
 [*] -> [* | n:int]
 word thread-count
-    g_pid @ "status" proc-file not if 2drop 0 ret end
+    g_pid @ "status" proc-file if 2drop 0 ret end
     let a n in
         a n "Threads:" index_of 8 +
         let k in

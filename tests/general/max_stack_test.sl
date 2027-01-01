@@ -45,7 +45,7 @@ end max-stack 8192
 
 word main
     early known unknown guarded pair
-    &work 15 stack-need work thread_spawn_sized
+    &work 15 stack-need work thread_spawn_sized ignore
     dup thread_join show thread_free
     stack-need work let d r n in
         d 0 >= r 0 > and n 0 > and show

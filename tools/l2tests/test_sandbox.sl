@@ -48,7 +48,7 @@ word inside-path tools-dir "/inside" str_cat end
 before-all
     sandbox_works? g_works! g_reasonn! g_reason!
     g_works@ if
-        tools-dir mkdir_p drop
+        tools-dir mkdir_p ignore
         l2s "tools/l2tests/sandbox_inside.sl" root-path cmd_arg "--no-cache" cmd_arg "-o" cmd_arg inside-path cmd_arg run
         code if out+err puts end
     end
@@ -111,7 +111,7 @@ end
 [* | text:str] -> [* | n:int]
 word running
     let text:str in
-        0 "/proc" listdir let n all in
+        0 "/proc" listdir ignore let n all in
             all dl_len for i in
                 all i dl_name let name:str in
                     name.ptr u8@ is_digit? if
@@ -275,7 +275,7 @@ test "the processes outside"
     need-sandbox
     long-time let long:str in
         # (signal 0 only asks whether one could be sent)
-        "sleep" cmd_new long cmd_arg cmd_tied cmd_spawn let other in
+        "sleep" cmd_new long cmd_arg cmd_tied cmd_spawn 0 assert= let other in
             "kill -0 $OTHER 2>/dev/null && echo reached; ls -d /proc/$OTHER 2>/dev/null; ps -eo args= | grep -c \"slee[p] $T\"; true" sh
             "OTHER" other as int int>s cmd_env "T" long cmd_env plain go
             printed "0\n" assert-str=
@@ -298,9 +298,9 @@ end
 
 test "the network"
     need-sandbox
-    2130706433 0 8 tcp_listen let there in
-        there as int 0 assert>=
-        there sock_local_port int>s let port:str in
+    2130706433 0 8 tcp_listen 0 assert= let there in
+
+        there sock_local_port 0 assert= int>s let port:str in
             sandbox_new let sb:Sandbox in sb "tcp" port inside printed "tcp -111\n" assert-str= sb sandbox_free end
             sandbox_new sandbox_network let sb:Sandbox in sb "tcp" port inside printed "tcp 0\n" assert-str= sb sandbox_free end
         end
@@ -319,7 +319,7 @@ end
 test "open files do not leak in"
     need-sandbox
     # (this one stays open over an execve)
-    "secret" "it is secret" write-scratch 0 0 open_file let a in
+    "secret" "it is secret" write-scratch 0 0 open_file 0 assert= let a in
         a as int 700 syscall.dup2 700 assert=
         sandbox_new let sb:Sandbox in sb "fds" "" inside printed "open 0\n" assert-str= sb sandbox_free end
         700 syscall.close drop a close ignore
@@ -328,11 +328,11 @@ end
 
 test "no terminal to type into"
     need-sandbox
-    pty_open let master slave in
+    pty_open 0 assert= let master slave in
         plain let sb:Sandbox in
             "echo x > /dev/tty; ps -o tty= -p $$" sh sb cmd_sandbox let cmd in
-                cmd slave slave slave cmd_spawn_fds let pid in
-                    pid as int 0 assert>
+                cmd slave slave slave cmd_spawn_fds 0 assert= let pid in
+
                     pid wait_code 0 assert=
                 end
                 master 500 pty_read_all let text:str in text "/dev/tty" assert-contains text "?" assert-contains text str_free end
@@ -367,8 +367,8 @@ end
 
 test "limits of a cgroup"
     need-sandbox
-    sandbox_new 50000000 10 sandbox_cgroup let sb:Sandbox res in
-        res 0 < if sb sandbox_free "no cgroup may be made here" skip-test end
+    sandbox_new 50000000 10 sandbox_cgroup let sb:Sandbox err in
+        err if sb sandbox_free "no cgroup may be made here" skip-test end
         sb.cgroup@ as ptr dup strlen str_copy let dir:str in
             dir is_dir? assert-true
             sb "memory" "200" inside g_code@ 137 assert= printed "" assert-str=
@@ -402,8 +402,8 @@ end
 test "nothing is left when the program is killed"
     need-sandbox
     long-time let long:str in
-        "/proc/self/mountinfo" file_read assert-true let mounts:str in
-            fork let pid in
+        "/proc/self/mountinfo" file_read 0 assert= let mounts:str in
+            fork 0 assert= let pid in
                 pid as int 0 == if
                     "(setsid sleep $T &) ; sleep $T" sh "T" long cmd_env cmd_tied plain cmd_sandbox cmd_run exit
                 end
@@ -412,7 +412,7 @@ test "nothing is left when the program is killed"
                 pid wait_code 137 assert=
             end
             long all-gone
-            "/proc/self/mountinfo" file_read assert-true mounts assert-str=
+            "/proc/self/mountinfo" file_read 0 assert= mounts assert-str=
         end
     end
 end
@@ -423,7 +423,7 @@ test "asked to end"
         "work/ready" scratch-path let ready:str in
             # one that cleans up
             "trap 'echo bye > /work/said; exit 5' TERM; echo > /work/ready; while :; do sleep 0.05; done" sh sb cmd_sandbox let cmd in
-                cmd cmd_spawn let pid in
+                cmd cmd_spawn 0 assert= let pid in
                     while ready exists? not do 5 sleep_ms end
                     pid SIGTERM kill 0 assert=
                     pid wait_code 5 assert=
@@ -431,10 +431,10 @@ test "asked to end"
                 cmd cmd_free
             end
             "work/said" read-scratch "bye\n" assert-str=
-            ready unlink drop
+            ready unlink ignore
             # one that does not want to
             "trap '' TERM; echo > /work/ready; while :; do sleep 0.05; done" sh cmd_group sb cmd_sandbox let cmd in
-                cmd cmd_spawn let pid in
+                cmd cmd_spawn 0 assert= let pid in
                     while ready exists? not do 5 sleep_ms end
                     monotonic_ns let began in
                         pid SIGTERM kill_tree 0 assert=
@@ -481,7 +481,7 @@ test "what cannot be set up"
             cmd "/" cmd_cwd cmd_run 0 assert= cmd cmd_error "" assert-str=
             # what cannot be locked in is not run at all
             cmd cmd_exec EINVAL neg assert=
-            cmd 24 80 pty_spawn as int EINVAL neg assert= as int 0 assert=
+            cmd 24 80 pty_spawn EINVAL neg assert= 2drop
             cmd cmd_free
         end
         sb sandbox_free
@@ -520,7 +520,7 @@ test "fifty at once"
     plain 50 da_new let sb:Sandbox pids in
         50 for i in
             "sleep 1; exit $N" sh "N" i int>s cmd_env sb cmd_sandbox let cmd in
-                pids cmd cmd_spawn as int dup 0 assert> da_push pids!
+                pids cmd cmd_spawn 0 assert= da_push pids!
                 cmd cmd_free
             end
         end
@@ -553,7 +553,7 @@ test "from threads"
     need-sandbox
     0 g_wrong!
     4 da_new let threads in
-        4 for i in threads &many i thread_spawn da_push threads! end
+        4 for i in threads &many i thread_spawn 0 assert= da_push threads! end
         4 for i in threads i da_get dup thread_join drop thread_free end
         threads da_free
     end

@@ -30,12 +30,12 @@ end
 
 # A worker is there: a byte more in a file beside that of what it says.
 [*] -> [*]
-word up 3 arg ".up" str_cat let name:str in name "x" file_append drop name str_free end end
+word up 3 arg ".up" str_cat let name:str in name "x" file_append ignore name str_free end end
 
 # serve PORT FILE WORKERS
 [*] -> [* | exit_code:int]
 word serve
-    3 arg file_read not if 2drop 3 ret end told_len! told!
+    3 arg file_read if 2drop 3 ret end told_len! told!
     told @ as ptr told_len @ "bad" starts_with? if 4 ret end
     http_server_new tls_server_ctx let s:HttpServer ctx in
         ctx "localhost" tls_ctx_self_signed drop
@@ -55,7 +55,7 @@ global the_pid
 word file the_file @ as ptr the_file_len @ end
 
 [* | text:str] -> [*]
-word file_says file 2swap file_write 0 >= assert-true end
+word file_says file 2swap file_write 0 assert= end
 
 [* | sig:int] -> [*]
 word send the_pid @ as Pid swap kill 0 assert= end
@@ -68,7 +68,7 @@ word begin_server
         10000 free_port the_port!
         "/proc/self/exe" cmd_new "serve" cmd_arg the_port @ int>str cmd_arg file cmd_arg workers cmd_arg
         cmd_tied
-        fork let cmd pid in
+        fork if "no fork" die end let cmd pid in
             pid 0 == if
                 # (what it says is looked at by nobody)
                 "/dev/null\0" drop 1 0 syscall.open 2 syscall.dup2 drop
@@ -111,7 +111,7 @@ end
 [*] -> [*]
 word begun
     500 for
-        INADDR_LOOPBACK the_port @ tcp_connect dup 0 >= if sock_close break end drop 10 sleep_ms
+        INADDR_LOOPBACK the_port @ tcp_connect 0 == if sock_close break end drop 10 sleep_ms
     end
     "0+one 0." comes_to assert-true
 end
@@ -122,7 +122,7 @@ end
 word are_up
     file ".up" str_cat let n name:str in
         500 for
-            name file_read if let text:str in text.len text str_free end else 2drop 0 end n >= if break end
+            name file_read ignore let text:str in text.len text str_free end n >= if break end
             20 sleep_ms
         end
         name str_free

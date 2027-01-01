@@ -152,9 +152,9 @@ end
 
 test "another build of l2s, options beside the file, files that are something else"
     "word sq dup * end\n:save s.l2i\n" typed
-    "l2s2" compiler-path file_read drop "x" str_cat write-scratch
+    "l2s2" compiler-path file_read ignore "x" str_cat write-scratch
     let p pn in
-        p pn 493 chmod drop
+        p pn 493 chmod ignore
         p pn cmd_new "--repl" cmd_arg "s.l2i" scratch-path cmd_arg "" cmd_stdin 60000 cmd_timeout run
     end
     code 1 assert=
@@ -278,7 +278,7 @@ import lang/gvars.sl
 global m
 mutex_new m!
 word work m @ mutex_lock 1 + m @ mutex_unlock end
-word main &work 6 thread_spawn thread_join puti cr 0 end
+word main &work 6 thread_spawn ignore thread_join puti cr 0 end
 main drop
 :save t.l2i
 :build threaded

@@ -8,7 +8,7 @@ import core/io.sl
 import bufio.sl
 
 word main
-    open_pipe
+    open_pipe ignore
     let r w in
         w 64 bw_new
         dup bw_fd w == puti 32 putc
@@ -39,7 +39,7 @@ word main
         r close ignore
     end
     # a reader with nothing to skip leaves the byte
-    open_pipe
+    open_pipe ignore
     let r w in
         w "x " syscall.write drop w close ignore
         r 16 br_new

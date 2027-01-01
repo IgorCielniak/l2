@@ -3,7 +3,7 @@
 # The same requests and responses, read and written on non-blocking sockets:
 # while one connection waits for its client, the scheduler runs the others.
 #
-#   fd set_nonblocking drop
+#   fd set_nonblocking ignore
 #   req fd http_read_async if
 #       fd "200 OK" "text/plain" "hi\n" 1 http_respond_async drop
 #   end
@@ -18,7 +18,7 @@ import ../lang/short_circuit.sl
 [*, req:ptr | fd:Fd] -> [* | ok:bool]
 word __http_read_on
     while over http_wants_more? do
-        over http_room 2 pick -rot async_read
+        over http_room 2 pick -rot async_read ignore
         dup 0 <= if
             drop break
         else
@@ -52,7 +52,7 @@ word http_read_body_async
             defer sb if sb strbuf_free end end
             sb 0 == if 0 0 0 ret end
             while sb strbuf_len len < do
-                fd sb len _http_body_room async_read
+                fd sb len _http_body_room async_read ignore
                 dup 0 <= if drop 0 0 0 ret end
                 let n in req sb n _http_body_add end
             end
@@ -62,9 +62,8 @@ word http_read_body_async
     end
 end
 
-# Writes the buffer's contents to fd and frees the buffer; the bytes
-# written, or a negative errno.
-[*, fd:Fd | own sb:ptr] -> [* | written:int|Errno]
+# Writes the buffer's contents to fd and frees the buffer.
+[*, fd:Fd | own sb:ptr] -> [* | err:Err]
 word http_send_async
     let fd sb in
         # (freed too when the task is cancelled while the client is slow)
@@ -74,7 +73,7 @@ word http_send_async
 end
 
 # http_respond on a non-blocking fd.
-[*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:bool] -> [* | written:int|Errno]
+[*, fd:Fd, status_addr:ptr, status_len:int, type_addr:ptr, type_len:int, body_addr:ptr, body_len:int | with_body:bool] -> [* | err:Err]
 word http_respond_async
     http_build_response http_send_async
 end

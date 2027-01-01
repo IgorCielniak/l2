@@ -368,7 +368,7 @@ end
 word rela>rel
     scratch-path
     let p pn in
-        p pn file_read not if "cannot read the object" fail-test end
+        p pn file_read if "cannot read the object" fail-test end
         let a n in
             a 40 + @ a + a 60 + u16@
             let sh shn in
@@ -401,7 +401,7 @@ word rela>rel
                     end
                 end
             end
-            p pn a n file_write n != if "cannot write the object" fail-test end
+            p pn a n file_write if "cannot write the object" fail-test end
         end
     end
 end

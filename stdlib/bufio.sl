@@ -30,7 +30,7 @@
 #   [bw +  8]  buffer address
 #   [bw + 16]  bytes buffered
 #   [bw + 24]  capacity
-#   [bw + 32]  error: 0, or the negative errno of the first failed write
+#   [bw + 32]  error: 0, or that of the first failed write
 #   [bw + 40]  allocation size (0 for the static stdout writer)
 #
 # Reader layout (48 bytes; the buffer is a separate allocation):
@@ -39,10 +39,14 @@
 #   [br + 16]  offset of the next unread byte
 #   [br + 24]  offset of the end of the buffered bytes
 #   [br + 32]  capacity
-#   [br + 40]  state: 0 open, 1 end of input, or a negative errno
+#   [br + 40]  state: 0 open, 1 end of input, or an error
 
 import stdlib.sl
 import lang/is.sl
+import lang/foreach.sl
+
+# What reads from a descriptor through a buffer.
+type BufReader ptr
 
 # ---------------------------------------------------------------------------
 #  Writer
@@ -56,8 +60,8 @@ word bw_fd @ end
 [* | bw:ptr] -> [* | n:int]
 word bw_buffered 16 + @ end
 
-# 0, or the negative errno of the first write that failed.
-[* | bw:ptr] -> [* | err:int]
+# The first write's error.
+[* | bw:ptr] -> [* | err:Err]
 word bw_err 32 + @ end
 
 # A writer on fd with a buffer of `capacity` bytes (at least 64).
@@ -101,7 +105,7 @@ word __bw_put
     let bw addr len in
         bw 32 + @ 0 == if
             bw @ addr len write_all
-            dup 0 < if bw 32 + swap ! else drop end
+            dup if bw 32 + swap ! else drop end
         end
     end
 end
@@ -195,19 +199,19 @@ word bw_hex 16 __bw_digits end
 # ---------------------------------------------------------------------------
 
 # The descriptor the reader reads from.
-[* | br:ptr] -> [* | fd:Fd]
+[* | br:BufReader] -> [* | fd:Fd]
 word br_fd @ end
 
 # The number of bytes read from the descriptor and not handed out yet.
-[* | br:ptr] -> [* | n:int]
+[* | br:BufReader] -> [* | n:int]
 word br_buffered dup 24 + @ swap 16 + @ - end
 
-# 0, or the negative errno of a read that failed.
-[* | br:ptr] -> [* | err:int]
+# The error of a read that failed.
+[* | br:BufReader] -> [* | err:Err]
 word br_err 40 + @ dup 0 > if drop 0 end end
 
 # A reader on fd with a buffer of `capacity` bytes (at least 16).
-[*, fd:Fd | capacity:int] -> [* | own br:ptr]
+[*, fd:Fd | capacity:int] -> [* | own br:BufReader]
 word br_new
     16 max
     let fd cap in
@@ -223,7 +227,7 @@ end
 must-use
 
 # Frees the reader (the descriptor stays open).
-[* | br:ptr] -> [*]
+[* | br:BufReader] -> [*]
 word br_free
     dup 8 + @ over 32 + @ free
     48 free
@@ -231,9 +235,9 @@ end
 
 # Reads more input after the buffered bytes: first moves them to the start
 # of the buffer, and doubles the buffer when they fill it.  The result is
-# the number of bytes read, 0 at the end of input, or a negative errno; the
+# the number of bytes read, 0 at the end of input, or an error; the
 # end and errors are remembered and later fills return 0 at once.
-[* | br:ptr] -> [* | n:int]
+[* | br:BufReader] -> [* | n:int|Err]
 word __br_fill
     let br in
         br 40 + @ 0 != if
@@ -256,7 +260,7 @@ word __br_fill
             -4
             while dup -4 == do
                 drop
-                br @ br 8 + @ br 24 + @ + br 32 + @ br 24 + @ - read
+                br @ br 8 + @ br 24 + @ + br 32 + @ br 24 + @ - syscall.read
             end
             dup 0 > if
                 br 24 + over br 24 + @ + !
@@ -268,7 +272,7 @@ word __br_fill
 end
 
 # The next byte, or -1 at the end of input (or after an error).
-[* | br:ptr] -> [* | byte:int]
+[* | br:BufReader] -> [* | byte:int]
 word br_getc
     dup br_buffered 0 == if
         dup __br_fill 0 <= if drop -1 ret end
@@ -278,7 +282,7 @@ word br_getc
 end
 
 # The next byte without consuming it, or -1 at the end of input.
-[* | br:ptr] -> [* | byte:int]
+[* | br:BufReader] -> [* | byte:int]
 word br_peek
     dup br_buffered 0 == if
         dup __br_fill 0 <= if drop -1 ret end
@@ -286,9 +290,9 @@ word br_peek
     dup 8 + @ swap 16 + @ + u8@
 end
 
-# Reads up to len bytes into buf: what is buffered, else one read.  The
-# result is the number of bytes, 0 at the end of input, or a negative errno.
-[*, br:ptr, buf:ptr | len:int] -> [* | n:int]
+# Reads up to len bytes into buf: what is buffered, else one read.  n is 0
+# at the end of input.
+[*, br:BufReader, buf:ptr | len:int] -> [*, n:int | err:Err]
 word br_read
     let br buf len in
         br br_buffered 0 == if
@@ -296,23 +300,19 @@ word br_read
                 # a large read bypasses the buffer
                 -4
                 while dup -4 == do
-                    drop br @ buf len read
+                    drop br @ buf len syscall.read
                 end
                 dup 0 == if br 40 + 1 ! end
                 dup 0 < if br 40 + over ! end     # kept: br_err, and the next reads
-                ret
+                checked ret
             end
-            br __br_fill dup 0 <= if
-                drop br 40 + @ dup 0 > if drop 0 end
-                ret
-            end
-            drop
+            br __br_fill 0 <= if 0 br br_err ret end
         end
         br br_buffered len min
         let n in
             buf br 8 + @ br 16 + @ + n memcpy 2drop
             br 16 + dup @ n + !
-            n
+            n 0
         end
     end
 end
@@ -321,7 +321,7 @@ end
 # At the end of input the rest is returned (ok 1) if there is any, else
 # ok is 0 (and addr len are 0 0).  The text stays valid until the next
 # read from this reader.
-[*, br:ptr | delim:int] -> [*, tmp addr:ptr, len:int | ok:bool]
+[*, br:BufReader | delim:int] -> [*, tmp addr:ptr, len:int | ok:bool]
 word br_until
     0 let br delim scanned in
         begin
@@ -347,11 +347,17 @@ word br_until
 end
 
 # The next line without its '\n'; see br_until.
-[* | br:ptr] -> [*, tmp addr:ptr, len:int | ok:bool]
+[* | br:BufReader] -> [*, tmp addr:ptr, len:int | ok:bool]
 word br_line 10 br_until end
 
+# `br foreach let line:str in ... end end`: each line to the end of the input.
+[* | br:BufReader] -> [*, tmp line:str | more:bool] || [* | more:bool]
+word _br_next br_line dup 0 == if nip nip end end
+
+each-with BufReader _br_next
+
 # Consumes spaces, tabs, newlines and carriage returns.
-[* | br:ptr] -> [* | br:ptr]
+[* | br:BufReader] -> [* | br:BufReader]
 word br_skip_space
     begin
         dup br_peek
@@ -416,7 +422,7 @@ end
 # Skips white space, then reads a decimal integer with an optional '-'.
 # ok is 0 (and n 0) when the input ends or no digit follows; the byte after
 # the number is not consumed.  Numbers outside the 64-bit range wrap.
-[* | br:ptr] -> [*, n:int | ok:bool]
+[* | br:BufReader] -> [*, n:int | ok:bool]
 word br_int
     # (one that is all in the buffer, at once)
     dup 8 + @ over 16 + @ + over dup 8 + @ swap 24 + @ + __br_int_at

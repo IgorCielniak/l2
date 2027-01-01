@@ -142,7 +142,7 @@ word _bpf_room
 end
 
 # A system call on one entry of a map.
-[*, cmd:int, m:BpfMap, key:ptr, value:ptr | flags:int] -> [* | res:int]
+[*, cmd:int, m:BpfMap, key:ptr, value:ptr | flags:int] -> [* | err:Err]
 word _bpf_item
     let cmd m key value flags in
         32 alloc let attr in
@@ -151,7 +151,7 @@ word _bpf_item
             attr 8 + key !
             attr 16 + value !
             attr 24 + flags !
-            cmd attr 32 __bpf_sys
+            cmd attr 32 __bpf_sys as Err
             attr 32 free
         end
     end
@@ -168,17 +168,17 @@ word bpf_find
 end
 
 # bpf_put with the kernel's flags: 1 only a new key, 2 only one that is there.
-[*, key:ptr, value:ptr, m:BpfMap | flags:int] -> [* | res:int]
+[*, key:ptr, value:ptr, m:BpfMap | flags:int] -> [* | err:Err]
 word bpf_update
     let key value m flags in 2 m key value flags _bpf_item end
 end
 
-# Copies the key and its value to the map: 0, or a negative errno (E2BIG: full).
-[*, key:ptr, value:ptr | m:BpfMap] -> [* | res:int]
+# Copies the key and its value to the map (-E2BIG: it is full).
+[*, key:ptr, value:ptr | m:BpfMap] -> [* | err:Err]
 word bpf_put 0 bpf_update end
 
-# Takes the key out: 0, or a negative errno (ENOENT: it was not there).
-[*, key:ptr | m:BpfMap] -> [* | res:int]
+# Takes the key out (-ENOENT: it was not there).
+[*, key:ptr | m:BpfMap] -> [* | err:Err]
 word bpf_delete
     let key m in 3 m key 0 0 _bpf_item end
 end
@@ -238,12 +238,12 @@ word bpf_comm
     end
 end
 
-# Copies from memory of the kernel that a pointer names: 0, or a negative errno.
-[*, to:ptr, len:int | from:ptr] -> [* | res:int]
+# Copies from memory of the kernel that a pointer names.
+[*, to:ptr, len:int | from:ptr] -> [* | err:Err]
 word bpf_read_kernel let to n from in to from n memcpy 2drop 0 end end
 
 # The same from the process's own memory.
-[*, to:ptr, len:int | from:ptr] -> [* | res:int]
+[*, to:ptr, len:int | from:ptr] -> [* | err:Err]
 word bpf_read_user bpf_read_kernel end
 
 [*, data:ptr, len:int, ring:BpfMap | flags:int] -> [* | res:int]
@@ -290,16 +290,16 @@ word __bpf_say
 end
 
 # What an errno means here.
-[* | err:int] -> [* | s:str]
+[* | err:Err] -> [* | s:str]
 word _bpf_why
-    abs let e in
+    as int abs let e in
         e is? [EPERM | EACCES] if "that needs root (CAP_BPF and CAP_PERFMON), and a container may refuse it even so"
         elif e ENOSYS == if "this kernel has no BPF"
         elif e ENOENT == if "there is no such event or function in this kernel"
         elif e EINVAL == if "this kernel does not know it, or it is not allowed here"
         elif e E2BIG == if "it is too large"
         elif e ENOMEM == if "there is no memory for it"
-        else e errno_name end
+        else e as Err errno_name end
     end
 end
 
@@ -398,7 +398,7 @@ word __bpf_verdict
 end
 
 # Makes bpf_error's text of the verifier's log.
-[*, p:BpfProg, err:int | log:str] -> [*]
+[*, p:BpfProg, err:Err | log:str] -> [*]
 word _bpf_refused
     __bpf_verdict let p err insn code:str msg:str in
         msg.len 0 == if err _bpf_why msg! end
@@ -426,7 +426,7 @@ end
 word bpf_cpus
     64 alloc let buf in
         # "0-7", "0"
-        "/sys/devices/system/cpu/possible" buf 63 file_read_into let n in
+        "/sys/devices/system/cpu/possible" buf 63 file_read_into ignore let n in
             n 0 <= if 1 else
                 buf n trim let s:str in
                     s.ptr s.len '-' last_index_of_byte s.ptr s.len ',' last_index_of_byte max let k in
@@ -439,9 +439,9 @@ word bpf_cpus
     end
 end
 
-# Makes the map in the kernel, when it is not there yet: 0, or a negative errno
-# (bpf_error says more).  bpf_attach does it for the maps its program names.
-[* | m:BpfMap] -> [* | res:int]
+# Makes the map in the kernel, when it is not there yet (bpf_error says what
+# went wrong).  bpf_attach does it for the maps its program names.
+[* | m:BpfMap] -> [* | err:Err]
 word bpf_open
     let m in
         m BpfMap.fd@ 0 >= if 0 ret end
@@ -452,13 +452,13 @@ word bpf_open
             attr 8 + m BpfMap.value@ u32!
             attr 12 + m BpfMap.entries@ u32!
             attr 28 + m BpfMap.name@ dup strlen 15 min memcpy 2drop
-            0 attr 72 __bpf_sys
+            0 attr 72 __bpf_sys checked
             attr 72 free
         end
-        let fd in
-            fd 0 < if
-                m BpfMap.name@ dup strlen fd _bpf_why "the kernel refuses the map '%s': %s" sprintf __bpf_say
-                fd ret
+        let fd err in
+            err if
+                m BpfMap.name@ dup strlen err _bpf_why "the kernel refuses the map '%s': %s" sprintf __bpf_say
+                err ret
             end
             m fd BpfMap.fd!
             m __bpf_maps@ BpfMap.next!
@@ -467,7 +467,6 @@ word bpf_open
         0
     end
 end
-must-use
 
 # How often bpf_at and bpf_add_at found no room in the map.
 [* | m:BpfMap] -> [* | n:int]
@@ -600,9 +599,9 @@ word __bpf_load
     end
 end
 
-# Makes the maps the program names and gives it to the kernel, which checks it: 0,
-# or a negative errno (bpf_error says why, bpf_log all of it).
-[* | p:BpfProg] -> [* | res:int]
+# Makes the maps the program names and gives it to the kernel, which checks it
+# (bpf_error says what it has against it, bpf_log all of it).
+[* | p:BpfProg] -> [* | err:Err]
 word bpf_load
     let p in
         p BpfProg.fd@ 0 >= if 0 ret end
@@ -613,13 +612,13 @@ word bpf_load
                 p BpfProg.maps_len@ for i in
                     p BpfProg.maps@ i 16 * + let at in
                         at 8 + @ as BpfMap let m in
-                            m bpf_open dup 0 < if ret end drop
+                            m bpf_open ?ret
                             code at @ 8 * + 4 + m BpfMap.fd@ u32!
                         end
                     end
                 end
-                p code 0 0 __bpf_load let fd in
-                    fd 0 < if
+                p code 0 0 __bpf_load checked let fd err in
+                    err if
                         # once more, for what it has to say
                         1048576 map_alloc let log in
                             log 0 u8!
@@ -630,8 +629,8 @@ word bpf_load
                             log dup strlen str_copy __bpf_logged_len! __bpf_logged!
                             log 1048576 map_free
                         end
-                        p fd bpf_log _bpf_refused
-                        fd ret
+                        p err bpf_log _bpf_refused
+                        err ret
                     end
                     p fd BpfProg.fd!
                     16 alloc let cell in
@@ -644,15 +643,14 @@ word bpf_load
         0
     end
 end
-must-use
 
-# The number a file of the kernel holds, or a negative errno.
-[* | path:str] -> [* | n:int]
+# The number a file of the kernel holds, or an error.
+[* | path:str] -> [* | n:int|Err]
 word __bpf_number_in
     let path:str in
         32 alloc let buf in
-            path buf 31 file_read_into let n in
-                n 0 > if buf n __number dup 0 < if drop -22 end elif n 0 == if -2 else n end
+            path buf 31 file_read_into let n err in
+                err if err as int elif n 0 > if buf n __number dup 0 < if drop -22 end else -2 end
             end
             buf 32 free
         end
@@ -685,7 +683,7 @@ word __bpf_perf
 end
 
 # A tracepoint's, by its number in tracefs.
-[*, p:BpfProg | name:str] -> [* | fd:int]
+[*, p:BpfProg | name:str] -> [* | fd:int|Err]
 word __bpf_at_event
     let p name:str in
         -2 let res in
@@ -703,7 +701,7 @@ word __bpf_at_event
     end
 end
 
-[*, p:BpfProg, name:str | returns:bool] -> [* | fd:int]
+[*, p:BpfProg, name:str | returns:bool] -> [* | fd:int|Err]
 word __bpf_at_probe
     let p name:str returns in
         "/sys/bus/event_source/devices/kprobe/type" __bpf_number_in let type in
@@ -726,7 +724,7 @@ word __bpf_at_raw
 end
 
 # Keeps what ties the program to its event, or says why there is none.
-[*, p:BpfProg | fd:int] -> [* | res:int]
+[*, p:BpfProg | fd:int] -> [* | err:Err]
 word __bpf_attached
     let p fd in
         fd 0 >= if p fd BpfProg.link! 0 ret end
@@ -734,19 +732,19 @@ word __bpf_attached
         # (the kernel looks at how large the record is only now)
         fd EACCES neg == p _bpf_section "tracepoint/" starts_with? and if
             "it reads past the end of the event's record"
-        else fd _bpf_why end
+        else fd as Err _bpf_why end
         "the BPF program '%s' cannot be put at \"%s\": %s" sprintf __bpf_say
-        fd
+        fd as Err
     end
 end
 
 # Loads the program (bpf_load) and puts it at the place its section names: from
-# now on it runs.  0, or a negative errno, and bpf_error says why.
-[* | p:BpfProg] -> [* | res:int]
+# now on it runs.  (bpf_error says what went wrong.)
+[* | p:BpfProg] -> [* | err:Err]
 word bpf_attach
     let p in
         p BpfProg.link@ 0 >= if 0 ret end
-        p bpf_load dup 0 < if ret end drop
+        p bpf_load ?ret
         p p _bpf_section let s:str in
             s '/' index_of_byte 1 + s.ptr over + s.len rot - let name:str in
                 s "tracepoint/" starts_with? if p name __bpf_at_event
@@ -759,17 +757,16 @@ word bpf_attach
         __bpf_attached
     end
 end
-must-use
 
 # The same for a program at "cgroup/...": it sees the packets of the processes in
 # the control group whose directory path is, and in those below it
 # (/sys/fs/cgroup: all).
-[*, p:BpfProg | path:str] -> [* | res:int]
+[*, p:BpfProg | path:str] -> [* | err:Err]
 word bpf_attach_cgroup
     let p path:str in
-        p bpf_load dup 0 < if ret end drop
-        path O_RDONLY 0 open_file let dir in
-            p dir 0 < if dir else
+        p bpf_load ?ret
+        path O_RDONLY 0 open_file let dir err in
+            p err if err as int else
                 16 alloc let attr in
                     attr p BpfProg.fd@ u32! attr 4 + dir u32!
                     attr 8 + p _bpf_section "cgroup/egress" streq u32! attr 12 + 0 u32!

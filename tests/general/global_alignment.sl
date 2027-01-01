@@ -66,7 +66,7 @@ end
 word contended
     lock mutex_init
     lock mutex_lock
-    &waiter lock thread_spawn
+    &waiter lock thread_spawn ignore
     let t in
         begin ready atomic_load if break end thread_yield again
         400 sleep_ms

@@ -325,7 +325,7 @@ word /rest tuck - -rot + swap end
 # The file's contents (the test fails when it cannot be read).
 [*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word read-file
-    2dup file_read if 2swap 2drop ret end
+    2dup file_read 0 == if 2swap 2drop ret end
     2drop "cannot read " 2swap str_cat fail-test ""
 end
 
@@ -690,9 +690,7 @@ end
 word sorted-files
     let d dn e en in
         strlist_new
-        d dn listdir
-        dup 0 < if drop ret end
-        let dl in
+        d dn listdir ignore let dl in
             dl dl_len for j in
                 j dl swap dl_name
                 2dup e en ends_with? if
@@ -854,7 +852,7 @@ end
 test "the scanner compiles cleanly"
     c-compiler not if "no C compiler" skip-test end
     let cc ccn in
-        "tree_sitter" scratch-path mkdir_p drop
+        "tree_sitter" scratch-path mkdir_p ignore
         "tree_sitter/parser.h" tslexer-stub write-scratch 2drop
         cc ccn cmd_new "-std=c11" cmd_arg "-Wall" cmd_arg "-Wextra" cmd_arg "-Werror" cmd_arg
         "-c" cmd_arg "-I" cmd_arg scratch cmd_arg "tree-sitter-l2/src/scanner.c" ed-path cmd_arg
@@ -894,7 +892,7 @@ word __copy_visit
             "/" r rn str_cat "/" str_cat
             2dup "/node_modules/" contains? -rot "/build/" contains? or if ret end
             __copy_to @ __copy_ton @ r rn str_cat
-            type DT_DIR == if mkdir_p drop else p pn 2swap copy_file ignore end
+            type DT_DIR == if mkdir_p ignore else p pn 2swap copy_file ignore end
         end
     end
 end
@@ -903,7 +901,7 @@ end
 # directories (shutil.copytree with ignore_patterns).
 [*, from:ptr, from_len:int, to:ptr | to_len:int] -> [*]
 word copy-tree
-    2dup mkdir_p drop
+    2dup mkdir_p ignore
     __copy_ton! __copy_to! __copy_fromn! __copy_from!
     __copy_from @ __copy_fromn @ q( __copy_visit ) walk ignore
 end
@@ -984,7 +982,7 @@ end
 [*] -> [* | sl:List(str)]
 word repository-sl-files
     strlist_new __sl_files!
-    root listdir
+    root listdir ignore
     let dl in
         dl dl_len for j in
             j dl swap dl_name
@@ -1598,7 +1596,7 @@ word vim-run
         e en editor-dir@ nip if ret end
         e en scratch-path
         let d dn in
-            d dn mkdir_p drop
+            d dn mkdir_p ignore
             d dn "sample.sl" path_join sample file_write ignore
             d dn "dedented.sl" path_join dedented-sample file_write ignore
             d dn "check.vim" path_join vim-checks file_write ignore
@@ -1667,7 +1665,7 @@ end
 # A file vim-run's editor wrote.
 [*, editor:ptr, editor_len:int, name:ptr | name_len:int] -> [*, addr:ptr, len:int | found:bool]
 word vim-file
-    2swap vim-dir 2swap path_join file_read
+    2swap vim-dir 2swap path_join file_read 0 ==
 end
 
 # What the editor wrote on stderr.
@@ -1897,7 +1895,7 @@ test-each "indenting the repository's files" ( "vim" ) ( "nvim" )
             fs strlist_len for i in
                 d dn "in" i int>s str_cat ".sl" str_cat path_join read-file
                 d dn "out" i int>s str_cat ".sl" str_cat path_join file_read
-                not if
+                if
                     2drop 2drop
                     &wrong fs i strlist_get ": not written (" str_cat e en vim-stderr str_cat ")" str_cat add
                 else

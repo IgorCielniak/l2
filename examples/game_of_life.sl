@@ -137,13 +137,13 @@ end
 # milliseconds apart; Ctrl-C ends it.  The board is freed.
 [*, board:ptr, generations:int | pause:int] -> [*]
 word play
-    board_new SIGINT signalfd_new
+    board_new SIGINT signalfd_new if "cannot wait for Ctrl-C" die end
     let board generations pause next stop in
         term_enter
         generations for
             term_clear_home
             board show
-            stop POLLIN pause wait_fd if break end
+            stop POLLIN pause wait_fd ignore if break end
             board next step
             board next board! next!
         end

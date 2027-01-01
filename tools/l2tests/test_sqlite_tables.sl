@@ -150,7 +150,7 @@ query unstar(user:UserId) -> int
 end
 
 [* | name:str] -> [* | db:Sqlite]
-word fresh scratch-path let path:str in path unlink drop path sq_create end end
+word fresh scratch-path let path:str in path unlink ignore path sq_create end end
 
 [* | name:str] -> [* | u:User]
 word user users.new let name:str u:User in name u.name! u end end
@@ -597,7 +597,7 @@ word main
     0
 end
 " write-scratch let p:str in
-        "under.db" scratch-path unlink drop
+        "under.db" scratch-path unlink ignore
         scratch l2s-in p cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "under" cmd_arg run
         err "" assert-str=  code 0 assert=
         "under" scratch-path cmd_new scratch cmd_cwd run  out "1\n2\none\n" assert-str=

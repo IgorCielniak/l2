@@ -403,7 +403,7 @@ end
 
 test "a language's files are read quickly"
     # (100 MB/s and more in a program made with -O2; a busy computer is given time)
-    "stdlib/str.sl" root-path file_read assert-true 20 str_repeat let code:str in
+    "stdlib/str.sl" root-path file_read 0 assert= 20 str_repeat let code:str in
         code "l2" time-of 1 max let ms in code.len ms / 1000 / 2 assert> end
     end
 end

@@ -84,8 +84,8 @@ test "l2 debug"
     "selfhost/l2s" root-path "l2 debug builds with it" require
     "g.sl" PROGRAM write-scratch
     let src srcn in
-        "bin" scratch-path mkdir_p drop
-        "bin/gdb" "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done\n" write-scratch 493 chmod drop
+        "bin" scratch-path mkdir_p ignore
+        "bin/gdb" "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done\n" write-scratch 493 chmod ignore
         # (L2_COMPILER=l2s: l2 fails without l2s, not falling back to another)
         "l2" root-path cmd_new "debug" cmd_arg src srcn cmd_arg "x" cmd_arg "y" cmd_arg scratch cmd_cwd
         "PATH" "bin" scratch-path ":" str_cat "PATH" getenv drop str_cat cmd_env

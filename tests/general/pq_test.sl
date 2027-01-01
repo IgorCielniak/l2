@@ -24,9 +24,9 @@ word main
         pq_pop swap puti 32 putc puti cr
     end
     dup pq_empty? puti cr
-    # pq_each visits every entry once; pq_clear empties, and the queue is reusable
+    # foreach visits every entry once; pq_clear empties, and the queue is reusable
     3 30 pq_push 4 40 pq_push 5 50 pq_push
-    dup q( add_value ) pq_each g_sum @ puti cr
+    dup foreach add_value end g_sum @ puti cr
     dup pq_len puti cr
     pq_clear dup pq_len puti 32 putc dup pq_empty? puti cr
     8 80 pq_push 7 70 pq_push pq_pop swap puti 32 putc puti cr

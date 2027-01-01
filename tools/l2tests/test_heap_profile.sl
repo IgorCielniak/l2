@@ -215,7 +215,7 @@ word fill
     end
 end
 word main
-    8 for k in &fill k thread_spawn end
+    8 for k in &fill k thread_spawn ignore end
     8 for thread_join drop end
     1000 for i in g_ring i 8 * + @ hfree end
     33 halloc drop
@@ -291,7 +291,7 @@ import process.sl
 word main
     100 halloc
     10 for 32 halloc drop end
-    fork dup 0 == if
+    fork ignore dup 0 == if
         drop hfree
         3 for 7 halloc drop end
         0 exit
@@ -313,7 +313,7 @@ test "a child made with fork has a file of its own"
     let parent in
         0
         let seen in
-            scratch listdir
+            scratch listdir ignore
             let d in
                 d dl_len for i in
                     d i dl_name "l2heap.out." starts_with? if
@@ -338,7 +338,7 @@ end
 test-each "many paths, and hshutdown" ( "" ) ( "-O3" )
     PATHS 2swap build-heap
     "p" in-scratch "the program" ok
-    "l2heap.out" scratch-path file_size 262144 assert>
+    "l2heap.out" scratch-path file_size 0 assert= 262144 assert>
     "l2heap.out" open-profile
     "p.sl:5" 4096 32768 0 0 has
     "p.sl:11" 101 6100 0 0 has
@@ -382,7 +382,7 @@ word main
     1000 halloc drop
     3 for keeps gives end
     \"ready\" puts
-    begin getc 10 == if keeps keeps gives \"ready\" puts else break end again
+    begin getc ignore 10 == if keeps keeps gives \"ready\" puts else break end again
     0
 end
 "
@@ -393,7 +393,7 @@ word ready
     let fd in
         8 halloc
         let b in
-            begin fd b 1 read 1 == if b u8@ '\n' == else 1 end if break end again
+            begin fd b 1 read ignore if b u8@ '\n' == else 1 end if break end again
             b hfree
         end
     end
@@ -403,9 +403,9 @@ test "what has grown in a program that runs"
     SERVER "" build-heap
     "p" scratch-path cmd_new scratch cmd_cwd
     let c in
-        c cmd_spawn_pipes
+        c cmd_spawn_pipes 0 assert=
         let pid in_ out_ in
-            pid 0 assert>
+
             "--attach " pid as int int>str str_cat
             let look lookn in
                 out_ ready
@@ -425,7 +425,7 @@ test "what has grown in a program that runs"
                 look lookn heap-report
                 code 1 assert= err "was replaced" assert-contains
                 in_ "x" write_all ignore
-                in_ close drop out_ close drop
+                in_ close ignore out_ close ignore
                 c pid cmd_wait_status 0 assert=
             end
         end
@@ -447,11 +447,11 @@ test "a program without the stdlib, and one whose directory cannot be written"
     ":asm f { mov rdi, 7 } ;\nword main 3 end\n" "" build-heap
     "p" in-scratch code 3 assert=
     LINES "" build-heap
-    "no" scratch-path mkdir_p drop "no" scratch-path 365 chmod drop
+    "no" scratch-path mkdir_p ignore "no" scratch-path 365 chmod ignore
     "p" scratch-path cmd_new "no" scratch-path cmd_cwd run
     code 0 assert=
     syscall.getuid if err "l2heap.out cannot be written here: the program runs without its profile\n" assert-str= end
-    "no" scratch-path 493 chmod drop
+    "no" scratch-path 493 chmod ignore
 end
 
 test "without the option the program has nothing of it"

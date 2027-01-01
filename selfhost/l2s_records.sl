@@ -119,12 +119,24 @@ struct LogOp
                             # 3 a word, 4 a branch taken on 0, 5 a jump, 6 a
                             # label, 7 a for's start, 8 its end, 9 ret, 10 a
                             # match's choice of clause, 11 a clause's end, 12 a
-                            # word's address, 16 a float literal
+                            # word's address, 16 a float literal, 17 a return with
+                            # an error's start (a: its ErrorExit)
     field a                 # its value, or its name (a string: 1 for "")
     field n int             # the name's length
     field line int
     field col int
     field file File*
+end
+
+# A return with an error (see err-exit-note): what it does to the stack is known once
+# the effects are.
+struct ErrorExit
+    field entry Entry*      # the definition it is in
+    field seq int           # which of its own it is (from 0)
+    field known bool        # the rest was found
+    field drop int          # the cells under the error that go
+    field zeros int         # and how many zeros come in their place
+    field called bool       # code calls its routine, __err_exit_N
 end
 
 # A file read (files).
@@ -190,6 +202,8 @@ struct FieldRec
     field open int          # its length is open (field NAME TYPE ...): count is 0
     field lazy int          # none of its words are made with the struct (all are
                             # when they are used)
+    field value ptr         # the value it has when none is given (`= VALUE`), as it is
+    field value_len int     # written (0: none)
 end
 
 # Where the words of text the compiler makes are told to be (gen-at).
@@ -238,7 +252,7 @@ struct Kind
     field open bool         # a letter is among them
     field struct int        # a struct's (its id + 1; 0: none)
     field access StrRec*    # the word ct-kind-fields gave it (0: none)
-    field error int         # it says that something failed (`type Errno int error`)
+    field error int         # it says that something failed (`type Err int error`)
     field next int          # the next kind of its hash chain (an id + 1)
 end
 
@@ -263,6 +277,21 @@ struct SigCell
                             # (a CodeEffect*; 0: not looked for, 1: nothing)
     field item ptr          # its item in the effect or the C declaration
     field item_len int
+end
+
+# What an effect or a field's type says of the code given there (`cmp:(int int -> int)`).
+struct CodeEffect
+    field sig Sig*          # its cells (0: the text is no effect)
+    field text ptr          # as it is written, on one line
+    field text_len int
+    field at ptr            # where that is
+    field open int          # it has `...` on both sides
+    field owner Entry*      # the word that takes the code
+    field name ptr          # the input's name there
+    field name_len int
+    field field FieldRec*   # the field that holds it (0: none), of
+    field struct int        # this struct
+    field next CodeEffect*  # of all there are
 end
 
 # An extern's signature (its entry's body), its parameters' type codes after

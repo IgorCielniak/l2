@@ -91,10 +91,9 @@ word __lc_percent
 end
 
 # Python's text for the error (an OSError) of the file.
-[*, path:ptr, path_len:int | err:int] -> [*]
+[*, path:ptr, path_len:int | err:Err] -> [*]
 word __lc_oserror
-    neg
-    let p pn e in
+    as int neg let p pn e in
         "l2cov: [Errno " __lc_append e __lc_int "] " __lc_append
         e 2 == if "No such file or directory" else
             e 13 == if "Permission denied" else
@@ -118,13 +117,13 @@ word __lc_load
     let pa pn ca cn in
         pa pn ".covmap" str_cat
         let ma mn in
-            ma mn file_read not if
-                nip ma mn rot __lc_oserror 0 ret
-            end
+            ma mn file_read dup if
+                nip nip ma mn rot __lc_oserror 0 ret
+            end drop
         end
-        ca cn file_read not if
-            nip ca cn rot __lc_oserror 2drop 0 ret
-        end
+        ca cn file_read dup if
+            nip nip ca cn rot __lc_oserror 2drop 0 ret
+        end drop
         let ta tn ba bn in
             ta tn lines 0
             let sl i in
@@ -408,7 +407,7 @@ word __lc_file
                 pa pn __lc_append ": " __lc_append ran __lc_int "/" __lc_append total_ __lc_int
                 " lines (" __lc_append ran total_ __lc_percent "%)" __lc_put
                 # (the source's lines: split at newlines, as Python's split)
-                pa pn file_read if 10 split_char else 2drop strlist_new end
+                pa pn file_read if 2drop strlist_new else 10 split_char end
                 let src in
                     1 k!
                     while k mx <= do
@@ -441,14 +440,14 @@ word __lc_stdlib
     else
         2drop "/proc/self/exe" realpath ignore path_dir path_dir "stdlib" path_join
     end
-    2dup realpath 0 == if 2swap 2drop else 2drop end
+    2dup realpath not if 2swap 2drop else 2drop end
 end
 
 # The path resolved (symbolic links, . and ..), or joined to the working
 # directory when it does not exist.
 [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word __lc_absolute
-    2dup realpath 0 == if 2swap 2drop ret end
+    2dup realpath not if 2swap 2drop ret end
     2drop
     getcwd 2swap path_from
 end
@@ -515,7 +514,7 @@ word l2cov_run
         end
         1 __lc_out @ strbuf_data __lc_out @ strbuf_len write_all ignore
         __lc_trace @ if
-            la ln_ __lc_trace @ strbuf_data __lc_trace @ strbuf_len file_write 0 < if
+            la ln_ __lc_trace @ strbuf_data __lc_trace @ strbuf_len file_write if
                 "l2cov: cannot write " ewrite_buf la ln_ eputs 1 ret
             end
         end

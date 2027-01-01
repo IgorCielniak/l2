@@ -1,4 +1,4 @@
-# -W maybe: a result that may be 0 or an errno, as the word's effect says it, used
+# -W maybe: a result that may be 0 or an error, as the word's effect says it, used
 # without a test; what counts as a test, and what the check is silent about.
 #
 #   selfhost/l2s tools/l2tests/test_maybe.sl -o build/l2tests/test_maybe
@@ -21,7 +21,7 @@ end
 word look dup 0 == if drop 0 else halloc end end
 [* | int] -> [* | Node|0]
 word node look as Node end
-[* | int] -> [* | int|Errno]
+[* | int] -> [* | int|Err]
 word num dup 0 < if ret end 1 + end
 [* | int] -> [*, ptr|0 | int]
 word text look 5 end
@@ -88,9 +88,9 @@ end
 test "a value returned: the word's own effect says so"
     "maybe" "[*] -> [* | ptr]\nword a 1 look end" told
     "`look` may leave 0 (nothing found), and `a` returns it: write `T|0` in its effect, or test it before" assert-contains
-    "maybe" "[*] -> [* | int]\nword a 1 num ?ret 4 + end" told
-    "`num` may leave an error (a negative number), and `a` returns it: write `T|Errno` in its effect, or test it before" assert-contains
-    "[*] -> [* | ptr|0]\nword a 1 look end\n[*] -> [* | int|Errno]\nword b 1 num ?ret 4 + end" silent
+    "maybe" "[*] -> [* | int]\nword a 1 num dup 0 < if ret end 4 + end" told
+    "`num` may leave an error (a negative number), and `a` returns it: write `T|Err` in its effect, or test it before" assert-contains
+    "[*] -> [* | ptr|0]\nword a 1 look end\n[*] -> [* | int|Err]\nword b 1 num dup 0 < if ret end 4 + end\n[*] -> [*, int | err:Err]\nword c 1 num checked ?ret 4 + 0 as Err end" silent
 end
 
 test-each "what is a test"
@@ -128,9 +128,9 @@ test "what is no use, and `as T`: it is there"
     "[*] -> [*]\nword a 1 node as Node let n:Node in n.x@ puti end end" silent
 end
 
-test "an input that takes an error: `ptr|Errno`"
-    "[*] -> [* | ptr|Errno]\nword opened -5 as ptr end\n[* | ptr|Errno] -> [*]\nword shut drop end\n[*] -> [*]\nword a opened shut end" silent
-    "maybe" "[* | ptr|Errno] -> [*]\nword shut drop end\n[*] -> [*]\nword a 1 look shut end" told "`look` may leave 0" assert-contains
+test "an input that takes an error: `ptr|Err`"
+    "[*] -> [* | ptr|Err]\nword opened -5 as ptr end\n[* | ptr|Err] -> [*]\nword shut drop end\n[*] -> [*]\nword a opened shut end" silent
+    "maybe" "[* | ptr|Err] -> [*]\nword shut drop end\n[*] -> [*]\nword a 1 look shut end" told "`look` may leave 0" assert-contains
 end
 
 # (its effect is given by html.sl, not written above it)

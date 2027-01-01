@@ -715,6 +715,7 @@ struct PathLeft
     field pc int
     field depth int
     field open PathNode*
+    field frames KeptFrame*
 end
 struct PathExit
     field depth int
@@ -730,14 +731,115 @@ word fx-follow
     r> fx-of swap !
 end
 
-# The quotations on a path (qs: a flag, any marked, then 64 cells, a
-# depth's each from -32 up): the cell at a depth is the quotation of that
-# word, made by `&W quot` or `q( ... )` and only moved since by a literal
-# or a stack word, so a qcall of it has W's effect.
+# The code on a path (qs: a flag, any marked, then 64 cells, a depth's each
+# from -32 up).  The cell at a depth is the quotation of that word, made by
+# `&W quot` or `q( ... )` and only moved since, so a qcall of it has W's
+# effect; or code of the effect its type says (an input, a field or a result
+# `ptr(int -> int)`): a CodeEffect's address plus 1.
 
 struct KeptQuotes
     field any int           # some cell is not 0
-    field words Entry* 64   # by the depth, from -32
+    field words any 64      # by the depth, from -32
+end
+
+# The code in a let frame's first cells, where a definition calls some through
+# a pointer: a cell's as above, KEPT-NOT when its address went elsewhere.
+const KEPT_CELLS 8
+const KEPT_NOT -1
+struct KeptFrame
+    field outer KeptFrame*
+    field cells int 8
+end
+
+# The cell K of the frame D further out, by the name __wl_D_K (0: none kept).
+[*, frame:KeptFrame, addr:ptr | n:int] -> [* | cell:ptr]
+word kept-cell
+    let fr:KeptFrame a n in
+        a 5 + u8@ is_digit? not if 0 ret end
+        a 5 + n 5 - kw-number let b m d in
+            b 1 + m 1 - kw-number nip nip let k in
+                d for fr if fr.outer@ fr! end end
+                fr 0 == k KEPT_CELLS >= or if 0 ret end
+                fr.cells.addr k 8 * +
+            end
+        end
+    end
+end
+
+# A frame's cell named by the op at pc, on a path with the value's code in
+# qs: read, set (`__wl_D_K swap !`), or its address taken.
+[*, ops:LogOp, pc:int, n:int, frame:KeptFrame, qs:KeptQuotes | depth:int] -> [*]
+word kept-local
+    let ops pc n fr qs depth in
+        ops pc LogOp.[] let o:LogOp in fr o.a@ o.n@ kept-cell end let cell in
+            cell 0 == if qs depth 0 fxq! ret end
+            pc 1 + n < and-if ops pc 1 + LogOp.[] let o:LogOp in o.kind@ 3 == and-if o.a@ o.n@ "@" s= end end end if
+                qs depth cell @ dup KEPT_NOT == if drop 0 end fxq! ret
+            end
+            pc 2 + n < and-if ops pc 2 + LogOp.[] let o:LogOp in o.kind@ 3 == and-if o.a@ o.n@ "!" s= end end end
+            and-if ops pc 1 + LogOp.[] let o:LogOp in o.kind@ 3 == and-if o.a@ o.n@ "swap" s= end end end if
+                cell @ KEPT_NOT != if cell qs depth 1 - fxq@ ! end
+            else
+                cell KEPT_NOT !
+            end
+            qs depth 0 fxq!
+        end
+    end
+end
+
+# What the type of that cell of the word's effect says of code: a CodeEffect's
+# address plus 1, 0 when it is no code or its effect is not known.
+[*, e:Entry | c:SigCell] -> [* | kept:int]
+word kept-code-of
+    let e c:SigCell in
+        c.kind@ kc-id kd-code? not if 0 ret end
+        c.code@ 0 == if e c kq-make c.code! end
+        c.code@ 1 == if 0 ret end
+        # (one with `...` takes and leaves what it names, over cells that are its own affair;
+        # one that names nothing may do anything)
+        c.code@ as CodeEffect let q:CodeEffect in
+            q.open@ and-if q.sig@ Sig.ins@ 0xffffffff band q.sig@ Sig.outs@ + 0 == end if 0 else q as int 1 + end
+        end
+    end
+end
+
+# The code among the word's inputs, at the start of its paths.
+[*, e:Entry | qs:KeptQuotes] -> [*]
+word kept-inputs
+    let e qs in
+        e kf-of let s:Sig in
+            s 100 < if ret end
+            s.ins@ 0xffffffff band let nin in
+                nin for i in qs i nin - e s i kf-cell kept-code-of fxq! end
+            end
+        end
+    end
+end
+
+# The code a called word leaves on top.
+[* | e:Entry] -> [* | kept:int]
+word kept-result
+    let e in
+        e 0 == if 0 ret end
+        e kf-of let s:Sig in
+            s 100 < if 0 ret end
+            s.outs@ 0 == if 0 ret end
+            e s s.ins@ 0xffffffff band s.outs@ + 1 - kf-cell kept-code-of
+        end
+    end
+end
+
+# The definition calls through a pointer or a quotation.
+[*, ops:LogOp | n:int] -> [* | bool]
+word calls-code?
+    let ops n in
+        n for i in
+            ops i LogOp.[] let o:LogOp in
+                o.kind@ 3 == and-if o.n@ 4 == and-if o.a@ o.n@ "call" s= end o.n@ 5 == and-if o.a@ o.n@ "qcall" s= end or end if 1 ret end
+            end
+        end
+        0
+    end
 end
 
 [* | qs:KeptQuotes] -> [*]
@@ -753,7 +855,7 @@ end
 [*, qs:KeptQuotes | depth:int] -> [* | entry:any]
 word fxq@ fxq-slot dup if @ end end
 
-[*, qs:KeptQuotes, depth:int | entry:Entry] -> [*]
+[*, qs:KeptQuotes, depth:int | entry:any] -> [*]
 word fxq!
     let qs:KeptQuotes d v in
         qs d fxq-slot
@@ -763,24 +865,37 @@ word fxq!
     end
 end
 
-# The quotations' cells after a call of the word named, at the depth
-# before it: moved by a stack word, else all forgotten.
-[*, qs:KeptQuotes, addr:ptr, n:int | depth:int] -> [*]
+# The quotations' cells after a call of a stack word, at the depth before it;
+# 0 for another word.
+[*, qs:KeptQuotes, addr:ptr, n:int | depth:int] -> [* | moved:bool]
 word fxq-step
     let qs:KeptQuotes a n d in
-        qs.any@ 0 == if ret end
+        qs.any@ 0 == if 1 ret end
         qs d 1 - fxq@ qs d 2 - fxq@ qs d 3 - fxq@
         let x y z in
-            a n "dup" s= if qs d x fxq! ret end
-            a n "drop" s= if qs d 1 - 0 fxq! ret end
-            a n "swap" s= if qs d 1 - y fxq! qs d 2 - x fxq! ret end
-            a n "over" s= if qs d y fxq! ret end
-            a n "nip" s= if qs d 2 - x fxq! qs d 1 - 0 fxq! ret end
-            a n "tuck" s= if qs d 2 - x fxq! qs d 1 - y fxq! qs d x fxq! ret end
-            a n "rot" s= if qs d 3 - y fxq! qs d 2 - x fxq! qs d 1 - z fxq! ret end
-            a n "-rot" s= if qs d 3 - x fxq! qs d 2 - z fxq! qs d 1 - y fxq! ret end
+            a n "dup" s= if qs d x fxq! 1 ret end
+            a n "drop" s= if qs d 1 - 0 fxq! 1 ret end
+            a n "swap" s= if qs d 1 - y fxq! qs d 2 - x fxq! 1 ret end
+            a n "over" s= if qs d y fxq! 1 ret end
+            a n "nip" s= if qs d 2 - x fxq! qs d 1 - 0 fxq! 1 ret end
+            a n "tuck" s= if qs d 2 - x fxq! qs d 1 - y fxq! qs d x fxq! 1 ret end
+            a n "rot" s= if qs d 3 - y fxq! qs d 2 - x fxq! qs d 1 - z fxq! 1 ret end
+            a n "-rot" s= if qs d 3 - x fxq! qs d 2 - z fxq! qs d 1 - y fxq! 1 ret end
         end
-        qs fxq-clear
+        0
+    end
+end
+
+# The cells a called word took and those it left, from the depth before it:
+# nothing is known of them.  (takes below 0: how deep it reaches is not known.)
+[*, qs:KeptQuotes, depth:int, takes:int | net:int] -> [*]
+word fxq-used
+    let qs:KeptQuotes d takes net in
+        qs.any@ 0 == if ret end
+        takes 0 < if qs fxq-clear ret end
+        d takes - let from in
+            d d net + max from - 1 + for i in qs from i + 0 fxq! end
+        end
     end
 end
 
@@ -989,10 +1104,13 @@ word fx-follow-ops
             dup KeptQuotes.size +
             dup UnevenLoops.size + 7 + -8 band
             dup n 8 * +
-            let tgt heads seen sdep work nodes ex qx qs us:UnevenLoops ents top in
+            0
+            let tgt heads seen sdep work nodes ex qx qs us:UnevenLoops ents top kept in
                 top fx-room-to
                 us UnevenLoops.size 0 fill-bytes
                 qs 1 ! qs fxq-clear
+                # (the let frames' code is followed where some is called)
+                ops n calls-code? kept!
                 heads n 2 + 0 fill-bytes
                 seen n 1 + 0 fill-bytes
                 # (the words' entries, for the checks that go through the ops after this)
@@ -1019,12 +1137,13 @@ word fx-follow-ops
                 let nex nk need in
                     0 0 0 0 0 0 0 0
                     let nw note gave nn from nq mind loose in
-                        work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! 1 nw!
+                        work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! work 0 PathLeft.frames! 1 nw!
                         while nw 0 > gave not and do
                             -1 nw+!
-                            work nw PathLeft.[] dup PathLeft.pc@ over PathLeft.depth@ rot PathLeft.open@
-                            let pc depth lists in
+                            work nw PathLeft.[] dup PathLeft.pc@ over PathLeft.depth@ rot dup PathLeft.open@ swap PathLeft.frames@
+                            let pc depth lists frames in
                                 qs fxq-clear
+                                kept pc 0 == and e 0 != and if e qs kept-inputs end
                                 begin
                                     # (the lowest depth a path reaches, for --emit-effects)
                                     depth mind < if depth mind! end
@@ -1081,9 +1200,22 @@ word fx-follow-ops
                                                     a an fx-entry dup ents pc 8 * + swap ! let ce in
                                                     ce if ce Entry.flags@ 0x800000000 band 0 != else a an ct-noret-name? end if break end
                                                     an 5 >= and-if a 5 "__wl_" s= end if
-                                                        qs depth 0 fxq! 1 depth+! 1 pc+! continue
+                                                        kept if ops pc n frames qs depth kept-local else qs depth 0 fxq! end
+                                                        1 depth+! 1 pc+! continue
                                                     end
-                                                    an 7 >= and-if a 7 "__with_" s= end if 1 pc+! continue end
+                                                    an 7 >= and-if a 7 "__with_" s= end if
+                                                        kept if
+                                                            a an "__with_leave" s= if
+                                                                frames if frames KeptFrame.outer@ frames! end
+                                                            elif an 13 > and-if a 13 "__with_enter_" s= end if
+                                                                KeptFrame.size fx-room dup KeptFrame.size + fx-room-to let fr:KeptFrame in
+                                                                    fr KeptFrame.size 0 fill-bytes
+                                                                    frames fr.outer!  fr frames!
+                                                                end
+                                                            end
+                                                        end
+                                                        1 pc+! continue
+                                                    end
                                                     a an "syscall" s= if
                                                         qs fxq-clear
                                                         pc 1 >= if o 48 - else 0 end pc 2 >= if o 96 - else 0 end 0 0
@@ -1121,7 +1253,19 @@ word fx-follow-ops
                                                     end
                                                     # (a qcall of a quotation whose word is known:
                                                     # the quotation taken, then that word's effect)
-                                                    a an "qcall" s= if qs depth 1 - fxq@ else 0 end
+                                                    a an "qcall" s= or-if kept and-if a an "call" s= end end if qs depth 1 - fxq@ else 0 end
+                                                    # (code of a known effect; no register body trusts what
+                                                    # a type says)
+                                                    dup 1 band if
+                                                        1 - as CodeEffect CodeEffect.sig@ dup Sig.ins@ 0xffffffff band swap Sig.outs@
+                                                        let cin cout in
+                                                            fx-td @ if fx-td @ 1 - 8 * fx-taint + 1 ! end
+                                                            cin 1 + depth &nk &need fx-reach
+                                                            qs depth cin 1 + cout cin - 1 - fxq-used
+                                                            depth cout + cin - 1 - depth!
+                                                        end
+                                                        1 pc+! continue
+                                                    end
                                                     dup if
                                                         dup Entry.name@ swap Entry.name_len@ fx-effect-of
                                                         let ek enet eneeds etaint in
@@ -1153,9 +1297,12 @@ word fx-follow-ops
                                                     # varies)
                                                     ct if a an ct-takes-str? or-if ce dup if fx-varying? end end if pc 1 + gave! break end end
                                                     ops pc a an fxq-made
-                                                    qs a an depth fxq-step
+                                                    # (the `@` of a let local: kept-local has put its code there)
+                                                    kept pc 1 >= and and-if
+                                                        a an "@" s= and-if o LogOp.size - let p:LogOp in p.kind@ 3 == and-if p.n@ 5 > and-if p.a@ 5 "__wl_" s= end end end end
+                                                    end if 1 else qs a an depth fxq-step end
                                                     a an ce fx-effect-from
-                                                    let mk ek enet eneeds etaint in
+                                                    let mk moved ek enet eneeds etaint in
                                                         # (-W memory: what its effect says, or what it was
                                                         # found to do)
                                                         ek 0 == mz-on @ 0 != and ct not and e 0 != and if
@@ -1174,8 +1321,10 @@ word fx-follow-ops
                                                         etaint if fx-td @ 1 - 8 * fx-taint + 1 ! end
                                                         ek 2 == if break end
                                                         eneeds depth &nk &need fx-reach
+                                                        moved not if qs depth eneeds enet fxq-used end
                                                         enet depth+!
-                                                        mk if qs depth 1 - mk fxq! end
+                                                        mk kept if drop ce kept-result dup not if drop mk end end
+                                                        dup if qs depth 1 - rot fxq! else drop end
                                                     end
                                                     end
                                                     1 pc+! continue
@@ -1194,7 +1343,7 @@ word fx-follow-ops
                                                         t 1 - pc!
                                                     else
                                                         t if
-                                                            work nw PathLeft.[] dup t 1 - PathLeft.pc! dup depth PathLeft.depth! lists PathLeft.open!
+                                                            work nw PathLeft.[] dup t 1 - PathLeft.pc! dup depth PathLeft.depth! dup lists PathLeft.open! frames PathLeft.frames!
                                                             1 nw+!
                                                         end
                                                         1 pc+!
@@ -1232,7 +1381,7 @@ word fx-follow-ops
                                                     end
                                                     k 7 == if ops pc rounds-known if 0 > if 0 t! end else drop end end
                                                     t if
-                                                        work nw PathLeft.[] dup t PathLeft.pc! dup depth PathLeft.depth! lists PathLeft.open!
+                                                        work nw PathLeft.[] dup t PathLeft.pc! dup depth PathLeft.depth! dup lists PathLeft.open! frames PathLeft.frames!
                                                         1 nw+!
                                                     end
                                                 end
@@ -1247,8 +1396,12 @@ word fx-follow-ops
                                                 end
                                                 continue
                                             end
+                                            k 17 == if
+                                                e o err-exits o.a@ ErrorExit.[] depth &nk &need fx-err-exit depth!
+                                                1 pc+! continue
+                                            end
                                             k 9 == if
-                                                # (?ret's: checked against the word's
+                                                # (an error's: checked against the word's
                                                 # returns, see fx-qrets)
                                                 o.a@ 1 == e 0 != and if
                                                     # (each op is gone through once: at most n)
@@ -1269,7 +1422,7 @@ word fx-follow-ops
                                                 pc 1 + 0
                                                 let p last in
                                                     begin
-                                                        work nw PathLeft.[] dup p PathLeft.pc! dup depth PathLeft.depth! lists PathLeft.open!
+                                                        work nw PathLeft.[] dup p PathLeft.pc! dup depth PathLeft.depth! dup lists PathLeft.open! frames PathLeft.frames!
                                                         1 nw+!
                                                         ops n p fx-clause-next last! p!
                                                         last if break end
@@ -1296,6 +1449,7 @@ word fx-follow-ops
                             end
                             gave not if -1 gave! end
                         end
+                        gave if e ops n gave 1 - e 0 != ct not and fv-seeing @ not and kx-on @ not and err-exits-lost end
                         nq gave not and us.n@ 0 == and if e ops n qx nq nex 1 == if ex @ 1 else 0 0 end fx-qrets end
                         # (the kinds, with what the paths say of each op)
                         # (or, of a definition with a %v, all there are)
@@ -1448,7 +1602,85 @@ word fx-empty
     end
 end
 
-# The word's ?rets (nq of them at qx: their depths and places): each must
+# A return with an error at that depth: the word's effect says how many zeros go under
+# it.  The depth after it.  (Without an effect the stack stays as it is, and has to be
+# as at the word's other returns, see fx-qrets.)
+[*, entry:Entry, op:LogOp, x:ErrorExit, depth:int, nk:any | need:any] -> [* | depth:int]
+word fx-err-exit
+    let e o x:ErrorExit depth nk need in
+        1 x.known! 0 x.drop! 0 x.zeros!
+        1 depth nk need fx-reach
+        e if e fx-decl fd-hi @ fd-ho @ and fd-out @ 0 > and else 0 end not if depth ret end
+        x.entry@ e == kx-on @ not and if e o err-exit-place end
+        fd-in @ depth + dup 1 < if drop depth ret end
+        let all in
+            all depth nk need fx-reach
+            all 1 - x.drop! fd-out @ 1 - x.zeros!
+        end
+        fd-out @ fd-in @ -
+    end
+end
+
+# The word returns with an error, and its effect has another type last: told.
+[*, entry:Entry | op:LogOp] -> [*]
+word err-exit-place
+    let e o in
+        e kf-of let s:Sig in
+            s 100 < if ret end
+            s s.ins@ 0xffffffff band s.outs@ + 1 - kf-cell let c:SigCell in
+                c.kind@ 0 == or-if c.kind@ err-kind? end if ret end
+                ct-tb-n @ let t in
+                    "[emission-early-return-depth] '" tb-append e Entry.name@ e Entry.name_len@ fx-source-name tb-append
+                    "' returns with an error here, but leaves " tb-append c kw-tb-item
+                    " last: what a word that can fail leaves last is the error, `-> [*, VALUES | err:Err]`" tb-append
+                    o t tb-take err-exit-problem
+                end
+            end
+        end
+    end
+end
+
+# The word could not be followed past the op `at`: how many cells lie under the errors
+# it returns with is not known, which is told of a word with code (not for the compile
+# time, which finds it as it runs).
+[*, entry:Entry, ops:LogOp, n:int, at:int | tell:bool] -> [*]
+word err-exits-lost
+    let e ops n at tell in
+        n for i in
+            ops i LogOp.[] let o:LogOp in
+                o.kind@ 17 != if continue end
+                err-exits o.a@ ErrorExit.[] 0 ErrorExit.known!
+                tell if
+                    0 tell!
+                    ct-tb-n @ let s in
+                        "[emission-early-return-depth] '" tb-append e Entry.name@ e Entry.name_len@ fx-source-name tb-append
+                        "' returns with an error here, but how many cells lie under it is not known" tb-append
+                        ops at LogOp.[] let c:LogOp in
+                            c.kind@ 3 == if
+                                ": the effect of `" tb-append c.a@ c.n@ fx-source-name tb-append "` on line " tb-append c.line@ tb-dec " is not known" tb-append
+                                c.a@ c.n@ "call" s= if " (`p:ptr(int -> int)` says what the code at p does)" tb-append
+                                elif c.a@ c.n@ "qcall" s= if " (`q:(int -> int)` says what the quotation does)" tb-append end
+                            end
+                        end
+                        o s tb-take err-exit-problem
+                    end
+                end
+            end
+        end
+    end
+end
+
+# An error at the word's return with an error.
+[*, op:LogOp | text:ptr] -> [*]
+word err-exit-problem
+    let o:LogOp s in
+        dg-col o.col@ ! dg-len 8 ! dg-line o.line@ !
+        s str-text 0 0 o.file@ o.line@ dg-error 2drop
+        dg-col 0 ! dg-len 0 !
+    end
+end
+
+# The word's returns with an error (nq of them at qx: their depths and places): each must
 # return with the stack as its returns do, its declared effect's depth (or
 # its other returns' when it declares none).
 [*, entry:Entry, ops:LogOp, n:int, qx:PathExit, nq:int, end-depth:any | end-known:int] -> [*]
@@ -1466,13 +1698,16 @@ word fx-qrets
                         let o:LogOp in
                             ct-tb-n @
                             let s in
-                                "[emission-early-return-depth] '?ret' in '" tb-append e Entry.name@ e Entry.name_len@ tb-append
-                                "' returns with the stack at " tb-append q.depth@ tb-sdec
-                                " from the word's start, its other returns at " tb-append want tb-sdec
-                                ": at a ?ret the stack holds the word's outputs, the value it returns on top" tb-append
-                                dg-col o.col@ ! dg-len 4 ! dg-line o.line@ !
-                                s tb-take str-text 0 0 o.file@ o.line@ dg-error 2drop
-                                dg-col 0 ! dg-len 0 !
+                                fd-hi @ fd-ho @ and if
+                                    "[emission-early-return-depth] '" tb-append e Entry.name@ e Entry.name_len@ fx-source-name tb-append
+                                    "' returns with an error here, but its effect says it leaves nothing: what a word that can fail leaves last is the error, `-> [* | err:Err]`" tb-append
+                                else
+                                    "[emission-early-return-depth] the return with an error in '" tb-append e Entry.name@ e Entry.name_len@ fx-source-name tb-append
+                                    "' returns with the stack at " tb-append q.depth@ tb-sdec
+                                    " from the word's start, its other returns at " tb-append want tb-sdec
+                                    ": with its effect above it, the word returns zeros under the error, whatever lies there" tb-append
+                                end
+                                o s tb-take err-exit-problem
                             end
                         end
                     end
@@ -1564,7 +1799,7 @@ end
 # made; its problems told, in the order of their names.
 [*] -> [*]
 word fx-analyse
-    opt-nofx @ if ret end
+    opt-nofx @ if err-exits-ready ret end
     kw-begin mz-begin may-begin
     fx-room-reset fx-td 0 !
     fx-tab nwords @ FxRec.size * 0 fill-bytes
@@ -1578,12 +1813,35 @@ word fx-analyse
     mz-report-all
 end
 
+global err-exits-ok             # of so many it was found
+
+# What the error returns do to the stack found, where no check has: of the words
+# compiled last.
+[*] -> [*]
+word err-exits-ready
+    err-exits-ok @ err-exits-n @ >= if ret end
+    kw-begin mz-begin may-begin
+    fx-room-reset fx-td 0 !
+    fx-tab nwords @ FxRec.size * 0 fill-bytes
+    err-exits-ok @ 1 max let i in
+        while i err-exits-n @ < do
+            err-exits i ErrorExit.[] let x:ErrorExit in
+                1 i+!
+                x.known@ if continue end
+                x.entry@ dup Entry.name@ over Entry.name_len@ rot fx-effect-from 2drop 2drop
+            end
+        end
+    end
+    err-exits-n @ err-exits-ok!
+end
+
 var opt-eff                     # --emit-effects (1), --emit-kinds (2), --emit-structs (3), --emit-types (4)
 
 # A definition's name as its source writes it: a private name without the
-# file's prefix (FILE.sl:).
+# file's prefix (FILE.sl:), and the word that takes the error for `?ret` and `?fail` by those.
 [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
 word fx-source-name
+    2dup "_err_dup" s= if 2drop "?ret or ?fail" ret end
     0
     let a n i in
         while i n < do

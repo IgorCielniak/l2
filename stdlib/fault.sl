@@ -117,15 +117,15 @@ const FAULT_AREA 135168
 # thread; threads.sl's threads have one) and, when the fault is the
 # overflow of a stack (stack_guard), on L2 stacks with room; fault_stack
 # names the stack then.  The handler may end the program, or throw
-# (except.sl, after sig_unblock).  0 or a negative errno.
-[*, sig:int | handler:ptr] -> [* | res:int]
+# (except.sl, after sig_unblock).
+[*, sig:int | handler:ptr] -> [* | err:Err]
 word signal_handle_fault
     let sig handler in
         __fault_area 0 == if
-            FAULT_AREA try_alloc dup 0 < if ret end
+            FAULT_AREA try_alloc dup 0 == if -12 fail-ret end
             __fault_area!
         end
-        signal_stack ?ret drop
+        signal_stack ?ret
         __fault_area sig 8 * + handler !
         # (SA_ONSTACK, SA_SIGINFO)
         sig &__fault_entry 134217732 _sig_action_flags
@@ -160,16 +160,16 @@ end
 # return stack inaccessible, so an overflow faults there and overwrites
 # nothing (threads.sl's threads have such a page below each stack, as have
 # the stacks of a program with the compiler's start).  Of the default 64 KiB each keeps at
-# least 56.  Call it early in main, once or again: 0 or a negative errno
-# (-22 when a stack is too small, or in use down there now).
-[*] -> [* | res:int]
+# least 56.  Call it early in main, once or again.  (The error is -22 when a
+# stack is too small, or in use down there now.)
+[*] -> [* | err:Err]
 word stack_guard
     __fault_static __fault_page -rot __fault_page
     __fault_regs
     let r d dp rp in
-        d 0 == r 0 == or if -22 ret end
-        dp d >= dp d 4224 + < and rp r >= rp r 4224 + < and or if -22 ret end
-        d 4096 PROT_NONE syscall.mprotect ?ret drop
+        d 0 == r 0 == or if -22 fail-ret end
+        dp d >= dp d 4224 + < and rp r >= rp r 4224 + < and or if -22 fail-ret end
+        d 4096 PROT_NONE syscall.mprotect ?ret
         r 4096 PROT_NONE syscall.mprotect
     end
 end

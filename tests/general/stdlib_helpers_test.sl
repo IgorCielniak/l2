@@ -76,8 +76,8 @@ word main
     "" which p p p cr
 
     # pipes and reading to the end
-    open_pipe let r w in
-        r 0 >= p w 0 >= p
+    open_pipe ignore let r w in
+        r 0 > p w 0 > p
         w "through a pipe\nand back\n" write_all p
         w close ignore
         r fd_read_all p 2dup show_lines str_free
@@ -107,15 +107,15 @@ word main
 
     # whole socket reads and writes, over a socket pair
     0 let buf_ in
-        SOCK_STREAM SOCK_CLOEXEC bor socketpair
+        SOCK_STREAM SOCK_CLOEXEC bor socketpair ignore
         let a b in
             16 alloc buf_!
             a "0123456789" sock_send_all p
-            b buf_ 4 1000 sock_recv_exact p buf_ 4 show
-            b buf_ 6 -1 sock_recv_exact p buf_ 6 show
-            b buf_ 4 50 sock_recv_exact p
+            b buf_ 4 1000 sock_recv_exact ignore p buf_ 4 show
+            b buf_ 6 -1 sock_recv_exact ignore p buf_ 6 show
+            b buf_ 4 50 sock_recv_exact nip p
             a "xy" sock_send_all p a close ignore
-            b buf_ 4 1000 sock_recv_exact p buf_ 2 show
+            b buf_ 4 1000 sock_recv_exact ignore p buf_ 2 show
             b close p
             buf_ 16 free
         end
@@ -123,14 +123,14 @@ word main
     end
 
     # open_file, seek and close on a file of the test's own
-    "/proc/self/exe" O_RDONLY O_CLOEXEC bor 0 open_file
+    "/proc/self/exe" O_RDONLY O_CLOEXEC bor 0 open_file ignore
     let fd in
-        fd 0 >= p
-        fd 1 SEEK_SET seek p
-        fd 0 SEEK_CUR seek p
+        fd 0 > p
+        fd 1 SEEK_SET seek ignore p
+        fd 0 SEEK_CUR seek ignore p
         fd close p
     end
-    "/no/such/file" O_RDONLY 0 open_file p
+    "/no/such/file" O_RDONLY 0 open_file nip p
     cr
     0
 end

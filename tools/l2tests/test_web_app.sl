@@ -19,9 +19,9 @@ word base the_port @ "http://127.0.0.1:%d" sprintf end
 # A port that is free now.
 [*] -> [* | port:int]
 word free-port
-    "127.0.0.1" ipv4_parse drop 0 1 tcp_listen let fd in
-        fd 0 >= assert-true
-        fd sock_local_port dup 0 > assert-true
+    "127.0.0.1" ipv4_parse drop 0 1 tcp_listen 0 assert= let fd in
+
+        fd sock_local_port 0 assert=
         fd close ignore
     end
 end
@@ -34,9 +34,9 @@ before-each
         code 0 assert=
     end
     free-port the_port!
-    "app/build/app" scratch-path cmd_new "127.0.0.1" cmd_arg the_port @ int>str cmd_arg scratch cmd_cwd cmd_spawn the_server_pid!
+    "app/build/app" scratch-path cmd_new "127.0.0.1" cmd_arg the_port @ int>str cmd_arg scratch cmd_cwd cmd_spawn 0 assert= the_server_pid!
     200 for i in
-        "127.0.0.1" ipv4_parse drop the_port @ tcp_connect let fd in fd 0 >= if fd close ignore break end end
+        "127.0.0.1" ipv4_parse drop the_port @ tcp_connect if drop else close ignore break end
         10 sleep_ms
     end
 end

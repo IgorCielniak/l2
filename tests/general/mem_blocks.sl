@@ -202,8 +202,8 @@ word main
     AREA alloc want!                      # (before: it would take a page let go)
     # three pages, and the first and the last let go
     AREA 3 * alloc
-    dup AREA munmap drop
-    dup AREA 2 * + AREA munmap drop
+    dup AREA munmap ignore
+    dup AREA 2 * + AREA munmap ignore
     AREA + area!
     12345 seed!
     71 for j in j all end
@@ -218,7 +218,7 @@ word main
     area @ AREA 1 memset_bytes
     2.0 floats 12.0 f== not if 0 "a double over them" fail end      # 3 + 2, 0, 1 + 3, 3
     bad @ 0 == if "ok" puts end
-    area @ AREA munmap drop
+    area @ AREA munmap ignore
     want @ AREA free
     0
 end

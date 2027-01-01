@@ -98,10 +98,10 @@ end
 word serve
     http_server_new let s:HttpServer in
         s "127.0.0.1" 0 &answer http_listen_new let l:HttpListener in
-            l http_listener_open 0 >= assert-true  l http_listener_port the_port!
+            l http_listener_open 0 assert=  l http_listener_port the_port!
         end
         600 s.idle_ms!  600 s.move_ms!  1000 s.answer_ms!  2000 s.stop_ms!
-        fork let pid in
+        fork if "no fork" die end let pid in
             pid 0 == if
                 1 SIGKILL 0 0 0 syscall.prctl drop
                 "/dev/null\0" drop 1 0 syscall.open 2 syscall.dup2 drop
@@ -214,7 +214,7 @@ end
 word client_with
     Client.size halloc as Client let head:str c:Client in
         c Client.size memzero
-        INADDR_LOOPBACK the_port @ tcp_connect dup 0 < if "cannot connect" die end as Fd c.fd!
+        INADDR_LOOPBACK the_port @ tcp_connect if "cannot connect" die end c.fd!
         1024 strbuf_new c.in!  256 strbuf_new c.told!
         c head say
         c

@@ -16,7 +16,7 @@ end
 # (fails when it may use one CPU only: half of the runs)
 test "tests that pass sometimes, always and never"
     "selfhost/l2s" root-path "the l2 entry point's compiler" require
-    "tests" scratch-path mkdir_p drop
+    "tests" scratch-path mkdir_p ignore
     "tests/a_one.sl" "import stdlib.sl\nimport threads.sl\nword main cpu_count 1 == if \"one CPU\" puts 5 else 0 end end\n" write-scratch 2drop
     "tests/b_good.sl" "import stdlib.sl\nword main 7 putiln 0 end\n" write-scratch 2drop
     "tests/b_good.expected" "7\n" write-scratch 2drop
@@ -49,7 +49,7 @@ end
 
 test "each test in other orders of its threads"
     "selfhost/l2s" root-path "the l2 entry point's compiler" require
-    "tests" scratch-path mkdir_p drop
+    "tests" scratch-path mkdir_p ignore
     "import stdlib.sl
 import threads.sl
 global total
@@ -58,7 +58,7 @@ global m
 word more total @ 1 + total! end
 [* | int] -> [* | int]
 word job " str_copy let head:str in
-        "\nend\nword main\n    &job 0 thread_spawn let t in 0 job drop t thread_join drop end\n    total @ putiln 0\nend\n" let tail:str in
+        "\nend\nword main\n    &job 0 thread_spawn ignore let t in 0 job drop t thread_join drop end\n    total @ putiln 0\nend\n" let tail:str in
             "tests/a_race.sl" head "3 for more end" str_cat tail str_cat write-scratch 2drop
             "tests/b_lock.sl" head "3 for m mutex_lock more m mutex_unlock end" str_cat tail str_cat write-scratch 2drop
         end

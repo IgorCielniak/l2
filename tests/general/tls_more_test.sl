@@ -16,6 +16,10 @@ import net.sl
 import process.sl
 import tls.sl
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 # The certificate (CN and DNS name "localhost").
 [*] -> [*, addr:ptr | len:int]
 word cert-pem
@@ -43,10 +47,10 @@ word serve
     16 alloc
     let ctx fd buf in
         ctx fd tls_accept
-        1 == if
+        0 == if
             let ssl in
-                ssl buf 4 tls_read drop
-                ssl "pong" tls_write drop
+                ssl buf 4 tls_read ignore drop
+                ssl "pong" tls_write ignore drop
                 ssl tls_close
             end
             0
@@ -65,9 +69,9 @@ end
 # the server closed; then the child's exit code.
 [*, sctx:ptr, cctx:ptr, host_addr:ptr | host_len:int] -> [*]
 word session
-    SOCK_STREAM socketpair 16 alloc
+    SOCK_STREAM socketpair ignore 16 alloc
     let sctx cctx ha hl cfd sfd buf in
-        fork
+        fork if "no fork" die end
         dup 0 == if
             drop cfd sock_close
             sctx sfd serve
@@ -78,12 +82,12 @@ word session
             sfd sock_close
             cctx cfd ha hl tls_connect
             let ssl res in
-                res puti 32 putc ssl tls_verify_result puti
-                res 1 == if
+                res as int puti 32 putc ssl tls_verify_result puti
+                res 0 == if
                     32 putc
-                    ssl "ping" tls_write puti 32 putc
-                    ssl buf 16 tls_read buf swap write_buf 32 putc
-                    ssl buf 16 tls_read puti
+                    ssl "ping" tls_write either puti 32 putc
+                    ssl buf 16 tls_read ignore buf swap write_buf 32 putc
+                    ssl buf 16 tls_read either puti
                     ssl tls_close
                 else
                     ssl if ssl tls_free end
@@ -91,7 +95,7 @@ word session
                 cr
             end
             cfd sock_close
-            pid 0 waitpid nip exit_code puti cr
+            pid 0 waitpid ignore nip exit_code puti cr
         end
         buf 16 free
     end
@@ -121,7 +125,7 @@ word main
             tls_ctx_free
             sctx tls_ctx_free
         end
-        c cn unlink drop k kn unlink drop
+        c cn unlink ignore k kn unlink ignore
         c cn str_free k kn str_free x xn str_free
     end
     0

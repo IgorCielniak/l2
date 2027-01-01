@@ -108,10 +108,10 @@ global the_server_pid
 before-all
     http_server_new let s:HttpServer in
         s "127.0.0.1" 0 &site http_listen_new let l:HttpListener in
-            l http_listener_open 0 >= assert-true
+            l http_listener_open 0 assert=
             l http_listener_port the_port!
         end
-        fork let pid in
+        fork 0 assert= let pid in
             pid 0 == if
                 # (it does not outlive its test: PR_SET_PDEATHSIG)
                 1 SIGKILL 0 0 0 syscall.prctl drop
@@ -129,7 +129,7 @@ end
 # The answer to a request: its first line, more header lines, a body.
 [*, line:str, headers:str | body:str] -> [* | answer:str]
 word ask
-    1024 strbuf_new INADDR_LOOPBACK the_port @ tcp_connect as Fd let line:str headers:str body:str sb fd:Fd in
+    1024 strbuf_new INADDR_LOOPBACK the_port @ tcp_connect 0 assert= let line:str headers:str body:str sb fd:Fd in
         defer fd sock_close end
         sb line strbuf_append " HTTP/1.1\r\nHost: here:80\r\nConnection: close\r\nContent-Length: " strbuf_append body.len strbuf_append_int
         "\r\n" strbuf_append headers strbuf_append "\r\n" strbuf_append body strbuf_append drop

@@ -183,9 +183,9 @@ word cstr "\0" str_cat drop end
 [*, path:str | s:str] -> [* | ok:bool]
 word write_to
     let p:str s:str in
-        p O_WRONLY 0 open_file let fd in
-            fd 0 < if 0 ret end
-            fd s write_all 0 >= fd close ignore
+        p O_WRONLY 0 open_file let fd err in
+            err if 0 ret end
+            fd s write_all 0 == fd close ignore
         end
     end
 end
@@ -245,10 +245,10 @@ word box
         "/proc/self/uid_map" "%d %d 1" uid uid 2swap sprintf write_to not if 0 ret end
         "/proc/self/gid_map" "%d %d 1" gid gid 2swap sprintf write_to not if 0 ret end
     end
-    fork let pid in
-        pid 0 < if 0 ret end
+    fork let pid err in
+        err if 0 ret end
         pid if
-            pid 0 waitpid nip exit_code exit
+            pid 0 waitpid ignore nip exit_code exit
         end
     end
     1 9 0 0 0 syscall.prctl ignore
@@ -262,8 +262,8 @@ word box
     "proc" "proc" "" "/proc" mount_on not if 0 ret end
     "tmpfs" "tmpfs" "size=1g" g_base @ g_basen @ mount_on not if 0 ret end
     # (named by its descriptor: the folders laid over others may cover it)
-    g_base @ g_basen @ 0x210000 0 open_file let fd in
-        fd 0 < if 0 ret end
+    g_base @ g_basen @ 0x210000 0 open_file let fd err in
+        err if 0 ret end
         "/proc/self/fd/%d" fd -rot sprintf let base:str in
             "ut wt ud wd" split_ws let l in l strlist_len for i in base l i strlist_get path_join mkdir ignore end end
             g_dir @ g_dirn @ "/tmp" streq g_dir @ g_dirn @ "/tmp/" starts_with? or not if
@@ -296,8 +296,8 @@ word copy_in
     let a:str b:str in
         a is_dir? if
             b mkdir_p ignore
-            a listdir let l in
-                l 0 >= if l dl_len for i in a l i dl_name path_join b l i dl_name path_join copy_in end l dl_free end
+            a listdir ignore let l in
+                l if l dl_len for i in a l i dl_name path_join b l i dl_name path_join copy_in end l dl_free end
             end
         else b path_dir mkdir_p ignore a b copy_file ignore end
     end
@@ -318,7 +318,7 @@ word copy_locals
                             p is_absolute? not d p path_join is_file? and if
                                 to p path_join exists? not if
                                     d p path_join to p path_join copy_in
-                                    d p path_join file_read if d p path_join path_dir to p path_join path_dir copy_locals else 2drop end
+                                    d p path_join file_read 0 == if d p path_join path_dir to p path_join path_dir copy_locals else 2drop end
                                 end
                             end
                         end
@@ -356,7 +356,7 @@ word settle
         end
         limits
         g_source @ g_sourcen @ path_dir chdir ignore
-        g_source @ g_sourcen @ t file_write 0 >=
+        g_source @ g_sourcen @ t file_write 0 ==
     end
 end
 
@@ -377,15 +377,15 @@ global g_errn
 # The CPU time and the memory of what this process started.
 [*] -> [*, cpu_ms:any | mb:any]
 word others
-    "/proc" listdir let l in
+    "/proc" listdir ignore let l in
         0 0 let cpu mem in
-            l 0 >= if
+            l if
                 l dl_len for i in
                     l i dl_name parse_int if
                         let pid in
                             pid getpid != if
                                 pid process_cpu_ns 0 max 1000000 / cpu+!
-                                "/proc/%d/statm" pid -rot sprintf 2dup file_read if
+                                "/proc/%d/statm" pid -rot sprintf 2dup file_read 0 == if
                                     2dup split_ws let w in
                                         w strlist_len 1 > if w 1 strlist_get parse_int drop 4 * 1024 / mem+! end
                                         w strlist_free
@@ -407,13 +407,13 @@ end
 word run
     let cmd in
         "l2-out" drop 0 syscall.memfd_create "l2-err" drop 0 syscall.memfd_create let out err in
-            cmd g_stdin @ g_stdinn @ cmd_stdin cmd_group -1 as Fd out err cmd_spawn_fds let pid in
-                pid 0 < if H_EXIT g_how! 127 g_status! ret end
-                pid pidfd_open monotonic_ns 0 let fd start cpu in
+            cmd g_stdin @ g_stdinn @ cmd_stdin cmd_group -1 as Fd out err cmd_spawn_fds let pid err in
+                err if H_EXIT g_how! 127 g_status! ret end
+                pid pidfd_open if drop -1 as Fd end monotonic_ns 0 let fd start cpu in
                     begin
-                        fd 1 cpu 4 / 1 max 50 min wait_fd drop
-                        pid 1 waitpid let got status in
-                            got if
+                        fd 1 cpu 4 / 1 max 50 min wait_fd ignore drop
+                        pid 1 waitpid let got status why in
+                            got why or if
                                 status wifexited if H_EXIT g_how! status wexitstatus g_status!
                                 else H_SIGNAL g_how! status wtermsig g_status! end
                                 break
@@ -431,10 +431,10 @@ word run
                         end let how in
                             how 0 >= if
                                 how g_how! 0 g_status!
-                                "/proc/%d/task" pid -rot sprintf listdir let l in l 0 >= if l dl_len 1 > g_threads! l dl_free else 0 g_threads! end end
+                                "/proc/%d/task" pid -rot sprintf listdir ignore let l in l dl_len 1 > g_threads! l dl_free end
                                 # (a program with --crash-handler says where it is)
-                                pid 11 kill ignore fd 1 2000 wait_fd drop
-                                pid 9 kill_tree ignore pid 9 kill ignore pid 0 waitpid ignore ignore
+                                pid 11 kill ignore fd 1 2000 wait_fd ignore drop
+                                pid 9 kill_tree ignore pid 9 kill ignore pid 0 waitpid ignore 2drop
                                 break
                             end
                         end
@@ -446,8 +446,8 @@ word run
             # (what it left running; -1 is every process there is, so only as the
             # first one of a system of its own)
             g_boxed @ getpid 1 == and if -1 9 kill ignore end
-            out 0 0 seek ignore out fd_read_all ignore g_outn! g_out! out close ignore
-            err 0 0 seek ignore err fd_read_all ignore g_errn! g_err! err close ignore
+            out 0 0 seek ignore drop out fd_read_all ignore g_outn! g_out! out close ignore
+            err 0 0 seek ignore drop err fd_read_all ignore g_errn! g_err! err close ignore
             cmd cmd_free
         end
     end
@@ -466,14 +466,14 @@ end
 [* | dir:str] -> [* | bool]
 word folder-ct?
     let d:str in
-        d listdir let l in
-            l 0 < if 1 ret end
+        d listdir let l err in
+            err if 1 ret end
             defer l dl_free end
             l dl_len for i in
                 d l i dl_name path_join let p:str in
                     p is_dir? if p folder-ct? if 1 ret end
                     elif p ".sl" ends_with? if
-                        p file_read not if 2drop 1 ret end
+                        p file_read if 2drop 1 ret end
                         let t:str in t contains-ct? t str_free if 1 ret end end
                     end
                 end
@@ -833,10 +833,11 @@ end
 # Whether the system gives a process a view of its own.
 [*] -> [* | bool]
 word boxed?
-    fork let pid in
+    fork let pid err in
+            err if 0 ret end
         pid 0 == if box if 0 else 1 end exit end
-        pid 0 > and-if pid wait_code 0 == end
-    end
+        pid wait_code 0 ==
+end
 end
 
 # The whole program is asked, a few times: how often it failed (a string list
@@ -850,8 +851,8 @@ word first-look
                 n for i in Told.size shared tolds i 8 * + swap ! end
                 while ended n < do
                     while started n < started ended - g_jobs @ < and do
-                        fork let pid in
-                            pid 0 < if "cannot start a process" fail end
+                        fork let pid err in
+                            err if "cannot start a process" fail end
                             pid 0 == if
                                 0 0 syscall.setpgid ignore 1 9 0 0 0 syscall.prctl ignore
                                 tolds started 8 * + @ g_told! t still-fails? if 0 else 1 end exit
@@ -954,7 +955,7 @@ word options
                         i a next-arg split_ws g_left! i 1 + a next-arg split_ws g_right! 2 i+!
                     ["--fine-with"] => i a next-arg path_abs g_finen! g_fine! 1 i+!
                     ["--compiler"] => i a next-arg path_abs g_l2sn! g_l2s! 1 i+!
-                    ["--stdin"] => i a next-arg 2dup file_read not if 2drop "cannot read " 2swap str_cat fail end g_stdinn! g_stdin! 2drop 1 i+!
+                    ["--stdin"] => i a next-arg 2dup file_read if 2drop "cannot read " 2swap str_cat fail end g_stdinn! g_stdin! 2drop 1 i+!
                     ["--tries"] => i a next-number g_tries! 1 i+!
                     ["--jobs"] => i a next-number g_jobs! 1 i+!
                     ["--time"] => i a next-number g_time! 1 i+!
@@ -1091,7 +1092,7 @@ word main
     g_file @ g_filen @ realpath if "there is no file " g_file @ g_filen @ str_cat fail end g_filen! g_file!
     g_file @ g_filen @ path_dir g_dirn! g_dir! g_file @ g_filen @ path_base g_namen! g_name!
     g_out_filen @ if g_out_file @ g_out_filen @ realpath 0 == if g_file @ g_filen @ streq else 2drop 0 end if "-o names FILE itself, which is not changed" wrong end end
-    g_file @ g_filen @ file_read not if "cannot read " g_file @ g_filen @ str_cat fail end
+    g_file @ g_filen @ file_read if "cannot read " g_file @ g_filen @ str_cat fail end
     let t:str in
         "l2-reduce-" scratch_dir if "cannot make a temporary folder" fail end g_basen! g_base!
         g_file @ g_filen @ t &still-fails? quot rd_new g_r!
@@ -1113,7 +1114,7 @@ word main
                 r rd_run
                 g_tty @ g_verbose @ not and if "\r\x1b[K" ewrite_buf end
                 g_out_filen @ if
-                    g_out_file @ g_out_filen @ r.text@ file_write 0 < if "cannot write " g_out_file @ g_out_filen @ str_cat fail end
+                    g_out_file @ g_out_filen @ r.text@ file_write if "cannot write " g_out_file @ g_out_filen @ str_cat fail end
                 else r.text@ write_buf end
                 "l2 reduce: " g_size @ "token" count-text str_cat " down to " str_cat r.text@ rd_tokens int>str str_cat " in " str_cat
                 r.runs@ "run" count-text str_cat ", " str_cat monotonic_ns start - 1000000000 / "second" count-text str_cat

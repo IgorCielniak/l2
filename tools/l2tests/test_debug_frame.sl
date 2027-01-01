@@ -81,7 +81,7 @@ test-each "the sections" ( "--crash-handler" ) ( "--crash-handler --backend nasm
                 let c cn in
                     "deep_" c cn path_base str_cat scratch-path
                     let exe exen in
-                        exe exen unlink drop
+                        exe exen unlink ignore
                         c cn src srcn exe exen f fn build-in
                         "readelf" "-S -W" exe exen tool ".debug_frame" contains? fn 0 != assert=
                         "nm" "" exe exen tool
@@ -298,12 +298,12 @@ end
 word main
     8 alloc pcbuf swap ! 8 alloc actbuf swap !
     1 arg cmd_new cmd_spawn_pipes
-    let pid in_fd out_fd in
-        pid 0 < if \"cannot start the program\" eputs ecr 2 ret end
+    let pid in_fd out_fd err in
+        err if \"cannot start the program\" eputs ecr 2 ret end
         300 sleep_ms
         pid walk_frames
-        pid 9 kill drop pid 0 waitpid 2drop
-        in_fd close drop out_fd close drop
+        pid 9 kill ignore pid 0 waitpid ignore 2drop
+        in_fd close ignore out_fd close ignore
     end
 end
 "
@@ -425,7 +425,7 @@ test-each "nasm's macros in an :asm body" ( "--profile" ) ( "--crash-handler" ) 
                 let c cn in
                     "macros_" c cn path_base str_cat scratch-path
                     let exe exen in
-                        exe exen unlink drop
+                        exe exen unlink ignore
                         c cn src srcn exe exen f fn build-in
                         exe exen cmd_new scratch cmd_cwd run
                         code 0 assert= out "7\n" assert-str=
@@ -496,7 +496,7 @@ test "an uncaught throw on a thread names its word"
 import except.sl
 import threads.sl
 word worker drop \"on a thread\" throw_msg 0 end
-word main &worker 0 thread_spawn thread_join drop 0 end
+word main &worker 0 thread_spawn ignore thread_join drop 0 end
 " write-scratch exe en "--debug" build-in
         # (it ends the thread; its frames are the few cells at the stack's end)
         exe en cmd_new run

@@ -565,7 +565,7 @@ end
 # The version the client gave the open document (-1: not open).
 [*, uri:ptr | uri_len:int] -> [* | version:any]
 word lsp_doc_version
-    __lsp_doc_index ?ret
+    __lsp_doc_index dup 0 < if ret end
     __lsp_doc_vers @ swap da_get
 end
 

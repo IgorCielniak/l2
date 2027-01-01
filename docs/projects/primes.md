@@ -454,7 +454,8 @@ end
 1. `count_slice`: `job.hi@ job.lo@ - for i in job.lo@ i + prime?`. The flag is 1 or 0 and can be
    added.
 2. `job_start`: fill in `lo` and `hi` first, for the thread begins at once. Then
-   `&count_slice job thread_spawn`. Below 0 it could not be started.
+   `&count_slice job thread_spawn`. It leaves the thread, and an error when it could not be
+   started.
 3. `job_end`: `thread_join` leaves the count. It can stay on the stack while you free the rest.
 
 </details>
@@ -481,7 +482,7 @@ word job_start
     let lo hi job:Job in
         lo job.lo! hi job.hi!
         &count_slice job thread_spawn
-        dup 0 < if "thread_spawn failed" die end
+        if "cannot start a thread" die end
         job.thread!
         job
     end

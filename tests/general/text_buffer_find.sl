@@ -140,7 +140,7 @@ word main
                 sb strbuf_len puti cr
                 sb strbuf_free
             end
-            p pn tb_open drop
+            p pn tb_open ignore
             let tb in
                 tb tb_len puti cr
                 tb tb_line_count puti cr
@@ -149,19 +149,19 @@ word main
                 tb 3 "mapped" tb_insert
                 tb 0 5 tb_slice 2dup puts str_free
                 tb tb tb_len 1 - "!" tb_insert
-                tb tb_save drop
+                tb tb_save ignore
                 tb tb_free
             end
-            p pn tb_open drop
+            p pn tb_open ignore
             let tb in
                 tb tb_len puti cr
                 tb 0 5 tb_slice 2dup puts str_free
                 tb tb_free
             end
-            p pn unlink drop
+            p pn unlink ignore
             p pn str_free
         end
-        d dn rmdir drop
+        d dn rmdir ignore
         d dn str_free
     end
     # 3000 changes, one below the other, are freed

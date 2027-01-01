@@ -8,10 +8,6 @@ type Fd int
 # A process id
 type Pid int
 
-# What a word leaves instead of its value when it failed, a negative number (-2 for
-# ENOENT, see errno.sl), or 0: `[* | path:str] -> [*, Fd | Errno]`
-type Errno int error
-
 # File descriptor constants
 const FD_STDIN 0
 const FD_STDOUT 1

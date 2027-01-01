@@ -204,7 +204,7 @@ test "what is not allowed is an error at its line"
     "again" "[* | n:int] -> [* | m:int]\nword dn dup 0 > if 1 - dn end end\n[* | c:ptr] -> [* | n:int]\nword p\n    @ dn\nend bpf-program \"kprobe/f\"" 8 "calls itself" refused
     "room" "[* | c:ptr] -> [* | n:int]\nword p\n    @ alloc @\nend bpf-program \"kprobe/f\"" 9 "known at compile time" refused
     "large" "[* | c:ptr] -> [* | n:int]\nword p\n    drop 300 alloc @\n    300 alloc @ +\nend bpf-program \"kprobe/f\"" 10 "512 bytes of stack" refused
-    "gpl" "[* | c:ptr] -> [* | n:int]\nword p\n    drop 8 alloc dup 8 0 bpf_read_kernel drop @\nend bpf-program \"kprobe/f\"" 9 "bpf-license \"GPL\"" refused
+    "gpl" "[* | c:ptr] -> [* | n:int]\nword p\n    drop 8 alloc dup 8 0 bpf_read_kernel ignore @\nend bpf-program \"kprobe/f\"" 9 "bpf-license \"GPL\"" refused
     "odd" "[* | c:ptr] -> [* | n:int]\nword p\n    drop 8 alloc\n    Odd.b@\nend bpf-program \"kprobe/f\"" 10 "not at a multiple of its size" refused
     "two" "[* | c:ptr] -> [*, n:ptr | m:ptr]\nword p\n    dup\nend bpf-program \"kprobe/f\"" 9 "leaves 2 cells" refused
     "pick" "[* | c:ptr] -> [* | n:int]\nword p\n    drop 1 2 1 pick drop drop\nend bpf-program \"kprobe/f\"" 9 "name the values with let" refused
@@ -284,7 +284,7 @@ test "a program that does not use its BPF programs is not larger for them"
         "size.sl" i if "import bpf/packets.sl\n" else "import stdlib.sl\n" end "word main 0 end\n" str_cat write-scratch let src:str in
             l2s src.ptr src.len cmd_arg "-o" cmd_arg "size" scratch-path cmd_arg run code 0 assert=
         end
-        "size" scratch-path file_size
+        "size" scratch-path file_size 0 assert=
     end
     # (the names of the two in the symbol table)
     swap - 128 assert<
@@ -296,7 +296,7 @@ end
 [*, sb:ptr, name:str | file:str] -> [* | sb:ptr]
 word packed
     let sb name:str file:str in
-        file.len if file file_read not if "cannot read it" fail-test end else "" end let data:str in
+        file.len if file file_read if "cannot read it" fail-test end else "" end let data:str in
             sb "070701" strbuf_append
             0 file.len if 33261 else 0 end 0 0 1 0 data.len 0 0 0 0 name.len 1 + 0
             "%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x%08x" strbuf_printf
@@ -313,7 +313,7 @@ test "in a real kernel: three proofs, rings, probes, cgroups, a full map, kill -
         "qemu-system-x86_64" have? not if "no qemu-system-x86_64" skip-test end
         l2s "tools/l2tests/bpf_guest.sl -o" args "init" scratch-path cmd_arg run code 0 != if err+out fail-test end
         1048576 strbuf_new "init" "init" scratch-path packed "TRAILER!!!" "" packed let sb in
-            "initrd" scratch-path sb strbuf_str file_write 0 < if "cannot write the archive" fail-test end
+            "initrd" scratch-path sb strbuf_str file_write if "cannot write the archive" fail-test end
             sb strbuf_free
         end
         "qemu-system-x86_64" cmd_new "-accel tcg,tb-size=64 -cpu max -smp 2 -m 384 -nographic -no-reboot -nic none -kernel" args

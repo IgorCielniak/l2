@@ -174,7 +174,7 @@ word parse_or_die
 end
 
 word main
-    read_stdin drop
+    read_stdin if "cannot read the input" die end
     let text:str in
         text parse_or_die text str_free
         let doc in

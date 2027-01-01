@@ -252,7 +252,9 @@ asked for; a name that is none is `plugin-not-found`. These come with l2s:
 `bare-types` tells the effects with a `List` or a `Map` that does not say what is in it: one warning a file. That
 is on by default; `-W bare-types` tells each plain `ptr` too. [`List(Person)`](kinds.md#what-a-list-a-map-or-an-address-holds) says it, and `List(any)` that it is not known.
 
-`must-use`, `null-read` (a pointer tested and read by the two sides of one `and` or `or`, which both
+`must-use` (an error, an `Err` that is a word's last result, or the result of a word marked
+[`must-use`](definitions.md#modifiers), dropped right after the call: `ignore` says that it is meant),
+`null-read` (a pointer tested and read by the two sides of one `and` or `or`, which both
 always run: [`and-if`](control.md#and-if-and-or-if) is meant), `kinds`, `implicit-compile-only`,
 `skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was
 meant) and `local-hides-word` (a `NAME!`, `NAME+!` or `NAME-!` that sets a `let` local while a word of that
@@ -338,9 +340,10 @@ returns new memory or frees an input without an `own`, or with one where it does
 
 ### A result that may be missing: `-W maybe`
 
-A word whose effect says `T|0` or `T|Errno` leaves a value, or 0 (nothing found), or a
-negative error. `-W maybe` warns where the program uses such a result as a `T` without
-having asked:
+A word whose effect says `T|0` leaves a value, or 0 (nothing found). One with `T|Err`, as a raw
+system call, leaves a value or a negative error in its place. `-W maybe` warns where the program
+uses such a result as a `T` without having asked. (An `Err` on top of the results, `[*, fd:Fd | err:Err]`,
+needs none of this: it is a cell of its own, and `must-use` tells where it is dropped.)
 
 ```l2
 import stdlib.sl
@@ -367,11 +370,12 @@ warning[warning-maybe]: `find-price` may leave 0 (nothing found) here: test it b
 ```
 
 A use is a read or write at the address (a field's too), an argument of a word that wants a
-plain `T` there, and, for a `T|Errno`, arithmetic and a length. To store the value, pass it
-on, print it or return it is none; but a word that returns it needs the `|0` or `|Errno` in
+plain `T` there, and, for a `T|Err`, arithmetic and a length. To store the value, pass it
+on, print it or return it is none; but a word that returns it needs the `|0` or `|Err` in
 its own effect, and the warning says so. A test is any comparison with a number, an `if`,
 `while`, `not`, `match`, `is?`, `and-if` or an `assert-...` that has the value, on each way
-to the use. There is one warning for each value.
+to the use. There is one warning for each value. `checked` takes a `T|Err` apart into the value
+and the error, `syscall.open checked ?ret`: then there is nothing left to ask.
 
 Where you know that the value is there, `as` says so: `3 find-price as ptr @`.
 
@@ -380,9 +384,9 @@ so these are not found:
 
 - a value tested earlier whose ways have met again (`p if 1 puti end p @`): a flag set
   there may say which way it was;
-- a value given to a word whose effect takes it (`T|0`, `T|Errno`), whatever that word does with it;
+- a value given to a word whose effect takes it (`T|0`, `T|Err`), whatever that word does with it;
 - the address of a text whose length is the next result: `0 0` is the empty text;
-- a result of a word whose effect does not say `|0` or `|Errno`, and all in words the
+- a result of a word whose effect does not say `|0` or `|Err`, and all in words the
   compiler cannot follow (`-W memory=all` counts those);
 - the memory given to `syscall` by the call's number; `syscall.NAME` is a word like any other.
 

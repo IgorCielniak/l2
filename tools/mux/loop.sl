@@ -98,7 +98,7 @@ word mux_end
                 monotonic_ns m.now!
                 m mux_tick let wait in
                     m.ending@ da_len 0 == m.now@ until > or if break end
-                    m.loop@ wait 0 < if 100 else wait 100 min end ev_run_once drop
+                    m.loop@ wait 0 < if 100 else wait 100 min end ev_run_once ignore drop
                 end
             again
         end
@@ -117,7 +117,7 @@ const __F_DUPFD_CLOEXEC 1030
 word mux_tty_open
     let c_:MuxClient fd in
         fd "/proc/self/fd/%d" sprintf let path:str in
-            path O_RDWR O_NOCTTY bor O_NONBLOCK bor O_CLOEXEC bor 0 open_file let own in
+            path O_RDWR O_NOCTTY bor O_NONBLOCK bor O_CLOEXEC bor 0 open_file if drop -1 as Fd end let own in
                 path str_free
                 # (another user's, after su: the one there is)
                 own 0 < if fd __F_DUPFD_CLOEXEC 0 syscall.fcntl own! own 0 >= if own F_SETFL own F_GETFL 0 syscall.fcntl O_NONBLOCK bor syscall.fcntl drop end end
@@ -160,7 +160,7 @@ word mux_tty_on
             c_.tty@ 21506 raw syscall.ioctl drop
             raw hfree
         end
-        c_.m@ Mux.loop@ c_.tty@ EPOLLIN q( c_ | c_ as MuxClient __tty_event ) ev_on_fd c_.watch!
+        c_.m@ Mux.loop@ c_.tty@ EPOLLIN q( c_ | c_ as MuxClient __tty_event ) ev_on_fd ignore c_.watch!
         c_ mux_client_start
     end
 end

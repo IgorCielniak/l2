@@ -65,14 +65,14 @@ word serve
         s http3_serve
         ctx "localhost" tls_ctx_self_signed assert-true
         s "127.0.0.1" 0 ctx &answer https_listen_ctx let l:HttpListener in
-            l http_listener_open 0 >= assert-true  l http_listener_port the_port!
+            l http_listener_open 0 assert=  l http_listener_port the_port!
             # (the one over UDP: a packet that comes before the server runs waits there)
-            l.next@ http_listener_open 0 >= assert-true
+            l.next@ http_listener_open 0 assert=
         end
         # (long enough for a busy machine: each of them is waited for in one test only)
         3000 s.head_ms!  4500 s.idle_ms!  600 s.move_ms!  1000 s.answer_ms!  2000 s.stop_ms!
         600000 s.body_most!
-        fork let pid in
+        fork if "no fork" die end let pid in
             pid 0 == if
                 1 SIGKILL 0 0 0 syscall.prctl drop
                 "/dev/null\0" drop 1 0 syscall.open 2 syscall.dup2 drop
@@ -313,15 +313,15 @@ test "the server ends: what was asked is answered, and what comes in the next se
 end
 
 test "who comes over TCP is told where HTTP/3 is"
-    INADDR_LOOPBACK the_port @ tcp_connect as Fd tls_client_ctx let fd:Fd ctx in
+    INADDR_LOOPBACK the_port @ tcp_connect 0 assert= tls_client_ctx let fd:Fd ctx in
         defer ctx tls_ctx_free fd sock_close end
         ctx 0 tls_ctx_verify
         ctx fd "localhost" tls_new_client 4096 halloc let ssl buf in
             defer ssl tls_free buf hfree end
-            ssl tls_handshake 1 assert=
-            ssl "GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n" tls_write_all 0 > assert-true
+            ssl tls_handshake 0 assert=
+            ssl "GET / HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n" tls_write_all 0 assert=
             64 strbuf_new "\r\nAlt-Svc: h3=\":" strbuf_append the_port @ strbuf_append_int "\"; ma=86400\r\n" strbuf_append let want in
-                buf ssl buf 4096 tls_read 0 max want strbuf_str contains? assert-true
+                buf ssl buf 4096 tls_read ignore want strbuf_str contains? assert-true
                 want strbuf_free
             end
         end

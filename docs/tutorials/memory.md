@@ -813,7 +813,8 @@ more. If that fails too, the program prints `out of memory: N bytes in WORD` and
 exits with status 1.
 
 Code that wants to handle the failure itself uses `try_alloc` and `try_halloc`.
-They return a negative errno (-12, `ENOMEM`) instead of ending the program:
+They leave 0 instead of ending the program. Their effects say so, `ptr|0`, so the compiler
+warns when the address is used before it was tested:
 
 ```l2
 import stdlib.sl
@@ -821,16 +822,20 @@ import hma.sl
 
 word main
   1 50 shl try_alloc          # a petabyte
-  dup 0 < if "try_alloc failed: " write_buf puti cr else drop end
-  1 50 shl try_halloc
-  dup 0 < if "try_halloc failed: " write_buf puti cr else hfree end
+  let block in
+    block if block 1 50 shl free else "try_alloc failed" puts end
+  end
+  64 try_halloc
+  let block in
+    block if "try_halloc worked" puts block hfree else "try_halloc failed" puts end
+  end
   0
 end
 ```
 
 ```output
-try_alloc failed: -12
-try_halloc failed: -12
+try_alloc failed
+try_halloc worked
 ```
 
 A handler that frees a spare block:
@@ -903,9 +908,10 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `try_alloc` does not end the program. It leaves a number below 0 when it fails.
-2. Look at a copy of the result with `dup 0 <`. When it failed, drop the number and leave
-   `0 0`, else leave a 1 on top of the address.
+1. `try_alloc` does not end the program. It leaves 0 when it fails.
+2. 0 is false, and an address is true. So look at a copy of the result with `dup if`, and
+   leave a 1 on top of the address. In the other branch the 0 is there already: put one
+   more on it.
 
 </details>
 
@@ -918,8 +924,8 @@ import stdlib.sl
 [* | n:int] -> [*, addr:ptr | ok:bool]
 word buffer
   try_alloc
-  dup 0 < if drop 0 0
-  else 1
+  dup if 1
+  else 0
   end
 end
 ```

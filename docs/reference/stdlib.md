@@ -29,12 +29,12 @@ effect.
 | `encoding.sl` | hexadecimal (`to_hex`, `from_hex`, `hex_encode`), base64 and base64url, percent-encoding (`url_encode`), LEB128 |
 | `float.sl`, `math.sl` | doubles: arithmetic and comparisons (`f+`, `f<=`, `fnan?`), the math words (`fsqrt`, `ffloor`, `fround`, `fmod`, `fsin`, `fatan2`, `fexp`, `flog`, `fpow`, ...), writing them (`f>str_f` fixed, `f>str_e` with an exponent, `f>str_g` the shorter, all correctly rounded; `f>str_short`, the shortest text that reads back the same; `fputln`) and reading them (`str>float`); integer powers, gcd, square roots, rounding to multiples (`align_up`), floor and rounded division (also of doubles: `ffloordiv`, `ffloormod`, `ffloordivmod`, as Python's `//` and `%`), `cmp`, `mix64`, saturating and checked arithmetic, bit counts |
 | `simd.sl` | vectors of 128 bits (SSE2), each a value of two cells of a kind of its own: `v2f` (2 doubles), `v4f` (4 floats), `v2i` and `v4i` (integers of 64 and 32 bits), `v16b` (16 bytes); loads and stores (`v4f@`, `v4f!`, `v4f_aligned@`), `v4f_splat`, `v4f_make`, lanes (`v4f_0`, `v4f_lane`, `v4f_set_lane`), arithmetic (`v4f+`, `v4f_min`, `v4f_sqrt`; `v16b_adds` saturates), comparisons to masks with `v4f_select` and `v4f_mask`, bits, shifts, shuffles (`v4f_reverse`, `v4f_zip_lo`), `v4f_sum`, conversions (`v4i>v4f`); at `-O3` they stay in xmm registers; see [tutorials/performance.md](../tutorials/performance.md#several-numbers-at-once) |
-| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (sorting, ...); `foreach`, the one loop over these, a `dyn_arr`, a string list and a generator (`xs foreach i in ... end` names the index; `each-with` adds a type of yours); the counted loop `range`; `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells, with edits at an index (`da_insert`, `da_remove`, `da_swap_remove`), `da_extend`, `da_find`, `da_reverse`, `da_each`, `da_sort_by`; new arrays from one: `da_slice`, `da_map`, `da_filter`; `da_get_or`, a lookup that is never outside the array |
+| `arr.sl`, `dyn_arr.sl` | words on `[ ... ]` and `{ ... }` lists (sorting, ...); [`foreach`](control.md#foreach), the one loop over these and every other container, and the counted loop `range` (lang/foreach.sl); `sort_by` (stable, by a comparator) on cells and `sort_records` on records of any size; `lower_bound`, `upper_bound`; growable arrays of cells, with edits at an index (`da_insert`, `da_remove`, `da_swap_remove`), `da_extend`, `da_find`, `da_reverse`, `da_sort_by`; new arrays from one: `da_slice`, `da_map`, `da_filter`; `da_get_or`, a lookup that is never outside the array |
 | `blk.sl` | the memory of the containers: `blk_alloc`, `blk_alloc0`, `blk_free`, `blk_realloc` (each given the block's size): hma's `halloc` up to `BLK_BIG` (256 KiB) bytes, a mapping of its own above, grown with `mremap` |
 | `blk.sl` (allocators) | an allocator is a record of three quotations, alloc `[* \| size:int] -> [* \| ptr]`, free `[*, ptr \| size:int] -> [*]` and realloc `[*, ptr, old:int \| new:int] -> [* \| ptr:ptr]`: `allocator_new`, `allocator_hma`, `arena_allocator`, `pool_allocator`, `slab_allocator`, `allocator_free`; the containers' `da_new_in`, `hm_new_in`, `pq_new_in`, `dq_new_in` and `strbuf_new_in` (allocator last) keep it for their growth and free (`da_allocator`, `hm_allocator`, `pq_allocator`, `dq_allocator`, `strbuf_allocator` read it; 0 is the default, blk.sl's) |
 | `hashmap.sl`, `smap.sl`, `set.sl`, `sortedmap.sl`, `deque.sl`, `pq.sl`, `intern.sl` | hash maps keyed by cells; maps keyed by strings (copies of the keys, or the caller's); sets of integers and of strings, an ordered map, a double-ended queue, a priority queue (`pq_pop` leaves the queue on the stack, as `da_pop` does), string interning; dyn_arr, hashmap, pq, deque and strbuf take their blocks from blk.sl |
 | `ring.sl` | the last N cells of a series (`ring_add`, `ring_last`: in one piece, for a chart or an average), nothing allocated after `ring_new` |
-| `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror` (either sign) |
+| `errno.sl` | the errno constants (`ENOENT`, `EAGAIN`, ...), `errno_name` and `strerror`, which make text of an `Err` (either sign) |
 | `hma.sl`, `arena.sl`, `pool.sl`, `sma.sl`, `slab.sl` | a heap allocator (`halloc`, `hfree`, `hrealloc`); arenas freed all at once (and `arena-scope`'s: `arena_current`, `arena_redirect`, `arena_owns?`, `arena_quot`); pools of fixed-size objects; a small simple allocator; size classes for many small blocks (`slab_alloc`, `slab_free`, `slab_reset` to give it all back) |
 | `lang/gvars.sl` | `global` and `sized_global` (see [Globals](types.md#globals)) |
 | `lang/enum.sl` | `enum` (see [Enums](types.md#enums-langenumsl)), with a check of the matches on one, `bits` (see [Bit sets](types.md#bit-sets-bits-langenumsl)) and `variant` (see [Variants](types.md#variants-variant-langenumsl)) |
@@ -70,7 +70,8 @@ effect.
 | `lang/law.sl`, `lang/str_laws.sl` | rewrite rules that test themselves: `law $x 0 + => $x` is used in the program's code and tested by `l2 test` and `l2 fuzz --laws`; laws for the words of texts, opt-in (see [Laws](laws.md)) |
 | `lang/quot.sl` | quotations: `q( ... )` (static), `q( a b | ... )` (copies of the locals `a` and `b` as they are now), `q( &a | ... )` (the local `a` itself: `a x da_push a!` in it changes the one outside), `curry`, `compose`, `quot` (`&word`), `qcall`, `qfree`, boxes (`box_new`, `box@`, `box!`); a quotation's kind is `Quot` ([kinds](kinds.md)); see [tutorials/data.md](../tutorials/data.md#code-as-a-value-quotations) |
 | `except.sl` | `try ... catch ... end` and `try ... finally ... end`, `throw` from any depth (the stacks put back, the defers of the scopes left run), `rethrow`; errors as codes or records (`err_new`, `err_copy` for a text made at run time, `throw_msg`, `err_code`, `err_msg`); a throw nothing catches is reported on stderr (`uncaught error: ...`, and under `--debug` `  thrown in word NAME`) with exit status 70; compile-time code throws and catches too, an error it does not catch being a diagnostic (`ct-uncaught-throw`) at the call that threw it; see [tutorials/errors.md](../tutorials/errors.md#throwing) |
-| `lang/on_failure.sl` | `defer on-failure ... end`: cleaning up only when a throw or a `?ret` of a negative value leaves the scope (see [Only when the scope fails](locals.md#only-when-the-scope-fails-defer-on-failure)) |
+| `lang/during.sl` | [`16 base during ... end`](control.md#during): a global with another value while a block runs |
+| `lang/on_failure.sl` | `defer on-failure ... end`: cleaning up only when a throw, or an error that `?ret` or `fail-ret` hands on, leaves the scope (see [Only when the scope fails](locals.md#only-when-the-scope-fails-defer-on-failure)) |
 | `eval.sl` | L2 source compiled and run while the program runs, by l2s's library |
 | `l2build.sl` | programs compiled while the program runs, from texts in memory or files (`l2_build_new`, `l2_build_source`, `l2_build_option`, `l2_build_run`), with their diagnostics as structs (`l2_build_diag`, `BuildDiag`); needs l2s's shared library (see [embedding](../tutorials/embedding.md)) |
 | `core/linux.sl` | the system call numbers and constants (open, fcntl, `AT_*`, `CLOCK_*`, poll and epoll, `MSG_*`), and a macro for each call (`syscall.read`, ...) |
@@ -207,12 +208,12 @@ import fs.sl
 import async_uring.sl
 
 word main
-    "/tmp/l2-notes.txt" "three words here" file_write drop
+    "/tmp/l2-notes.txt" "three words here" file_write ignore
     task-group
-        q( "/tmp/l2-notes.txt" async_file_read if 2dup puts str_free else 2drop end ) task_start
+        q( "/tmp/l2-notes.txt" async_file_read if 2drop else 2dup puts str_free end ) task_start
         "the program goes on" puts
     end
-    "/tmp/l2-notes.txt" unlink drop
+    "/tmp/l2-notes.txt" unlink ignore
     0
 end
 ```
@@ -234,7 +235,7 @@ waits inside an operation the kernel holds, which a program should choose (see b
 **Where the kernel refuses,** the same words work as they do without it, and nothing is printed.
 That is so before Linux 5.11, in many containers, and where
 `/proc/sys/kernel/io_uring_disabled` says so. In a task, `async_uring?` tells whether there is a ring.
-`async_uring_error` gives the errno of the refusal. `async_uring_off` does without for the
+`async_uring_error` gives the error of the refusal. `async_uring_off` does without for the
 schedulers that start later.
 
 **Files.** To `poll` and `epoll` a file is always ready, so its read holds up every task until the
@@ -242,12 +243,12 @@ disk has answered. These words let only the task wait that calls them:
 
 | Word | Effect | What it does |
 |---|---|---|
-| `async_file_read` | `[*, path:ptr \| len:int] -> [*, addr:ptr\|0, len:int \| ok:bool]` | `file_read` |
-| `async_file_write` | `[*, path:ptr, len:int, data:ptr \| data_len:int] -> [* \| res:int]` | `file_write` |
-| `async_open` | `[*, path:ptr, len:int, flags:int \| mode:int] -> [* \| fd:Fd]` | `open_file` |
-| `async_read_at`, `async_write_at` | `[*, fd:Fd, buf:ptr, len:int \| offset:int] -> [* \| n:int]` | all of `len`, from that place in the file |
-| `async_fsync` | `[* \| fd:Fd] -> [* \| res:int]` | waits until the file is on the disk |
-| `async_stat` | `[*, path:ptr, len:int \| st:ptr] -> [* \| res:int]` | fills a `struct stat`, 144 bytes |
+| `async_file_read` | `[*, path:ptr \| len:int] -> [*, own addr:ptr, len:int \| err:Err]` | `file_read` |
+| `async_file_write` | `[*, path:ptr, len:int, data:ptr \| data_len:int] -> [* \| err:Err]` | `file_write` |
+| `async_open` | `[*, path:ptr, len:int, flags:int \| mode:int] -> [*, fd:Fd \| err:Err]` | `open_file` |
+| `async_read_at`, `async_write_at` | `[*, fd:Fd, buf:ptr, len:int \| offset:int] -> [*, n:int \| err:Err]` | all of `len`, from that place in the file |
+| `async_fsync` | `[* \| fd:Fd] -> [* \| err:Err]` | waits until the file is on the disk |
+| `async_stat` | `[*, path:ptr, len:int \| st:ptr] -> [* \| err:Err]` | fills a `struct stat`, 144 bytes |
 
 Without a ring they are ordinary calls, which hold up all tasks.
 
@@ -328,7 +329,7 @@ end
   gives what it printed and its exit code. When it prints more than `most` bytes it is ended,
   and the code is `E2BIG neg`.
 - `process_start` `[* | cmd:ptr] -> [* | p:Process]` gives the program with its input and output in hand;
-  it throws an errno when it cannot be started. Always end with `process_end`, best in a `defer`:
+  it throws the error when it cannot be started. Always end with `process_end`, best in a `defer`:
   a program that still runs then is asked to end (SIGTERM) and waited for.
 - `process_write` `[*, p:Process | s:str] -> [* | ok:bool]`: 0 when it takes no more.
   `process_no_more` ends its input.
@@ -394,8 +395,8 @@ Limits for each process are `sandbox_max_open_files`, `sandbox_max_file_size` (b
 the sandbox, 1024 when nothing is said. No core dumps are written. None of these limits
 the memory of all processes together. Only a cgroup can:
 
-- `sandbox_cgroup` `[*, sb:Sandbox, bytes:int | processes:int] -> [*, sb:Sandbox | res:int]` limits what all commands of the
-  sandbox use together (0: no limit). `res` is a negative errno where the program may not make
+- `sandbox_cgroup` `[*, sb:Sandbox, bytes:int | processes:int] -> [*, sb:Sandbox | err:Err]` limits what all commands of the
+  sandbox use together (0: no limit). It fails where the program may not make
   a cgroup, and then there is no such limit. It works in a login of systemd, and in a service
   with `Delegate=yes` and `DelegateSubgroup=main`.
 
@@ -404,7 +405,7 @@ How it ends:
 - When the command ends, all it started ends too. So it is when its time is up, when it is killed, and when
   the program that started it ends, however that happens. A `SIGTERM` goes to the program inside, and two
   seconds later all is ended.
-- When a part of the lock cannot be made, the program is not run: the start gives a negative errno, and
+- When a part of the lock cannot be made, the program is not run: the start leaves an error (`cmd_run` a number below 0), and
   `cmd_error` `[* | cmd:ptr] -> [*, addr:ptr | len:int]` says what it was (`cannot show /home/ci/hello: No such file or directory`).
   `process_start` throws an error with that text. A program that is not found is such an error too.
 - A start takes about 2 ms more than one without a sandbox, and waits until the program runs; the
@@ -530,7 +531,7 @@ end
 
 word main
     lost 8 "a count that may miss some" thread_note_races
-    &work 0 thread_spawn &work 0 thread_spawn
+    &work 0 thread_spawn ignore &work 0 thread_spawn ignore
     thread_free thread_free
     count @ puti cr     # 2000
     0
@@ -550,7 +551,7 @@ Import them with their folder: `import tui/tui.sl`.
 | `web/parts.sl` | tabs, long lists in pieces, a search as one types, dialogs and short messages for pages (see [Ready-made parts](#ready-made-parts-webpartssl)) |
 | `web/login.sl` | who is asking: people log in to a site and stay so, in a SQLite file (see [Logging in](#logging-in-webloginsl)) |
 | `web/multipart.sl` | forms with files (`multipart/form-data`), read piece by piece: `multipart_open`, `multipart_next`, `multipart_read`, `multipart_text` |
-| `web/client_tls.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [* \| resp:any]` |
+| `web/client_tls.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [*, own resp:ptr\|0 \| err:Err]` |
 | `web/client.sl`, `web/client_async.sl` | the small HTTP toolkit: requests read with their headers and bodies, responses written, and a client (`http_get`, `http_fetch`: chunked bodies, no TLS); the server words also for `async.sl`'s tasks |
 | `web/metrics_page.sl` | a server's `/metrics`, from `metrics.sl` (see [Metrics](#metrics-metricssl)) |
 | `web/markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-webmarkdownsl)) |
@@ -697,13 +698,13 @@ import file_lines.sl
 
 word main
   "/tmp/l2-doc-lines" "one\ntwo\nthree\nfour" file_write ignore
-  "/tmp/l2-doc-lines" fl_open let f res in
-    res 0 < if res strerror eputs 1 ret end
+  "/tmp/l2-doc-lines" fl_open let f err in
+    err if err strerror eputs 1 ret end
     f f fl_len 1 - fl_line_of puti cr                # the last line's number, from 0
     f 2 fl_true_start puti cr                        # where the third line starts
     f fl_close
   end
-  "/tmp/l2-doc-lines" unlink drop
+  "/tmp/l2-doc-lines" unlink ignore
   0
 end
 ```
@@ -1014,7 +1015,7 @@ error: config.json:4:3: users[1]: the field 'id' is missing: expected an int
 |---|---|---|
 | `NAME.load` | `[*, path:any \| len:int] -> [*, v:NAME, err:ptr \| err_len:int]` | reads a file: err is empty, or v is 0 and err (a new string) says what is wrong |
 | `NAME.parse` | `[*, text:any \| len:int] -> [*, v:NAME, err:ptr \| err_len:int]` | the same for a text |
-| `NAME.save` | `[*, v:NAME, path:any \| len:int] -> [* \| res:any]` | writes it to a file: 0 or a negative errno |
+| `NAME.save` | `[*, v:NAME \| path:str] -> [* \| err:Err]` | writes it to a file |
 | `NAME.text` | `[*, sb:ptr \| v:NAME] -> [* \| sb:ptr]` | appends it to a `strbuf.sl` buffer |
 | `NAME.free` | `[* \| v:NAME] -> [*]` | frees it with all its strings and arrays |
 | `NAME.sample` | `[*] -> [*, addr:ptr \| len:int]` | FILE's text, in the program only when it is used |
@@ -1188,7 +1189,7 @@ word books
 end
 
 word main
-    "/tmp/books-" temp_file close ignore let path:str in
+    "/tmp/books-" temp_file ?fail "cannot make a file" close ignore let path:str in
     defer path unlink ignore path str_free end
     path books
     path sq_open let db:Sqlite in
@@ -1264,7 +1265,7 @@ walked too.
 **Errors are thrown** ([except.sl](../tutorials/errors.md#throwing)), with a text such as
 `shop.db: damaged: page 12: a cell is outside of it` and a code: `SQ_NOT_A_DATABASE`,
 `SQ_DAMAGED`, `SQ_LOCKED`, `SQ_HOT_JOURNAL`, `SQ_UNSUPPORTED`, `SQ_NOT_FOUND`, `SQ_MISUSE`,
-`SQ_CONSTRAINT` and `SQ_FULL` when writing, or a negative errno. A damaged file is noticed
+`SQ_CONSTRAINT` and `SQ_FULL` when writing, or one of the system's errors (`ENOENT neg`). A damaged file is noticed
 where it is read; no file makes a read go outside of its pages or on without an end.
 
 **Locks.** While a walk is open the file has SQLite's read lock, and does not change. Others
@@ -2267,7 +2268,7 @@ x multipart_open let m:Multipart in
     while m multipart_next do
         m.name@ "title" streq if m 1000 multipart_text title!
         elif m.is_file@ if
-            begin m buf 65536 multipart_read let n in n 0 == if break end fd buf n write_all drop end again
+            begin m buf 65536 multipart_read let n in n 0 == if break end fd buf n write_all ?fail "cannot keep the file" end again
         end
     end
 end
@@ -2924,23 +2925,23 @@ word main
       5 root.key!  b "five" rel_str root.name!
       3 n.key!  b "three" rel_str n.name!
       n root.left!
-      b root 1 "/tmp/nodes.rel" Node.save puti cr    # 1: the version of the program's data
+      # 1: the version of the program's data
+      b root 1 "/tmp/nodes.rel" Node.save if "cannot save the nodes" die end
     end
     b rel_free
   end
-  "/tmp/nodes.rel" 1 Node.open let m in
-    m 0 < if m as int rel_error eputs 1 ret end
+  "/tmp/nodes.rel" 1 Node.open let m err in
+    err if err rel_error eputs 1 ret end
     m Node.root 3 find Node.name@ puts
     m rel_close
   end
-  "/tmp/nodes.rel" 2 Node.open as int rel_error puts
-  "/tmp/nodes.rel" unlink drop
+  "/tmp/nodes.rel" 2 Node.open nip rel_error puts
+  "/tmp/nodes.rel" unlink ignore
   0
 end
 ```
 
 ```output
-0
 three
 a file of another version
 ```
@@ -2966,11 +2967,11 @@ and `rel64!` read and write one relative pointer at an address.
 | `rel_new`, `rel_free` | `[* \| max:RelBlock] -> [* \| b:any]`, `[* \| b:any] -> [*]` | a block that grows to at most max bytes and never moves; only what is used takes memory |
 | `rel_alloc`, `rel_str` | `[*, b:any \| n:int] -> [* \| p:any]`, `[*, b:any, addr:ptr \| len:int] -> [*, addr:ptr \| len:int]` | zeroed bytes in it, a copy of a string in it |
 | `S.new_in`, `S.array_in` | `[* \| b:any] -> [* \| s:any]`, `[*, b:any \| n:int] -> [* \| s:any]` | a zeroed S in the block, n of them |
-| `S.save` | `[*, b:any, root:any, version:any, path:any \| len:int] -> [* \| err:any]` | writes the file, whole or not at all: 0, or a negative errno |
+| `S.save` | `[*, b:any, root:any, version:any, path:any \| len:int] -> [* \| err:Err]` | writes the file, whole or not at all |
 | `S.seal` | `[*, b:any, root:any \| version:any] -> [*, addr:ptr \| len:int]` | the same bytes, in place |
-| `S.open` | `[*, path:any, len:int \| version:any] -> [* \| m:any]` | the file mapped to read, or an error below 0 |
+| `S.open` | `[*, path:any, len:int \| version:any] -> [*, m:any \| err:Err]` | the file mapped to read; the error is the system's or one of `REL_...` |
 | `S.open_checked` | the same | with the checksum and every pointer checked |
-| `S.at` | `[*, addr:ptr, len:int \| version:any] -> [* \| m:any]` | the same for bytes in memory (an `embed`), not to be closed |
+| `S.at` | `[*, addr:ptr, len:int \| version:any] -> [*, m:any \| err:Err]` | the same for bytes in memory (an `embed`), not to be closed |
 | `S.root`, `S.verify` | `[* \| m:any] -> [* \| s:any]`, `[* \| m:any] -> [* \| bool]` | the root; whether every pointer stays inside |
 | `rel_sum_ok?`, `rel_error`, `rel_close` | | the checksum is right; an error in words; the file given back |
 | `S.layout` | `[*] -> [* \| hash:any]` | what the file's structs are compared by |

@@ -377,10 +377,10 @@ Worth keeping: the order in which things come decides the shape of a simple tree
 
 ## Step 5: into a file and out of it
 
-Now the block goes into a file as it is: `b d VERSION path Dict.save`. It leaves 0 or the number of
-an error, and `rel_error` has the words for that. `path VERSION Dict.open` *maps* the file: the
+Now the block goes into a file as it is: `b d VERSION path Dict.save`. It leaves an error, 0 when it
+worked, and `rel_error` has the words for that. `path VERSION Dict.open` *maps* the file: the
 system lets its bytes appear in memory, and reads from the disk only what is looked at. What it
-leaves is below 0 for an error. `m Dict.root` is the dictionary, and `dict_find` works on it, the
+leaves is the map `m` and an error. `m Dict.root` is the dictionary, and `dict_find` works on it, the
 same as before.
 
 A file can be the wrong one. So it has a head with the shape of the structs and a version, and
@@ -425,10 +425,10 @@ a file of another version
 
 1. `save_dict`: `1 28 shl rel_new` is a block of up to 256 MB; only what is used takes memory. After
    the save it is not needed any more: `rel_free`.
-2. `use_dict`: `path VERSION Dict.open let m in`, then `m 0 < if m as int rel_error eputs ret end`. At the
+2. `use_dict`: `path VERSION Dict.open let m err in`, then `err if err rel_error eputs ret end`. At the
    end `m rel_close`.
-3. `"/tmp/mapped_dict." temp_file` leaves the path and an open descriptor: `close ignore`. The path
-   is a new string.
+3. `"/tmp/mapped_dict." temp_file` leaves the path, an open descriptor and an error: `die` when it
+   is not 0, then `close ignore`. The path is a new string.
 
 </details>
 
@@ -455,20 +455,20 @@ end
 word use_dict
     let path:str in
         path VERSION Dict.open
-        let m in
-            m 0 < if m as int rel_error eputs ret end
+        let m err in
+            err if err rel_error eputs ret end
             m Dict.root look_up puti cr
             m Dict.verify puti cr
             m rel_sum_ok? puti cr
             m rel_close
         end
         # (after a change of the program's data, its files are refused)
-        path VERSION 1 + Dict.open as int rel_error puts
+        path VERSION 1 + Dict.open nip rel_error puts
     end
 end
 
 word main
-    "/tmp/mapped_dict." temp_file close ignore
+    "/tmp/mapped_dict." temp_file if "cannot make a file in /tmp" die end close ignore
     let path:str in
         path save_dict
         path use_dict
@@ -621,9 +621,9 @@ end
 word use_dict
     let path:str in
         start path VERSION Dict.open
-        let m in
+        let m err in
             "open it" took
-            m 0 < if m as int rel_error eputs ret end
+            err if err rel_error eputs ret end
             start m Dict.root "7368" dict_find drop "find one word" took
             start m Dict.root look_up "find all, 1000 more" took puti cr
             start m Dict.verify "check every pointer" took puti cr
@@ -631,7 +631,7 @@ word use_dict
             m rel_close
         end
         # (after a change of the program's data, its files are refused)
-        path VERSION 1 + Dict.open as int rel_error puts
+        path VERSION 1 + Dict.open nip rel_error puts
     end
 end
 
@@ -646,7 +646,7 @@ word time_text
 end
 
 word main
-    "/tmp/mapped_dict." temp_file close ignore
+    "/tmp/mapped_dict." temp_file if "cannot make a file in /tmp" die end close ignore
     let path:str in
         path save_dict
         path use_dict

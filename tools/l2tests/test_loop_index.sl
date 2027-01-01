@@ -541,47 +541,72 @@ end
 #  ?ret and ?fail
 # ---------------------------------------------------------------------------
 
-test "?ret returns a negative value at once, and goes on past others"
+test "?ret returns an error at once, with zeros, and goes on past none"
     "import stdlib.sl
-[* | any] -> [* | r:any]
-word chk 3 == if -7 else 1 end end
-[* | n:int] -> [* | r:any]
+[* | int] -> [* | err:Err]
+word chk 3 == if -7 else 0 end as Err end
+[* | n:int] -> [*, n:int | err:Err]
 word first
-    for i in i chk ?ret drop i puti 32 putc end 0
+    for i in i chk ?ret i puti 32 putc end 5 0 as Err
 end
-[* | any] -> [* | r:any]
+# (whatever lies under the error goes, a for's counter and a return stack's cell too)
+[* | err:Err] -> [*, a:int, b:int | err:Err]
 word framed
-    5 let a in 2 for 9 >r ?ret r> drop end a + end
+    let e in 2 for 9 >r 1 2 3 e ?ret 2drop drop r> drop end 5 6 0 as Err end
 end
+[*, x:int, y:int | err:Err] -> [* | err:Err]
+word fewer ?ret 2drop 0 as Err end
+[* | e:int] -> [*, n:int | err:Err]
+word fails let e in 8 9 e 0 != if e fail-ret end drop 0 as Err end end
 
 [*] -> [* | code:any]
 word main
-    2 first puti cr
-    6 first puti cr
-    3 for i in 5 first drop i puti cr end
-    3 for -2 framed puti 4 framed puti r@ puti 32 putc end cr
+    2 first as int puti 32 putc puti cr
+    6 first as int puti 32 putc puti cr
+    3 for i in 5 first as int puti 32 putc puti 32 putc i puti cr end
+    3 for -2 as Err framed as int puti puti puti 0 as Err framed as int puti puti puti r@ puti 32 putc end cr
+    4 5 -6 as Err fewer as int puti 4 5 0 as Err fewer as int puti cr
+    2 fails as int puti puti 0 fails as int puti puti -4 fails as int puti puti cr
     0
 end
-" "0 1 0\n0 1 2 -7\n0 1 2 0\n0 1 2 1\n0 1 2 2\n-293 -292 -291 \n" same-in-modes
+" "0 1 0 5\n0 1 2 -7 0\n0 1 2 -7 0 0\n0 1 2 -7 0 1\n0 1 2 -7 0 2\n-2000653 -2000652 -2000651 \n-60\n-2008-40\n" same-in-modes
 end
 
-test "?ret's stack must be the word's outputs"
+test "where ?ret may not be"
+    # (without an effect the stack has to be as at the word's other ways out)
     "import stdlib.sl
-[* | any] -> [* | r:any]
 word f 1 swap ?ret drop end
 [*] -> [* | code:any]
-word main 2 f drop 0 end
-" "error[emission-early-return-depth]: '?ret' in 'f' returns with the stack at +1" fails-with
+word main 2 as Err f drop 0 end
+" "error[emission-early-return-depth]: the return with an error in 'f' returns with the stack at +1" fails-with
+    "import stdlib.sl
+[* | err:Err] -> [* | n:int]
+word f ?ret 5 end
+[*] -> [* | code:any]
+word main 2 as Err f drop 0 end
+" "error[emission-early-return-depth]: 'f' returns with an error here, but leaves n:int last" fails-with
+    "import stdlib.sl
+[* | err:Err] -> [*]
+word f ?ret end
+[*] -> [* | code:any]
+word main 2 as Err f 0 end
+" "error[emission-early-return-depth]: 'f' returns with an error here, but its effect says it leaves nothing" fails-with
+    "import stdlib.sl
+[*, p:ptr | err:Err] -> [* | err:Err]
+word f swap call ?ret 0 as Err end
+[*] -> [* | code:any]
+word main 0 ret end
+" "error[emission-early-return-depth]: 'f' returns with an error here, but how many cells lie under it is not known: the effect of `call`" fails-with
 end
 
-test "?fail throws an error record with the message and the value"
+test "?fail throws an error record with the message and the error"
     "import stdlib.sl
 import except.sl
-[* | a] -> [* | a]
+[*, n:int | err:Err] -> [* | n:int]
 word check ?fail \"too small\" end
 [*] -> [* | code:any]
 word main
-    try 4 check puti cr -3 check puti cr catch dup err_code puti 32 putc err_msg puts end
+    try 4 0 as Err check puti cr 5 -3 as Err check puti cr catch dup err_code puti 32 putc err_msg puts end
     0
 end
 " "4\n-3 too small\n" same-in-modes
@@ -590,14 +615,14 @@ end
 test "?fail needs except.sl"
     "import stdlib.sl
 [*] -> [* | code:any]
-word main 1 ?fail \"x\" drop 0 end
-" "error[parser-early-return-invalid]: '?fail' throws with except.sl's err_new and throw" fails-with
+word main 1 as Err ?fail \"x\" 0 end
+" "error[emission-unknown-word]: unknown word '?fail'" fails-with
 end
 
 test "?fail takes a string literal"
     "import stdlib.sl
 import except.sl
 [*] -> [* | code:any]
-word main 1 ?fail 5 drop 0 end
+word main 1 as Err ?fail 5 0 end
 " "error[parser-early-return-invalid]" fails-with
 end

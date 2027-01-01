@@ -180,8 +180,8 @@ word early
     1 +
 end traced
 
-#errs [* | a] -> [* | a]
-traced word errs ?ret 10 + end
+#errs [*, n:int | err:Err] -> [*, n:int | err:Err]
+traced word errs ?ret 10 + 0 end
 
 [*] -> [* | n:int]
 word loops
@@ -210,8 +210,8 @@ word main
     five puti cr
     -1 early puti cr
     1 early puti cr
-    -5 errs puti cr
-    5 errs puti cr
+    1 -5 as Err errs as int puti puti cr
+    5 0 as Err errs as int puti puti cr
     loops puti cr
     try -7 raiser drop catch "caught " puts puti cr end
     3 raiser puti cr

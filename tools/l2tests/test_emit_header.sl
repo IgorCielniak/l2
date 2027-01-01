@@ -389,7 +389,7 @@ word main
     2.0 3.0 4.0 volume fputln
     call_back.cb set_back
     3 0 other_down putiln
-    4 for &work r@ thread_spawn end 4 for thread_join putiln end
+    4 for &work r@ thread_spawn ignore end 4 for thread_join putiln end
     2.0 3.0 area fputln
     0
 end

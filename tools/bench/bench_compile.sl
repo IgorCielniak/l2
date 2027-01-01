@@ -486,7 +486,7 @@ word main
                 dup strbuf_str puts strbuf_free
                 ap "json" ap_get if data -rot write-json else 2drop end
                 ap "compare" ap_get if
-                    file_read not if "bench_compile: cannot read the baseline" fail-run end
+                    file_read if "bench_compile: cannot read the baseline" fail-run end
                     json_parse dup 0 == if "bench_compile: the baseline is not JSON" fail-run end
                     data swap mf mg compare not ret
                 end

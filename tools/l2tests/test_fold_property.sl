@@ -399,7 +399,7 @@ word fold-build
                     e en cmd_new 60000 cmd_timeout run
                     code if "the program exited " rc int>s str_cat fail-test end
                     out str_copy
-                    asm asmn file_read not if 2drop "" end s sn folded-left
+                    asm asmn file_read if 2drop "" end s sn folded-left
                 end
             end
         end

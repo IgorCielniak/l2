@@ -138,7 +138,7 @@ word c-wait-input
             other if
                 g_ctl @ if ctl-read c-while
                 else
-                    c_int @ signalfd_read drop
+                    c_int @ signalfd_read ignore drop
                     "pause" c-send
                 end
             end
@@ -159,7 +159,7 @@ end
 # l2s is done: how it ended.
 [*] -> [* | status:int]
 word c-reap
-    c_pid @ 0 waitpid nip 0 c_pid!
+    c_pid @ 0 waitpid ignore nip 0 c_pid!
     c_w @ close ignore c_r @ close ignore
     c_buf @ strbuf_reset c_buf!
     c_stop @ if c_stop @ json_free 0 c_stop! end
@@ -172,18 +172,20 @@ word c-start
     0 c_frame! "" c-emitted! 0 c_input!
     c_breaks @ da_len for i in c_breaks @ i da_get 0 Cbreak.hits! end
     open_pipe open_pipe
-    let r1 w1 r2 w2 in
-        r1 0 < r2 0 < or if "no pipe" say 0 ret end
+    let r1 w1 why1 r2 w2 why2 in
+        why1 why2 or if "no pipe" say 0 ret end
         r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
         c_cmd @ 0 strlist_get cmd_new
         c_cmd @ strlist_len 1 - for i in c_cmd @ i 1 + strlist_get cmd_arg end
         "--check" cmd_arg "--ct-control" cmd_arg
         r1 as int int>str "," str_cat w2 as int int>str str_cat cmd_arg
-        dup cmd_spawn c_pid! cmd_free
-        r1 close ignore w2 close ignore
-        c_pid @ 0 < if
-            w1 close ignore r2 close ignore 0 c_pid!
-            "cannot run " put c_cmd @ 0 strlist_get say 0 ret
+        dup cmd_spawn rot cmd_free let pid why in
+            r1 close ignore w2 close ignore
+            why if
+                w1 close ignore r2 close ignore
+                "cannot run " put c_cmd @ 0 strlist_get say 0 ret
+            end
+            pid c_pid!
         end
         w1 c_w! r2 c_r!
     end
@@ -391,7 +393,7 @@ word c-line
             end
         end
         c_names @ a n str_copy strlist_push c_names!
-        c_files @ a n file_read if lines else 2drop strlist_new end da_push c_files!
+        c_files @ a n file_read if 2drop strlist_new else lines end da_push c_files!
         a n l c-line
     end
 end
@@ -1035,7 +1037,7 @@ word c-main
     SIGPIPE signal_ignore ignore
     g_ctl @ if c-ctl-loop c-gone 0 ret end
     # (Ctrl-C pauses the compile: not l2s's, which is started with it ignored)
-    SIGINT signal_ignore ignore SIGINT signalfd_new c_int!
+    SIGINT signal_ignore ignore SIGINT signalfd_new if drop -1 as Fd end c_int!
     le_new "" str_copy
     let le la ln in
         begin

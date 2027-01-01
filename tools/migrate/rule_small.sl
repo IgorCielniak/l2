@@ -1,4 +1,4 @@
-# tools/migrate/rule_small - the rules qret, defer and bytes, and the blocks an end closes
+# tools/migrate/rule_small - the rules defer and bytes, and the blocks an end closes
 # (a part of tools/migrate/main.sl).
 
 # ---------------------------------------------------------------------------
@@ -63,7 +63,7 @@ end
 word lt-prepare
     lt-known-openers
     in_reals @ strlist_len for
-        in_reals @ in_reals @ strlist_len r@ - strlist_get file_read if
+        in_reals @ in_reals @ strlist_len r@ - strlist_get file_read 0 == if
             2dup lt-scan-openers str_free
         else
             2drop
@@ -86,77 +86,6 @@ word lt-known-openers
     "foreach_gen" lt-open-add "format" lt-open-add "grammar" lt-open-add "sq-each" lt-open-add
     "task-group" lt-open-add "task-group-ms" lt-open-add "test-async" lt-open-add
     "and-if" lt-open-add "or-if" lt-open-add
-end
-
-# ---------------------------------------------------------------------------
-#  The rule qret: `dup 0 < if ret end` as `?ret`
-# ---------------------------------------------------------------------------
-#
-# `?ret` returns the value on top when it is negative, as `dup 0 < if ret
-# end` does, its with frames dropped alike; it also drops the counters of
-# the for loops it is in, which `ret` leaves.  The rule rewrites the six
-# tokens (white space between them, no comment) in a word's body where
-# nothing before them in it is a `for` (or an `elif`, whose if this could
-# be, or a quotation or macro), in a file that defines none of the words
-# and uses no control-override.
-
-# Whether token i is in a word's body, with no for, elif, quotation or
-# macro between the word's start and it.
-[* | i:int] -> [* | bool]
-word qr-def-ok?
-    let i in
-        i 1 -
-        let k in
-            while k 0 >= do
-                k tok-code? if
-                    k "word" tok= if 1 ret end
-                    k "for" tok= k "elif" tok= or k "[:" tok= or k ";" tok= or
-                    k "macro" tok= or k ":asm" tok= or k "q(" tok= or k "fn" tok= or
-                    if 0 ret end
-                end
-                -1 k+!
-            end
-        end
-        0
-    end
-end
-
-# The pattern tried at token i: rewritten, the token after it; else i + 1.
-[* | i:int] -> [* | next:int]
-word qr-at
-    let i in
-        i 5 + ntoks < not if i 1 + ret end
-        i "dup" gv= i 1 + "0" gv= and i 2 + "<" gv= and
-        i 3 + "if" gv= and i 4 + "ret" gv= and i 5 + "end" gv= and
-        not if i 1 + ret end
-        i i 5 + gv-run-tight? not if i 1 + ret end
-        i qr-def-ok? not if i 1 + ret end
-        i tok-off i 5 + tok-off 3 + i tok-off - "?ret" "dup 0 < if ret end -> ?ret" edit
-        i 6 +
-    end
-end
-
-[*] -> [*]
-word qr-prepare end
-
-# The rule qret on the file being migrated.
-[*] -> [*]
-word qr-file
-    gv-scan
-    0
-    let skip in
-        g_bad @ "dup" smap_contains? g_bad @ "<" smap_contains? or g_bad @ "if" smap_contains? or
-        g_bad @ "ret" smap_contains? or g_bad @ "end" smap_contains? or g_bad @ "?ret" smap_contains? or
-        skip!
-        ntoks for j in j dup "control-override" gv= if 1 skip! end drop end
-        skip not if
-            0
-            let i in
-                while i ntoks < do i qr-at i! end
-            end
-        end
-    end
-    g_ok @ smap_free g_bad @ smap_free g_mac @ da_free
 end
 
 # ---------------------------------------------------------------------------
@@ -983,11 +912,11 @@ word bt-compiled
         in_reals @ cur_i @ strlist_get path_dir
         32 strbuf_new ".l2migrate-" strbuf_append getpid as int strbuf_append_int ".sl" strbuf_append strbuf_detach
         path_join let p pn in
-            p pn t tn file_write 0 < if t tn str_free p pn str_free -1 ret end
+            p pn t tn file_write if t tn str_free p pn str_free -1 ret end
             o_l2s @ o_l2s_n @ cmd_new p pn cmd_arg "--check" cmd_arg "--artifact" cmd_arg "obj" cmd_arg
             o_timeout @ 1000 * cmd_timeout
             dup cmd_capture let cmd oa on ea en code in
-                cmd cmd_free p pn unlink drop
+                cmd cmd_free p pn unlink ignore
                 bt_said @ 0 == if ea en bt-said-lines bt_said! end
                 ea en "\nwarning" count_of ea en "warning" starts_with? + ea en "\nerror" count_of + ea en "error" starts_with? +
                 oa on str_free ea en str_free t tn str_free p pn str_free

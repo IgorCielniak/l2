@@ -77,8 +77,8 @@ allocated. `realloc` (`[*, addr:ptr, old_len:int | new_len:int] -> [* | new_addr
 a new mapping and frees the old one. When no memory can be had `alloc`, `realloc`,
 `halloc` and `hrealloc` call `oom_handler` (a word pointer set with `&word oom_handler!`)
 if one is set, retry once, then print `out of memory: N bytes in WORD` to stderr and
-exit with status 1; `try_alloc`, `try_halloc` and `try_hrealloc` return the failure
-instead (-errno, -12, 0). `--leak-check` reports what was not freed.
+exit with status 1; `try_alloc`, `try_halloc` and `try_hrealloc` leave 0
+instead. `--leak-check` reports what was not freed.
 `--check-memory` builds a program whose `halloc`, `salloc`, `blk_alloc` and
 `arena_alloc` blocks have guard bytes on both sides and whose freed blocks are
 poisoned (`0xfd`) and kept from reuse a while: an overrun, an underrun, a write

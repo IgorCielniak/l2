@@ -511,7 +511,7 @@ ifdef __L2_HEAP_PROFILE
 elsedef
             dup try_alloc
 endif
-            dup 0 < if drop drop ret end
+            dup 0 == if 2drop ret end
         end
     end
     let size base in
@@ -796,11 +796,10 @@ word _mc_hma_get _threads_on? if __halloc_locked else __halloc end end
 [*, raw:ptr | rawsize:int] -> [*]
 word _mc_hma_put drop _threads_on? if __hfree_locked else __hfree end end
 
-[* | size:int] -> [* | ptr]
+[* | size:int] -> [* | own ptr|0]
 word try_halloc
-    _mc_on? not if _mc_hma_get dup 0 == if drop -12 end ret end
+    _mc_on? not if _mc_hma_get ret end
     1 &_mc_hma_get &_mc_hma_put "try_halloc" _mc_alloc
-    dup 0 == if drop -12 end
 end noinline
 must-use
 
@@ -809,12 +808,12 @@ word __halloc_failed
     dup 0 <= if drop 0 ret end
     _oom_call
     dup try_halloc
-    dup 0 < if drop "halloc" _oom_die else nip end
+    dup 0 == if drop "halloc" _oom_die else nip end
 end
 
 [* | size:int] -> [* | own ptr]
 word halloc
-    _mc_on? not if dup try_halloc dup 0 < if drop __halloc_failed else nip end ret end
+    _mc_on? not if dup try_halloc dup 0 == if drop __halloc_failed else nip end ret end
     dup 1 &_mc_hma_get &_mc_hma_put "halloc" _mc_alloc
     dup 0 == if drop __halloc_failed else nip end
 end noinline
@@ -830,7 +829,7 @@ word __hrealloc_any
     1 &_mc_hma_get &_mc_hma_put "try_hrealloc" _mc_realloc drop
 end noinline
 
-[*, ptr | new_size:int] -> [* | new_ptr:ptr]
+[*, ptr | new_size:int] -> [* | new_ptr:ptr|0]
 word try_hrealloc __hrealloc_any end
 must-use
 
@@ -859,12 +858,11 @@ end noinline
 must-use
 
 elsedef
-# A block of at least size bytes, or -12 (-ENOMEM) when none can be had; never ends the program.
+# A block of at least size bytes, or 0 when none can be had; never ends the program.
 # On success the allocation count goes up.  Safe from any number of threads.
-[* | size:int] -> [* | ptr]
+[* | size:int] -> [* | own ptr|0]
 word try_halloc
     _threads_on? if __halloc_locked else __halloc end
-    dup 0 == if drop -12 end
 end noinline
 must-use
 
@@ -873,7 +871,7 @@ word __halloc_failed
     dup 0 <= if drop 0 ret end     # no bytes asked: no block, as before
     _oom_call
     dup try_halloc
-    dup 0 < if drop "halloc" _oom_die else nip end
+    dup 0 == if drop "halloc" _oom_die else nip end
 end
 
 [* | size:int] -> [* | ptr]
@@ -888,7 +886,7 @@ end noinline
 
 # A block of at least size bytes; on success the allocation count goes up.  When none can be
 # had the out-of-memory handler (oom_handler) is called, if one is set, and the allocation is
-# tried again; then the program ends with a message on standard error (try_halloc returns -12
+# tried again; then the program ends with a message on standard error (try_halloc returns 0
 # instead).  Safe from any number of threads.
 [* | size:int] -> [* | own ptr]
 word halloc
@@ -919,7 +917,7 @@ end noinline
 
 # hrealloc that never ends the program: 0 when no block of the new size can be had (the old
 # block stays allocated), and for a new_size of 0, which frees it.
-[*, ptr | new_size:int] -> [* | new_ptr:ptr]
+[*, ptr | new_size:int] -> [* | new_ptr:ptr|0]
 word try_hrealloc __hrealloc_any end
 must-use
 

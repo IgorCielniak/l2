@@ -151,7 +151,7 @@ test "each file of stdlib/: its first word names it"
         names strlist_len for j in
             names j strlist_get let f fn in
                 f fn ".sl" ends_with? if
-                    "stdlib/" f fn str_cat root-path file_read drop first-word let w wn in
+                    "stdlib/" f fn str_cat root-path file_read ignore first-word let w wn in
                         wn 0 > if
                             "p.sl" "word main " w wn str_cat " 0 end\n" str_cat write-scratch 2drop
                             scratch l2s-in "p.sl --no-cache -o p" args run

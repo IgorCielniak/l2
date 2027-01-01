@@ -860,6 +860,7 @@ word live-body
     m-on @ rc-assemble-at rc-off 0 !
     text-floor @ rename-labels-from
     live-text-stubs
+    put-err-exits
     ev-epilogue
     ev-place drop
     ev-commit

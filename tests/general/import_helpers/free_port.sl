@@ -8,8 +8,8 @@ import net.sl
 word free_port
     getpid as int 10000 % + let port in
         1000 for
-            INADDR_LOOPBACK port 1 tcp_listen let fd in
-                fd 0 >= if fd as Fd close ignore port ret end
+            INADDR_LOOPBACK port 1 tcp_listen let fd err in
+                err 0 == if fd close ignore port ret end
             end
             port 7 + port!
         end

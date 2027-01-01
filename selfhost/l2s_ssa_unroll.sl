@@ -415,7 +415,7 @@ end
 
 # f called with the address of each of the vector's
 # numbers.
-[*, v:IntVec, f:(use:any ctx:any -> ) | ctx:any] -> [*]
+[*, v:IntVec, f:ptr(use:any ctx:any -> ) | ctx:any] -> [*]
 word ir_uses_in
     0
     let v:IntVec f ctx i in

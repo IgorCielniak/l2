@@ -81,7 +81,7 @@ word print-station
 end
 
 word main
-  read_stdin 0 < if 2drop "cannot read" eputs 2 ret end
+  read_stdin if 2drop "cannot read" eputs 2 ret end
   16 smap_new let text:str map in
     text let rest:str in
       while rest.len do
@@ -89,11 +89,11 @@ word main
         let line:str in map line add-line end
       end
     end
-    strlist_new map q( drop strlist_push ) smap_each strlist_sort let names in
+    strlist_new map as Map(str Station) foreach drop strlist_push end strlist_sort let names in
       names strlist_len for i in map names i strlist_get print-station end
       names strlist_free
     end
-    map q( nip nip Station.size free ) smap_each map smap_free
+    map as Map(str Station) foreach nip nip Station.size free end map smap_free
     text str_free
   end
   0

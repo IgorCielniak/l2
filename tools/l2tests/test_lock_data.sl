@@ -48,7 +48,7 @@ word check-src
 [* | x:any] -> [*]
 word run drop w end
 [*] -> [* | int]
-word main &run 0 thread_spawn thread_free 0 end
+word main &run 0 thread_spawn ignore thread_free 0 end
 " str_cat write-scratch 2drop
         scratch l2s-in "p.sl" cmd_arg "--check --no-cache" args run
         code if "does not compile:\n" out+err str_cat fail-test end
@@ -221,11 +221,11 @@ end
 const WORKER "[* | x:any] -> [*]\nword work drop m mutex_lock 1 total+! m mutex_unlock end\n"
 
 test-each "before the first thread and after the last"
-    ( "word main 5 total! &work 0 thread_spawn dup thread_join drop thread_free total @ puti 0 end" "" )
-    ( "word setup 5 total! end\nword main setup &work 0 thread_spawn thread_free setup 0 end" "" )
-    ( "word setup 5 total! end\nword main setup 3 for &work 0 thread_spawn ignore end setup 0 end" "`total` is changed without its lock `m`" )
-    ( "word main &work 0 thread_spawn total @ puti thread_free 0 end" "`total` is read without its lock `m`" )
-    ( "global ts\nword main 3 for &work 0 thread_spawn ignore end 3 for i in ts @ thread_join drop end total @ puti 0 end" "" )
+    ( "word main 5 total! &work 0 thread_spawn ignore dup thread_join drop thread_free total @ puti 0 end" "" )
+    ( "word setup 5 total! end\nword main setup &work 0 thread_spawn ignore thread_free setup 0 end" "" )
+    ( "word setup 5 total! end\nword main setup 3 for &work 0 thread_spawn ignore drop end setup 0 end" "`total` is changed without its lock `m`" )
+    ( "word main &work 0 thread_spawn ignore total @ puti thread_free 0 end" "`total` is read without its lock `m`" )
+    ( "global ts\nword main 3 for &work 0 thread_spawn ignore drop end 3 for i in ts @ thread_join drop end total @ puti 0 end" "" )
     ( "word main 5 total! total @ puti 0 end" "" )
     let s sn t tn in WORKER s sn str_cat "\n" str_cat t tn program-tells end
 end
@@ -240,7 +240,7 @@ test-each "wrong use"
     ( "word a end needs-lock m2" "needs-lock: no lock-guards line names the lock `m2`" )
     ( "trust nothing lock-guards" "trust: there is no word `nothing`" )
     let s sn t tn in
-        "p.sl" HEAD s sn str_cat "\n" str_cat WORKER str_cat "word main &work 0 thread_spawn thread_free 0 end\n" str_cat write-scratch 2drop
+        "p.sl" HEAD s sn str_cat "\n" str_cat WORKER str_cat "word main &work 0 thread_spawn ignore thread_free 0 end\n" str_cat write-scratch 2drop
         scratch l2s-in "p.sl" cmd_arg "--check --no-cache" args run
         code 1 assert=
         err "error[lock-guards-invalid]: " assert-contains
@@ -269,9 +269,9 @@ end
 
 test "the program is the same with them and without"
     "without" "import stdlib.sl\nimport threads.sl\nimport lang/gvars.sl\nglobal m\nglobal n\nword add 1 n+! end
-word w drop m mutex_lock add m mutex_unlock end\nword main &w 0 thread_spawn thread_free n @ puti 0 end\n" bytes-of
+word w drop m mutex_lock add m mutex_unlock end\nword main &w 0 thread_spawn ignore thread_free n @ puti 0 end\n" bytes-of
     "with" "import stdlib.sl\nimport threads.sl\nimport lang/gvars.sl\nimport lang/lock_guards.sl\nglobal m\nglobal n\nlock-guards m n\nword add 1 n+! end needs-lock m
-word w drop m mutex_lock add m mutex_unlock end\nword main &w 0 thread_spawn thread_free n @ puti 0 end\n" bytes-of
+word w drop m mutex_lock add m mutex_unlock end\nword main &w 0 thread_spawn ignore thread_free n @ puti 0 end\n" bytes-of
     assert-str=
 end
 
@@ -310,7 +310,7 @@ test "names of the file's own"
 [* | x:any] -> [*]
 word run drop add1 add2 add3 end
 [*] -> [* | int]
-word main &run 0 thread_spawn thread_free 0 end
+word main &run 0 thread_spawn ignore thread_free 0 end
 " write-scratch 2drop
     scratch l2s-in "p.sl" cmd_arg "--check --no-cache" args run
     code 0 assert=

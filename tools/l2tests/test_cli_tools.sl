@@ -331,7 +331,7 @@ test "--clean removes only the compiler's files"
     "b/prog" "" write-scratch 2drop
     "--clean --temp-dir " "b" scratch-path str_cat cli
     code 0 assert=
-    "b" scratch-path listdir
+    "b" scratch-path listdir ignore
     let dl in
         dl dl_len 3 assert=
     end
@@ -511,7 +511,7 @@ test "--watch builds again when the source changes"
     # compiler's)
     "sh" cmd_new "-c" cmd_arg "exec \"$0\" w.sl -o w --watch > watch.log 2>&1" cmd_arg
     compiler-path cmd_arg scratch cmd_cwd "NO_COLOR" "1" cmd_env
-    dup cmd_spawn swap cmd_free
+    dup cmd_spawn 0 assert= swap cmd_free
     monotonic_ns 60000000000 +
     let pid deadline in
         while "w" scratch-path exists? not monotonic_ns deadline < and do 200 sleep_ms end
@@ -523,7 +523,7 @@ test "--watch builds again when the source changes"
             "w" exe-out "2\n" streq if break end
         end
         "w" exe-out
-        pid 15 kill drop pid 0 waitpid 2drop
+        pid 15 kill ignore pid 0 waitpid ignore 2drop
         "2\n" assert-str=
     end
     "watch.log" read-scratch "[watch] w.sl changed; building again" assert-contains
@@ -600,7 +600,7 @@ end
 test "a shebang script"
     require-l2s
     "hello.sl" "#!/usr/bin/env -S l2 run\nimport stdlib.sl\nword main argc puti cr 0 end\n" write-scratch
-    2dup 493 chmod drop
+    2dup 493 chmod ignore
     cmd_new "a" cmd_arg "b" cmd_arg scratch cmd_cwd
     "PATH" root ":" str_cat "PATH" getenv drop str_cat cmd_env
     "XDG_CACHE_HOME" ".c" scratch-path cmd_env "L2_COMPILER" "l2s" cmd_env
@@ -781,7 +781,7 @@ end
 # The l2 commands: those tools/l2/main.sl registers.
 [*] -> [* | names:ptr]
 word commands
-    strlist_new "tools/l2/main.sl" root-path file_read assert-true lines
+    strlist_new "tools/l2/main.sl" root-path file_read 0 assert= lines
     let names ls in
         ls strlist_len for i in
             ls i strlist_get

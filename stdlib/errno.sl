@@ -1,12 +1,13 @@
 # errno - the Linux error numbers: constants, names and messages
 #
-#   "/nope" O_RDONLY 0 open_file as int      # -2
+#   "/nope" O_RDONLY 0 open_file nip  # -2
 #   dup errno_name puts               # ENOENT
 #   strerror puts                     # No such file or directory
 #
-# Stdlib words report a failure as a negative errno (-2 for ENOENT); the
-# constants here are the positive numbers, as in C, so a test reads
-# `res ENOENT neg ==`.  errno_name and strerror take either sign.
+# A word that can fail leaves an Err on top: 0, or the error's number with a
+# minus (-2 for ENOENT).  The constants here are the positive numbers, as in
+# C, so a test reads `err ENOENT neg ==`.  errno_name and strerror take
+# either sign.
 
 import core/core.sl
 
@@ -144,9 +145,9 @@ const EOWNERDEAD 130
 const ENOTRECOVERABLE 131
 const ERFKILL 132
 
-# The constant's name of the error number err (or -err): "ENOENT" for 2;
+# The constant's name of the error (also of its number without the minus): "ENOENT" for 2;
 # "" for a number with none.
-[* | err:int] -> [*, addr:ptr | len:int]
+[* | err:Err] -> [*, addr:ptr | len:int]
 word errno_name
     abs match
         [1] => "EPERM"
@@ -283,10 +284,10 @@ word errno_name
     end
 end
 
-# The message for the error number err (or -err), as C's strerror words
-# it: "No such file or directory" for 2; "Unknown error" for a number
+# The message for the error (also for its number without the minus), as C's
+# strerror words it: "No such file or directory" for 2; "Unknown error" for a number
 # with none.
-[* | err:int] -> [*, addr:ptr | len:int]
+[* | err:Err] -> [*, addr:ptr | len:int]
 word strerror
     abs match
         [1] => "Operation not permitted"

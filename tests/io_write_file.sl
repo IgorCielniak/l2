@@ -10,24 +10,22 @@ word main
     let path path_len path2 path2_len in
         path path_len "hello from file_write test\n" file_write
         path syscall.unlink drop
-        dup 0 > if
-            "file_write bytes:" puts
-            puti cr
+        dup 0 == if
+            drop "file_write worked" puts
             path2 path2_len "hello from file_write test\n" file_write
             path2 syscall.unlink drop
-            dup 0 > if
-                "file_write bytes:" puts
-                puti cr
+            dup 0 == if
+                drop "file_write worked" puts
                 path path_len str_free
                 path2 path2_len str_free
                 0 exit
             end
             "file_write failed errno=" puts
-            puti cr
+            as int puti cr
             1 exit
         end
         "file_write failed errno=" puts
-        puti cr
+        as int puti cr
         1
     end
 end

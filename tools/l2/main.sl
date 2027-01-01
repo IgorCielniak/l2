@@ -228,7 +228,7 @@ end
 # The `# compiler: NAME` line of a project file.
 [*, path:ptr | path_len:int] -> [*, addr:ptr|0, len:int | found:int]
 word project-compiler
-    file_read not if 2drop 0 0 0 ret end
+    file_read if 2drop 0 0 0 ret end
     lines
     let sl in
         0
@@ -360,7 +360,7 @@ word exec-list dup command exec-cmd end
 [*, sl:List(str) | cmd:ptr] -> [*]
 word exec-cmd
     cmd_exec
-    swap 0 strlist_get "l2: cannot run " 2swap str_cat ": " str_cat rot neg strerror str_cat fail
+    swap 0 strlist_get "l2: cannot run " 2swap str_cat ": " str_cat rot strerror str_cat fail
 end
 
 # The strings of FROM added to the list.
@@ -388,10 +388,10 @@ word tool
         2drop na nn tool-source
         "build/" na nn str_cat root-path
         let sa sn ba bn in
-            sa sn file_mtime
+            sa sn file_mtime ignore
             "stdlib" root-path newest max "tools" root-path newest max
             ba bn is_file? if
-                ba bn file_mtime <= if ba bn 1 ret end
+                ba bn file_mtime ignore <= if ba bn 1 ret end
             else
                 drop
             end
@@ -417,15 +417,14 @@ end
 [*, dir:ptr | dir_len:int] -> [* | seconds:int]
 word newest
     let da dn in
-        da dn listdir
-        dup 0 < if drop 0 ret end
+        da dn listdir ignore
         0
         let dl t_ in
             0
             while dup dl dl_len < do
                 dl over dl_name let n nn in
                     n nn ".sl" ends_with? da dn "/tools" ends_with? not and if
-                        da dn n nn path_join file_mtime t_ max t_!
+                        da dn n nn path_join file_mtime ignore t_ max t_!
                     elif n nn '.' index_of_byte 0 < and-if n nn "l2tests" streq not end if
                         da dn n nn path_join 2dup is_dir? if newest t_ max t_! else 2drop end
                     end
@@ -556,10 +555,10 @@ global g_held_fd
 [* | dir:str] -> [*]
 word hold-cache
     let d:str in
-        d cache_use let fd in
+        d cache_use let fd err in
             # (l2 watch comes here each time)
             g_heldn @ if g_held_fd @ syscall.close drop end
-            fd 0 >= if d g_heldn! g_held! fd g_held_fd! else 0 g_heldn! end
+            err 0 == if d g_heldn! g_held! fd g_held_fd! else 0 g_heldn! end
         end
         cache_clean_sometimes
     end
@@ -663,7 +662,7 @@ end
 word dep-lines
     strlist_new
     let pa pn deps in
-        pa pn file_read not if 2drop deps ret end
+        pa pn file_read if 2drop deps ret end
         let ta tn in
             ta tn lines
             let ls in
@@ -699,7 +698,7 @@ end
 word lock-lines
     strlist_new
     let pa pn locks in
-        pa pn file_read not if 2drop locks ret end
+        pa pn file_read if 2drop locks ret end
         let ta tn in
             ta tn lines
             let ls in
@@ -801,7 +800,7 @@ word sync-dep
         let pa pn fresh in
             pa pn exists? not if
                 1 fresh!
-                da dn "deps" path_join mkdir_p drop
+                da dn "deps" path_join mkdir_p ignore
                 "l2: fetching " na nn str_cat " from " str_cat ua un str_cat eputs
                 strlist_new "clone" strlist_push "--quiet" strlist_push ua un strlist_push pa pn strlist_push
                 git nip nip 0 != if "l2: cannot clone " ua un str_cat fail end
@@ -856,7 +855,7 @@ word write-lock
             end
         end
         let sb in
-            da dn "l2.lock" path_join sb strbuf_str file_write 0 < if "l2: cannot write l2.lock" fail end
+            da dn "l2.lock" path_join sb strbuf_str file_write if "l2: cannot write l2.lock" fail end
             sb strbuf_free
         end
     end
@@ -1029,7 +1028,7 @@ word cmd-add
                         sb "# dep " strbuf_append na nn strbuf_append 32 strbuf_append_char ua un strbuf_append
                         rn if 32 strbuf_append_char ra rn strbuf_append end
                         10 strbuf_append_char
-                        pa pn rot strbuf_str file_write 0 < if "l2 add: cannot write " pa pn str_cat fail end
+                        pa pn rot strbuf_str file_write if "l2 add: cannot write " pa pn str_cat fail end
                         sb strbuf_free ls strlist_free
                     end
                     ta tn str_free
@@ -1038,13 +1037,13 @@ word cmd-add
                 pa pn path_dir ".gitignore" path_join
                 let ga gn in
                     ga gn file_read if
+                        2drop ga gn "deps/\n" file_write ignore
+                    else
                         2dup "deps/" contains? not if
-                            dup if 2dup + 1 - u8@ 10 != if ga gn "\n" file_append drop end end
-                            ga gn "deps/\n" file_append drop
+                            dup if 2dup + 1 - u8@ 10 != if ga gn "\n" file_append ignore end end
+                            ga gn "deps/\n" file_append ignore
                         end
                         str_free
-                    else
-                        2drop ga gn "deps/\n" file_write ignore
                     end
                 end
                 pa pn 0 strlist_new sync-deps drop
@@ -1078,7 +1077,7 @@ word cmd-remove
                     end
                     if 2drop else sb -rot strbuf_append 10 strbuf_append_char drop end
                 end
-                pa pn sb strbuf_str file_write 0 < if "l2 remove: cannot write " pa pn str_cat fail end
+                pa pn sb strbuf_str file_write if "l2 remove: cannot write " pa pn str_cat fail end
                 sb strbuf_free ls strlist_free
             end
             ta tn str_free
@@ -1090,14 +1089,13 @@ word cmd-remove
         let da dn in
             da dn "l2.lock" path_join lock-lines da dn "deps" path_join
             let locks ea en in
-                ea en listdir
+                ea en listdir ignore
                 let dl in
-                    dl 0 < if 0 dl! end
-                    dl if dl dl_len else 0 end for j in
+                    dl dl_len for j in
                         j dl swap dl_name
                         2dup locks -rot triple-find 0 < if ea en 2swap path_join rm_tree ignore else 2drop end
                     end
-                    dl if dl dl_free end
+                    dl dl_free
                 end
             end
         end
@@ -1251,7 +1249,7 @@ word save-test
             find-project if path_dir path_abs else 2drop dir end let base:str in
                 file base "/" str_cat starts_with? if file.ptr base.len + 1 + file.len base.len - 1 - else file end let inner:str in
                     base "tests" path_join let tests:str in
-                        tests mkdir_p drop
+                        tests mkdir_p ignore
                         tests file path_stem "_" str_cat kind str_cat ".sl" str_cat path_join let test:str in
                             1024 strbuf_new
                             "# Made by `l2 db --" strbuf_append kind strbuf_append " --save`: passes when it finds nothing in " strbuf_append inner strbuf_append
@@ -1261,7 +1259,7 @@ word save-test
                             let sb in
                                 g_rest @ strlist_len for i in sb " " strbuf_append g_rest @ i strlist_get source-text let arg:str in arg strbuf_append " cmd_arg" strbuf_append sb! arg str_free end end
                                 sb "\n        cmd_run\n    end\nend\n" strbuf_append strbuf_detach let text:str in
-                                    test text file_write 0 < if "l2 db --save: cannot write " ewrite_buf test eputs
+                                    test text file_write if "l2 db --save: cannot write " ewrite_buf test eputs
                                     else "(saved as " write_buf test write_buf ": l2 test runs it)" puts end
                                 end
                             end
@@ -1345,7 +1343,7 @@ end
 [*, path:ptr | path_len:int] -> [* | bool]
 word elf-file?
     2dup is_file? not if 2drop 0 ret end
-    file_read if 2dup 4 < if drop 0 else u32@ 0x464c457f == end -rot str_free else 2drop 0 end
+    file_read if 2drop 0 else 2dup 4 < if drop 0 else u32@ 0x464c457f == end -rot str_free end
 end
 
 # Without a --: a last word that is a program's name (it ends in .sl, or is the
@@ -1545,7 +1543,7 @@ word cmd-build-script
         dup cmd_exec
         swap cmd_free
         "l2: cannot run " g_compiler @ 0 strlist_get str_cat ": " str_cat
-        rot neg strerror str_cat fail
+        rot strerror str_cat fail
     end
 end
 
@@ -1595,7 +1593,7 @@ word words split_ws end
 # Whether a file has a law (law.sl) of its own.
 [* | file:str] -> [* | bool]
 word laws?
-    file_read not if 2drop 0 ret end
+    file_read if 2drop 0 ret end
     let a n in
         a n "law " starts_with? a n "trusted-law " starts_with? or a n "\nlaw " contains? or a n "\ntrusted-law " contains? or
         a n str_free
@@ -1608,8 +1606,7 @@ global g_laws_found
 [* | dir:str] -> [*]
 word laws-below
     let da dn in
-        da dn listdir let dl in
-            dl 0 < if ret end
+        da dn listdir ignore let dl in
             dl dl_len for i in
                 g_laws_found @ if break end
                 dl i dl_name let a n in
@@ -1749,8 +1746,7 @@ end
 [*, list:ptr, dir:ptr | dir_len:int] -> [* | list:ptr]
 word test-files
     let sl da dn in
-        da dn listdir
-        dup 0 < if drop sl ret end
+        da dn listdir ignore
         strlist_new swap
         let names_ dl in
             0
@@ -1848,7 +1844,7 @@ end
 [*, dir:ptr, dir_len:int, name:ptr, name_len:int, text:ptr | text_len:int] -> [*]
 word write
     let da dn na nn ta tn in
-        da dn na nn path_join ta tn file_write 0 < if
+        da dn na nn path_join ta tn file_write if
             "l2 new: cannot write " da dn na nn path_join str_cat fail
         end
     end
@@ -1894,8 +1890,8 @@ word cmd-new
             ta tn exists? if "l2 new: " ta tn str_cat " already exists" str_cat fail end
             ta tn path_base
             let na nn in
-                ta tn "src" path_join mkdir_p 0 < if "l2 new: cannot make " ta tn str_cat fail end
-                ta tn "tests" path_join mkdir_p drop
+                ta tn "src" path_join mkdir_p if "l2 new: cannot make " ta tn str_cat fail end
+                ta tn "tests" path_join mkdir_p ignore
                 ta tn "project.sl" na nn project-sl write
                 web if
                     ta tn "src/main.sl" WEB_MAIN write
@@ -2099,8 +2095,8 @@ word clean-leftovers
                 k.paths@ strlist_len for j in
                     k.paths@ j strlist_get let p:str in
                         dry if p puts 1 n+! continue end
-                        p rm_tree let r in
-                            r 0 < if "l2 clean: cannot remove " ewrite_buf p ewrite_buf ": " ewrite_buf r neg strerror eputs 1 failed!
+                        p rm_tree let err in
+                            err if "l2 clean: cannot remove " ewrite_buf p ewrite_buf ": " ewrite_buf err strerror eputs 1 failed!
                             else 1 n+! end
                         end
                     end
@@ -2138,7 +2134,7 @@ word cmd-version "--version" cmd-flag end command "version"
 [* | pid:int] -> [*]
 word live-program
     let pid in
-        "/proc/" pid int>str str_cat "/cmdline" str_cat file_read not if 2drop ret end
+        "/proc/" pid int>str str_cat "/cmdline" str_cat file_read if 2drop ret end
         let line n in
             # (a 0 after each argument)
             n for i in line i + u8@ 0 == if line i + ' ' u8! end end
@@ -2153,9 +2149,8 @@ end
 word live-list
     "XDG_RUNTIME_DIR" getenv not if 2drop "l2 live: XDG_RUNTIME_DIR is not set" fail end
     let d dn in
-        d dn listdir
+        d dn listdir if "l2 live: cannot read " d dn str_cat fail end
         let dl in
-            dl 0 < if "l2 live: cannot read " d dn str_cat fail end
             dl dl_len for j in
                 j dl swap dl_name
                 let a n in
@@ -2163,7 +2158,7 @@ word live-list
                     let pid ok in
                         ok if
                             d dn a n path_join let p:str in
-                                p pid as Pid live_dead? if p unlink drop
+                                p pid as Pid live_dead? if p unlink ignore
                                 elif pid as Pid pid_gone? not if pid live-program end
                             end
                         end
@@ -2183,13 +2178,13 @@ word cmd-live
         args strlist_len 0 == if live-list ret end
         args strlist_len 2 != if "usage: l2 live [PID FILE]" fail end
         args 0 strlist_get parse_int not if "usage: l2 live [PID FILE]" fail end
-        args 1 strlist_get realpath 0 < if 2drop "l2 live: cannot find " args 1 strlist_get str_cat fail end
+        args 1 strlist_get realpath if 2drop "l2 live: cannot find " args 1 strlist_get str_cat fail end
         let pid pa pn in
-            pa pn file_read not if 2drop "l2 live: cannot read " pa pn str_cat fail end
+            pa pn file_read if 2drop "l2 live: cannot read " pa pn str_cat fail end
             let t tn in
                 pid pa pn 1 t tn live_send
-                let r rn status in
-                    status 0 < if
+                let r rn status err in
+                    err if
                         "l2 live: no program built with --live is process " pid int>str str_cat eputs 1 ret
                     end
                     r rn ewrite_buf

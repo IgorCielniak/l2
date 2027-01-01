@@ -277,7 +277,7 @@ word random
         60 for i in buf one end
         buf hfree
     end
-    g_page @ 65536 4096 + munmap drop
+    g_page @ 65536 4096 + munmap ignore
     "bytes " write_buf g_bytes @ puti " fields " write_buf g_seen @ puti " cut but whole " write_buf g_cut_ok @ puti " damaged but whole " write_buf g_bad_ok @ puti cr
 end
 

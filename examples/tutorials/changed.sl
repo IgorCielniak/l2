@@ -29,7 +29,7 @@ global touched          # the new and changed files, a string list
 sized_global digest 64
 
 # Ends the program with "changed: PATH: why" and status 2.
-[*, path:ptr, path_len:int | err:int] -> [*]
+[*, path:ptr, path_len:int | err:Err] -> [*]
 word fatal
   strerror "changed: %s: %s\n" eprintf
   2 exit
@@ -40,14 +40,15 @@ noreturn
 [*, path:ptr | path_len:int] -> [*]
 word load-snapshot
   let path:str in
-    path file_read not if
-      nip dup ENOENT neg == if drop ret end
-      path rot fatal
-    end
-    # (the text stays: the map's hashes are views of it)
-    lines foreach
-      let line:str in
-        line.len 66 > if old @ line.ptr 66 + line.len 66 - line.ptr smap_set drop end
+    path file_read
+    let text:str err in
+      err ENOENT neg == if ret end
+      err if path err fatal end
+      # (the text stays: the map's hashes are views of it)
+      text lines foreach
+        let line:str in
+          line.len 66 > if old @ line.ptr 66 + line.len 66 - line.ptr smap_set drop end
+        end
       end
     end
   end
@@ -66,8 +67,12 @@ end
 [*, path:ptr | path_len:int] -> [*]
 word check-file
   let path:str in
-    path file_read not if nip path rot fatal end
-    2dup digest sha256_hex 2drop str_free
+    path file_read
+    let text:str err in
+      err if path err fatal end
+      text digest sha256_hex 2drop
+      text str_free
+    end
     old @ path smap_find
     let hash known in
       known if
@@ -87,13 +92,10 @@ word visit
   DT_REG == if check-file else 2drop end
 end
 
-[*, sl:List(str), key:ptr, key_len:int | value:any] -> [* | sl:List(str)]
-word collect drop strlist_push end
-
 # What is left in old is gone from the directory.
 [*] -> [*]
 word deleted
-  strlist_new old @ q( collect ) smap_each
+  strlist_new old @ as Map(str str) foreach drop strlist_push end
   strlist_sort foreach "deleted" "%-8s " printf puts end
 end
 
@@ -138,7 +140,7 @@ word main
     let snapshot:str dir:str in
       snapshot load-snapshot
       dir q( visit ) walk
-      let res in res 0 < if dir res fatal end end
+      let err in err if dir err fatal end end
       deleted
       ap run-command
       let code in
@@ -146,7 +148,7 @@ word main
       end
       ap "dry-run" ap_flag? not if
         snapshot now @ strbuf_str file_write_atomic
-        let res in res 0 < if snapshot res fatal end end
+        let err in err if snapshot err fatal end end
       end
     end
   end

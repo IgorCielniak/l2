@@ -19,7 +19,7 @@ global g_tool           # the fuzzer this suite built, or 0
 # The fuzz_ words of the file (a strlist).
 [* | file:str] -> [* | names:List(str)]
 word fuzz_words
-    root 2swap path_join file_read assert-true let a n in
+    root 2swap path_join file_read 0 assert= let a n in
         a n lines strlist_new let ls out in
             ls strlist_len for i in
                 ls i strlist_get "word fuzz_" starts_with? if

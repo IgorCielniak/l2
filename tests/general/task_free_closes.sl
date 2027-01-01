@@ -206,7 +206,7 @@ word main
     "one that never ran" puts
     &defers task_new task_free
     "one that waits" puts
-    open_pipe
+    open_pipe ignore
     let r w in
         4 sched_new &waits r sched_spawn_arg &killer sched_spawn sched_run sched_free
         w close ignore

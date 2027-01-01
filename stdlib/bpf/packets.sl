@@ -32,7 +32,7 @@ struct _SockLength
     field sk ptr
     field family u16
     field protocol u16
-    field ret i32               # the bytes, or a negative errno
+    field ret i32               # the bytes, or an error
     field flags i32
 end
 
@@ -82,25 +82,24 @@ word _net_outside?
     end
 end
 
-# Starts counting: 0, or a negative errno; net_why is that in few words, and
+# Starts counting; net_why is that in few words, and
 # bpf_error in more.
-[*] -> [* | res:int]
+[*] -> [* | err:Err]
 word net_watch
-    _net_outside? not if EXDEV neg ret end
-    _net_on_send_bpf bpf_attach dup 0 < if ret end drop
-    _net_on_receive_bpf bpf_attach dup 0 < if net_unwatch end
+    _net_outside? not if EXDEV fail-ret end
+    _net_on_send_bpf bpf_attach ?ret
+    _net_on_receive_bpf bpf_attach dup if net_unwatch end
 end
-must-use
 
 # Why net_watch failed, in few words.
-[* | err:int] -> [* | s:str]
+[* | err:Err] -> [* | s:str]
 word net_why
-    abs let e in
+    as int abs let e in
         e EPERM == e EACCES == or if "needs root"
         elif e EXDEV == if "not in a container"
         elif e ENOENT == if "/sys/kernel/tracing/events" drop 0 syscall.access if "needs tracefs" else "needs Linux 6.3" end
         elif e ENOSYS == e EINVAL == or if "this kernel cannot"
-        else e errno_name end
+        else e as Err errno_name end
     end
 end
 

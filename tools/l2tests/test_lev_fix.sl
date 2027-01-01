@@ -6,7 +6,7 @@ import ./lev_screen.sl
 
 const TWO "import stdlib.sl\nword main\n    3 putti cr\n    3 halloc free\n    0\nend\n"
 const FIXED "import stdlib.sl\nimport hma.sl\nword main\n    3 puti cr\n    3 halloc free\n    0\nend\n"
-const SEVERAL "import stdlib.sl\nword main\n    1 wait_fd\n    0\nend\n"
+const SEVERAL "import stdlib.sl\nword main\n    1 wait_fd ignore\n    0\nend\n"
 
 # The editor run on f.sl (the text in it) with the keys; `out` is the screen.
 [*, text:ptr, text_len:int, keys:ptr | keys_len:int] -> [*]
@@ -34,7 +34,7 @@ end
 
 test "g.: a menu when there are several"
     SEVERAL "3Gg." lev-on out "fixes 2/2" assert-contains out "add import poll.sl" assert-contains
-    SEVERAL "3Gg.poll\r:w\r" lev-on "import stdlib.sl\nimport poll.sl\nword main\n    1 wait_fd\n    0\nend\n" file=
+    SEVERAL "3Gg.poll\r:w\r" lev-on "import stdlib.sl\nimport poll.sl\nword main\n    1 wait_fd ignore\n    0\nend\n" file=
     # (left: nothing is changed)
     SEVERAL "3Gg.\e:w\r" lev-on SEVERAL file=
 end

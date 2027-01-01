@@ -57,7 +57,7 @@ word main
     \"ct \" write_buf CT puti cr
     \"argc \" write_buf argc puti cr
     \"arg \" write_buf 1 argv@ dup strlen write_buf cr
-    64 alloc dup 64 input \"in \" write_buf write_buf cr
+    64 alloc dup 64 input ignore \"in \" write_buf write_buf cr
     7
 end
 " write-scratch 2drop
@@ -240,7 +240,7 @@ end
 test "async tasks run under --leak-check"
     "tests/async_tasks.sl" root-path "--leak-check" ct-run ok
     out "fd leak check passed: leaked_fds=0 opened=2 closed=2" assert-contains
-    "tests/async_tasks.expected" root-path file_read drop program-output 2swap assert-str=
+    "tests/async_tasks.expected" root-path file_read ignore program-output 2swap assert-str=
 end
 
 # ---------------------------------------------------------------------------
@@ -251,8 +251,8 @@ end
 # to port 0, the kernel's choice, and closed).
 [*] -> [* | port:int]
 word free-port
-    INADDR_LOOPBACK 0 1 tcp_listen
-    dup 0 < if drop "cannot bind a socket" fail-test -1 end
+    INADDR_LOOPBACK 0 1 tcp_listen 0 assert=
+
     32 alloc 16 alloc
     let fd sa len in
         len 16 !
@@ -274,8 +274,8 @@ word recv-all dup fd_read_all ignore rot sock_close end
 # A connection to 127.0.0.1:PORT (the test fails without one).
 [* | port:int] -> [* | fd:Fd]
 word connect
-    INADDR_LOOPBACK swap tcp_connect
-    dup 0 < if drop "cannot connect to the server" fail-test -1 end
+    INADDR_LOOPBACK swap tcp_connect 0 assert=
+
 end
 
 # A GET request for PATH as Python's http.client writes it.
@@ -319,7 +319,7 @@ word read-line
     64 strbuf_new 1 alloc
     let fd sb c in
         begin
-            fd c 1 read 1 < if break end
+            fd c 1 read ignore 0 == if break end
             c u8@ 10 == if break end
             sb c u8@ strbuf_append_char sb!
         again
@@ -339,10 +339,10 @@ test "an async HTTP server runs under --script"
     compiler-path cmd_arg "examples/http_server_async.sl" root-path cmd_arg "--script --ct-argv" args
     over int>s cmd_arg "--temp-dir" cmd_arg "t" scratch-path cmd_arg
     root cmd_cwd target-env "NO_COLOR" "1" cmd_env
-    dup >r cmd_spawn_pipes r> cmd_free
+    dup >r cmd_spawn_pipes 0 assert= r> cmd_free
     let port pid in_fd out_fd in
         in_fd syscall.close drop
-        pid 0 < if "cannot start the server" fail-test end
+
         out_fd read-line
         while 2dup "[info]" starts_with? do 2drop out_fd read-line end
         trim "listening on http://127.0.0.1:" port int>s str_cat assert-str=
@@ -366,7 +366,7 @@ test "an async HTTP server runs under --script"
             idle recv-all "HTTP/1.1 200 OK" assert-starts-with
         end
         port "/shutdown" request "200 bye\n" assert-str=
-        out_fd fd_read_all drop
+        out_fd fd_read_all ignore
         out_fd syscall.close drop
         pid wait_code
         let o on status in
@@ -382,7 +382,7 @@ end
 word threads-source
     let b bn t tn in
         "import stdlib/stdlib.sl\nimport stdlib/threads.sl\nimport stdlib/except.sl\nimport stdlib/time.sl\nword up 1 + up 1 + end\nnoinline\nword work "
-        b bn str_cat " end\nword go &work 7 thread_spawn " str_cat t tn str_cat
+        b bn str_cat " end\nword go &work 7 thread_spawn ignore " str_cat t tn str_cat
         " end\ncompile-time go\nword main 0 end\n" str_cat
         "threads.sl" 2swap write-scratch 2drop
     end

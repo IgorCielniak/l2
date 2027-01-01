@@ -9,6 +9,10 @@ import gen.sl
 import evloop.sl
 import taskgroup.sl
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 global started
 global ended
 global g_loop
@@ -41,7 +45,7 @@ word server
         defer fd close ignore "listener closed" puts end
         task-group
             begin
-                fd async_accept
+                fd async_accept ignore
                 let c:Fd in q( c | c as Fd connection ) task_start end
             again
         end
@@ -54,7 +58,7 @@ word connection
     let fd:Fd buf in
         started 1 +!
         defer ended 1 +! buf 64 free fd close ignore end
-        while fd buf 64 async_read dup 0 > do fd buf rot async_write_all ignore end
+        while fd buf 64 async_read either dup 0 > do fd buf rot async_write_all ignore end
         drop
     end
 end
@@ -62,25 +66,25 @@ end
 # Sends a word, reads it back, and then waits for what never comes.
 [* | port:int] -> [*]
 word client
-    INADDR_LOOPBACK swap tcp_connect as Fd
+    INADDR_LOOPBACK swap tcp_connect ignore as Fd
     64 alloc
     let fd:Fd buf in
         defer buf 64 free fd close ignore end
-        fd set_nonblocking drop
+        fd set_nonblocking ignore
         fd "echo" async_write_all ignore
-        fd buf 64 async_read "echoed" rot say
+        fd buf 64 async_read ignore "echoed" rot say
         echoes 1 +!
-        fd buf 64 async_read "not here" rot say
+        fd buf 64 async_read ignore "not here" rot say
     end
 end
 
 word sockets
     "-- sockets" puts
     lowest
-    INADDR_LOOPBACK 0 16 tcp_listen as Fd
+    INADDR_LOOPBACK 0 16 tcp_listen ignore as Fd
     64 alloc
     let low fd:Fd sa in
-        fd set_nonblocking drop
+        fd set_nonblocking ignore
         fd sa sock_name ignore
         sa 2 + u8@ 256 * sa 3 + u8@ +
         sa 64 free
@@ -113,9 +117,9 @@ end
 word blocked-write
     "-- write" puts
     lowest
-    SOCK_STREAM socketpair
+    SOCK_STREAM socketpair ignore
     let low a:Fd b:Fd in
-        a set_nonblocking drop
+        a set_nonblocking ignore
         try 20 task-group-ms q( a | a fill ) task_start end catch err_msg puts end
         a close ignore b close ignore
         "none leaked" lowest low == say
@@ -163,7 +167,7 @@ word looped
             task_group_current
             let g in
                 # a watcher of the loop, no task, cancels the group
-                g_loop @ 5 0 q( g | drop "watcher" puts g task_group_cancel ) ev_timer drop
+                g_loop @ 5 0 q( g | drop "watcher" puts g task_group_cancel ) ev_timer ignore drop
                 q( 60000 async_sleep_ms ) task_start
                 q( 60000 async_sleep_ms ) task_start
             end
@@ -183,7 +187,7 @@ end
 
 word on-a-loop
     "-- on a loop" puts
-    ev_new 4 sched_new
+    ev_new ignore 4 sched_new
     let loop sched in
         loop g_loop!
         sched &looped sched_spawn drop

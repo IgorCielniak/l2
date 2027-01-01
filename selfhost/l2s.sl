@@ -103,6 +103,7 @@ import lang/typetable.sl
 import l2s_records.sl
 import lang/short_circuit.sl
 import lang/is.sl
+import lang/fill.sl
 import meta/options.sl
 import meta/clean.sl
 import meta/watch.sl

@@ -5,12 +5,12 @@
 #   dup 7 iset_contains? puti cr                                 # 1
 #   7 iset_remove drop
 #   dup iset_len puti cr                                   # 1
-#   q( print_it ) iset_each                                      # each member, [* | x]
+#   dup foreach let x in x puti cr end end                 # each member, in no order
 #
 #   16 sset_new
 #   "apple" sset_add drop  "pear" sset_add drop
 #   dup "apple" sset_contains? puti cr                           # 1
-#   q( print_str ) sset_each                                     # each member, [*, addr | len]
+#   dup foreach let x:str in x puts end end
 #   sset_free
 #
 # The integer set is a hashmap.sl map whose values are unused.  The string
@@ -40,72 +40,81 @@ import stdlib.sl
 import hashmap.sl
 import hma.sl
 import hash.sl
-import lang/quot.sl
+import lang/foreach.sl
 import lang/short_circuit.sl
+
+# A set of numbers or addresses, and one of texts, Set(str).
+type Set(a) ptr
 
 # ── Integer sets ──────────────────────────────────────────────
 
 # An empty integer set (the capacity is cap_hint rounded up to a power
 # of two, at least 8); free it with iset_free.
-[* | cap_hint:int] -> [* | own set:ptr]
-word iset_new hm_new end
+[* | cap_hint:int] -> [* | own set:Set(any)]
+word iset_new hm_new as Set(any) end
 must-use
 
 # Frees the set.
-[* | set:ptr] -> [*]
-word iset_free hm_free end
+[* | set:Set(a)] -> [*]
+word iset_free as Map(any any) hm_free end
 
 # The number of members.
-[* | set:ptr] -> [* | n:int]
-word iset_len hm_len end
+[* | set:Set(a)] -> [* | n:int]
+word iset_len as Map(a any) hm_len end
 
 # Adds x; added is 1 when it was not a member yet.
-[*, set:ptr | x:any] -> [*, set:ptr | added:bool]
+[*, set:Set(a) | x:a] -> [*, set:Set(a) | added:bool]
 word iset_add
-    over hm_len >r
-    1 hm_set
-    dup hm_len r> !=
-end
-
-# 1 when x is a member, else 0.
-[*, set:ptr | x:any] -> [* | bool]
-word iset_contains? hm_contains? end
-
-# Removes x; removed is 1 when it was a member.
-[*, set:ptr | x:any] -> [*, set:ptr | removed:bool]
-word iset_remove hm_remove end
-
-# Removes every member, keeping the memory.
-[* | set:ptr] -> [* | set:ptr]
-word iset_clear hm_clear end
-
-# Calls the quotation fn with each member on top
-# of the caller's stack.  fn may remove members but must not add any.
-[*, set:ptr | fn:(... member:any -> ...)] -> [*]
-word iset_each
-    0 let s fn i in
-        while i s hm_cap < do
-            s hm_flags i + u8@ 1 == if
-                s hm_keys i 8 * + @ fn qcall
-            end
-            1 i+!
+    let set x in
+        set as Map(a any) let m in
+            m hm_len m x 1 hm_set drop
+            set swap m hm_len !=
         end
     end
 end
 
+# 1 when x is a member, else 0.
+[*, set:Set(a) | x:a] -> [* | bool]
+word iset_contains? let set x in set as Map(a any) x hm_contains? end end
+
+# Removes x; removed is 1 when it was a member.
+[*, set:Set(a) | x:a] -> [*, set:Set(a) | removed:bool]
+word iset_remove let set x in set set as Map(a any) x hm_remove nip end end
+
+# Removes every member, keeping the memory.
+[* | set:Set(a)] -> [* | set:Set(a)]
+word iset_clear dup as Map(a any) hm_clear drop end
+
+# The next member from slot i on and the slot after it, for `set foreach let x in`.  The
+# body may remove members but must not add any.
+[*, set:Set(a) | i:int] -> [*, member:a, i:int | more:bool] || [* | more:bool]
+word _iset_next
+    swap as Map(a any) swap let s i in
+        s hm_cap s hm_flags let cap flags in
+            while i cap < do
+                flags i + u8@ 1 == if s hm_keys i 8 * + @ i 1 + 1 ret end
+                1 i+!
+            end
+        end
+        0
+    end
+end
+
+each-with Set by _iset_next
+
 # ── String sets ───────────────────────────────────────────────
 
 # The number of members.
-[* | set:ptr] -> [* | n:int]
+[* | set:Set(str)] -> [* | n:int]
 word sset_len @ end
 
 # The address of the slots (32 bytes each: hash, copy address, length,
 # value).
-[* | set:ptr] -> [* | addr:ptr]
+[* | set:Set(str)] -> [* | addr:ptr]
 word __sset_slots 16 + @ end
 
 # The capacity minus 1, which wraps slot indexes.
-[* | set:ptr] -> [* | mask:int]
+[* | set:Set(str)] -> [* | mask:int]
 word __sset_mask 8 + @ 1 - end
 
 # The value cell of a slot from sset_insert.
@@ -127,7 +136,7 @@ word __sset_alloc_slots
 end
 
 # An empty set; the capacity is a power of two, at least 8.
-[* | cap_hint:int] -> [* | own set:ptr]
+[* | cap_hint:int] -> [* | own set:Set(str)]
 word sset_new
     8 max
     1 while 2dup swap < do 2 * end nip
@@ -143,7 +152,7 @@ must-use
 
 # The slot holding the string (found = 1), or the slot to put it in: the
 # first deleted slot on its probe path, else the empty slot ending it.
-[*, set:ptr, addr:ptr, len:int | hash:int] -> [*, slot:ptr | found:bool]
+[*, set:Set(str), addr:ptr, len:int | hash:int] -> [*, slot:ptr | found:bool]
 word __sset_find
     dup 0 0
     # (one let for all: without -O3 a name of an outer one takes longer)
@@ -183,7 +192,7 @@ end
 wrapping
 
 # Moves the members to cap new slots, dropping the deleted ones.
-[*, set:ptr | cap:int] -> [*]
+[*, set:Set(str) | cap:int] -> [*]
 word __sset_resize
     let s cap in
         s __sset_slots s 8 + @ cap __sset_alloc_slots
@@ -200,7 +209,7 @@ end
 # Keeps at most 70% of the slots in use, counting the one about to be
 # taken: grows when the members fill half the slots, else drops the
 # deleted slots.
-[* | set:ptr] -> [*]
+[* | set:Set(str)] -> [*]
 word __sset_make_room
     let s in
         s 24 + @ 1 + 10 * s 8 + @ 7 * > if
@@ -215,7 +224,7 @@ end
 
 # Finds the string's slot, adding the string (with value 0) when it is not
 # a member; added is 1 then.
-[*, set:ptr, addr:ptr | len:int] -> [*, set:ptr, slot:ptr | added:bool]
+[*, set:Set(str), addr:ptr | len:int] -> [*, set:Set(str), slot:ptr | added:bool]
 word sset_insert
     let s p n in
         s __sset_make_room
@@ -237,25 +246,25 @@ word sset_insert
 end
 
 # Adds a copy of the string; added is 1 when it was not a member yet.
-[*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | added:bool]
+[*, set:Set(str), addr:ptr | len:int] -> [*, set:Set(str) | added:bool]
 word sset_add
     sset_insert nip
 end
 
 # The slot holding the string, or 0 when it is not a member.
-[*, set:ptr, addr:ptr | len:int] -> [* | slot:ptr]
+[*, set:Set(str), addr:ptr | len:int] -> [* | slot:ptr]
 word sset_slot
     2dup fnv1a64 __sset_find
     not if drop 0 end
 end
 
 # 1 when the string is a member, else 0.
-[*, set:ptr, addr:ptr | len:int] -> [* | bool]
+[*, set:Set(str), addr:ptr | len:int] -> [* | bool]
 word sset_contains? 2dup fnv1a64 __sset_find nip end
 
 # Removes the string (and frees the set's copy); removed is 1 when it was
 # a member.
-[*, set:ptr, addr:ptr | len:int] -> [*, set:ptr | removed:bool]
+[*, set:Set(str), addr:ptr | len:int] -> [*, set:Set(str) | removed:bool]
 word sset_remove
     2 pick -rot sset_slot
     dup 0 == if
@@ -278,7 +287,7 @@ word __sset_next
 end
 
 # Frees the set's copies of its members; the slots still point to them.
-[* | set:ptr] -> [*]
+[* | set:Set(str)] -> [*]
 word __sset_free_copies
     dup @ swap dup __sset_slots swap 8 + @ 32 * over +
     let slot end_ in
@@ -291,7 +300,7 @@ word __sset_free_copies
 end
 
 # Removes every member.
-[* | set:ptr] -> [* | set:ptr]
+[* | set:Set(str)] -> [* | set:Set(str)]
 word sset_clear
     dup __sset_free_copies
     dup __sset_slots over 8 + @ 32 * memzero
@@ -300,23 +309,28 @@ word sset_clear
 end
 
 # Frees the set and its copies of the members.
-[* | set:ptr] -> [*]
+[* | set:Set(str)] -> [*]
 word sset_free
     dup __sset_free_copies
     dup __sset_slots hfree
     hfree
 end
 
-# Calls the quotation fn with each member on top
-# of the caller's stack.  fn may remove members but must not add
-# any.
-[*, set:ptr | fn:(... member:str -> ...)] -> [*]
-word sset_each
-    0 let s fn i in
-        while i s 8 + @ < do
-            s __sset_slots i 32 * +
-            dup 8 + @ 1 u> if sset_slot_str fn qcall else drop end
-            1 i+!
+# The next member from slot i on and the slot after it, for `set foreach let x:str in`.
+# The body may remove members but must not add any.
+[*, set:Set(str) | i:int] -> [*, member:str, i:int | more:bool] || [* | more:bool]
+word _sset_next
+    let s i in
+        s 8 + @ s __sset_slots let cap slots in
+            while i cap < do
+                slots i 32 * + let slot in
+                    1 i+!
+                    slot 8 + @ 1 u> if slot sset_slot_str i 1 ret end
+                end
+            end
         end
+        0
     end
 end
+
+each-with Set(str) by _sset_next

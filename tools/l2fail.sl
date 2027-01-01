@@ -48,7 +48,7 @@ const R_RIP 128
 const R_RSP 152
 
 const WAIT_ALL 0x40000000
-const SHORT 0                   # beside the errnos: half of it is done
+const SHORT 0                   # beside the errors: half of it is done
 const STACK_LOOK 4096           # cells of the native stack looked at for return addresses
 const TAIL_LINES 15
 
@@ -90,7 +90,7 @@ sized_global g_none 8
 
 # The run
 global g_fail                   # the call that fails (0: none)
-global g_how                    # its errno, or SHORT
+global g_how                    # its error, or SHORT
 global g_state                  # 0 before it, 1 in it, 2 done and followed, 3 done
 global g_tid                    # the thread that made it
 global g_nth
@@ -202,13 +202,13 @@ end
 word how-of
     let name:str in
         name "short" streq if SHORT ret end
-        133 for i in i 1 + errno_name name streq if i 1 + ret end end
+        133 for i in i 1 + as Err errno_name name streq if i 1 + ret end end
         -1
     end
 end
 
 [* | how:int] -> [* | name:str]
-word how-name dup SHORT == if drop "short" else errno_name end end
+word how-name dup SHORT == if drop "short" else as Err errno_name end end
 
 # ---- Where
 
@@ -327,8 +327,7 @@ word start
     g_in @ 0 0 syscall.lseek drop
     g_out @ 0 syscall.ftruncate drop g_out @ 0 0 syscall.lseek drop
     g_err @ 0 syscall.ftruncate drop g_err @ 0 0 syscall.lseek drop
-    fork g_pid!
-    g_pid @ 0 < if 0 ret end
+    fork if drop 0 ret end g_pid!
     g_pid @ 0 == if
         PT_TRACEME 0 0 0 pt drop
         g_in @ 0 syscall.dup2 drop g_out @ 1 syscall.dup2 drop g_err @ 2 syscall.dup2 drop
@@ -336,12 +335,12 @@ word start
         g_prog @ da_data @ as ptr g_prog @ da_data envp execve ignore
         127 syscall.exit_group drop
     end
-    g_pid @ WAIT_ALL waitpid nip 255 band 127 != if 0 ret end
+    g_pid @ WAIT_ALL waitpid ignore nip 255 band 127 != if 0 ret end
     PT_SETOPTIONS g_pid @ 0 OPTIONS pt drop
     g_main @ peek let was in
         PT_POKE g_pid @ g_main @ was 255 bnot band 0xcc bor pt drop
         PT_CONT g_pid @ 0 0 pt drop
-        g_pid @ WAIT_ALL waitpid nip 255 band 127 != if 0 ret end
+        g_pid @ WAIT_ALL waitpid ignore nip 255 band 127 != if 0 ret end
         PT_POKE g_pid @ g_main @ was pt drop
     end
     g_pid @ regs-get
@@ -375,9 +374,9 @@ end
 word hung
     1 g_hung!
     g_pid @ 19 syscall.kill drop
-    g_pid @ WAIT_ALL waitpid nip 255 band 127 == if g_pid @ regs-get place-now died-at! end
+    g_pid @ WAIT_ALL waitpid ignore nip 255 band 127 == if g_pid @ regs-get place-now died-at! end
     g_pid @ 9 syscall.kill drop
-    begin g_pid @ WAIT_ALL waitpid let pid status in pid 0 < status 255 band 127 != or if break end end again
+    begin g_pid @ WAIT_ALL waitpid rot drop let status err in err status 255 band 127 != or if break end end again
 end
 
 # The first call of the call's site, 0 when it is that itself.
@@ -554,7 +553,7 @@ word say-call
             p.len if " of \"" write_buf p write_buf "\"" write_buf
             elif c.nr@ call-errors " short" ends_with? if " on fd " write_buf c.fd@ puti end
         end
-        how SHORT == if " does only half" else " fails with " write_buf how errno_name end write_buf
+        how SHORT == if " does only half" else " fails with " write_buf how as Err errno_name end write_buf
         ", in " write_buf c.place@ write_buf
     end
 end
@@ -613,7 +612,7 @@ word stdin-kept
     "l2fail-in" drop 1 syscall.memfd_create as Fd let fd in
         128 alloc let b in
             0 0x5401 b syscall.ioctl 0 != if
-                0 as Fd fd_read_all if 2dup fd -rot write_all ignore end str_free
+                0 as Fd fd_read_all ignore 2dup fd -rot write_all ignore str_free
             end
             b 128 free
         end

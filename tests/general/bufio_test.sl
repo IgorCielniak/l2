@@ -7,6 +7,10 @@ import bufio.sl
 # than the buffer), fields up to a delimiter, integers, single bytes, raw
 # reads and the end of input.
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 [*, addr:ptr, len:int | ok:bool] -> [*]
 word show_line
     "ok=" write_buf puti " [" write_buf write_buf "]" puts
@@ -32,7 +36,7 @@ word writer_tests
     # many small writes flush by themselves
     100 for 46 bw_char end bw_cr
     300 for r@ 10 % bw_int end bw_cr
-    bw_flush dup bw_err puti cr
+    bw_flush dup bw_err as int puti cr
     bw_free
 
     bw_stdout "static writer" bw_line 12345 bw_int bw_cr bw_flush drop
@@ -40,8 +44,8 @@ word writer_tests
 
     # a descriptor that is not open: the error is kept, the data dropped
     99 64 bw_new "lost" bw_write bw_flush
-    dup bw_err puti cr
-    "more" bw_write bw_flush dup bw_err puti cr
+    dup bw_err as int puti cr
+    "more" bw_write bw_flush dup bw_err as int puti cr
     bw_free
     99 64 bw_new "lost" bw_write bw_free
 end
@@ -51,7 +55,7 @@ end
 word read_exact
     0 let br buf len got_ in
         while got_ len < do
-            br buf got_ + len got_ - br_read
+            br buf got_ + len got_ - br_read either
             dup 0 <= if drop break end
             got_+!
         end
@@ -89,8 +93,8 @@ word reader_tests
     dup br_line show_line
     dup br_line show_line
     dup br_getc puti cr
-    8 alloc let r buf in r buf 8 br_read puti cr buf 8 free r end
-    dup br_err puti cr
+    8 alloc let r buf in r buf 8 br_read either puti cr buf 8 free r end
+    dup br_err as int puti cr
     br_free
 end
 

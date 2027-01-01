@@ -293,7 +293,7 @@ word ex-mksession
         end
         ses-text
         let ta tn in
-            fa fn ta tn file_write 0 < if
+            fa fn ta tn file_write if
                 "mksession: cannot write " fa fn str_cat say-err-str
             else
                 "session written to " fa fn str_cat say-str

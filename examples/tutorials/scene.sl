@@ -153,7 +153,7 @@ word print-picture
 end
 
 word main
-  read_stdin 0 < if 2drop "scene: cannot read" eputs 2 ret end
+  read_stdin if 2drop "scene: cannot read" eputs 2 ret end
   let text:str in text json_parse text str_free end
   8 da_new 0 let node shapes:List bad in
     node 0 == if json_error "scene: %s\n" eprintf shapes da_free 2 ret end

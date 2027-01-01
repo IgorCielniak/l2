@@ -39,7 +39,7 @@ word capture-end
     g_cap_fd @ 0 0 syscall.lseek drop
     256 strbuf_new 4096 alloc
     let sb buf in
-        while g_cap_fd @ buf 4096 read dup 0 > do sb buf rot strbuf_append drop end
+        while g_cap_fd @ buf 4096 read ignore dup 0 > do sb buf rot strbuf_append drop end
         drop
         buf 4096 free
         g_cap_fd @ close ignore -1 g_cap_fd!
@@ -148,7 +148,8 @@ word eval-ready
     "L2_ROOT" cstr ll_root @ ll_root_n @ cstr 0 setenv drop
     4096 strbuf_new
     # (and-if first: the others are written with it)
-    "lang/short_circuit.sl" lib-ct-words "lang/quot.sl" lib-ct-words "except.sl" lib-ct-words "arr.sl" lib-ct-words "lang/gvars.sl" lib-ct-words
+    "lang/short_circuit.sl" lib-ct-words "lang/quot.sl" lib-ct-words "except.sl" lib-ct-words
+    "lang/ct_store.sl" lib-ct-words "lang/foreach.sl" lib-ct-words "lang/during.sl" lib-ct-words "lang/gvars.sl" lib-ct-words
     dup strbuf_str eval
     strbuf_free
 end
@@ -158,7 +159,7 @@ end
 word lib-ct-words
     "stdlib" root-file 2swap path_join
     let sb pa pn in
-        pa pn file_read
+        pa pn file_read 0 ==
         if let ta tn in sb ta tn ct-words drop ta tn str_free end else 2drop end
         pa pn str_free
         sb
@@ -458,7 +459,7 @@ word after
         g_headless @ if sq qcall ret end
         g_owner @ if OW_TIMER 0 "" 0 0 own else 0 end
         let r in
-            g_loop @ ms 0 q( sq r | drop r if r 64 + 0 ! end sq qcall draw g_scr @ tui_render ) ev_timer
+            g_loop @ ms 0 q( sq r | drop r if r 64 + 0 ! end sq qcall draw g_scr @ tui_render ) ev_timer ignore
             r if r 64 + swap ! else drop end
         end
     end
@@ -473,7 +474,7 @@ word every
         g_headless @ if sq qcall ret end
         g_owner @ if OW_TIMER 0 "" 0 0 own else 0 end
         let r in
-            g_loop @ ms 1 max ms 1 max q( sq | drop sq qcall draw g_scr @ tui_render ) ev_timer
+            g_loop @ ms 1 max ms 1 max q( sq | drop sq qcall draw g_scr @ tui_render ) ev_timer ignore
             r if r 64 + swap ! else drop end
         end
     end
@@ -501,13 +502,13 @@ word run-out
     let a n sq in
         "lev" drop 1 syscall.memfd_create as Fd let out in
             "sh" cmd_new "-c" cmd_arg a n cmd_arg let cmd in
-                "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file let null in
+                "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file if drop -1 as Fd end let null in
                     cmd null out null cmd_spawn_fds
                     null close ignore
                 end
                 cmd cmd_free
-                let pid in
-                    pid 0 < if out close ignore "run-out: cannot run sh" say-err ret end
+                let pid err in
+                    err if out close ignore "run-out: cannot run sh" say-err ret end
                     g_headless @ if pid wait_code out sq run-out-end ret end
                     # (a cell of its own says whether the script still has it)
                     1 cells halloc g_owner @ if OW_RUN 0 "" 0 0 own else 0 end
@@ -520,7 +521,7 @@ word run-out
                                 out as Fd sq run-out-end draw g_scr @ tui_render
                             else drop out as Fd close ignore end
                             has hfree
-                        ) ev_child drop
+                        ) ev_child ignore drop
                     end
                 end
             end
@@ -663,8 +664,8 @@ word load-init
     "plugins" config-path
     let da dn in
         da dn is_dir? if
-            da dn listdir
-            dup 0 >= if
+            da dn listdir ignore
+            dup if
                 strlist_new
                 let dl names_ in
                     dl dl_len for j in

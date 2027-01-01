@@ -89,15 +89,14 @@ end
 [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
 word root-path root 2swap path_from end
 
-# Opens (O_CLOEXEC) the file and locks it (flock's how): its descriptor, or a
-# negative errno.  The lock ends with the last process that has it open.
-[*, path:ptr, len:int, flags:int | how:int] -> [* | fd:int]
+# Opens (O_CLOEXEC) the file and locks it (flock's how).  The lock ends with the
+# last process that has it open.
+[*, path:ptr, len:int, flags:int | how:int] -> [*, fd:Fd | err:Err]
 word __sup_locked
     let p pn flags how in
-        p pn flags 0x80000 bor 420 open_file as int
-        dup 0 < if ret end
-        dup how syscall.flock
-        dup 0 < if swap syscall.close drop else drop end
+        p pn flags 0x80000 bor 420 open_file ?ret
+        dup how syscall.flock as Err
+        dup if over syscall.close drop end
     end
 end
 
@@ -106,10 +105,12 @@ end
 word __sup_dead?
     let p pn in
         p pn "/lock" str_cat 2 6 __sup_locked           # O_RDWR, LOCK_EX | LOCK_NB
-        dup 0 >= if syscall.close drop 1 ret end
-        ENOENT neg != if 0 ret end
+        let fd err in
+            err 0 == if fd syscall.close drop 1 ret end
+            err ENOENT neg != if 0 ret end
+        end
         # (none: from before there were locks, or ended while it was made or removed)
-        p pn file_mtime 86400 + realtime drop <
+        p pn file_mtime ignore 86400 + realtime drop <
     end
 end
 
@@ -117,8 +118,7 @@ end
 [*, dir:ptr | len:int] -> [*]
 word __sup_sweep
     let d dn in
-        d dn listdir let dl in
-            dl 0 < if ret end
+        d dn listdir ignore let dl in
             dl dl_len for i in
                 dl i dl_name let n nn in
                     n u8@ '.' != if
@@ -137,16 +137,16 @@ end
 [*] -> [*]
 word __sup_new_run
     "build/l2tests/scratch" root-path let d dn in
-        d dn mkdir_p drop
+        d dn mkdir_p ignore
         d dn "/.lock" str_cat 0x42 2 __sup_locked       # O_CREAT | O_RDWR, LOCK_EX
-        let all in
-            all 0 >= if d dn __sup_sweep end
+        let all err in
+            err 0 == if d dn __sup_sweep end
             d dn "/" str_cat getpid as int int>s str_cat "-" str_cat mkdtemp
-            0 < if "cannot make a scratch directory" puts 2 exit end
+            if "cannot make a scratch directory" puts 2 exit end
             __sup_runn! __sup_run!
             __sup_run @ __sup_runn @ 493 chmod ignore
-            __sup_run @ __sup_runn @ "/lock" str_cat 0xc2 6 __sup_locked __sup_run_lock!
-            all 0 >= if all syscall.close drop end
+            __sup_run @ __sup_runn @ "/lock" str_cat 0xc2 6 __sup_locked ignore __sup_run_lock!
+            err 0 == if all syscall.close drop end
         end
     end
 end
@@ -163,7 +163,7 @@ end
 word scratch
     __sup_scratch_pid @ getpid != if
         run-dir "/" str_cat getpid as int int>s str_cat
-        2dup mkdir_p drop
+        2dup mkdir_p ignore
         __sup_scratchn! __sup_scratch!
         getpid __sup_scratch_pid!
     end
@@ -179,7 +179,7 @@ word scratch-path scratch 2swap path_join end
 word write-scratch
     2swap scratch-path
     let t tn p pn in
-        p pn t tn file_write 0 < if "cannot write a scratch file" fail-test end
+        p pn t tn file_write if "cannot write a scratch file" fail-test end
         p pn
     end
 end
@@ -188,7 +188,7 @@ end
 # cannot be read).
 [*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word read-scratch
-    scratch-path file_read not if 2drop "" end
+    scratch-path file_read if 2drop "" end
 end
 
 # env(1) running PROG in DIR (when not empty), with NO_COLOR=1 and no
@@ -330,12 +330,12 @@ end
 # order; not what is in meta/ and plugins/.
 [*] -> [* | files:List(str)]
 word library-files
-    strlist_new "stdlib" root-path listdir let l dl in
+    strlist_new "stdlib" root-path listdir ignore let l dl in
         dl dl_len for i in
             dl i dl_name let n:str in
                 n ".sl" ends_with? if l n str_copy strlist_push l!
                 elif n '.' index_of_byte 0 < and-if n "meta" streq n "plugins" streq or not end if
-                    "stdlib/" n str_cat root-path listdir let in_ in
+                    "stdlib/" n str_cat root-path listdir ignore let in_ in
                         in_ dl_len for k in
                             in_ k dl_name let f:str in f ".sl" ends_with? if l n "/" str_cat f str_cat strlist_push l! end end
                         end
@@ -369,10 +369,10 @@ word __sup_build_tool
         "--temp-dir" cmd_arg pa pn "-build" str_cat cmd_arg
         "-o" cmd_arg pa pn ".new" str_cat cmd_arg target-env 300000 cmd_timeout run
         code 0 == if
-            pa pn ".new" str_cat pa pn rename 0 < if "cannot rename a built tool" fail-test end
+            pa pn ".new" str_cat pa pn rename if "cannot rename a built tool" fail-test end
         else
             pa pn ".failed" str_cat err file_write
-            0 < if "cannot write why a tool did not build" fail-test end
+            if "cannot write why a tool did not build" fail-test end
         end
     end
 end
@@ -386,7 +386,7 @@ end
 word _sup_tool
     let c na nn in
         c @ if c @ ret end
-        tools-dir 2dup mkdir_p drop na nn path_base path_join
+        tools-dir 2dup mkdir_p ignore na nn path_base path_join
         let pa pn in
             pa pn ".lock" str_cat drop 0x80241 420 syscall.open
             let fd in
@@ -395,9 +395,9 @@ word _sup_tool
                 fd 0 >= if fd syscall.close drop end
             end
             pa pn ".failed" str_cat file_read if
-                let ea en in "building tools/" na nn str_cat ".sl failed:\n" str_cat ea en str_cat fail-test end
-            else
                 2drop
+            else
+                let ea en in "building tools/" na nn str_cat ".sl failed:\n" str_cat ea en str_cat fail-test end
             end
             c pa pn str_copy drop !
         end
@@ -466,15 +466,15 @@ end
 [*, pid:Pid | deadline:int] -> [* | status:int]
 word _sup_wait
     let pid dl in
-        dl 0 == if pid 0 waitpid nip ret end
+        dl 0 == if pid 0 waitpid ignore nip ret end
         100000
         begin
-            pid WNOHANG waitpid
-            over pid == if nip nip ret end
-            over 0 < if 2drop drop -1 ret end
-            2drop
+            pid WNOHANG waitpid let done status err in
+                err if drop -1 ret end
+                done pid == if drop status ret end
+            end
             monotonic_ns dl >= if
-                drop pid 9 syscall.kill drop pid 0 waitpid ignore drop -1 ret
+                drop pid 9 syscall.kill drop pid 0 waitpid ignore 2drop -1 ret
             end
             dup sleep_ns 2 * 20000000 min
         again
@@ -487,14 +487,14 @@ end
 word __sup_capture
     "l2-stderr" drop 1 syscall.memfd_create
     open_pipe
-    let cmd err out_r out_w in
-        err 0 < out_r 0 < or if "cannot capture a command's output" fail-test end
+    let cmd err out_r out_w failed in
+        err 0 < failed or if "cannot capture a command's output" fail-test end
         cmd _cmd_deadline
         cmd -1 out_w err _cmd_fork3
         out_w syscall.close drop
-        dup 0 < if "cannot start a command" fail-test end
+        if "cannot start a command" fail-test end
         swap
-        let pid dl in pid out_r dl _cmd_read drop pid dl _sup_wait end
+        let pid dl in pid out_r dl _cmd_read ignore pid dl _sup_wait end
         out_r syscall.close drop
         let pid a n st in
             err 0 0 syscall.lseek drop
@@ -671,7 +671,7 @@ word golden-path "tools/l2tests/data/goldens/" 2swap str_cat ".json" str_cat roo
 # The file's JSON, or a new empty object when it cannot be read or parsed.
 [*, path:ptr | path_len:int] -> [* | node:ptr]
 word __sup_read_json
-    file_read if json_parse else 2drop 0 end
+    file_read if 2drop 0 else json_parse end
     dup 0 == if drop json_new_object end
 end
 
@@ -696,7 +696,7 @@ end
 [*, name:ptr, name_len:int, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word golden-record
     let nm nmn k kn a an in
-        "build/l2tests" root-path mkdir_p drop
+        "build/l2tests" root-path mkdir_p ignore
         "build/l2tests/goldens-" nm nmn str_cat ".lock" str_cat root-path drop
         0x80241 420 syscall.open
         let fd in
@@ -708,7 +708,7 @@ word golden-record
                     doc k kn a an json_new_str json_set drop
                     doc json-sort drop
                     4096 strbuf_new doc 1 json_emit_pretty 10 strbuf_append_char strbuf_str
-                    nm nmn golden-path 2swap file_write 0 < if "cannot write the goldens" fail-test end
+                    nm nmn golden-path 2swap file_write if "cannot write the goldens" fail-test end
                 end
             end
             fd 0 >= if fd syscall.close drop end

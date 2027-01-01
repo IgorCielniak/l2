@@ -49,8 +49,8 @@ end
 word point-lines
     let e en s sn in
         64 cells alloc dup 64 cells 255 memset
-        e en ".covmap" str_cat file_read not if "no .covmap" fail-test end lines
-        "l2cov.out" scratch-path file_read not if "no l2cov.out" fail-test end
+        e en ".covmap" str_cat file_read if "no .covmap" fail-test end lines
+        "l2cov.out" scratch-path file_read if "no l2cov.out" fail-test end
         let seen sl c cn in
             sl strlist_len for i in
                 sl i strlist_get 9 split_char
@@ -110,7 +110,7 @@ end
             # the same lines for other programs
             l2cov-cmd exe exen cmd_arg "--lcov" cmd_arg "c.info" cmd_arg scratch cmd_cwd 60000 cmd_timeout run
             code 0 assert= out "6/7 lines (85.7%)" assert-contains
-            "c.info" scratch-path file_read not if "no c.info" fail-test end
+            "c.info" scratch-path file_read if "no c.info" fail-test end
             "SF:" src srcn str_cat "\nDA:4,1\nDA:5,1\nDA:6,1\nDA:7,0\nDA:8,1\nDA:11,1\nDA:12,1\nLF:7\nLH:6\nend_of_record\n" str_cat assert-str=
             l2cov-cmd exe exen cmd_arg "--lcov" cmd_arg "no/such/c.info" cmd_arg scratch cmd_cwd 60000 cmd_timeout run
             code 1 assert= err "cannot write no/such/c.info" assert-contains
@@ -151,7 +151,7 @@ test "an exit by syscall, and l2 cov"
         out "the program exited with 3" assert-contains
         out "2/3 lines" assert-contains
         out "not run 5: \"after\" puts" assert-contains
-        "e.info" scratch-path file_read not if "no e.info" fail-test end "DA:5,0\nLF:3\nLH:2\n" assert-contains
+        "e.info" scratch-path file_read if "no e.info" fail-test end "DA:5,0\nLF:3\nLH:2\n" assert-contains
     end
 end
 

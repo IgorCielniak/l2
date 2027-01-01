@@ -246,8 +246,8 @@ end
 word search-file
     let p pn in
         p pn file_read
-        let t tn ok in
-            ok not if t tn str_free p pn "cannot read %s" sprintf say-error ret end
+        let t tn err in
+            err if t tn str_free p pn "cannot read %s" sprintf say-error ret end
             # (binary, or without the pattern's words)
             g_rule @ t tn lrw_may? not if t tn str_free ret end
             g_rule @ t tn o_in @ o_in_n @ lrw_scan
@@ -283,8 +283,8 @@ word check-in
     let files in
         files strlist_len for i in
             files i strlist_get file_read
-            let t tn ok in
-                ok and-if t tn o_in @ o_in_n @ lrw_defines? end
+            let t tn err in
+                err 0 == and-if t tn o_in @ o_in_n @ lrw_defines? end
                 t tn str_free
                 if ret end
             end
@@ -412,7 +412,7 @@ word check-rule
             "TMPDIR" getenv not if 2drop "/tmp" end "l2rewrite-" path_join getpid as int int>str str_cat ".sl" str_cat
             let p pn in
                 p pn a an b bn "import stdlib.sl\nword before %s\nend\nword after %s\nend\nword main end\n" sprintf
-                file_write 0 < if ret end
+                file_write if ret end
                 p pn effects-of
                 let sl in
                     p pn unlink ignore
@@ -473,7 +473,7 @@ word check-shown
             c.effects@ 0 == if continue end
             getpid ".l2rewrite-%d.sl" sprintf let name:str in c.path@ c.pathn@ path_dir name path_join name str_free end
             let p pn in
-                p pn c.new@ c.newn@ file_write 0 < if
+                p pn c.new@ c.newn@ file_write if
                     "cannot write " p pn str_cat let what:str in what say-error what str_free end continue
                 end
                 c p pn check-changed drop
@@ -496,7 +496,7 @@ word write-changes
         g_changes @ da_len for i in
             g_changes @ i da_get
             let c:Change in
-                c.path@ c.pathn@ c.new@ c.newn@ file_write_atomic 0 < if
+                c.path@ c.pathn@ c.new@ c.newn@ file_write_atomic if
                     "cannot write " c.path@ c.pathn@ str_cat let what:str in what say-error what str_free end 0 c.places!
                 end
             end

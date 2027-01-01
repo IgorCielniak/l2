@@ -30,7 +30,7 @@ end
 
 # A new map of the same keys and values (the values not copied).
 [* | sm:ptr] -> [* | copy:ptr]
-word smap-clone 64 smap_new swap q( smap_set ) smap_each end
+word smap-clone 64 smap_new swap as Map(str any) foreach smap_set end end
 
 # Whether the keymap's key (keys-enc's) does what it did at start.
 [*, keymap:int, key:ptr | key_len:int] -> [* | bool]
@@ -307,24 +307,15 @@ word help-other-text
     end
 end
 
-# smap_each's word for the keys or commands a listing did not show: the
-# key added to sl unless seen has it.
-[*, sl:a, seen:ptr, key:ptr, key_len:int | value:any] -> [*, sl:a | seen:ptr]
-word help-unseen
-    drop
-    let sl seen a n in
-        seen a n smap_contains? not if sl a n strlist_push sl! end
-        sl seen
-    end
-end
-
 # The keys (OW_MAP, of the keymap) or the commands (OW_CMD) of the map
 # that the listing did not show (seen has those), in order, under a heading
 # (but a script's mode's): a script's, or ones without a description.
 [*, sb:ptr, kind:int, keymap:int, map:ptr | seen:ptr] -> [* | sb:ptr]
 word help-others
     let sb k km sm seen in
-        strlist_new seen sm q( help-unseen ) smap_each drop
+        strlist_new sm as Map(str any) foreach let name:str what in
+            seen name smap_contains? not if name strlist_push end
+        end end
         strlist_new
         let keys rows in
             # (each one's row: what it shows, a tab, the key)
@@ -647,7 +638,7 @@ end
 # The keys of the scripts' modes, under a heading each.
 [* | sb:ptr] -> [* | sb:ptr]
 word help-umodes
-    strlist_new g_umodes @ q( help-umode-name ) smap_each strlist_sort
+    strlist_new g_umodes @ as Map(str any) foreach drop strlist_push end strlist_sort
     let sb names in
         names strlist_len for j in
             j names swap strlist_get
@@ -665,10 +656,6 @@ word help-umodes
         sb
     end
 end
-
-# smap_each's word for help-umodes: the mode's name added to sl.
-[*, sl:List(str), name:ptr, name_len:int | keymap:any] -> [* | sl:List(str)]
-word help-umode-name drop strlist_push end
 
 # The normal topic's text: normal mode's keys, from its keymap.
 [* | sb:ptr] -> [* | sb:ptr]
@@ -1175,8 +1162,8 @@ script's mode's name):
     \"greet hello welcome\" help-same     # the help's search: the same thing
 
 The session has the compile-time words of short_circuit.sl, quot.sl,
-except.sl, arr.sl and gvars.sl (and-if and or-if, q( and curry, try, range,
-global); the runtime words
+except.sl, foreach.sl, during.sl and gvars.sl (and-if and or-if, q( and curry,
+try, range, during, global); the runtime words
 are the editor's, so a script shares its heap and its try.  An import in
 a script would make copies of a library, with state of their own.
 
@@ -1196,7 +1183,7 @@ scripts (lev's source lists them, tools/lev/script.sl).
 " strbuf_append
     "tools/lev/script.sl" root-file
     let pa pn in
-        pa pn file_read
+        pa pn file_read 0 ==
         if
             let ta tn in ta tn api-words ta tn str_free end
         else

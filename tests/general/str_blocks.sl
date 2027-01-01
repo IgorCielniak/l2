@@ -305,8 +305,8 @@ end
 
 word main
     AREA 3 * alloc
-    dup AREA munmap drop
-    dup AREA 2 * + AREA munmap drop
+    dup AREA munmap ignore
+    dup AREA 2 * + AREA munmap ignore
     AREA + area!
     4321 seed!
     "@AZ[`az{\x00\x7f\x80\xc1\xe1 M" drop LETTERS!
@@ -325,6 +325,6 @@ word main
     # the digits of uint>str stay while int>str makes others
     12345 uint>str -678 int>str puts puts
     bad @ 0 == if "ok" puts end
-    area @ AREA munmap drop
+    area @ AREA munmap ignore
     0
 end

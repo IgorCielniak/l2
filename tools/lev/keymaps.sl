@@ -279,7 +279,7 @@ end
 # a new string.
 [*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word owner-key
-    2dup realpath 0 == if 2swap 2drop ret end
+    2dup realpath not if 2swap 2drop ret end
     2drop str_copy
 end
 
@@ -506,7 +506,7 @@ word map-wait-end g_map_timer @ if g_map_timer @ ev_cancel 0 g_map_timer! end en
 word map-wait
     g_headless @ if ret end
     map-wait-end
-    g_map_timer g_loop @ 1000 0 q( drop 0 g_map_timer! map-timeout draw g_scr @ tui_render ) ev_timer !
+    g_map_timer g_loop @ 1000 0 q( drop 0 g_map_timer! map-timeout draw g_scr @ tui_render ) ev_timer ignore !
 end
 
 # No key came after keys held for a map: they are typed as they are.

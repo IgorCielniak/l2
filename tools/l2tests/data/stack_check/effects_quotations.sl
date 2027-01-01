@@ -23,7 +23,7 @@ word moved-wrong q( drop drop drop ) 5 swap qcall end
 [* | a:int] -> [* | b:any]
 word moved-ok q( + 2 ) 5 swap qcall drop end
 
-# (qfree takes it: not known after)
+# (qfree took a copy of it: what it leaves is known still)
 [* | a:any] -> [* | b:any]
 word unknown q( 1 2 ) dup qfree qcall end
 

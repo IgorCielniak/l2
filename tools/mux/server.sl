@@ -45,6 +45,7 @@ import time.sl
 import termios.sl
 import process.sl
 import evloop.sl
+import except.sl
 import fault.sl
 import model.sl
 import draw.sl
@@ -80,7 +81,7 @@ word mux_socket_dir
             end
         end let dir:str in
             # (mkdir does not follow a link that someone else put there, and lstat tells)
-            dir 448 mkdir_mode drop
+            dir 448 mkdir_mode ignore
             144 halloc let st in
                 dir "\0" str_cat drop let z in
                     z st syscall.lstat z hfree
@@ -407,7 +408,7 @@ word __accept
             MuxLink.size halloc dup MuxLink.size memzero as MuxLink let l:MuxLink in
                 sv l.sv! fd as Fd l.fd! -1 as Fd l.tty!
                 256 strbuf_new l.in! 256 strbuf_new l.out!
-                sv.m@ Mux.loop@ fd as Fd EPOLLIN q( l | l as MuxLink __link_event ) ev_on_fd l.watch!
+                sv.m@ Mux.loop@ fd as Fd EPOLLIN q( l | l as MuxLink __link_event ) ev_on_fd ignore l.watch!
                 sv.links@ l da_push sv.links!
             end
         end
@@ -417,7 +418,7 @@ end
 [* | sv:MuxServer] -> [*]
 word __sv_listens
     let sv:MuxServer in
-        sv.m@ Mux.loop@ sv.listen@ EPOLLIN q( sv | drop sv as MuxServer __accept ) ev_on_fd sv.watch!
+        sv.m@ Mux.loop@ sv.listen@ EPOLLIN q( sv | drop sv as MuxServer __accept ) ev_on_fd ignore sv.watch!
         sv.path@ __node sv.node!
     end
 end
@@ -436,8 +437,8 @@ end
 word __again
     let sv:MuxServer in
         sv.path@ __node sv.node@ == if ret end
-        sv.path@ mux_listen let fd in
-            fd 0 < if ret end
+        sv.path@ mux_listen let fd err in
+            err if ret end
             sv.watch@ ev_cancel sv.listen@ close ignore
             fd sv.listen! sv __sv_listens
         end
@@ -445,7 +446,7 @@ word __again
 end
 
 # A socket there that only its user can use, in place of an old one.
-[* | path:str] -> [* | fd:Fd|Errno]
+[* | path:str] -> [*, fd:Fd | err:Err]
 word mux_listen
     let path:str in
         path unlink ignore
@@ -510,7 +511,7 @@ end
 [*, path:str, listen:Fd, config:str | needed:bool] -> [*]
 word mux_serve
     let path:str fd config:str needed in
-        ev_new let loop in
+        ev_new ?fail "no event loop" let loop in
             loop mux_new let m:Mux in
                 m mux_commands
                 m Mux.socket.addr path mux_reset_str
@@ -522,9 +523,9 @@ word mux_serve
                     sv __sv_listens
                     # (blocked, not ignored: the programs in the panes start with a clean mask)
                     # (HUP INT QUIT PIPE TSTP TTIN TTOU)
-                    1 2 3 13 20 21 22 7 for let sig in loop sig q( drop ) ev_signal drop end end
-                    loop SIGTERM q( m | drop m 1 Mux.stop! ) ev_signal drop
-                    loop SIGUSR1 q( sv | drop sv as MuxServer __again ) ev_signal drop
+                    1 2 3 13 20 21 22 7 for let sig in loop sig q( drop ) ev_signal ignore drop end end
+                    loop SIGTERM q( m | drop m 1 Mux.stop! ) ev_signal ignore drop
+                    loop SIGUSR1 q( sv | drop sv as MuxServer __again ) ev_signal ignore drop
                     # (somebody who is connected and says nothing, or does not read
                     # what he is told, does not keep a server that has nothing to do)
                     monotonic_ns 0 let started since in
@@ -543,7 +544,7 @@ word mux_serve
                                     m.now@ since - m.stop@ if __GOING_NS else __IDLE_NS end > if break end
                                     wait 0 < if 500 else wait 500 min end wait!
                                 else 0 since! end
-                                loop wait ev_run_once drop
+                                loop wait ev_run_once ignore drop
                             end
                         again
                     end
@@ -572,7 +573,7 @@ word __mux_crashed
     let sig in
         "the server ended by signal " ewrite_buf sig int>str ewrite_buf
         fault_stack let s:str in s.len if " (no room on the " ewrite_buf s ewrite_buf ")" ewrite_buf end end "" eputs
-        sig signal_default drop sig raise drop
+        sig signal_default ignore sig raise ignore
     end
 end
 callback void __mux_crashed(int sig)
@@ -583,11 +584,11 @@ callback void __mux_crashed(int sig)
 word __become_server
     let path:str fd config:str needed in
         syscall.setsid drop
-        "/dev/null" O_RDWR 0 open_file let null in
+        "/dev/null" O_RDWR 0 open_file if drop -1 as Fd end let null in
             null 0 syscall.dup2 drop null 1 syscall.dup2 drop
         end
         path ".log" str_cat let log:str in
-            log O_WRONLY O_CREAT bor O_TRUNC bor 384 open_file let to in to 0 >= if to else 1 end 2 syscall.dup2 drop end
+            log O_WRONLY O_CREAT bor O_TRUNC bor 384 open_file if drop 1 as Fd end 2 syscall.dup2 drop
             log str_free
         end
         fd 3 syscall.dup2 drop
@@ -607,32 +608,32 @@ end
 # A connection to the server there, which is started when there is none and it
 # is asked for.  Two that start one at once: the lock lets the first do it,
 # the second then finds it.
-[*, path:str, start:bool, config:str | needed:bool] -> [* | fd:Fd|Errno]
+[*, path:str, start:bool, config:str | needed:bool] -> [*, fd:Fd | err:Err]
 word mux_connect
     let path:str start config:str needed in
-        path unix_connect let fd in
-            fd 0 >= start not or if fd ret end
-            fd ENOENT neg == fd ECONNREFUSED neg == or not if fd ret end
+        path unix_connect let fd err in
+            err 0 == start not or if fd err ret end
+            err ENOENT neg == err ECONNREFUSED neg == or not if fd err ret end
         end
         path ".lock" str_cat let lock:str in
             lock O_RDWR O_CREAT bor O_CLOEXEC bor 384 open_file lock str_free
-        end let held in
-            held 0 < if held ret end
+        end let held failed in
+            failed if held failed ret end
             while held 2 syscall.flock EINTR neg == do end
-            path unix_connect let fd in
-                fd ENOENT neg == fd ECONNREFUSED neg == or if
-                    path mux_listen let sock in
-                        sock 0 < if held as Fd close ignore sock ret end
-                        fork let pid in
-                            pid 0 == if path sock config needed __become_server 0 exit end
+            path unix_connect let fd err in
+                err ENOENT neg == err ECONNREFUSED neg == or if
+                    path mux_listen let sock no in
+                        no if held close ignore sock no ret end
+                        fork let pid no in
+                            no 0 == pid 0 == and if path sock config needed __become_server 0 exit end
                             sock close ignore
-                            pid 0 < if held as Fd close ignore pid as Fd ret end
+                            no if held close ignore no fail-ret end
                         end
                     end
-                    path unix_connect fd!
+                    path unix_connect err! fd!
                 end
-                held as Fd close ignore
-                fd
+                held close ignore
+                fd err
             end
         end
     end
@@ -698,7 +699,7 @@ word __self_frame
                 1 me.attached!
                 # signals are for the server from now on
                 __SIGWINCH MuxSays.resize SIGCONT MuxSays.wake SIGTERM MuxSays.leave SIGINT MuxSays.leave 4 for
-                    let sig say in me.loop@ sig q( me say | drop me as MuxSelf say as MuxSays __self_say ) ev_signal drop end
+                    let sig say in me.loop@ sig q( me say | drop me as MuxSelf say as MuxSays __self_say ) ev_signal ignore drop end
                 end
                 # (it may have changed while nobody listened)
                 me MuxSays.resize __self_say
@@ -755,7 +756,7 @@ end
 word mux_ask_server
     let sock words in
         MuxSelf.size halloc dup MuxSelf.size memzero as MuxSelf let me:MuxSelf in
-            sock me.sock! ev_new me.loop! 256 strbuf_new me.in! -1 me.code!
+            sock me.sock! ev_new ?fail "no event loop" me.loop! 256 strbuf_new me.in! -1 me.code!
             0 21505 me MuxSelf.was.addr syscall.ioctl let tty in
                 words __run_text let text in
                     text strbuf_len 8 + strbuf_new MuxSays.run text strbuf_str mux_append_frame text strbuf_free
@@ -766,8 +767,8 @@ word mux_ask_server
                     frame strbuf_free
                 end
             end
-            me.loop@ sock EPOLLIN q( me | drop me as MuxSelf __self_read ) ev_on_fd drop
-            while me.code@ 0 < do me.loop@ -1 ev_run_once drop end
+            me.loop@ sock EPOLLIN q( me | drop me as MuxSelf __self_read ) ev_on_fd ignore drop
+            while me.code@ 0 < do me.loop@ -1 ev_run_once ignore drop end
             me.code@
             me.loop@ ev_free me.in@ strbuf_free me hfree
         end

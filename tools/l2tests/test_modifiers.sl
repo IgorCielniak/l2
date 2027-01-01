@@ -181,7 +181,7 @@ test "a suffix modifier needs a definition in its own file"
     "bad" "import stdlib.sl\nimmediate\nword main 0 end\n" "-o bad" build
     code 1 assert=
     err "error[definition-modifier-invalid]: 'immediate' must follow a definition in this file" assert-contains
-    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read drop write-scratch 2drop
+    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read ignore write-scratch 2drop
     "bad" "import stdlib.sl\nimport modifier_forms.sl\ncompile-time _mbi-defs\nnoreturn\nword main 0 end\n" "-o bad" build
     code 1 assert=
     err "error[definition-modifier-invalid]: 'noreturn' must follow a definition in this file" assert-contains
@@ -250,7 +250,7 @@ test "a suffix modifier a macro of another file emits"
 end
 
 test "the comment of a definition is not the next one's, on a modifier's line too"
-    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read drop write-scratch 2drop
+    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read ignore write-scratch 2drop
     "c" "import stdlib.sl\nimport modifier_forms.sl\ncompile-time _mbi-defs\n\n[*, r:int | i:int] -> [* | p:int]\ninline word aa 8 * + end\ninline word bb 1808 + end\n\n# (the modifier on a line of its own)\n[*, r:int | i:int] -> [* | p:int]\ninline\nword cc drop end\n\nword main 1 2 aa bb 1 cc drop 0 end\n" "-o c" build
     code 0 assert=
     err "stack effect" assert-not-contains
@@ -286,7 +286,7 @@ word main seven puti 0 end
 end
 
 test "a new body given at the input's end, with the modifiers of modifier_forms.sl"
-    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read drop write-scratch 2drop
+    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read ignore write-scratch 2drop
     # (its text starts with the word's priority, which waited for one more
     # definition)
     "a" "import modifier_forms.sl
@@ -336,7 +336,7 @@ word main 7 sq puti five puti cr five drop 0 end
         code 0 assert=
         err "the result of 'five' is dropped" assert-contains
         "p" exe out "495\n" assert-str=
-        "p" scratch-path file_read drop "kept text" assert-contains
+        "p" scratch-path file_read ignore "kept text" assert-contains
     end
 end
 

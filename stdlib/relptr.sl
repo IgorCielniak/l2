@@ -19,12 +19,12 @@
 #   1 30 shl rel_new let b in                   # a block of up to 1 GiB
 #       b Node.new_in let root in               # a zeroed Node in it
 #           root b "ann" rel_str Node.name!     # a copy of the string in it
-#           b root 1 "names.db" Node.save drop  # 0, or an error's number
+#           b root 1 "names.db" Node.save ignore  # an error, if it fails
 #       end
 #       b rel_free
 #   end
-#   "names.db" 1 Node.open let m in             # 1: the program's version of it
-#       m 0 < if m rel_error eputs else m Node.root Node.name@ puts m rel_close end
+#   "names.db" 1 Node.open let m err in         # 1: the program's version of it
+#       err if err rel_error eputs else m Node.root Node.name@ puts m rel_close end
 #   end
 #
 # In a `relative struct` a field's type is one `struct` takes, or
@@ -46,11 +46,11 @@
 #
 #   S.new_in   [* | b:any] -> [* | s:any]                 a zeroed S in the block b
 #   S.array_in [*, b:any | n:int] -> [* | s:any]              n of them, one after the other
-#   S.save     [*, b:any, root:any, version:any | path:any] -> [* | err:any]    0 or an error
+#   S.save     [*, b:any, root:any, version:any | path:any] -> [* | err:Err]
 #   S.seal     [*, b:any, root:any | version:any] -> [*, addr:ptr | len:int]    the file's bytes
-#   S.open     [*, path:any | version:any] -> [* | m:any]     the file mapped, or an error
+#   S.open     [*, path:any | version:any] -> [*, m:any | err:Err]     the file mapped
 #   S.open_checked  the same, with the checksum and every pointer checked
-#   S.at       [*, addr:ptr, len:int | version:any] -> [* | m:any]  a file's bytes in memory
+#   S.at       [*, addr:ptr, len:int | version:any] -> [*, m:any | err:Err]  a file's bytes in memory
 #   S.root     [* | m:any] -> [* | s:any]                 the struct saved as root
 #   S.verify   [* | m:any] -> [* | bool]              every pointer stays inside
 #   S.layout   [*] -> [* | hash:any]                  a hash of all fields' places
@@ -239,52 +239,50 @@ word _rel_seal
     end
 end
 
-# The bytes of a file, looked at: their address, or what is wrong.
-[*, addr:ptr, len:int, version:int, layout:int | size:int] -> [* | m:int]
+# The bytes of a file, looked at: their address, and what is wrong with them.
+[*, addr:ptr, len:int, version:int, layout:int | size:int] -> [*, m:RelFile | err:Err]
 word _rel_at
     let b len version layout size in
-        len __REL_HEAD < if REL_SHORT ret end
-        b @ __REL_MAGIC != if REL_MAGIC ret end
-        b 8 + @ 1 != if REL_FORMAT ret end
-        b 32 + @ len != if REL_SHORT ret end
-        b 16 + @ version != if REL_VERSION ret end
-        b 24 + @ layout != if REL_LAYOUT ret end
+        len __REL_HEAD < if REL_SHORT fail-ret end
+        b @ __REL_MAGIC != if REL_MAGIC fail-ret end
+        b 8 + @ 1 != if REL_FORMAT fail-ret end
+        b 32 + @ len != if REL_SHORT fail-ret end
+        b 16 + @ version != if REL_VERSION fail-ret end
+        b 24 + @ layout != if REL_LAYOUT fail-ret end
         b 40 + @ let root in
             root if
-                len __REL_HEAD - size < if REL_POINTER ret end
-                root __REL_HEAD - len __REL_HEAD - size - u> if REL_POINTER ret end
+                len __REL_HEAD - size < if REL_POINTER fail-ret end
+                root __REL_HEAD - len __REL_HEAD - size - u> if REL_POINTER fail-ret end
             end
         end
-        b as int
+        b as RelFile 0
     end
 end
 
-[*, path:str, version:int, layout:int | size:int] -> [* | m:int]
+[*, path:str, version:int, layout:int | size:int] -> [*, m:RelFile | err:Err]
 word _rel_open
     let path:str version layout size in
         # (O_CLOEXEC)
-        path 0x80000 0 open_file let fd in
-            fd 0 < if fd as int ret end
-            fd 0 2 syscall.lseek let len in
-                len 0 < if len
-                elif len 0 == if REL_SHORT
-                else 0 len PROT_READ MAP_PRIVATE fd 0 mmap as int end
-                fd syscall.close drop
+        path 0x80000 0 open_file ?ret let fd in
+            defer fd close ignore end
+            # (a directory's length is some number, or an error that says nothing of a directory)
+            path is_dir? if EISDIR fail-ret end
+            fd 0 2 seek ?ret let len in
+                len 0 == if REL_SHORT fail-ret end
+                0 len PROT_READ MAP_PRIVATE fd 0 mmap checked ?ret
                 let m in
-                    # (a directory's length is some number)
-                    m 0 < if path is_dir? if -21 else m end ret end
-                    m as ptr len version layout size _rel_at
-                    dup 0 < if m as ptr len munmap drop end
+                    m len version layout size _rel_at
+                    dup if m len munmap ignore end
                 end
             end
         end
     end
 end
 
-# Gives back a file S.open mapped (nothing for an error's number).
+# Gives back a file S.open mapped (nothing for 0).
 [* | m:RelFile] -> [*]
 word rel_close
-    dup 0 > if as ptr dup 32 + @ munmap end drop
+    dup if as ptr dup 32 + @ munmap end drop
 end
 
 # The checksum is that of the bytes: the file is as it was saved.
@@ -292,7 +290,7 @@ end
 word rel_sum_ok? as ptr dup 48 + @ swap __rel_sum == end
 
 # What the error of S.open, S.save or S.at is, in words.
-[* | err:any] -> [*, addr:ptr | len:int]
+[* | err:Err] -> [*, addr:ptr | len:int]
 word rel_error
     dup match
         [REL_SHORT] => drop "the file is shorter or longer than it says"
@@ -468,12 +466,12 @@ word _rel_verify
 end
 
 # The opened file, or what is wrong in it.
-[*, m:RelFile, size:int | visit:ptr] -> [* | m:RelFile]
+[*, m:RelFile, err:Err, size:int | visit:ptr] -> [*, m:RelFile | err:Err]
 word _rel_open_checked
-    let m size visit in
-        m 0 < if m ret end
-        m rel_sum_ok? if m size visit _rel_verify if m ret end REL_POINTER else REL_SUM end as RelFile
-        m rel_close
+    let m err size visit in
+        err ?ret
+        m rel_sum_ok? if m size visit _rel_verify if m 0 ret end REL_POINTER else REL_SUM end
+        m rel_close fail-ret
     end
 end
 
@@ -849,14 +847,14 @@ word _rel-words
                     "[*, b:RelBlock, root:$1 | version:int] -> [*, addr:ptr | len:int]" names __rp-fill
                     "The block as the bytes of a file, in place: root is what S.root gives." __rp-own
                     out S ".save" string-append "let _b _r _v _p:str in _p _b _r _v $1.seal file_write_atomic end" names __rp-fill
-                    "[*, b:RelBlock, root:$1, version:int | path:str] -> [* | err:int]" names __rp-fill
-                    "Writes the block to a file, whole or not at all: 0, or a negative errno." __rp-own
-                    out S ".at" string-append "$1.layout $1.size _rel_at as RelFile" names __rp-fill
-                    "[*, addr:ptr, len:int | version:int] -> [* | m:RelFile]" "A file's bytes in memory, looked at as by S.open: addr, or what is wrong (rel_error)." __rp-own
-                    out S ".open" string-append "$1.layout $1.size _rel_open as RelFile" names __rp-fill
-                    "[*, path:str | version:int] -> [* | m:RelFile]" "The file mapped, to read only, when its head says that it is of this version and these structs; else what is wrong, below 0 (rel_error)." __rp-own
+                    "[*, b:RelBlock, root:$1, version:int | path:str] -> [* | err:Err]" names __rp-fill
+                    "Writes the block to a file, whole or not at all." __rp-own
+                    out S ".at" string-append "$1.layout $1.size _rel_at" names __rp-fill
+                    "[*, addr:ptr, len:int | version:int] -> [*, m:RelFile | err:Err]" "A file's bytes in memory, looked at as by S.open." __rp-own
+                    out S ".open" string-append "$1.layout $1.size _rel_open" names __rp-fill
+                    "[*, path:str | version:int] -> [*, m:RelFile | err:Err]" "The file mapped, to read only, when its head says that it is of this version and these structs; rel_error says what an error means." __rp-own
                     out S ".open_checked" string-append "$1.open $1.size &$1.__visit _rel_open_checked" names __rp-fill
-                    "[*, path:str | version:int] -> [* | m:RelFile]" "As S.open, with the checksum and every pointer checked." __rp-own
+                    "[*, path:str | version:int] -> [*, m:RelFile | err:Err]" "As S.open, with the checksum and every pointer checked." __rp-own
                     out S ".verify" string-append "$1.size &$1.__visit _rel_verify" names __rp-fill
                     "[* | m:RelFile] -> [* | bool]" "Every pointer that can be reached from the root stays inside the file." __rp-own
                     out S ".root" string-append "as ptr dup 40 + @ dup if + else nip end" names __rp-fill

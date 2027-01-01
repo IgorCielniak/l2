@@ -64,7 +64,7 @@ word __tui_ev_input
         end
         te __tui_ev_keys
         _tui_incomplete? te 32 + @ 0 == and if
-            te 32 + te @ 30 0 te &__tui_ev_flush quot curry ev_timer !
+            te 32 + te @ 30 0 te &__tui_ev_flush quot curry ev_timer ignore !
         end
     end
 end
@@ -81,8 +81,8 @@ word tui_ev_attach
         te loop !
         te 8 + q !
         te 32 + 0 !
-        te 16 + loop 0 EPOLLIN te &__tui_ev_input quot curry ev_on_fd !
-        te 24 + loop 28 te &__tui_ev_winch quot curry ev_signal !
+        te 16 + loop 0 EPOLLIN te &__tui_ev_input quot curry ev_on_fd ignore !
+        te 24 + loop 28 te &__tui_ev_winch quot curry ev_signal ignore !
         te
     end
 end
@@ -92,7 +92,7 @@ end
 word tui_ev_detach
     let te in
         te 16 + @ if te 16 + @ ev_cancel end
-        te 24 + @ ev_cancel
+        te 24 + @ if te 24 + @ ev_cancel end
         te 32 + @ if te 32 + @ ev_cancel end
         te 8 + @ qfree
         te hfree

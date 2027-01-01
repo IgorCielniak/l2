@@ -91,12 +91,13 @@ word loop
     end
   end
 end
-word negs let n in defer \"negs\" puts end n 0 < if n ret end n 1 - negs ?ret end end
+[* | n:int] -> [* | err:Err]
+word negs let n in defer \"negs\" puts end n 0 < if n as Err ret end n 1 - negs ?ret 0 as Err end end
 word main
   \"hello\" 1 2 9 f puti cr
   \"hello\" 1 2 3 f puti cr
   try loop catch puti cr end
-  1 negs puti cr
+  1 negs as int puti cr
   1 2 let a b in
     7 let a in a a + a! a puti cr end
     a b + b! b puti cr
@@ -191,7 +192,7 @@ end
 test "the reference's defer that says when it runs"
     "awk '/^This .defer. says when it runs/ { on = 1 } /^```/ { if (f != \"\") f = \"\"; else if (on && $0 == \"```l2\") f = \"p.sl\"; else if (on && $0 == \"```output\") { f = \"want\"; last = 1 } if (f == \"\" && last) exit; next } f != \"\" { print > f }' \"$ROOT/docs/reference/locals.md\"" sh-tree
     "p.sl --no-cache -o p" comp ok
-    "want" scratch-path file_read drop "p" exe-out 2swap assert-str=
+    "want" scratch-path file_read ignore "p" exe-out 2swap assert-str=
 end
 
 test "a defer in control.sl's loops"

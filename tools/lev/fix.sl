@@ -311,7 +311,7 @@ word fix-write-all
     g_headless @ if g_fix_srv @ lsp-sync fix-ask ret end
     FXW_DIAGS g_fix_wait!
     g_fix_timer @ if g_fix_timer @ ev_cancel end
-    g_loop @ 5000 0 q( drop 0 g_fix_timer! g_fix_wait @ FXW_DIAGS == if fix-end draw g_scr @ tui_render end ) ev_timer g_fix_timer!
+    g_loop @ 5000 0 q( drop 0 g_fix_timer! g_fix_wait @ FXW_DIAGS == if fix-end draw g_scr @ tui_render end ) ev_timer ignore g_fix_timer!
 end
 
 # Whether its edit has to be asked for.
@@ -533,7 +533,7 @@ end
 word fix-look-soon
     g_headless @ if ret end
     g_fxl_timer @ fix-look? not or if ret end
-    g_loop @ 200 0 q( drop 0 g_fxl_timer! fix-look ) ev_timer g_fxl_timer!
+    g_loop @ 200 0 q( drop 0 g_fxl_timer! fix-look ) ev_timer ignore g_fxl_timer!
 end
 
 # What stands after the message on the cursor's line: "g. fixes it" when

@@ -150,7 +150,7 @@ test "a command, and what it is given"
     "in" "12345" write-scratch 2drop
     "--crash --stdin in -o small.sl -- arg" reduce
     code 0 assert= out "" assert-str= err "SIGSEGV" assert-contains
-    "small.sl" scratch-path file_read assert-true "main" assert-contains
+    "small.sl" scratch-path file_read 0 assert= "main" assert-contains
 end
 
 @timeout 300000
@@ -183,7 +183,7 @@ test "a cut program changes no file and reaches no other process"
     "import fs.sl\nimport process.sl\nword main
     # (in its folder it may, but only it sees that; elsewhere it may not)
     \"precious\" unlink 0 ==
-    \"new\" \"x\" file_write 0 > and
+    \"new\" \"x\" file_write 0 == and
     \"../outside-reduce\" \"x\" file_write 0 < and
     %d 0 kill -3 == and
     getpid 100 < and
@@ -192,7 +192,7 @@ end
 " getpid -rot sprintf program
     "-- '" "selfhost/l2s" root-path str_cat " p.sl -o /tmp/zz-reduce --no-cache >/dev/null 2>&1; [ \"$(/tmp/zz-reduce)\" = 3 ]'" str_cat reduce
     code 0 assert=
-    "precious" scratch-path file_read assert-true "keep" assert-str=
+    "precious" scratch-path file_read 0 assert= "keep" assert-str=
     "new" scratch-path exists? 0 assert=
     "../outside-reduce" scratch-path exists? 0 assert=
     "/tmp/zz-reduce" exists? 0 assert=

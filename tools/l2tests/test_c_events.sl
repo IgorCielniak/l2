@@ -157,7 +157,7 @@ test-each "the events of compile-time calls keep no memory"
         err "" assert-str=
         code 0 assert=
         "e.jsonl" read-scratch lines strlist_len on 0 == if 120000 assert>= else 200 assert< end
-        "e.jsonl" scratch-path unlink drop
+        "e.jsonl" scratch-path unlink ignore
     end
 end
 

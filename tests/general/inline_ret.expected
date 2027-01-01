@@ -1,8 +1,10 @@
 2,jjjjjBA12,3,jjjjjBA22,511u
 4,jjjjjBA32,7,jjjjjBA42,533u
-101 4 -5 34 34 3 
+101 4 -5 34 34 42 3 
 1000 103 7
 010
+D69 D70 D70 D70 D70 
+D0,-1 D-1,0 D-1,0 D-2,0 D-3,0 
 60 51
 no throw 6 3
 threw yes 14 7

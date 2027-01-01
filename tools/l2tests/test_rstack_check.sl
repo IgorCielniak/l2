@@ -82,9 +82,9 @@ word old-toint 1 >r 2 >r r> drop r> drop rdrop rdrop end
 word branchy 1 if 5 >r end end
 # balanced: early returns, loops moving a varying number of cells (nrot)
 word fine 5 >r 3 for 1 if rdrop ret end end rdrop end
-# a ret or ?ret in loops drops their counters, in compile-time code too
+# a ret or an error's in loops drops their counters, in compile-time code too
 word loops 2 for 3 for i in i 2 == if 9 ret end end end 0 end
-word ct-loops 2 for 3 for 1 if 9 ret end -1 ?ret drop end end 0 end compile-only
+word ct-loops 2 for 3 for 1 if 9 ret end -1 as Err ?ret end end 0 end compile-only
 word calls-old-toint old-toint end
 word main 0 end
 " write-scratch rstack-warnings show

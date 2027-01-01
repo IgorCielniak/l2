@@ -29,7 +29,7 @@ word producer
 end
 word main
     4 chan_new line!
-    &producer 0 thread_spawn
+    &producer 0 thread_spawn ignore
     let t in
         begin
             line @ chan_get not if drop break end
@@ -64,7 +64,7 @@ word main
     mutex_new lock!
     64 alloc
     let ts in
-        8 for i in ts i 8 * + &adder i 1 + thread_spawn ! end
+        8 for i in ts i 8 * + &adder i 1 + thread_spawn ignore ! end
         0 8 for i in ts i 8 * + @ thread_join + end puti cr
     end
     safe @ puti cr
@@ -110,10 +110,10 @@ word eater
 end
 word main
     3 chan_new line! mutex_new lock! 2 sem_new sem!
-    &eater 0 thread_spawn
+    &eater 0 thread_spawn ignore
     64 alloc
     let e ts in
-        6 for i in ts i 8 * + &work i 1 + thread_spawn ! end
+        6 for i in ts i 8 * + &work i 1 + thread_spawn ignore ! end
         0 6 for i in ts i 8 * + @ thread_join + end puti cr
         line @ chan_close e thread_join puti cr
     end
@@ -266,7 +266,7 @@ end
 word main
     16 alloc dup ends! syscall.pipe drop
     16 alloc buf!
-    &reader 0 thread_spawn 8 alloc
+    &reader 0 thread_spawn ignore 8 alloc
     let t c in
         20 for i in
             c i 1 + !
@@ -436,7 +436,7 @@ word main
     64 alloc
     let b in
         b 0 ! b 8 + 3000 ! b 16 + 0 ! b 24 + 3000 ! 0 b 0 syscall.setitimer drop
-        &nap 4 thread_spawn &nap 7 thread_spawn &nap 2 thread_spawn
+        &nap 4 thread_spawn ignore &nap 7 thread_spawn ignore &nap 2 thread_spawn ignore
         let x y z in x thread_join y thread_join + z thread_join + puti cr end
         b 32 memzero 0 b 0 syscall.setitimer drop
     end
@@ -460,7 +460,7 @@ global n
 word waiter drop while flag @ 0 == do end n @ end
 word counter drop 3000000 for i in i n! end 1 flag! 5 end
 word main
-    &waiter 0 thread_spawn &counter 0 thread_spawn
+    &waiter 0 thread_spawn ignore &counter 0 thread_spawn ignore
     let a b in a thread_join puti cr b thread_join puti cr end
     0
 end
@@ -474,7 +474,7 @@ const LONG "import stdlib.sl
 import threads.sl
 import time.sl
 word nap drop 100000 sleep_ms 0 end
-word main &nap 0 thread_spawn thread_join puti cr 0 end
+word main &nap 0 thread_spawn ignore thread_join puti cr 0 end
 "
 
 test "the recording given up while a thread waits: the program goes on as it would"
@@ -526,7 +526,7 @@ test "Ctrl-C just as a thread goes into a call that waits"
     LONG "--debug" build
     db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
     let c in
-        c cmd_spawn_pipes
+        c cmd_spawn_pipes 0 assert=
         let pid to from in
             to "record\nrun\n" write_all ignore 300 sleep_ms
             pid SIGINT kill ignore
@@ -569,7 +569,7 @@ test "nothing is left of a program with threads when the debugger is killed"
     LONG "--debug" build
     db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
     let c in
-        c cmd_spawn_pipes
+        c cmd_spawn_pipes 0 assert=
         let pid to from in
             to "record\nrun\n" write_all ignore
             200 for copies 2 >= if break end 20 sleep_ms end

@@ -320,25 +320,48 @@ struct IrRegWord            # a word called with its arguments in registers
 end
 
 struct IrAsmRegs            # an :asm body read as code on registers (see ir_asm_regs)
-    field nargs i32
-    field arg_cell i32 6    # the argument cells it loads (0: the top)
-    field arg_reg i32 6     # the registers (ir_regs) they go into
-    field out_from i32 16   # each result cell (0: the top): the argument cell it is, -1: the
+    field nargs i32 = 0
+    field arg_cell i32 6 = 0  # the argument cells it loads (0: the top)
+    field arg_reg i32 6 = 0 # the registers (ir_regs) they go into
+    field out_from i32 16 = 0  # each result cell (0: the top): the argument cell it is, -1: the
                             # result register, -2: the second one
-    field out_reg i32       # the register its result is in (-1: none)
-    field code ptr          # the instructions between, a line each
-    field clobbers i32      # the registers it changes: the code's, the arguments' and the result's
-    field fp i32            # what it does with doubles (see ir_fp_op; 0: nothing)
-    field sized i32         # what it does as one load, store or sign extension, or that it copies
+    field out_reg i32 = 0   # the register its result is in (-1: none)
+    field code ptr = 0      # the instructions between, a line each
+    field clobbers i32 = 0  # the registers it changes: the code's, the arguments' and the result's
+    field fp i32 = 0        # what it does with doubles (see ir_fp_op; 0: nothing)
+    field sized i32 = 0     # what it does as one load, store or sign extension, or that it copies
                             # or compares bytes (ir_sized_op; 0: not read)
-    field vec i32           # with vectors (l2s_ssa_vec.sl): 1 an operation, 2 a load, 3 a store,
+    field vec i32 = 0       # with vectors (l2s_ssa_vec.sl): 1 an operation, 2 a load, 3 a store,
                             # 4, 5 those of a multiple of 16 (the registers: 0-15 general,
                             # 16-31 xmm)
-    field vmask i32         # ... the arguments that are vectors (bit 15: the result)
-    field mods i32          # ... the xmm registers the code writes
-    field lines i32         # ... and its lines
-    field out2 i32          # 1 + the general register of a second result (0: none)
+    field vmask i32 = 0     # ... the arguments that are vectors (bit 15: the result)
+    field mods i32 = 0      # ... the xmm registers the code writes
+    field lines i32 = 0     # ... and its lines
+    field out2 i32 = 0      # 1 + the general register of a second result (0: none)
 end
+
+# Copying and filling by one instruction, and comparing a text.
+const g_ir_fill_bytes IrAsmRegs{
+    nargs: 3  arg_cell: [ 0 1 2 0 0 0 ]  arg_reg: [ 3 1 8 0 0 0 ]  out_reg: -1
+    code: "rep stosb" drop  clobbers: 266
+}
+const g_ir_fill_cells IrAsmRegs{
+    nargs: 3  arg_cell: [ 0 1 2 0 0 0 ]  arg_reg: [ 3 1 8 0 0 0 ]  out_reg: -1
+    code: "rep stosq" drop  clobbers: 266
+}
+const g_ir_copy_bytes IrAsmRegs{
+    nargs: 3  arg_cell: [ 0 1 2 0 0 0 ]  arg_reg: [ 2 3 1 0 0 0 ]  out_reg: -1
+    code: "rep movsb" drop  clobbers: 14
+}
+const g_ir_copy_cells IrAsmRegs{
+    nargs: 3  arg_cell: [ 0 1 2 0 0 0 ]  arg_reg: [ 2 3 1 0 0 0 ]  out_reg: -1
+    code: "rep movsq" drop  clobbers: 14
+}
+const ir_match_string__cmp IrAsmRegs{
+    nargs: 3  arg_cell: [ 0 1 2 0 0 0 ]  arg_reg: [ 2 3 1 0 0 0 ]  out_reg: 8
+    out_from: [ -1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ]
+    code: "repe cmpsb\nsete al\nmovzx eax, al" drop  clobbers: 270
+}
 
 struct IrValue
     field kind i32          # see ir_kind_names
@@ -1301,6 +1324,9 @@ word ssa-op
             elif k 13 == k 27 == or if
                 7 op.kind!
                 k 27 == if 1 else 0 end op.lit_kind!
+            elif k 32 == if
+                18 op.kind!
+                err-exits o.x@ ErrorExit.[] op.data!
             elif k 28 == if
                 17 op.kind!
                 o.y@ ssa-label op.data!
@@ -1548,7 +1574,7 @@ word ssa-text-ops
                 end
                 drop drop drop
                 &a &m ssa-bss
-                ?ret
+                dup 0 < if ret end
                 dup if 8 def ssa-push-kind swap Op.data! continue end
                 drop
                 &a &m def ssa-user-label if continue end
@@ -3570,14 +3596,13 @@ word ssa-say dup c-strlen put nl end
 
 var c-ready                     # the C world made
 
-# The C world's memory: its stack of struct and array locals, and the
-# tables of l2s_ssa_records.sl.
+# The C world's memory: its stack of struct and array locals.
 [*] -> [*]
 word c-world
     c-ready @ if ret end
     c-ready 1 !
     cstk 8388608 ca-alloc !
-    globals-init
+    ir_stress_forbid__n -2 !
 end
 
 # The C world and the form's structures made, the effects found by the

@@ -25,7 +25,7 @@ word room 0 2000 for r@ end 2000 for + end 500 for r@ >r r> + end end noinline
 [* | sig:int] -> [*]
 word on-fault
     throwing @ if
-        sig_unblock drop
+        sig_unblock ignore
         fault_stack throw_msg
     end
     puti 32 putc
@@ -44,12 +44,12 @@ word return-forever 0 while 1 do dup >r 1 + end end noinline
 }
 ;
 word unmapped 1000 as ptr @ drop end noinline
-word sent SIGSEGV raise drop end noinline
+word sent SIGSEGV raise ignore end noinline
 
 # The word run in a process of its own, which says what its fault was.
 [* | word:any] -> [*]
 word in-child
-    fork
+    fork if "no fork" die end
     let w child in
         child 0 == if w call 0 exit end
         child wait_code puti cr
@@ -77,7 +77,7 @@ word main
     room puti 32 putc depth puti cr
     0 throwing!
     # (a thread's stacks have their own guard pages)
-    fork dup 0 == if drop &in-thread 0 thread_spawn thread_join drop 0 exit end
+    fork if "no fork" die end dup 0 == if drop &in-thread 0 thread_spawn ignore thread_join drop 0 exit end
     wait_code puti cr
     0
 end

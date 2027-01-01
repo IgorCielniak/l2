@@ -8,7 +8,7 @@ import web/client.sl
 
 word serve_one
     let lfd req in
-        lfd tcp_accept
+        lfd tcp_accept ignore
         let fd in
             req fd http_read drop
             req http_path
@@ -42,8 +42,9 @@ word serve_one
     end
 end
 
+[*, resp:ptr|0 | err:Err] -> [*]
 word show
-    dup 0 < if "error " write_buf puti cr ret end
+    dup if "error " write_buf as int puti cr drop ret end drop
     dup http_resp_status puti 32 putc
     dup "x-thing" http_resp_header puti 91 putc write_buf 93 putc 32 putc
     dup http_resp_body puts
@@ -57,10 +58,10 @@ word urlf
 end
 
 word main
-    INADDR_LOOPBACK 0 16 tcp_listen
-    dup sock_local_port
+    INADDR_LOOPBACK 0 16 tcp_listen ignore
+    dup sock_local_port ignore
     let lfd port in
-        fork dup 0 == if
+        fork if "no fork" die end dup 0 == if
             drop
             4096 http_request_new
             5 for lfd over serve_one end

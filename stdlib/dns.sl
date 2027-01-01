@@ -2,10 +2,10 @@
 #
 #   64 alloc
 #   "example.com" DNS_A 3 pick 4 dns_resolve   # up to 4 IPv4 addresses
-#   ...                                        # n (4 bytes each), or an error
+#   ...                                        # n (4 bytes each), and an error
 #
-#   SOCKADDR_SIZE alloc
-#   "example.com" 443 2 pick dns_resolve_sa    # 1: an address in the sockaddr
+#   SOCKADDR_SIZE halloc
+#   "example.com" 443 2 pick dns_resolve_sa    # 1 0: an address in the sockaddr
 #
 # dns_resolve looks in /etc/hosts first, then sends one query to the first
 # nameserver of /etc/resolv.conf (127.0.0.1 when there is none, as the C
@@ -25,8 +25,8 @@
 # dns_response_recv are the two halves of dns_resolve_with, for a socket
 # of your own (dns_tcp_query_send and dns_tcp_response_recv over TCP).
 #
-# Results are counts, or negative: a negative errno from a system call, or
-# one of the DNS_E_ errors below (all under -1000).  Everything here is
+# The errors are those of the system calls, or one of the DNS_E_ below (all
+# under -1000).  Everything here is
 # thread-safe (memory comes from alloc).
 
 import stdlib.sl
@@ -106,8 +106,8 @@ end
 
 # Writes a query for the name's records of qtype (DNS_A, DNS_AAAA, ...),
 # class IN, recursion desired, with the 16-bit id, to buf (DNS_MSG_SIZE
-# bytes): its length, or DNS_E_NAME.
-[*, buf:ptr, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | len:int]
+# bytes): its length.  The error is DNS_E_NAME.
+[*, buf:ptr, id:int, name_addr:ptr, name_len:int | qtype:int] -> [*, len:int | err:Err]
 word dns_query_build
     let buf id na nl qtype in
         buf 12 memzero
@@ -115,19 +115,16 @@ word dns_query_build
         buf 2 + 256 be16!
         buf 4 + 1 be16!
         buf 12 + na nl __dns_encode_name
-        dup 0 == if
-            drop DNS_E_NAME
-        else
-            dup qtype be16! 2 +
-            dup 1 be16! 2 +
-            buf -
-        end
+        dup 0 == if DNS_E_NAME fail-ret end
+        dup qtype be16! 2 +
+        dup 1 be16! 2 +
+        buf - 0
     end
 end
 
 # The offset after the name at off (labels, ending with a 0 byte or a
-# pointer), or DNS_E_FORMAT.
-[*, msg:ptr, len:int | off:int] -> [* | next:int]
+# pointer).  The error is DNS_E_FORMAT.
+[*, msg:ptr, len:int | off:int] -> [*, next:int | err:Err]
 word dns_name_skip
     0
     let m n off res in
@@ -144,16 +141,16 @@ word dns_name_skip
                 end end end
             end
         end
-        res
+        res checked
     end
 end
 
 # Reads the name at off, following compression pointers, as dotted text
 # into out (DNS_NAME_SIZE bytes; the root is ""): the offset after the
-# name where it started, and the text's length; 0 and DNS_E_FORMAT when it
-# is malformed.  Each pointer must point before the part of the name that
+# name where it started, and the text's length.  The error is DNS_E_FORMAT
+# when it is malformed.  Each pointer must point before the part of the name that
 # holds it, so a chain of pointers always ends.
-[*, msg:ptr, len:int, off:int | out:ptr] -> [*, next:int | name_len:int]
+[*, msg:ptr, len:int, off:int | out:ptr] -> [*, next:int, name_len:int | err:Err]
 word dns_name_read
     0 -1 0 4 pick
     let m n pos out olen next err limit_ in
@@ -185,7 +182,8 @@ word dns_name_read
                 end end end
             end
         end
-        err if 0 DNS_E_FORMAT else next olen end
+        err if DNS_E_FORMAT fail-ret end
+        next olen 0
     end
 end
 
@@ -217,11 +215,11 @@ word __dns_name_eq
 end
 
 # Copies the data of the answers of qtype (class IN) to out, up to max of
-# them: how many, or DNS_E_FORMAT.  Only answers for the question's name
+# them: how many, or an error.  Only answers for the question's name
 # count, or for the name a CNAME answer for it gives (followed in order):
 # records for other names in the answer section are left out.  A question
 # for another type (or class) is DNS_E_ID: not the answer to this query.
-[*, msg:ptr, len:int, qtype:int, out:ptr | max:int] -> [* | n:int]
+[*, msg:ptr, len:int, qtype:int, out:ptr | max:int] -> [* | n:int|Err]
 word __dns_scan
     DNS_NAME_SIZE 2 * alloc
     let m n qtype out max names in
@@ -230,7 +228,7 @@ word __dns_scan
             qd 0 == if DNS_E_FORMAT err! end
             err 0 == if
                 m n off names dns_name_read
-                dup 0 < if err! drop else
+                dup if err! 2drop else drop
                     curlen!
                     dup 4 + n > if drop DNS_E_FORMAT err! else
                         # (a question for another type: not this query's answer)
@@ -245,7 +243,7 @@ word __dns_scan
             qd dup 0 > if 1 - end for
                 err 0 == if
                     m n off dns_name_skip
-                    dup 0 < if err! else
+                    dup if err! drop else drop
                         4 + dup n > if drop DNS_E_FORMAT err! else off! end
                     end
                 end
@@ -253,7 +251,7 @@ word __dns_scan
             an for
                 err 0 == if
                     m n off names DNS_NAME_SIZE + dns_name_read
-                    dup 0 < if err! drop else
+                    dup if err! 2drop else drop
                         let p ol in
                             p 10 + n > if DNS_E_FORMAT err! else
                                 p m + be16@
@@ -273,7 +271,7 @@ word __dns_scan
                                             # (a CNAME for the name: its target is the name now)
                                             t DNS_CNAME == c 1 == and mine and qtype DNS_CNAME != and if
                                                 m n p 10 + names dns_name_read
-                                                dup 0 < if err! drop else curlen! drop end
+                                                dup if err! 2drop else drop curlen! drop end
                                             end
                                         end
                                         p 10 + rl + off!
@@ -293,11 +291,11 @@ end
 # Checks that the message is a response to the query with this id and
 # copies the data of up to max answers of qtype to out (4 bytes each for
 # DNS_A, 16 for DNS_AAAA; other types are only counted): how many (0 when
-# the name has none), or DNS_E_ID, DNS_E_TRUNCATED, DNS_E_NXDOMAIN,
-# DNS_E_SERVFAIL or DNS_E_FORMAT.  Only records for the question's name
+# the name has none).  The errors are DNS_E_ID, DNS_E_TRUNCATED,
+# DNS_E_NXDOMAIN, DNS_E_SERVFAIL and DNS_E_FORMAT.  Only records for the question's name
 # (or the names its CNAMEs give) are taken, and the question must be for
 # qtype (else DNS_E_ID).
-[*, msg:ptr, len:int, id:int, qtype:int, out:ptr | max:int] -> [* | n:int]
+[*, msg:ptr, len:int, id:int, qtype:int, out:ptr | max:int] -> [*, n:int | err:Err]
 word dns_answers
     let m n id qtype out max in
         n 12 < if DNS_E_FORMAT else
@@ -308,6 +306,7 @@ word dns_answers
         0 != if DNS_E_SERVFAIL else
             m n qtype out max __dns_scan
         end end end end end
+        checked
     end
 end
 
@@ -360,8 +359,8 @@ end
 word dns_default_server
     8192 alloc
     let sa buf in
-        "/etc/resolv.conf" buf 8192 file_read_into
-        dup 0 > if buf swap sa dns_server_parse else drop 0 end
+        "/etc/resolv.conf" buf 8192 file_read_into ignore
+        buf swap sa dns_server_parse
         dup 0 == if sa "127.0.0.1" DNS_PORT sockaddr_ip! drop end
         buf 8192 free
     end
@@ -387,37 +386,36 @@ end
 ;
 
 # Sends a query (dns_query_build) from the UDP socket fd to the server at
-# sa: the bytes sent, DNS_E_NAME, or a negative errno.
-[*, fd:Fd, sa:ptr, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | res:int]
+# sa.
+[*, fd:Fd, sa:ptr, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | err:Err]
 word dns_query_send
     DNS_MSG_SIZE alloc
     let fd sa id na nl qtype buf in
         buf id na nl qtype dns_query_build
-        dup 0 >= if fd buf rot sa sock_sendto end
+        dup 0 == if drop fd buf rot sa sock_sendto end nip
         buf DNS_MSG_SIZE free
     end
 end
-must-use
 
 # Waits up to timeout_ms on the UDP socket fd for the server at sa to
 # answer the query with this id, and takes its answers as dns_answers
 # does.  Datagrams from elsewhere, or with another id, are ignored.
 # DNS_E_TIMEOUT when no answer came.
-[*, fd:Fd, sa:ptr, id:int, qtype:int, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
+[*, fd:Fd, sa:ptr, id:int, qtype:int, out:ptr, max:int | timeout_ms:int] -> [*, n:int | err:Err]
 word dns_response_recv
-    DNS_MSG_SIZE alloc SOCKADDR_SIZE alloc monotonic_ns
+    DNS_MSG_SIZE alloc SOCKADDR_SIZE halloc monotonic_ns
     let fd sa id qtype out max ms buf from t0 in
-        DNS_E_TIMEOUT 1
-        let res go_ in
+        0 DNS_E_TIMEOUT as Err 1
+        let res err go_ in
             while go_ do
                 ms t0 elapsed_ms -
                 dup 0 <= if drop 0 go_! else
                     fd swap sock_readable? 0 == if 0 go_! else
                         fd buf DNS_MSG_SIZE from sock_recvfrom
-                        dup 0 < if res! 0 go_! else
+                        dup if err! drop 0 go_! else drop
                             from sa sockaddr_equal? if
                                 buf swap id qtype out max dns_answers
-                                dup DNS_E_ID == if drop else res! 0 go_! end
+                                dup DNS_E_ID == if 2drop else err! res! 0 go_! end
                             else
                                 drop
                             end
@@ -425,10 +423,10 @@ word dns_response_recv
                     end
                 end
             end
-            res
+            res err
         end
         buf DNS_MSG_SIZE free
-        from SOCKADDR_SIZE free
+        from hfree
     end
 end
 
@@ -436,100 +434,85 @@ end
 #  Queries over TCP (for an answer too large for a datagram)
 # ---------------------------------------------------------------------------
 
-# sock_recv_exact with DNS's errors: len, DNS_E_TIMEOUT, DNS_E_FORMAT (the
-# connection closed first) or a negative errno.
-[*, fd:Fd, buf:ptr, len:int | timeout_ms:int] -> [* | res:int]
+# sock_recv_exact with DNS's errors: DNS_E_TIMEOUT, and DNS_E_FORMAT when
+# the connection closed first.
+[*, fd:Fd, buf:ptr, len:int | timeout_ms:int] -> [* | err:Err]
 word __dns_recv_exact
     over >r sock_recv_exact
-    dup -110 == if drop DNS_E_TIMEOUT rdrop ret end
-    dup 0 >= over r@ < and if drop DNS_E_FORMAT end
-    rdrop
+    dup -110 == if drop DNS_E_TIMEOUT end
+    dup 0 == if over r@ < if drop DNS_E_FORMAT end end
+    nip rdrop
 end
 
 # Sends a query (dns_query_build) on the connected TCP socket fd, after
-# its length in two bytes as DNS over TCP has it: the bytes sent,
-# DNS_E_NAME, or a negative errno.
-[*, fd:Fd, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | res:int]
+# its length in two bytes as DNS over TCP has it.
+[*, fd:Fd, id:int, name_addr:ptr, name_len:int | qtype:int] -> [* | err:Err]
 word dns_tcp_query_send
     DNS_MSG_SIZE 2 + alloc
     let fd id na nl qtype buf in
         buf 2 + id na nl qtype dns_query_build
-        dup 0 >= if
-            dup buf swap be16!
+        dup if nip else
+            drop dup buf swap be16!
             2 + fd buf rot sock_send_all
         end
         buf DNS_MSG_SIZE 2 + free
     end
 end
-must-use
 
 # Reads the length-prefixed answer to the query with this id from the TCP
 # socket fd, waiting up to timeout_ms, and takes its answers as
 # dns_answers does; DNS_E_TIMEOUT when it did not come.
-[*, fd:Fd, id:int, qtype:int, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
+[*, fd:Fd, id:int, qtype:int, out:ptr, max:int | timeout_ms:int] -> [*, n:int | err:Err]
 word dns_tcp_response_recv
     monotonic_ns 2 alloc
     let fd id qtype out max ms t0 lenbuf in
         fd lenbuf 2 ms __dns_recv_exact
-        dup 0 >= if
-            drop lenbuf be16@
-            dup 12 < if drop DNS_E_FORMAT else
-                dup alloc
-                let len msg in
-                    fd msg len ms t0 elapsed_ms - __dns_recv_exact
-                    dup 0 >= if drop msg len id qtype out max dns_answers end
-                    msg len free
-                end
-            end
+        lenbuf be16@ lenbuf 2 free
+        swap ?ret
+        dup 12 < if DNS_E_FORMAT fail-ret end
+        dup alloc
+        let len msg in
+            fd msg len ms t0 elapsed_ms - __dns_recv_exact
+            dup if 0 swap else drop msg len id qtype out max dns_answers end
+            msg len free
         end
-        lenbuf 2 free
     end
 end
 
 # Asks the server at sa over TCP, as dns_resolve_with does over UDP (the
 # connection is made as the system makes it; the answer is waited for up
 # to timeout_ms).
-[*, name_addr:ptr, name_len:int, qtype:int, sa:ptr, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
+[*, name_addr:ptr, name_len:int, qtype:int, sa:ptr, out:ptr, max:int | timeout_ms:int] -> [*, n:int | err:Err]
 word dns_resolve_tcp
     let na nl qtype sa out max ms in
-        sa sockaddr_family SOCK_STREAM sock_open
-        dup 0 >= if
-            __dns_random16
-            let fd id in
-                fd sa sock_connect
-                dup 0 >= if
-                    drop fd id na nl qtype dns_tcp_query_send
-                    dup 0 >= if drop fd id qtype out max ms dns_tcp_response_recv end
-                end
-                fd sock_close
-            end
+        sa tcp_connect_sa ?ret
+        __dns_random16
+        let fd id in
+            fd id na nl qtype dns_tcp_query_send
+            dup if 0 swap else drop fd id qtype out max ms dns_tcp_response_recv end
+            fd sock_close
         end
     end
 end
 
 # Asks the server at sa for the name's records of qtype, waiting up to
 # timeout_ms (again over TCP when the answer came truncated): as
-# dns_answers, or DNS_E_TIMEOUT, DNS_E_NAME or a negative errno.
-[*, name_addr:ptr, name_len:int, qtype:int, sa:ptr, out:ptr, max:int | timeout_ms:int] -> [* | n:int]
+# dns_answers.  The error may be DNS_E_TIMEOUT or DNS_E_NAME, too.
+[*, name_addr:ptr, name_len:int, qtype:int, sa:ptr, out:ptr, max:int | timeout_ms:int] -> [*, n:int | err:Err]
 word dns_resolve_with
     let na nl qtype sa out max ms in
-        sa sockaddr_family SOCK_DGRAM sock_open
-        dup 0 >= if
-            __dns_random16
-            let fd id in
-                fd sa id na nl qtype dns_query_send
-                dup 0 >= if
-                    drop fd sa id qtype out max ms dns_response_recv
-                end
-                fd sock_close
-            end
+        sa sockaddr_family SOCK_DGRAM sock_open ?ret
+        __dns_random16
+        let fd id in
+            fd sa id na nl qtype dns_query_send
+            dup if 0 swap else drop fd sa id qtype out max ms dns_response_recv end
+            fd sock_close
         end
         dup DNS_E_TRUNCATED == if
-            drop na nl qtype sa out max ms dns_resolve_tcp
+            2drop na nl qtype sa out max ms dns_resolve_tcp
         end
     end
 end
-must-use
 
 # ---------------------------------------------------------------------------
 #  /etc/hosts
@@ -625,58 +608,50 @@ end
 # dns_hosts_find over /etc/hosts, all of it (none when it cannot be read).
 [*, name_addr:ptr, name_len:int, qtype:int, out:ptr | max:int] -> [* | n:int]
 word dns_hosts_lookup
-    "/etc/hosts" file_size
-    dup 0 <= if drop 2drop 2drop drop 0 ret end
     # (a few bytes more: a file that grew meanwhile is read up to them)
-    4096 + dup alloc
-    dup 0 < if drop drop 2drop 2drop drop 0 ret end
+    "/etc/hosts" file_size ignore 4096 + dup alloc
     let na nl qtype out max size buf in
-        "/etc/hosts" buf size file_read_into
-        dup 0 > if buf swap na nl qtype out max dns_hosts_find else drop 0 end
+        "/etc/hosts" buf size file_read_into ignore
+        buf swap na nl qtype out max dns_hosts_find
         buf size free
     end
 end
 
 # The name's addresses in /etc/hosts (dns_hosts_lookup), or else
 # dns_resolve_with the nameserver of /etc/resolv.conf and DNS_TIMEOUT_MS.
-[*, name_addr:ptr, name_len:int, qtype:int, out:ptr | max:int] -> [* | n:int]
+[*, name_addr:ptr, name_len:int, qtype:int, out:ptr | max:int] -> [*, n:int | err:Err]
 word dns_resolve
-    SOCKADDR_SIZE alloc
+    SOCKADDR_SIZE halloc
     let na nl qtype out max sa in
         na nl qtype out max dns_hosts_lookup
         dup 0 == if
             drop sa dns_default_server drop
             na nl qtype sa out max DNS_TIMEOUT_MS dns_resolve_with
-        end
-        sa SOCKADDR_SIZE free
+        else 0 end
+        sa hfree
     end
 end
 
 # A socket address for name:port in sa: an IP literal or "localhost"
 # (127.0.0.1) as it is, else the name's first IPv4 address, or its first
-# IPv6 address when it has no IPv4 one.  1, 0 when the name has no
-# address, or a negative error as dns_resolve's.
-[*, name_addr:ptr, name_len:int, port:int | sa:ptr] -> [* | res:int]
+# IPv6 address when it has no IPv4 one.  found is 0 when the name has no
+# address.
+[*, name_addr:ptr, name_len:int, port:int | sa:ptr] -> [*, found:bool | err:Err]
 word dns_resolve_sa
     let na nl port sa in
-        sa na nl port sockaddr_ip! if 1 else
+        sa na nl port sockaddr_ip! if 1 0 ret end
         nl 9 == and-if na "localhost" memeq end if
-            sa "127.0.0.1" port sockaddr_ip! drop 1
-        else
-            16 alloc
-            let buf in
-                na nl DNS_A buf 1 dns_resolve
-                dup 1 == if
-                    drop sa buf u32@ ntohl port sockaddr_in! 1
-                else
-                    dup 0 == if
-                        drop na nl DNS_AAAA buf 1 dns_resolve
-                        dup 1 == if drop sa buf port sockaddr_in6! 1 end
-                    end
-                end
-                buf 16 free
+            sa "127.0.0.1" port sockaddr_ip! 0 ret
+        end
+        16 halloc
+        let buf in
+            na nl DNS_A buf 1 dns_resolve
+            over if sa buf u32@ ntohl port sockaddr_in! end
+            2dup or 0 == if
+                2drop na nl DNS_AAAA buf 1 dns_resolve
+                over if sa buf port sockaddr_in6! end
             end
-        end end
+            buf hfree
+        end
     end
 end
-must-use

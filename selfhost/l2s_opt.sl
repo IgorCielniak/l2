@@ -1843,7 +1843,7 @@ word vb-kind
         [3] => "literal" [16] => "literal" [20] => "literal"
         [7] => "word" [17] => "word" [18] => "word" [19] => "word"
         [8] => "branch_zero" [9] => "jump" [10] => "label"
-        [11] => "for_begin" [12] => "for_end" [13] => "for_drop" [14] => "ret"
+        [11] => "for_begin" [12] => "for_end" [13] => "for_drop" [14] => "ret" [32] => "err_ret"
         [_] => ""
     end
 end

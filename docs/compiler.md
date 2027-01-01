@@ -294,7 +294,7 @@ word add
 end
 
 word main
-    &add 0 thread_spawn &add 0 thread_spawn
+    &add 0 thread_spawn ignore &add 0 thread_spawn ignore
     thread_free thread_free
     hits @ puti cr
     0

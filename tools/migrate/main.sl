@@ -209,7 +209,7 @@ word changed
         cur_text @ cur_text_n @ let nw nn in
         o_mode @ 0 == if ret end
         o_mode @ 2 == if was wasn nw nn udiff ret end
-        in_reals @ cur_i @ strlist_get nw nn file_write 0 < if
+        in_reals @ cur_i @ strlist_get nw nn file_write if
             "cannot write" cur_path @ cur_path_n @ error-of ret
         end
         out @ "rewrote " strbuf_append cur_path @ cur_path_n @ strbuf_append " (" strbuf_append
@@ -224,7 +224,7 @@ word migrate-file
     let k in
         cur_i k !
         in_paths @ k strlist_get cur_path_n! cur_path!
-        in_reals @ k strlist_get file_read not if
+        in_reals @ k strlist_get file_read if
             2drop "cannot read" cur_path @ cur_path_n @ error-of ret
         end
         cur_text_n! cur_text!
@@ -254,8 +254,8 @@ end
 [*, path:ptr | path_len:int] -> [*]
 word add-input
     2dup realpath
-    let p pn r rn res in
-        res 0 != if r rn str_free "cannot open" p pn error-of ret end
+    let p pn r rn err in
+        err if r rn str_free "cannot open" p pn error-of ret end
         in_set @ r rn smap_contains? if r rn str_free ret end
         in_set @ r rn in_reals @ strlist_len smap_set drop
         in_paths @ p pn str_copy strlist_push in_paths!
@@ -295,8 +295,8 @@ end
 [*, dir:ptr | dir_len:int] -> [*]
 word add-dir
     let d dn in
-        d dn listdir
-        dup 0 < if drop "cannot list" d dn error-of ret end
+        d dn listdir ignore
+        dup not if drop "cannot list" d dn error-of ret end
         let dl in
             dl dl_len for i in
                 dl i dl_name
@@ -355,11 +355,12 @@ end
 
 import rule_elif.sl         # the rule elif: else-if chains as elif
 import rule_gvars.sl        # the rule gvars: a global's stores as its NAME! and NAME+! words
-import rule_small.sl        # the rules qret, defer and bytes, and the blocks an end closes
+import rule_small.sl        # the rules defer and bytes, and the blocks an end closes
 import rule_order.sl        # the rule order: da_set and its like by their names today, the value last
 import rule_loops.sl        # the rules with, upto and range: with blocks as let blocks, loops with names
 import rule_short.sl        # the rules short, else-if and foreach
 import rule_containers.sl   # the rule containers: what stays on the stack
+import rule_errors.sl       # the rule errors: an error on top after a call that can fail
 
 # ---------------------------------------------------------------------------
 #  The rule folders: where the library's modules are now
@@ -423,8 +424,6 @@ word rules
     &elif-prepare &elif-file add-rule
     "gvars" "a global's stores (NAME swap !, NAME CODE !) and increments (NAME NAME @ N + !) written with its NAME! and NAME+! words"
     &gv-prepare &gv-file add-rule
-    "qret" "`dup 0 < if ret end` written ?ret, outside for loops"
-    &qr-prepare &qr-file add-rule
     "defer" "defer.sl's func NAME ... fend written as a word, its &W defer as a defer block (defer W end)"
     &df-prepare &df-file add-rule
     "bytes" "c@ and c! written with their names today, u8@ and u8!; a c! that sets a let name c stays (in Markdown files too)"
@@ -455,6 +454,8 @@ word rules
     &containers-prepare &containers-file add-rule
     "folders" "imports of the library's modules by the names they have in its folders: `import enum.sl` is `import lang/enum.sl`, `import libs/html.sl` is `import web/html.sl` (in Markdown files too)"
     0 &fo-file add-rule
+    "errors" "what follows a call of the library's words that can fail, which leave their error on top now (0: none): `dup 0 < if ret end` as ?ret, `drop` as ignore, `file_read not if` as `file_read if`, Errno as Err; the calls it cannot tell are listed (run it on a program once)"
+    &errors-prepare &errors-file add-rule
 end
 
 # ---------------------------------------------------------------------------
@@ -477,7 +478,8 @@ word usage-text
                     decided and the totals then go to stderr)
   --rule NAME       run this rule (again for more; default: every rule but
                     elif, which needs an l2s from before that change, and
-                    with, upto, range and short)
+                    with, upto, range, short, else-if, add, is and
+                    errors)
   --list-rules      list the rules
   --swaps           the rule order puts a swap before each call and moves no
                     arguments (to compare with)
@@ -664,7 +666,7 @@ end
 [*] -> [* | ok:bool]
 word choose-rules
     o_rules @ strlist_len 0 == if
-        r_names @ strlist_len for r in " elif short else-if add is " r_names @ r strlist_get wt-listed? not if r_on @ r 1 da_set_at end end
+        r_names @ strlist_len for r in " elif short else-if add is errors " r_names @ r strlist_get wt-listed? not if r_on @ r 1 da_set_at end end
         1 ret
     end
     o_rules @ strlist_len for j in

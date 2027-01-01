@@ -23,7 +23,7 @@ wrapping
 [*, addr:ptr, n:int | cap:int] -> [*, fd:Fd | br:ptr]
 word reader
     let a n cap in
-        open_pipe let r w in
+        open_pipe ignore let r w in
             w a n write_all ignore w close ignore
             r r cap br_new
         end
@@ -89,7 +89,7 @@ word main
     end
     "12 -7 +5 - 6 -\n8x9 007 -0" 4096 ints dup strbuf_str puts strbuf_free
     # a writer of the smallest buffer, into a pipe
-    open_pipe let r w in
+    open_pipe ignore let r w in
         w 64 bw_new 16 strbuf_new let bw sb in
             [ 0 1 -1 9 10 99 100 255 256 4294967296 9223372036854775807 -9223372036854775808 ]
             dup foreach let x in

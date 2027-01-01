@@ -20,10 +20,10 @@ import time.sl
 # Skips the test where there is no ring.
 [*] -> [*]
 word need-ring
-    8 uring_new
-    dup 0 < if
-        neg errno_name let name:str in "the kernel gives no io_uring here: " name str_cat skip-test end
-    else uring_free end
+    8 uring_new let r err in
+        err if "the kernel gives no io_uring here: " err errno_name str_cat skip-test end
+        r uring_free
+    end
 end
 
 # What a program's source begins with to have no ring: a filter of its own for
@@ -50,7 +50,7 @@ end
 [*, name:ptr, name_len:int, start:ptr | start_len:int] -> [*]
 word on-ring
     let name:str start:str in
-        "tests/general/" name str_cat ".sl" str_cat root-path file_read assert-true
+        "tests/general/" name str_cat ".sl" str_cat root-path file_read 0 assert=
         let text:str in
             text "\nword main\n" "\nword main " start str_cat "\n" str_cat replace
             let source:str in
@@ -59,7 +59,7 @@ word on-ring
                     "--no-cache" comp-cmd path cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg root "tests/general" path_join cmd_cwd run
                     ok
                     "p" scratch-path prog run
-                    out "tests/general/" name str_cat ".expected" str_cat root-path file_read assert-true assert-str=
+                    out "tests/general/" name str_cat ".expected" str_cat root-path file_read 0 assert= assert-str=
                     err "" assert-str=
                 end
             end
@@ -92,7 +92,7 @@ test-each "a read given up as its bytes come loses nothing" ( "" ) ( "-O3" ) ( "
         flags comp-cmd "--no-cache" cmd_arg "tests/general/async_uring_cancel_test.sl" root-path cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg run
         ok
         "p" scratch-path prog run ok
-        out "tests/general/async_uring_cancel_test.expected" root-path file_read assert-true assert-str=
+        out "tests/general/async_uring_cancel_test.expected" root-path file_read 0 assert= assert-str=
     end
 end
 
@@ -118,15 +118,15 @@ end
 [*, r:Uring | ms:int] -> [*, data:any | res:int]
 word one
     let r ms in
-        r 1 ms uring_wait drop
+        r 1 ms uring_wait ignore
         r uring_cqe dup if dup uring_data swap uring_res r uring_seen else drop -1 -1 end
     end
 end
 
 test "the queues: results, a time limit, more than there is room for"
     need-ring
-    4 uring_new let r in
-        "/dev/zero" O_RDONLY 0 open_file 16 halloc let f b in
+    4 uring_new 0 assert= let r in
+        "/dev/zero" O_RDONLY 0 open_file 0 assert= 16 halloc let f b in
             b 16 'x' memset
             r uring_sqe dup IORING_OP_READ f b 8 0 uring_op! 7 uring_data!
             r uring_pending 1 assert=
@@ -157,9 +157,9 @@ end
 
 test "a child of fork has no ring, and the parent keeps its own"
     need-ring
-    8 uring_new let r in
+    8 uring_new 0 assert= let r in
         r uring_live? 1 assert=
-        fork let pid in
+        fork 0 assert= let pid in
             pid 0 == if r uring_live? r uring_free 5 + syscall.exit_group drop end
             pid wait_code 5 assert=
         end
@@ -177,10 +177,10 @@ global sent
 global limits
 
 [*] -> [*, a:Fd | b:Fd]
-word pair 1 socketpair dup set_nonblocking drop over set_nonblocking drop end
+word pair 1 socketpair 0 assert= dup set_nonblocking ignore over set_nonblocking ignore end
 
 [*] -> [* | n:int]
-word open-fds "/proc/self/fd" listdir let dl in dl dl_len dl dl_free end end
+word open-fds "/proc/self/fd" listdir ignore let dl in dl dl_len dl dl_free end end
 
 # Writes a stream of n bytes that count up, in pieces of any size.
 [*, Fd | int] -> [*]
@@ -192,7 +192,7 @@ word writer
             rand 5000 % 1 + n at - min
             let k in
                 k for i in b i + at i + 251 % u8! end
-                fd b k async_write_all k assert=
+                fd b k async_write_all 0 assert=
                 k at+!
             end
             rand 4 % 0 == if rand 3 % async_sleep_ms end
@@ -213,8 +213,8 @@ word reader
                 rand 3 % 1 + task-group-ms
                     rand 3 % 0 == if q( rand 2 % async_sleep_ms task_group_current task_group_cancel ) task_start end
                     begin
-                        fd b rand 3000 % 1 + async_read
-                        dup 0 <= if 0 assert= 0 break end
+                        fd b rand 3000 % 1 + async_read 0 assert=
+                        dup 0 == if break end
                         let n in
                             n for i in b i + u8@ at i + 251 % != if 1 wrong+! end end
                             n at+!
@@ -256,15 +256,15 @@ end
 
 test "an accept that is given up as the client comes leaves no descriptor"
     need-ring
-    INADDR_LOOPBACK 0 64 tcp_listen dup set_nonblocking drop
+    INADDR_LOOPBACK 0 64 tcp_listen 0 assert= dup set_nonblocking ignore
     SOCKADDR_SIZE halloc open-fds
     let ls sa fds in
-        sa "127.0.0.1" ls sock_local_port sockaddr_ip! drop
+        sa "127.0.0.1" ls sock_local_port 0 assert= sockaddr_ip! drop
         300 for i in
             0 let conn in
                 task-group
-                    q( ls | ls async_accept dup 0 >= if close ignore else drop end ) task_start
-                    AF_INET 1 sock_open dup set_nonblocking drop conn!
+                    q( ls | ls async_accept if drop else close ignore end ) task_start
+                    AF_INET 1 sock_open 0 assert= dup set_nonblocking ignore conn!
                     q( conn sa | conn as Fd sa dup sockaddr_len async_connect ignore ) task_start
                     i 4 % for yield end
                     task_group_current task_group_cancel
@@ -282,12 +282,12 @@ test "files read by many tasks, some of them cancelled"
     need-ring
     50000 halloc let data in
         50000 for i in data i + i 253 % u8! end
-        20 for i in "f" i int>str str_cat scratch-path data i 2500 * file_write i 2500 * assert= end
+        20 for i in "f" i int>str str_cat scratch-path data i 2500 * file_write 0 assert= end
         halloc_count let blocks in
             200 for
                 task-group
                     20 for i in
-                        q( i data | "f" i int>str str_cat scratch-path async_file_read assert-true
+                        q( i data | "f" i int>str str_cat scratch-path async_file_read 0 assert=
                             let a:str in a data i 2500 * assert-str= a str_free end ) task_start
                     end
                     rand 3 % 0 == if rand 6 % for yield end task_group_current task_group_cancel end
@@ -308,10 +308,10 @@ test-each "a test-async runs on its clock, whichever file is imported first"
 test-async \"an hour\"
     mem_pair let a b in
         task-group
-            q( a | 3600000 async_sleep_ms a \"hello\" async_write_all 5 assert= ) task_start
+            q( a | 3600000 async_sleep_ms a \"hello\" async_write_all 0 assert= ) task_start
             16 halloc let buf in
                 0 let n in
-                    while n 5 < do b buf n + 16 n - async_read n+! end
+                    while n 5 < do b buf n + 16 n - async_read 0 assert= n+! end
                     buf n \"hello\" assert-str=
                 end
                 buf hfree
@@ -323,7 +323,7 @@ test-async \"an hour\"
 end
 
 test-async \"on a loop\"
-    ev_new let loop in
+    ev_new ignore let loop in
         8 sched_new q( ) drop let s in
             loop s &sleeper sched_spawn ev_sched_run sched_free
         end

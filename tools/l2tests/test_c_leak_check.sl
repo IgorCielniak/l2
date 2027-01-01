@@ -59,7 +59,7 @@ word leak-report
     let p pn i all in
         "t" i int>s str_cat scratch-path
         let tmp tmpn in
-            tmp tmpn mkdir_p drop
+            tmp tmpn mkdir_p ignore
             l2s p pn cmd_arg "--leak-check" cmd_arg "--temp-dir" cmd_arg tmp tmpn cmd_arg
             300000 cmd_timeout run
             code -110 == if "timed out\n" ret end

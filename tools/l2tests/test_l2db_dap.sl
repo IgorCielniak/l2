@@ -125,7 +125,7 @@ word check-message
 end
 
 [* | node:ptr] -> [*]
-word send-node lsp_frame let a n in g_a_in @ a n write_all n assert= end end
+word send-node lsp_frame let a n in g_a_in @ a n write_all 0 assert= end end
 
 # A request sent (its arguments with js).
 [*, command:ptr, command_len:int, arguments:ptr | arguments_len:int] -> [* | seq:any]
@@ -163,7 +163,7 @@ word next-message
                 end
             end
         end
-        g_a_out @ POLLIN 60000 wait_fd 0 <= if "the adapter says nothing for a minute" fail-test end
+        g_a_out @ POLLIN 60000 wait_fd ignore not if "the adapter says nothing for a minute" fail-test end
         g_a_buf @ 65536 strbuf_reserve g_a_buf!
         g_a_out @ g_a_buf @ strbuf_data g_a_buf @ strbuf_len + 65536 syscall.read
         dup 0 <= if drop "the adapter ended" fail-test end
@@ -277,11 +277,11 @@ word body-int body parse_int drop end
 # The adapter started, and initialize asked.
 [*] -> [*]
 word adapter
-    "tools/l2tests/dap_schema.json" root-path file_read assert-true json_parse "definitions" json_get g_schema!
+    "tools/l2tests/dap_schema.json" root-path file_read 0 assert= json_parse "definitions" json_get g_schema!
     8 da_new g_events! 4096 strbuf_new g_a_buf! 0 g_seq!
     __db_tool "l2db" _sup_tool dup strlen cmd_new "--dap" cmd_arg "l2" root-path cmd_arg
     scratch cmd_cwd cmd_tied "NO_COLOR" "1" cmd_env "XDG_CACHE_HOME" ".cache" scratch-path cmd_env "L2_COMPILER" "l2s" cmd_env
-    cmd_spawn_pipes g_a_out! g_a_in! g_a!
+    cmd_spawn_pipes 0 assert= g_a_out! g_a_in! g_a!
     g_a @ 0 assert>
     "initialize" "{'adapterID':'l2','supportsRunInTerminalRequest':true,'supportsVariableType':true}" ask
 end
@@ -690,7 +690,7 @@ test "in the client's terminal"
             how "kind" json_get json_str "integrated" assert-str=
             how "args" json_get let l in
                 l 0 json_at json_str cmd_new l json_len 1 - for i in l i 1 + json_at json_str cmd_arg end
-                how "cwd" json_get json_str cmd_cwd "FOO" how "env.FOO" at-path json_str cmd_env cmd_tied cmd_spawn_pipes
+                how "cwd" json_get json_str cmd_cwd "FOO" how "env.FOO" at-path json_str cmd_env cmd_tied cmd_spawn_pipes 0 assert=
             end
             let pid to from_ in
                 pid 0 assert>
@@ -701,14 +701,14 @@ test "in the client's terminal"
                 to "typed\n" write_all ignore
                 "breakpoint" stopped "tick 6" top-is
                 64 alloc let b in
-                    from_ POLLIN 20000 wait_fd 0 assert>
+                    from_ POLLIN 20000 wait_fd 0 assert= 0 assert>
                     0 let n in
                         while n 20 < do from_ b n + 64 n - syscall.read dup 0 <= if drop break end n+! end
                         b n "there\n" assert-starts-with b n "typed\n" assert-contains
                     end
                 end
                 goodbye
-                pid 0 waitpid nip wifexited assert-false
+                pid 0 waitpid ignore nip wifexited assert-false
                 to close ignore from_ close ignore
             end
         end

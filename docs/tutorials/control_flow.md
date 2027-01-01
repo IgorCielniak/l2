@@ -21,14 +21,14 @@ zero, the code after `else` runs, if there is an `else`. `end` closes the block.
 `elif` adds another test to the same chain. Its condition is ordinary code
 written between `elif` and the next `if`. One `end` closes the whole chain.
 
-The ledger turns its error codes into messages this way:
+The ledger has a number for each thing that can go wrong, and makes a message of it this way:
 
 ```l2
 import stdlib.sl
 
-const E_COMMAND -1
-const E_NUMBER -2
-const E_FUNDS -3
+const E_COMMAND -1001
+const E_NUMBER -1002
+const E_FUNDS -1003
 
 [* | code:int] -> [*, addr:ptr | len:int]
 word error-text
@@ -40,8 +40,8 @@ word error-text
 end
 
 word main
-  -2 error-text puts
-  -3 error-text puts
+  -1002 error-text puts
+  -1003 error-text puts
   -9 error-text puts
   0
 end
@@ -955,50 +955,63 @@ Worth keeping: A `while` tests before each round, so it may run no round at all.
 `ret` returns from the word at once. The stack must hold what the word returns
 at its other exits.
 
-Many stdlib words return a number that is negative on failure (often a
-negative errno). The ledger does the same: `amount` returns the amount, or
-`E_NUMBER`. `?ret` checks the value on top of the stack: when it is negative,
-the word returns it at once; otherwise the word goes on with it. It is the
-error check written in one word:
+A word that can fail leaves an error on top of its results: 0 when all went well, else
+a negative number. Its effect ends with `err:Err`. The ledger does the same: `amount`
+leaves the amount and an error.
+
+Two words leave such a word early. `E_NUMBER fail-ret` ends it with that error. `?ret`
+takes the error of the word called before it: when it is 0, the word goes on, and when it
+is not, the word ends with the same error. Both put the stack in order themselves: the
+caller finds a 0 for each other result.
 
 ```l2
 import stdlib.sl
 import str.sl
 
-const E_NUMBER -2
+const E_NUMBER -1002
 
-# The positive number in the text, or E_NUMBER.
-[*, addr:ptr | len:int] -> [* | n:int]
+# The positive number in the text.
+[*, addr:ptr | len:int] -> [*, n:int | err:Err]
 word amount
-  trim parse_int not if drop E_NUMBER ret end
-  dup 0 <= if drop E_NUMBER end
+  trim parse_int not if E_NUMBER fail-ret end
+  dup 0 <= if E_NUMBER fail-ret end
+  0
 end
 
-[*, addr:ptr | len:int] -> [* | n:int]
+[*, addr:ptr | len:int] -> [*, n:int | err:Err]
 word double-amount
   amount ?ret
   2 *
+  0
+end
+
+[*, addr:ptr | len:int] -> [*]
+word show-double
+  double-amount let n err in
+    err if "no positive number" puts else n puti cr end
+  end
 end
 
 word main
-  " 21 " double-amount puti cr
-  "ten" double-amount puti cr
-  "-5" double-amount puti cr
+  " 21 " show-double
+  "ten" show-double
+  "-5" show-double
   0
 end
 ```
 
 ```output
 42
--2
--2
+no positive number
+no positive number
 ```
 
-`parse_int` is `[*, addr:ptr | len:int] -> [*, value:int | ok:bool]`. When `ok` is 0 the text
-was not a number, and `amount` drops the value and returns its code.
+`parse_int` is `[*, addr:ptr | len:int] -> [*, value:int | ok:bool]`. It leaves a flag and no
+error, as there is nothing more to tell: when `ok` is 0 the text was not a number. The
+0 at the end of `amount` and `double-amount` is their error: there is none.
 
 `?fail "MESSAGE"` is the same check for code that uses exceptions: it throws
-an error with the code and the message. See [errors.md](errors.md).
+an error with the code and the message. [errors.md](errors.md) has all of this.
 
 ### Try it: leave when you know
 
@@ -1206,8 +1219,8 @@ is split at its first space with `str_cut` and handed to `run-command`:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/ledger.sl)
-# Runs one line's command: 0, or a negative code.
-[*, addr:ptr | len:int] -> [* | n:int]
+# Runs one line's command.
+[*, addr:ptr | len:int] -> [* | err:Err]
 word run-command
   ' ' str_cut drop             # command, then the rest of the line
   let cmd:str arg:str in
@@ -1216,7 +1229,7 @@ word run-command
       ["withdraw"] => arg withdraw
       ["balance"] => "balance: " write_buf balance @ puti cr 0
       ["history"] => show-history 0
-      [_] => E_COMMAND
+      [_] => E_COMMAND fail-ret
     end
   end
 end
@@ -1237,11 +1250,11 @@ word main
       let line:str in
         line skip? if continue end
         line run-command
-        dup 0 < if
-          "line " write_buf number puti ": " write_buf error-text puts
-          1 bad-lines+!
-        else
-          drop
+        let err in
+          err if
+            "line " write_buf number puti ": " write_buf err error-text puts
+            1 bad-lines+!
+          end
         end
       end
     end
@@ -1293,12 +1306,12 @@ The exit status is the value `main` leaves: here the number of bad lines.
 
 ```l2
 # docs:skip-check (an addition to examples/tutorials/ledger.sl)
-const E_EMPTY -4
+const E_EMPTY -1004
 
-# Takes back the last entry: 0, or E_EMPTY.
-[*] -> [* | n:int]
+# Takes back the last entry.
+[*] -> [* | err:Err]
 word undo
-  history @ da_len 0 == if E_EMPTY ret end
+  history @ da_len 0 == if E_EMPTY fail-ret end
   history @ da_pop nip neg balance+!
   0
 end
@@ -1345,5 +1358,5 @@ end
 ## Next steps
 
 - [memory.md](memory.md): where memory comes from, and how to give it back.
-- [errors.md](errors.md): exceptions, errno and results that must be used.
+- [errors.md](errors.md): errors on top of the results, and exceptions.
 - [The reference](../reference/control.md) has every control word.

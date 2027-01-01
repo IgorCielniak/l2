@@ -25,6 +25,7 @@ import blk.sl
 import math.sl
 import lang/quot.sl
 import lang/maptype.sl
+import lang/foreach.sl
 
 # ── Hash function ─────────────────────────────────────────────
 
@@ -402,20 +403,24 @@ word hm_clear
     over hm_flags __hm_bzero
 end
 
-# Calls the quotation fn with each live entry,
-# in slot order, on top of the caller's stack (so it can accumulate below
-# them).  fn may delete entries but must not add any
-# (that can rehash the map).
-[*, hm:Map(k v) | fn:(... key:any value:any -> ...)] -> [*]
-word hm_each
-    0 let hm fn i in
-        while i hm hm_cap < do
-            hm hm_flags i + u8@ 1 == if
-                hm hm_keys i 8 * + @
-                hm hm_vals i 8 * + @
-                fn qcall
+# The next live entry from slot i on and the slot after it, for
+# `hm foreach let key value in ... end end`: in no order.  The body may remove entries but
+# must not add any (that can rehash the map).
+[*, hm:Map(k v) | i:int] -> [*, key:k, value:v, i:int | more:bool] || [* | more:bool]
+word _hm_next
+    let hm i in
+        hm hm_cap hm hm_flags let cap flags in
+            while i cap < do
+                flags i + u8@ 1 == if
+                    hm hm_keys i 8 * + @
+                    hm hm_vals i 8 * + @
+                    i 1 + 1 ret
+                end
+                1 i+!
             end
-            1 i+!
         end
+        0
     end
 end
+
+each-with Map by _hm_next

@@ -190,10 +190,10 @@ word said
 end
 
 word main
-    0 65536 4096 + 3 34 -1 0 mmap let map in
+    0 65536 4096 + 3 34 -1 0 mmap checked if "no memory" die end let map in
         map 65536 + 4096 0 syscall.mprotect drop
         map 65536 + let page in page wraps page fars page tails end
-        map 65536 4096 + munmap drop
+        map 65536 4096 + munmap ignore
     end
     "read " write_buf g_good @ puti " refused " write_buf g_bad @ puti " fields " write_buf g_seen @ puti cr
     1 62 shl let big in

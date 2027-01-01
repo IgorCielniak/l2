@@ -182,7 +182,7 @@ test-each "doubles next to each other are computed as at -O0" ( 0 ) ( 1 ) ( 2 ) 
                             ls i strlist_get 2dup at-level
                             out want streq not if
                                 "seed " seed int>str str_cat " differs at '" str_cat 2swap str_cat "'\n" str_cat
-                                want out first-other str_cat "\n" str_cat "p.sl" scratch-path file_read drop str_cat fail-test
+                                want out first-other str_cat "\n" str_cat "p.sl" scratch-path file_read ignore str_cat fail-test
                             end
                             2drop
                         end

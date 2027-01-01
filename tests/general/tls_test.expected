@@ -5,10 +5,10 @@
 0
 trusted:
 1
-handshake 1 1 verify 0
+handshake 0 0 verify 0
 TLSv1.3 1 /CN=localhost
 []
-16
+0
 GET / HTTP/1.0
 14
 hello over TLS
@@ -22,10 +22,10 @@ not trusted:
 handshake -2003 -2003 verify 18
 1
 not verified:
-handshake 1 1 verify 18
+handshake 0 0 verify 18
 TLSv1.3 1 /CN=localhost
 []
-16
+0
 GET / HTTP/1.0
 14
 hello over TLS

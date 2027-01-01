@@ -22,7 +22,7 @@ callback void on-signal(int sig)
 word compare
     300 for r@ end
     11 >r 22 >r
-    SIGUSR1 raise drop
+    SIGUSR1 raise ignore
     r> 22 != r> 11 != or if 1 clobbered+! end
     300 for 301 r@ - != if 1 clobbered+! end end
     @ swap @ swap -

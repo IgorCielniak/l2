@@ -894,19 +894,19 @@ global loop
 [* | key:any] -> [*]
 word on-key
     32 putc dup tui_key_name 2dup write_buf str_free
-    dup TUI_KEY_ESC == if 28 raise drop end
-    dup TUI_KEY_RESIZE == if wfd @ close drop end
+    dup TUI_KEY_ESC == if 28 raise ignore end
+    dup TUI_KEY_RESIZE == if wfd @ close ignore end
     TUI_KEY_EOF == if loop @ ev_stop end
 end
 
 word main
-    open_pipe
+    open_pipe ignore
     let r w in
-        r 0 syscall.dup2 drop r close drop
+        r 0 syscall.dup2 drop r close ignore
         wfd w !
     end
-    wfd @ \"a\\e[A\\e\" write_all drop
-    ev_new loop swap !
+    wfd @ \"a\\e[A\\e\" write_all ignore
+    ev_new ignore loop swap !
     loop @ &on-key quot tui_ev_attach
     loop @ ev_run cr
     tui_ev_detach
@@ -955,7 +955,7 @@ end
     "bash" cmd_new "-c" cmd_arg "set -m; ./p; echo stopped $?; read x; fg; echo ended $?; read x" cmd_arg
     "." scratch-path cmd_cwd let cmd in
         8 40 vt_new let vt in
-            cmd 8 40 pty_spawn let pid master:Fd in
+            cmd 8 40 pty_spawn 0 assert= let pid master:Fd in
                 vt master "drawn 0" wait-for assert-true
                 vt vt_alt? 1 assert=
                 # (the program is the shell's only child)
@@ -1122,7 +1122,7 @@ test "l2docs: fuzzy names, the search history, every tab at once"
     out "\n chmod  " assert-contains out "library" assert-contains
     out "line " assert-contains out "license" assert-contains
     "7/Sets the permission bits\r\r" "30x110" screen
-    out "Stack effect  [*, addr:ptr, len:int | mode:int] -> [* | res:int]" assert-contains
+    out "Stack effect  [*, addr:ptr, len:int | mode:int] -> [* | err:Err]" assert-contains
     "7/ct-lang-activate\r" "20x110" screen
     out "compile-time" assert-contains
     "--tab all permission" l2docs ok

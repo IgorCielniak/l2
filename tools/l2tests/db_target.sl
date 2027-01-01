@@ -45,7 +45,7 @@ end
 
 word main
     0x59616d61 -1 0 0 0 syscall.prctl drop
-    &worker 1 thread_spawn &worker 2 thread_spawn
+    &worker 1 thread_spawn ignore &worker 2 thread_spawn ignore
     let a b in
         \"ready\" puts
         serve
@@ -72,8 +72,8 @@ end
 [*] -> [*]
 word target-start
     "t" scratch-path cmd_new scratch cmd_cwd cmd_tied dup g_target_cmd!
-    cmd_spawn_pipes g_target_out! g_target_in! g_target!
-    g_target @ 0 assert>
+    cmd_spawn_pipes 0 assert= g_target_out! g_target_in! g_target!
+
     "ready\n" target-says
     20 sleep_ms
 end
@@ -87,7 +87,7 @@ word target-says
             0
             let have in
                 while have n < do
-                    g_target_out @ POLLIN 20000 wait_fd 0 <= if break end
+                    g_target_out @ POLLIN 20000 wait_fd ignore not if break end
                     g_target_out @ buf have + n have - syscall.read
                     dup 0 <= if drop break end
                     have+!

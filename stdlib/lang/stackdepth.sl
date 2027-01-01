@@ -15,7 +15,7 @@
 # return and the native stack, are such values, and the lowest one of each, or
 # the lowest cell read or written through one, is how deep the word goes.  Cells
 # written to the stacks are remembered too: that is how a frame pointer is put
-# back, and how an address (`&f da_each`) is followed to the call.  A call adds
+# back, and how an address (`&f call`) is followed to the call.  A call adds
 # the depth of the word called.  A word given an address it calls is followed
 # once for each address.
 #

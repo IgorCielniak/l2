@@ -19,6 +19,10 @@ import lang/gvars.sl
 import web/client.sl
 import web/client_async.sl
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 # Prints the bytes with each carriage return as "\r", and a newline.
 [*, addr:ptr | len:int] -> [*]
 word show_crlf
@@ -157,17 +161,15 @@ word responses
     "204 No Content" "text/plain" "" 1 http_build_response
     dup strbuf_len puti cr strbuf_free
     # written to a pipe, then read back
-    open_pipe
+    open_pipe ignore
     let r w in
         "201 Created" "application/json" "{}" 1 http_build_response
-        dup strbuf_len
-        w rot http_send
-        swap over == puti 32 putc puti cr
+        w swap http_send as int puti cr
         w close ignore
         r fd_read_all ignore 2dup show_crlf str_free
         r close ignore
         # a closed descriptor: the error, and the buffer freed all the same
-        w "200 OK" "text/plain" "x" 1 http_build_response http_send puti cr
+        w "200 OK" "text/plain" "x" 1 http_build_response http_send as int puti cr
     end
 end
 
@@ -183,9 +185,9 @@ word server
     256 http_request_new
     let req in
         req server_fd @ http_read_async puti 32 putc req fields
-        server_fd @ "200 OK" "text/plain" "hi\n" 1 http_respond_async puti cr
+        server_fd @ "200 OK" "text/plain" "hi\n" 1 http_respond_async as int puti cr
         server_fd @
-        "200 OK" "text/plain" "!" 1 http_build_response http_send_async puti cr
+        "200 OK" "text/plain" "!" 1 http_build_response http_send_async as int puti cr
         server_fd @ sock_close
         req http_request_free
     end
@@ -195,14 +197,14 @@ end
 # then reads everything until the server closes.
 [*] -> [*]
 word client
-    client_fd @ "GET /hello?who=" async_write_all 0 < if "write failed" puts end
+    client_fd @ "GET /hello?who=" async_write_all if "write failed" puts end
     yield
-    client_fd @ "l2 HTTP/1.1\r\nHost: x\r\n\r\n" async_write_all 0 < if "write failed" puts end
+    client_fd @ "l2 HTTP/1.1\r\nHost: x\r\n\r\n" async_write_all if "write failed" puts end
     256 alloc
     let buf in
         64 strbuf_new
         begin
-            client_fd @ buf 256 async_read
+            client_fd @ buf 256 async_read either
             dup 0 <= if drop break end
             buf swap strbuf_append
         again
@@ -224,9 +226,9 @@ word eof
 end
 
 word async_pair
-    SOCK_STREAM socketpair
+    SOCK_STREAM socketpair ignore
     let a b in
-        a set_nonblocking drop b set_nonblocking drop
+        a set_nonblocking ignore b set_nonblocking ignore
         server_fd a ! client_fd b !
         4 sched_new
         &server sched_spawn
@@ -234,9 +236,9 @@ word async_pair
         sched_run
         sched_free
     end
-    SOCK_STREAM socketpair
+    SOCK_STREAM socketpair ignore
     let a b in
-        a set_nonblocking drop
+        a set_nonblocking ignore
         b sock_close
         server_fd a !
         4 sched_new &eof sched_spawn sched_run sched_free

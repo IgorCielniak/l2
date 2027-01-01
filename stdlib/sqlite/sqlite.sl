@@ -31,7 +31,7 @@
 # is.
 #
 # ERRORS ARE THROWN (except.sl): an error record with one of the codes below
-# or a negative errno, and a text that says which file and where.  Any read
+# or the system's (-ENOENT), and a text that says which file and where.  Any read
 # of a value can come upon a damaged page, and a result that says so in
 # `while c sq_next do` would be overlooked.  Nothing in a file, however
 # damaged, makes a read go outside of it or go on for ever.
@@ -274,7 +274,7 @@ noreturn noinline
 # Throws a system call's error.
 [*, db:Sqlite, code:int | what:str] -> [*]
 word _sq_io
-    let db:Sqlite code what:str in db.path@ code what code strerror "%s: %s" sprintf _sq_fail end
+    let db:Sqlite code what:str in db.path@ code what code as Err strerror "%s: %s" sprintf _sq_fail end
 end
 noreturn noinline
 
@@ -304,7 +304,7 @@ word _sq_varint
 end
 wrapping
 
-# Reads n bytes at off: how many there are, or a negative errno.
+# Reads n bytes at off: how many there are, or an error.
 [*, fd:Fd, buf:ptr, n:int | off:int] -> [* | got:int]
 word _sq_pread
     0 let fd buf n off got in
@@ -324,11 +324,11 @@ end
 #  Locks
 # ---------------------------------------------------------------------------
 
-# Locks these bytes (0: to read, 1: to write, 2: unlocks them): 0, or a
-# negative errno, -EAGAIN when another has them.  The lock is the open
+# Locks these bytes (0: to read, 1: to write, 2: unlocks them).  The error is
+# -EAGAIN when another has them.  The lock is the open
 # file's, not the process's: closing another descriptor of the file does not
 # end it, and two Sqlites of one program see each other's.
-[*, db:Sqlite, fd:Fd, type:int, start:int | len:int] -> [* | err:int]
+[*, db:Sqlite, fd:Fd, type:int, start:int | len:int] -> [* | err:Err]
 word _sq_lock
     let db:Sqlite fd type start len in
         db.lock_cells.addr let l in
@@ -371,7 +371,7 @@ word _sq_sleep
 end
 
 # The same, trying again for as long as db.wait says.
-[*, db:Sqlite, fd:Fd, type:int, start:int | len:int] -> [* | err:int]
+[*, db:Sqlite, fd:Fd, type:int, start:int | len:int] -> [* | err:Err]
 word _sq_lock_wait
     1 _sq_now let db:Sqlite fd type start len pause begun in
         begin
@@ -994,13 +994,13 @@ word _sq_hot?
                         head be64@ 0xd9d505f920a163d7 != if 0 ret end
                         # one without records is of a change that did not come to the
                         # database, but for a file that grew
-                        head 8 + be32@ 0 == if db.fd@ 0 2 seek head 16 + be32@ head 24 + be32@ * <= if 0 ret end end
+                        head 8 + be32@ 0 == if db.fd@ 0 2 seek ignore head 16 + be32@ head 24 + be32@ * <= if 0 ret end end
                         # one that writes just now has a lock
                         db db.fd@ _SQ_RESERVED _sq_lock_taken? 2 != if 0 ret end
                         fd as Fd head 32 + 28 0 _sq_pread 28 == and-if head head 32 + 28 memeq end if break end
                     again
                     # a change of several databases is over when the file that names them is gone
-                    fd as Fd 0 2 seek let size in
+                    fd as Fd 0 2 seek ignore let size in
                         size 16 < if 1 ret end
                         fd as Fd head 16 size 16 - _sq_pread 16 < if 1 ret end
                         head 8 + be64@ 0xd9d505f920a163d7 != if 1 ret end
@@ -1062,9 +1062,9 @@ word __sq_begin
                 db db.undo@ call
             end
         end
-        db.fd@ 0 2 seek 104 halloc let size h in
+        db.fd@ 0 2 seek 104 halloc let size err h in
             defer h hfree end
-            size 0 < if db size "cannot read it" _sq_io end
+            err if db err as int "cannot read it" _sq_io end
             size 0 == if
                 # an empty file is a database without tables
                 db _sq_cache_drop  0 db.pages!  0 db.change!  db.head.addr 100 memzero
@@ -3075,7 +3075,7 @@ end
 word sq_open
     let path:str in
         path O_RDONLY O_CLOEXEC bor 0 _sq_open_file let fd in
-            fd 0 < if path fd fd strerror "cannot open it: %s" sprintf _sq_fail end
+            fd 0 < if path fd fd as Err strerror "cannot open it: %s" sprintf _sq_fail end
             fd as Fd path _sq_new let db:Sqlite in
                 defer on-failure db sq_close end
                 db sq_hold db sq_release

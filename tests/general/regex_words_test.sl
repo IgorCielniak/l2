@@ -75,7 +75,7 @@ word main
     "axxb" Empty.count puti " " write_buf "" Empty.count puti " " write_buf 0 0 Empty.count puti cr
     "axxb" "-" Empty.replace 2dup puts str_free
     "ohh hh" Hidden.count puti cr
-    &on-a-thread 200 thread_spawn &on-a-thread 200 thread_spawn 200 on-a-thread
+    &on-a-thread 200 thread_spawn ignore &on-a-thread 200 thread_spawn ignore 200 on-a-thread
     let a b mine in
         a thread_join mine == puti b thread_join mine == puti cr
         a thread_free b thread_free

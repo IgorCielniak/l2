@@ -578,7 +578,7 @@ test "a file with nothing to change"
 end
 
 test "a directory: its .sl files"
-    "dir" scratch-path mkdir_p drop
+    "dir" scratch-path mkdir_p ignore
     "dir/a.sl" chain write-scratch 2drop
     "dir/b.txt" chain write-scratch 2drop
     "--rule elif --write dir" migrate
@@ -603,7 +603,7 @@ end
 test "a relative --l2s is taken from the working directory (each file is compiled in its root)"
     need-tool
     64 strbuf_new "#!/bin/sh\nexec " strbuf_append reporter strbuf_append " \"$@\"\n" strbuf_append strbuf_detach
-    let a n in "rl2s" a n write-scratch 493 chmod drop a n str_free end
+    let a n in "rl2s" a n write-scratch 493 chmod ignore a n str_free end
     "rel.sl" chain write-scratch 2drop
     scratch g_tool @ g_tool_n @ _sup_command "--l2s" cmd_arg "./rl2s" cmd_arg "--write" cmd_arg
     "rel.sl" cmd_arg 300000 cmd_timeout run
@@ -613,7 +613,7 @@ end
 
 test "a compiler that writes no reports: an error, nothing compiled"
     need-tool
-    "nol2s" "#!/bin/sh\necho 'l2s: unknown option' >&2\nexit 1\n" write-scratch 493 chmod drop
+    "nol2s" "#!/bin/sh\necho 'l2s: unknown option' >&2\nexit 1\n" write-scratch 493 chmod ignore
     "norep.sl" chain write-scratch 2drop
     scratch g_tool @ g_tool_n @ _sup_command "--l2s" cmd_arg "nol2s" scratch-path cmd_arg "--write" cmd_arg
     "norep.sl" cmd_arg 300000 cmd_timeout run
@@ -785,52 +785,7 @@ word d! drop end
     end
 end
 
-suite "qret"
-
-test "dup 0 < if ret end becomes ?ret outside for loops, elif chains and macros, the program the same"
-    "import stdlib.sl
-
-word chk dup 3 == if drop -22 end end
-word f1 for i in i chk dup 0 < if ret end drop end 0 end
-word g1 let a in a chk dup 0 < if ret end drop 7 end end
-word g2
-    chk
-    dup 0 <
-    if ret end
-    drop 8
-end
-word g3 dup 1 == if drop 0 elif chk dup 0 < if ret end end
-word g4 chk dup 0 < # why
-    if ret end drop 9
-end
-word main 6 f1 puti cr 3 g1 puti cr 2 g1 puti cr 3 g2 puti cr 2 g2 puti cr 3 g3 puti cr 3 g4 puti cr 0 end
-"
-    let t tn in
-        "qr0.sl" t tn write-scratch 2drop
-        "qr.sl" t tn write-scratch 2drop
-        scratch "--rule qret --write qr.sl" gv-tool-in
-        code 0 assert=
-        out "qret: dup 0 < if ret end -> ?ret: 2" assert-contains
-        "qr.sl" read-scratch
-        let na nn in
-            na nn "word g1 let a in a chk ?ret drop 7 end end" assert-contains
-            na nn "    chk\n    ?ret\n    drop 8" assert-contains
-            na nn "word f1 for i in i chk dup 0 < if ret end" assert-contains
-            na nn "elif chk dup 0 < if ret end" assert-contains
-            na nn "dup 0 < # why" assert-contains
-        end
-        "qr0.sl" gv-output "qr.sl" gv-output assert-str=
-    end
-end
-
-test "a file defining one of the words is left as it is"
-    "import stdlib.sl\nword ret drop end\nword f dup 0 < if ret end end\n"
-    let t tn in
-        "qrdef.sl" t tn write-scratch 2drop
-        scratch "--rule qret --write qrdef.sl" gv-tool-in
-        "qrdef.sl" read-scratch t tn assert-str=
-    end
-end
+suite "defer"
 
 test "defer.sl's funcs become words with defer blocks"
     "import stdlib.sl\nimport defer.sl\n\nword bye \"bye\" puts end\nfunc f\n    &bye defer\n    \"f\" puts\nfend\nword main f 0 end\n"
@@ -1082,7 +1037,7 @@ word main 8 alloc 8 fill 1 count puti cr 0 end
         out "b.sl:8:32: bytes: undecided: `c!` sets the local c here, and the stack adds up only with a byte store" assert-contains
         out "b.sl:15" assert-not-contains
         # (the file it asked with is gone)
-        scratch listdir let dl in
+        scratch listdir ignore let dl in
             dl dl_len for i in dl i dl_name ".l2migrate-" starts_with? assert-false end
             dl dl_free
         end
@@ -1096,7 +1051,7 @@ test "Markdown and other files"
     "e.c" "l2_eval(\"word w let c in 1 c! end end p c@ 5 swap c!\"); /* a c@d */\n" bytes-migrated
     "l2_eval(\"word w let c in 1 c! end end p u8@ 5 swap u8!\"); /* a c@d */\n" assert-str=
     # (a directory: its .sl and .md files)
-    "d" scratch-path mkdir_p drop
+    "d" scratch-path mkdir_p ignore
     "d/a.sl" "word f c@ end\n" write-scratch 2drop
     "d/a.md" "`c@`\n" write-scratch 2drop
     "d/a.c" "\"c@\"\n" write-scratch 2drop
@@ -1184,7 +1139,7 @@ test-each "what the rule order leaves"
 end
 
 test "a name that is a word of the program is no value and no operator"
-    "q" scratch-path mkdir_p drop
+    "q" scratch-path mkdir_p ignore
     "q/lib.sl" "global g_n\nconst TWO 2\nword + drop end\nword half dup end\n" write-scratch 2drop
     "q/other.sl" "import dyn_arr.sl\nglobal half\n" write-scratch 2drop
     "q/a.sl" "import ./lib.sl\nword f let a i in a TWO g_n@ da_set a i 1 + 3 da_set a half 1 da_set end end\n" write-scratch 2drop
@@ -1219,7 +1174,7 @@ test "every rule at once: each reads what the one before it left"
 end
 
 test "every rule at once, over files: a file's own block words stay for the next"
-    "q" scratch-path mkdir_p drop
+    "q" scratch-path mkdir_p ignore
     "word f 5 with a in a @ if 1 else 2 end a @ + p c@ end end\n" let t tn in
         "q/a.sl" t tn write-scratch 2drop "q/b.sl" t tn write-scratch 2drop
     end
@@ -1232,7 +1187,7 @@ test "every rule at once, over files: a file's own block words stay for the next
 end
 
 test "with the rule bytes, over files"
-    "p" scratch-path mkdir_p drop
+    "p" scratch-path mkdir_p ignore
     "p/made.sl" "make Ints Vec(int)\nmake Both Vec(int)\n" write-scratch 2drop
     "p/two.sl" "make Both Queue(int)\n" write-scratch 2drop
     "p/use.sl" "word f let a p c in a p c@ p 1 + c@ Ints.set a 1 2 Both.set end end\n" write-scratch 2drop
@@ -1245,7 +1200,7 @@ test "with the rule bytes, over files"
 end
 
 test "a call in a Markdown text whose inputs are not known"
-    "p" scratch-path mkdir_p drop
+    "p" scratch-path mkdir_p ignore
     "p/t.md" "`da_set` is `a 5 2 da_set`, not `a code here da_set` or `code da_set`.\n" write-scratch 2drop
     scratch "--rule order --write p/t.md" gv-tool-in
     "p/t.md" read-scratch "`da_set_at` is `a 2 5 da_set_at`, not `a code here da_set` or `code da_set`.\n" assert-str=
@@ -1422,7 +1377,7 @@ end
 
 @timeout 300000
 test "without --rule old code becomes new code, and new code stays"
-    "app" scratch-path mkdir_p drop
+    "app" scratch-path mkdir_p ignore
     "app/words.sl" "import stdlib.sl\nword two with x in x @ 1 + x swap ! x @ dup end end\n" write-scratch 2drop
     "app/main.sl" "import stdlib.sl\nimport arr.sl\nimport lang/quot.sl\nimport words.sl\nword main\n    5 7 with a b in\n        a b @ two + !\n        2 upto puti end\n        q( a | a @ puti ) with q in q @ qcall q @ qfree end\n    end\n    0\nend\n" write-scratch 2drop
     scratch "--l2s " l2s-path str_cat " --write app" str_cat gv-tool-in
@@ -1569,9 +1524,73 @@ test "the loops of before as the one foreach"
 word da_foreach end # da_foreach
 " write-scratch 2drop
     scratch "--rule foreach --write --l2s " l2s-path str_cat " loops.sl" str_cat gv-tool-in code 0 assert=
-    "loops.sl" scratch-path file_read assert-true "word f xs as List foreach i in drop end ns as List(str) foreach puts end g dup as Gen foreach drop end v as Points foreach drop end end
+    "loops.sl" scratch-path file_read 0 assert= "word f xs as List foreach i in drop end ns as List(str) foreach puts end g dup as Gen foreach drop end v as Points foreach drop end end
 word da_foreach end # da_foreach
 " assert-str=
+end
+
+suite "errors"
+
+test "what follows a call that can fail"
+    "er.sl" "import fs.sl
+[* | p:str] -> [* | fd:Fd|Errno]
+word open-it O_RDONLY 0 open_file dup 0 < if ret end end
+[* | e:Errno] -> [*] word show as int puti cr end
+word main
+    \"a\" O_RDONLY 0 open_file let fd in fd 0 < if 1 ret end fd close drop end
+    \"a\" O_RDONLY 0 open_file let fd in fd 0 < if 1 ret end 2 let err in err end end
+    \"a\" file_read not if 2drop 1 ret end str_free
+    \"a\" file_read if str_free else 2drop end
+    \"a\" file_read let a n ok in ok puti end
+    \"a\" unlink 0 < if 1 puti end
+    \"a\" \"b\" file_write 1 == puti
+    \"x\" listdir drop
+    \"x\" listdir # why
+        drop
+    \"close drop\" puts
+end
+" write-scratch 2drop
+    scratch "--rule errors --write er.sl" gv-tool-in code 2 assert=
+    "er.sl" scratch-path file_read 0 assert= "import fs.sl
+[* | p:str] -> [* | fd:Fd|Err]
+word open-it O_RDONLY 0 open_file ?ret end
+[* | e:Err] -> [*] word show as int puti cr end
+word main
+    \"a\" O_RDONLY 0 open_file let fd in fd 0 < if 1 ret end fd close ignore end
+    \"a\" O_RDONLY 0 open_file let fd in fd 0 < if 1 ret end 2 let err in err end end
+    \"a\" file_read if 2drop 1 ret end str_free
+    \"a\" file_read 0 == if str_free else 2drop end
+    \"a\" file_read let a n ok in ok puti end
+    \"a\" unlink if 1 puti end
+    \"a\" \"b\" file_write 1 == puti
+    \"x\" listdir ignore drop
+    \"x\" listdir # why
+        ignore drop
+    \"close drop\" puts
+end
+" assert-str=
+    out let all:str in
+        all "er.sl:6:20: errors: undecided: 'open_file' leaves an error on top" assert-contains
+        all "er.sl:10:9: errors: undecided: 'file_read' leaves an error on top here, where it left a flag" assert-contains
+        all "er.sl:12:13: errors: undecided: 'file_write' leaves an error here" assert-contains
+    end
+end
+
+test "the error gets a name where the word has none of it"
+    "er2.sl" "word f let p:str in p O_RDONLY 0 open_file let fd:Fd in fd 0 < if 1 ret end fd close drop 0 end end end
+word g \"d\" mkdir let r in r 0 < if 1 puti end end end
+" write-scratch 2drop
+    scratch "--rule errors --write er2.sl" gv-tool-in code 0 assert=
+    "er2.sl" scratch-path file_read 0 assert= "word f let p:str in p O_RDONLY 0 open_file let fd:Fd err in err if 1 ret end fd close ignore 0 end end end
+word g \"d\" mkdir let r in r if 1 puti end end end
+" assert-str=
+end
+
+test "a word of the program's own, a local of that name: no call of the library's"
+    "er3.sl" "word close drop 0 end
+word f let read in read 0 < if 3 close drop end end end
+" write-scratch 2drop
+    scratch "--rule errors er3.sl" gv-tool-in code 0 assert=
 end
 
 suite "folders"
@@ -1592,7 +1611,7 @@ import lang/quot.sl
 word main \"import enum.sl\" puts 0 end
 " write-scratch 2drop
     scratch "--rule folders --write f/a.sl" gv-tool-in code 0 assert=
-    "f/a.sl" scratch-path file_read assert-true "import stdlib.sl  # import enum.sl
+    "f/a.sl" scratch-path file_read 0 assert= "import stdlib.sl  # import enum.sl
 import lang/enum.sl
 import str.sl
 import web/server.sl only http_run
@@ -1605,7 +1624,7 @@ word main \"import enum.sl\" puts 0 end
 end
 
 test "every name of today is there"
-    "tools/migrate/main.sl" root-path file_read assert-true let text:str in
+    "tools/migrate/main.sl" root-path file_read 0 assert= let text:str in
         text "const FOLDERS \"" index_of 15 + let from in text.ptr from + text.len from - text! end
         text '"' cut_char 2drop
     end

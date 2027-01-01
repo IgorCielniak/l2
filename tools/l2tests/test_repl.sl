@@ -289,7 +289,7 @@ end
 word proc-tree
     1
     let pid n in
-        "/proc/" pid int>s str_cat "/task/" str_cat pid int>s str_cat "/children" str_cat file_read not if 2drop 1 ret end
+        "/proc/" pid int>s str_cat "/task/" str_cat pid int>s str_cat "/children" str_cat file_read if 2drop 1 ret end
         ' ' split_char
         let kids in
             kids strlist_len for i in
@@ -468,7 +468,7 @@ end
 word last-process
     let pid in
         begin
-            "/proc/" pid int>s str_cat "/task/" str_cat pid int>s str_cat "/children" str_cat file_read not if 2drop pid ret end
+            "/proc/" pid int>s str_cat "/task/" str_cat pid int>s str_cat "/children" str_cat file_read if 2drop pid ret end
             ' ' split_char
             0
             let kids next in
@@ -561,7 +561,7 @@ end
 test "marks set and gone back to over and over keep no memory and no process"
     "import fs.sl
 import str.sl
-word field-of let key kn in \"/proc/self/status\" file_read drop let text:str in text lines let sl in -1 sl strlist_len for i in sl i strlist_get key kn starts_with? if drop sl i strlist_get split_ws let w in w 1 strlist_get parse_int drop w strlist_free end end end sl strlist_free text str_free end end end end
+word field-of let key kn in \"/proc/self/status\" file_read ignore let text:str in text lines let sl in -1 sl strlist_len for i in sl i strlist_get key kn starts_with? if drop sl i strlist_get split_ws let w in w 1 strlist_get parse_int drop w strlist_free end end end sl strlist_free text str_free end end end end
 \"RssAnon:\" field-of puti cr
 "
     ":mark

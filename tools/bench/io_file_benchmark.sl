@@ -171,7 +171,7 @@ word main
 				"write new ns: " puts
 				path path_len data data_len iterations bench_write_new dup puti cr
 
-				path path_len file_size let buf_len in
+				path path_len file_size ignore let buf_len in
 					buf_len alloc let buffer in
 						"read old ns: " puts
 						path path_len buffer buf_len iterations bench_read_old dup puti cr

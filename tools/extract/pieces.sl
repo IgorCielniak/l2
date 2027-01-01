@@ -869,18 +869,28 @@ word __lx_let
         LR_HEAD open __lx_enter
         let up in
             __lx_k @ __lx_next
-            let i in
+            8 da_new 0 let i of fields in
                 while i __lx_to @ < and-if i "in" __lx_is? not end do
-                    names i __lx_text LX_LET i __lx_local da_push names!
+                    # (a struct's fields: its address is the one cell they take, 0 among the names)
+                    i "{" __lx_is? if 1 fields! names 0 da_push names!
+                    elif i "}" __lx_is? if 0 fields!
+                    elif i __lx_text _ll_names_local? if
+                        i __lx_text LX_LET i __lx_local let l:LxLocal in
+                            fields if 0 i ll_taken_type l.kindn! l.kind! of l da_push of! else names l da_push names! end
+                        end
+                    end
                     i __lx_next i!
                 end
                 # (the last name takes the top)
                 names da_len for j in
                     names names da_len 1 - j - da_get
-                    dup __lx_str? if __lx_bind_str else "" __lx_bind end
+                    dup 0 == if drop "" "ptr" __lx_take drop
+                    elif dup __lx_str? if __lx_bind_str else "" __lx_bind end
                 end
                 i __lx_step_to
-                names da_len for j in names j da_get i LxLocal.from! end
+                names da_len for j in names j da_get dup if i LxLocal.from! else drop end end
+                of da_len for j in of j da_get i LxLocal.from! end
+                of da_free
             end
             names da_free
             __lx_rs @ LX_R_FRAME da_push __lx_rs!
@@ -1334,6 +1344,8 @@ word __lx_counted
 end
 
 # ret, break and continue, and their kin.
+# (fail-ret and ?ret leave zeros for the word's other results: what the
+# stack is there says nothing of them.)
 [*, name:ptr | name_len:int] -> [* | done:bool]
 word __lx_leaving
     let a n in
@@ -1343,11 +1355,13 @@ word __lx_leaving
             __lx_in @ not if __lx_returned end
             0 __lx_st! 1 ret
         end
-        a n "?ret" streq if
+        a n "?ret" streq a n "fail-ret" streq or if
+            "err" "Err" __lx_take drop
             __lx_in @ __lx_rets @ 0 < and if __lx_k @ __lx_rets! end
+            a n "fail-ret" streq if 0 __lx_st! end
             1 ret
         end
-        a n "?fail" streq if __lx_k @ 1 + __lx_step_to 1 ret end
+        a n "?fail" streq if "err" "Err" __lx_take drop __lx_k @ 1 + __lx_step_to 1 ret end
         a n "break continue" __lx_in? if
             __lx_loop @
             let p:LxPart in
@@ -2750,6 +2764,9 @@ word __lx_checks
         __lx_snap0 @ 0 == if p p.s0@ "the code at % is never reached" __lx_no_at ret end
         __lx_rets @ 0 >= if
             p.s0@ p.s1@ __lx_tail? not if p __lx_rets @ "% leaves the word, and code follows the selection" __lx_no_at ret end
+        end
+        __lx_rets @ 0 >= __lx_snap1 @ 0 == and __lx_retst @ 0 == and if
+            p __lx_rets @ "the selection has no end but %, which does not tell what the word leaves" __lx_no_at ret
         end
         0 p.noreturn!
         __lx_snap1 @ 0 == __lx_rets @ 0 < and if 1 p.noreturn! end

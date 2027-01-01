@@ -1151,8 +1151,8 @@ end
 word __lrw_add_file
     let files seen p n in
         p n realpath
-        let r rn res in
-            res not if
+        let r rn err in
+            err not if
                 seen r rn smap_contains? not if
                     seen r rn 1 smap_set drop
                     files p n str_copy strlist_push files!
@@ -1169,9 +1169,8 @@ end
 [*, files:ptr, seen:ptr, dir:ptr | len:int] -> [* | files:ptr]
 word __lrw_add_dir
     let files seen d dn in
-        d dn listdir
+        d dn listdir ignore
         let dl in
-            dl 0 < if files ret end
             dl dl_len for i in
                 dl i dl_name
                 let na nn in

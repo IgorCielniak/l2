@@ -18,7 +18,7 @@ word checks
     "/proc/self/comm" exists? int>string string-append
     "/nonexistent" exists? int>string string-append
     "/" is_dir? int>string string-append
-    "/proc/self/comm" file_read let a n ok in a n str_free ok end int>string string-append
+    "/proc/self/comm" file_read let a n err in a n str_free err 0 == end int>string string-append
     7 "/" is_dir? + int>string string-append
     "," string-append
     # two strings, one that a compile-time word made, a value between them

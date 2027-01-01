@@ -3004,7 +3004,7 @@ word build-begin
                     end
                     opt-tmp s tb-take str-text c-copy !
                     # (held until the program compiled into it runs)
-                    opt-tmp @ dup strlen cache_use drop
+                    opt-tmp @ dup strlen cache_use ignore drop
                     cache_clean_sometimes
                 end
             end

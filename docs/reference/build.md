@@ -157,7 +157,7 @@ kills them at once. The compilers run with an empty stdin.
 | `build-stale? [*, outputs:ptr \| inputs:ptr] -> [* \| bool]` | an output is missing or older than an input (a missing input counts as new) |
 | `build-older? [*, path:ptr, path_len:int \| inputs:ptr] -> [* \| bool]` | the same for one output |
 | `build-glob [*, addr:ptr \| len:int] -> [* \| sl:ptr]` | the paths matching a pattern, sorted: `*`, `?` and `[...]` within a part, `**` for any number of directories (`"src/**/*.sl"`); names starting with `.` only for a part that does |
-| `build-copy [*, from:ptr, from_len:int, to:ptr \| to_len:int] -> [* \| res:int]` | copies a file, making the target's directory; into a directory, under its own name |
+| `build-copy [*, from:ptr, from_len:int, to:ptr \| to_len:int] -> [* \| err:Err]` | copies a file, making the target's directory; into a directory, under its own name |
 | `build-list-free [* \| sl:ptr] -> [*]` | frees a list of `build-glob`'s and its strings |
 
 `fs.sl` and `process.sl` (which `build.sl` imports) have the rest: `mkdir_p`,
@@ -175,7 +175,7 @@ word main
     "src/*.sl" build-glob target-inputs
     "build/hello" target-output "build/count" target-output
     "test" q( run-tests ) target-add "all" target-dep
-    "clean" q( "build" rm_tree ) target-add
+    "clean" q( "build" rm_tree as int ) target-add
     targets-main
 end
 ```

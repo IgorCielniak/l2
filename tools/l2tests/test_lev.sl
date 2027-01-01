@@ -347,7 +347,7 @@ end
 
 test "writing: :w FILE, :wa, :wqa refused when a buffer cannot be written"
     # (:w FILE over a file there only with !; a copy when the buffer has a file)
-    "w" scratch-path mkdir_p drop "w/b.txt" "bee\n" write-scratch 2drop
+    "w" scratch-path mkdir_p ignore "w/b.txt" "bee\n" write-scratch 2drop
     "w/a.txt" "ay\n" "ix\e\n:w w/b.txt\r" "6x60" lev last-row "the file exists (add ! to write over it)" assert-str=
     "w/b.txt" read-scratch "bee\n" assert-str=
     "w/a.txt" "ay\n" "ix\e\n:w! w/b.txt\r" "6x60" lev
@@ -389,7 +389,7 @@ test "ranges, :s, gv, Vp, :b, windows, directories and :open"
     # window next to it)
     "e.txt" "1\n" ":b 5\r" "6x40" lev last-row "no buffer 5" assert-str=
     "abcdefgh\nab\nabcdefgh\n" "$^Wsjjx" "abcdefgh\nab\nabcdefg\n" edits
-    "d" scratch-path mkdir_p drop "d/sub" scratch-path mkdir_p drop
+    "d" scratch-path mkdir_p ignore "d/sub" scratch-path mkdir_p ignore
     "d/b.txt" "bee\n" write-scratch 2drop "d/c.txt" "cee\n" write-scratch 2drop
     "d/a.txt" "ay\n" ":sp d/b.txt\r\n:sp d/c.txt\r\n^Wj:q\r\nx:w\r" "14x40" lev
     "d/a.txt" read-scratch "y\n" assert-str=
@@ -486,7 +486,7 @@ test "folds, terminals' keys and output, :l2, cursor!, wide characters, ? on a b
 end
 
 test "buffers: :bd, Ctrl-^, :e #, :e again, the cursor kept; :r, :!, :g, :v, :sort, :normal, @:"
-    "d" scratch-path mkdir_p drop "d/b.txt" "bee\n1\n2\n" write-scratch 2drop
+    "d" scratch-path mkdir_p ignore "d/b.txt" "bee\n1\n2\n" write-scratch 2drop
     "d/a.txt" "ay\n" ":e d/b.txt\r\n:bd\r\n:ls\r" "6x60" lev last-row "1% d/a.txt" assert-str=
     "d/a.txt" "ay\n" "ix\e:bd\r" "6x60" lev last-row "no write since last change in d/a.txt (add ! to override)" assert-str=
     "d/a.txt" "ay\n" ":e d/b.txt\r\nx:w\r" "6x60" lev "d/a.txt" read-scratch "y\n" assert-str=
@@ -565,7 +565,7 @@ test "vim's : commands: marks, registers, jumps, undo, files, buffers, windows"
     "e.txt" "abc\nd\n" ":2w p.txt\r:w >> p.txt\r" "6x40" lev "p.txt" read-scratch "d\nabc\nd\n" assert-str=
     "e.txt" "abc\nd\n" ":2w\r" "6x60" lev last-row "a part of the buffer: :w! writes it over its file" assert-str=
     "e.txt" "abc\nd\n" ":w !wc -l\r" "6x40" lev last-row "2" assert-str=
-    "d" scratch-path mkdir_p drop
+    "d" scratch-path mkdir_p ignore
     "e.txt" "abc\n" ":cd d\r:pwd\r" "6x300" lev last-row "/d" assert-ends-with
     "e.txt" "abc\n" ":cd d\rx:w\r" "6x60" lev
     "e.txt" read-scratch "bc\n" assert-str=
@@ -645,7 +645,7 @@ test "counts on i a o, gi, ge, '', Ctrl-E, * on the next word, Ctrl-R, : complet
     "foo bar\nfoo\n" ":s/^R^W/X/\r" "X bar\nfoo\n" edits
     "e.txt" "1\n2\n3\n4\n5\n6\n7\n8\n9\n" "^E^E" "6x40" lev out " 3 3" assert-starts-with
     # (completion on the : line: names, files, options)
-    "d" scratch-path mkdir_p drop "d/b.txt" "bee\n" write-scratch 2drop
+    "d" scratch-path mkdir_p ignore "d/b.txt" "bee\n" write-scratch 2drop
     "e.txt" "x\n" ":tabne\t" "6x40" lev last-row ":tabnew" assert-str=
     "e.txt" "x\n" ":e d/b.t\t" "6x40" lev last-row ":e d/b.txt" assert-str=
     "e.txt" "x\n" ":set nonu\t" "6x40" lev last-row ":set nonumber" assert-str=
@@ -745,7 +745,7 @@ test "a crash: no file, no state directory, one that cannot be written, a stderr
         "rm -rf state/lev/recover" sh "c.txt" "one\n" write-scratch 2drop
         lev-cmd "--screen" cmd_arg "6x40" cmd_arg "--keys" cmd_arg "Ax^[:l2 0 g_script_depth! 0 @\r" ctl-keys cmd_arg
         "c.txt" cmd_arg "L2_ROOT" root cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env scratch cmd_cwd
-        open_pipe
+        open_pipe 0 assert=
         let cmd r w in
             closed if r close ignore else
                 w F_SETFL O_NONBLOCK syscall.fcntl drop
@@ -753,7 +753,7 @@ test "a crash: no file, no state directory, one that cannot be written, a stderr
                 let buf in while w buf 4096 syscall.write 0 > do end buf 4096 free end
                 w F_SETFL 0 syscall.fcntl drop
             end
-            monotonic_ns cmd -1 w w cmd_spawn_fds
+            monotonic_ns cmd -1 w w cmd_spawn_fds 0 assert=
             let t0 pid in
                 cmd pid cmd_wait_status exit_code 139 assert=
                 # (CRASH_MS, 8 s, not waited for)
@@ -936,27 +936,27 @@ test "the quickfix list: :grep, :cn :cp :cc, its window, gr, :cdiag"
 end
 
 test "the picker: Ctrl-P and :files, :buffers, pick-from"
-    "pk/sub" scratch-path mkdir_p drop
+    "pk/sub" scratch-path mkdir_p ignore
     "pk/sub/lev_tools.sl" "x\n" write-scratch 2drop
     "pk/levels.txt" "y\n" write-scratch 2drop
-    "pk/.hidden/lev.sl" scratch-path path_dir mkdir_p drop "pk/.hidden/lev.sl" "z\n" write-scratch 2drop
-    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^P" "16x60" lev
+    "pk/.hidden/lev.sl" scratch-path path_dir mkdir_p ignore "pk/.hidden/lev.sl" "z\n" write-scratch 2drop
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir ignore\r\n^P" "16x60" lev
     out "files 0/" assert-not-contains
     out "sub/lev_tools.sl" assert-contains
     out ".hidden" assert-not-contains
     # (the letters in order, not side by side; the best first)
-    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^Plvsl" "16x60" lev
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir ignore\r\n^Plvsl" "16x60" lev
     out "files 1/" assert-contains
     out "│  sub/lev_tools.sl" assert-contains
     out "levels.txt" assert-not-contains
-    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^Plev" "16x60" lev
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir ignore\r\n^Plev" "16x60" lev
     out "files 2/" assert-contains
     # (Enter opens the one chosen; Down chooses the next; Esc closes)
-    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^Plvsl\r" "16x60" lev
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir ignore\r\n^Plvsl\r" "16x60" lev
     out " sub/lev_tools.sl " assert-contains
-    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^Pl\e" "16x60" lev
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir ignore\r\n^Pl\e" "16x60" lev
     out "files" assert-not-contains
-    "pk/a.txt" "a\n" ":l2 \"pk\" chdir drop\r\n^Plevx^H^H^H^Hzzz^U\e\n:files\r" "16x60" lev
+    "pk/a.txt" "a\n" ":l2 \"pk\" chdir ignore\r\n^Plevx^H^H^H^Hzzz^U\e\n:files\r" "16x60" lev
     out "files 3/3" assert-contains
     "pk/a.txt" "a\n" ":e pk/levels.txt\r\n:buffers\r" "16x60" lev
     out "buffers 2/2" assert-contains
@@ -1037,7 +1037,7 @@ word git-in
 end
 
 test "git: the gutter's signs, ]c [c, :blame, :gdiff, :git"
-    "gr" scratch-path mkdir_p drop
+    "gr" scratch-path mkdir_p ignore
     "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" write-scratch 2drop
     "init -q ." git-in "add f.txt" git-in "commit -q -m first" git-in
     "gr/f.txt" "one\ntwo\nthree\nfour\nfive\nsix\n" "" "10x40" lev
@@ -1069,10 +1069,10 @@ test "git: the gutter's signs, ]c [c, :blame, :gdiff, :git"
 end
 
 test "sessions: :mksession, :source"
-    "ses" scratch-path mkdir_p drop
+    "ses" scratch-path mkdir_p ignore
     "ses/b.txt" lines12 write-scratch 2drop "ses/c.txt" "c1\nc2\nc3\nc4\nc5\nc6\n" write-scratch 2drop
     # (run from ses/: the session's paths from there)
-    "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G\n:set sw=7\r\n:mksession!\r" "20x60" lev
+    "ses/a.txt" lines12 ":l2 \"ses\" chdir ignore\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G\n:set sw=7\r\n:mksession!\r" "20x60" lev
     last-row "session written to Session.sl" assert-str=
     "ses/Session.sl" read-scratch
     let ta tn in
@@ -1081,17 +1081,17 @@ test "sessions: :mksession, :source"
         ta tn " ses-rows\n" assert-contains
         ta tn " sw=7 " assert-contains
     end
-    "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G\n:mks\r" "20x60" lev
+    "ses/a.txt" lines12 ":l2 \"ses\" chdir ignore\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G\n:mks\r" "20x60" lev
     last-row "mksession: Session.sl is there (add ! to write over it)" assert-str=
-    "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G" "20x60" lev
+    "ses/a.txt" lines12 ":l2 \"ses\" chdir ignore\r\n9G\n:vs b.txt\r\n7G\n:sp c.txt\r\n5G" "20x60" lev
     out str_copy
     let oa on in
         # (the windows, files, cursors and sizes again: the same screen)
-        "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n:source Session.sl\r\n:l2 \"\" str_copy say-str\r" "20x60" lev
+        "ses/a.txt" lines12 ":l2 \"ses\" chdir ignore\r\n:source Session.sl\r\n:l2 \"\" str_copy say-str\r" "20x60" lev
         out oa on assert-str=
         oa on str_free
     end
-    "ses/a.txt" lines12 ":l2 \"ses\" chdir drop\r\n:source Session.sl\r\n:l2 g_sw @ int>str str_copy say-str\r" "20x60" lev
+    "ses/a.txt" lines12 ":l2 \"ses\" chdir ignore\r\n:source Session.sl\r\n:l2 g_sw @ int>str str_copy say-str\r" "20x60" lev
     last-row "7" assert-str=
 end
 
@@ -1123,35 +1123,35 @@ test "the mouse: clicks, the wheel, drags (selections, status lines, separators)
 end
 
 test "tab pages: :tabnew, gt gT, :tabclose, :tabonly, :tabs, the tab line, sessions"
-    "tb" scratch-path mkdir_p drop
+    "tb" scratch-path mkdir_p ignore
     "tb/b.txt" "bee\n" write-scratch 2drop "tb/c.txt" "sea\n" write-scratch 2drop
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r" "8x50" lev
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew b.txt\r" "8x50" lev
     out " 1 a.txt   2 b.txt" assert-contains out " 1 bee" assert-contains
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\ngt" "8x50" lev out " 1 ay" assert-contains
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n2gt" "8x50" lev out " 1 bee" assert-contains
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabnew c.txt\r\ngT" "8x50" lev out " 1 bee" assert-contains
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n:tabfirst\r" "8x50" lev out " 1 ay" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew b.txt\r\ngt" "8x50" lev out " 1 ay" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n2gt" "8x50" lev out " 1 bee" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew b.txt\r\n:tabnew c.txt\r\ngT" "8x50" lev out " 1 bee" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n:tabfirst\r" "8x50" lev out " 1 ay" assert-contains
     # (each its own windows; :q on a tab page's last window closes it)
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:sp b.txt\r\n:tabnew c.txt\r" "12x50" lev out " a.txt " assert-not-contains
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:sp b.txt\r\n:tabnew c.txt\r\ngt" "12x50" lev out " b.txt " assert-contains
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:q\r" "8x50" lev
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:sp b.txt\r\n:tabnew c.txt\r" "12x50" lev out " a.txt " assert-not-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:sp b.txt\r\n:tabnew c.txt\r\ngt" "12x50" lev out " b.txt " assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew b.txt\r\n:q\r" "8x50" lev
     out "2 b.txt" assert-not-contains out " 1 ay" assert-contains
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n:tabonly\r" "8x50" lev
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n:tabonly\r" "8x50" lev
     out " 1 sea" assert-contains out "a.txt" assert-not-contains
     "tb/a.txt" "ay\n" ":tabclose\r" "8x50" lev last-row "the last tab page" assert-str=
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabs\r" "12x50" lev out "Tab page 2 (current)" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew b.txt\r\n:tabs\r" "12x50" lev out "Tab page 2 (current)" assert-contains
     # (a click on a label goes to its tab page; a change shows +)
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n\e[<0;3;1M" "8x50" lev out " 1 ay" assert-contains
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\nx\n:tabnew b.txt\r" "8x50" lev out " 1 a.txt +" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew b.txt\r\n\e[<0;3;1M" "8x50" lev out " 1 ay" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\nx\n:tabnew b.txt\r" "8x50" lev out " 1 a.txt +" assert-contains
     # (closing a tab page with more than one window: the others intact)
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:help\r\n:tabnew b.txt\r\n:q\r\n:q\r" "8x50" lev out " ay" assert-contains
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:help\r\n:tabonly\r" "12x50" lev out "HELP" assert-contains
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew\r\n:help\r\n:tabnew b.txt\r\n:tabclose\r" "12x50" lev out "HELP" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:help\r\n:tabnew b.txt\r\n:q\r\n:q\r" "8x50" lev out " ay" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew b.txt\r\n:help\r\n:tabonly\r" "12x50" lev out "HELP" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew\r\n:help\r\n:tabnew b.txt\r\n:tabclose\r" "12x50" lev out "HELP" assert-contains
     # (closing a later one stays on the current one)
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n:tabfirst\r\n:tabclose 3\r" "8x50" lev out " 1 ay" assert-contains
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:tabnew b.txt\r\n:tabnew c.txt\r\n:tabfirst\r\n:tabclose 3\r" "8x50" lev out " 1 ay" assert-contains
     # (a session has them all)
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:vs b.txt\r\n:tabnew c.txt\r\n:mksession!\r" "8x50" lev
-    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir drop\r\n:source Session.sl\r" "8x50" lev
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:vs b.txt\r\n:tabnew c.txt\r\n:mksession!\r" "8x50" lev
+    "tb/a.txt" "ay\n" ":l2 \"tb\" chdir ignore\r\n:source Session.sl\r" "8x50" lev
     out " 1 b.txt   2 c.txt" assert-contains out " 1 sea" assert-contains
 end
 
@@ -1266,7 +1266,7 @@ end
 
 test "an L2 file: drawn highlighted all the way through"
     # (the editor's own source: strings over lines, comments, effects)
-    "lev.sl" "tools/lev/main.sl" root-path file_read drop "G^B^B^Bgg/q( \r" "30x100" lev
+    "lev.sl" "tools/lev/main.sl" root-path file_read ignore "G^B^B^Bgg/q( \r" "30x100" lev
     out "lev.sl" assert-contains
 end
 
@@ -1380,6 +1380,15 @@ test "an L2 file: :rename and gr of a local, in its block alone"
     "l.sl" "import stdlib.sl\nword n 7 end\nword main\n    1 let n in 2 n+!\n    n puti\n    3 n! end n\nend\n"
     "4Gf+gr" "16x70" lev
     last-row "(1 of 4) 1 let n in 2 n+!" assert-str=
+end
+
+test "an L2 file: :rename of a local made of a struct's field"
+    "l.sl" "import stdlib.sl\nimport lang/fill.sl\nstruct P field x int field y int end\n[* | p:P] -> [*]\nword f let { x y: h }:P in\n    x h + puti 3 x!\nend end\nword main 0 end\n"
+    "6G:rename across\r:w\r" "16x80" lev
+    "l.sl" read-scratch "word f let { x: across y: h }:P in\n    across h + puti 3 across!\nend end" assert-contains
+    "l.sl" "import stdlib.sl\nimport lang/fill.sl\nstruct P field x int field y int end\n[* | p:P] -> [*]\nword f let { x y: h }:P in\n    x h + puti 3 x!\nend end\nword main 0 end\n"
+    "6Gw:rename y\r:w\r" "16x80" lev
+    "l.sl" read-scratch "word f let { x y: y }:P in\n    x y + puti 3 x!\nend end" assert-contains
 end
 
 test "an L2 file: :rename"
@@ -1928,7 +1937,7 @@ word fake-lsp
             code 0 != if "building lev_fake_lsp.sl failed:\n" err str_cat fail-test end
         end
         "fake.root" "" write-scratch 2drop
-        "lsp.log" scratch-path unlink drop
+        "lsp.log" scratch-path unlink ignore
         256 strbuf_new "\"fake\" \".fk\" \"" strbuf_append __lev_fake @ dup strlen strbuf_append
         " --log " strbuf_append "lsp.log" scratch-path strbuf_append 32 strbuf_append_char oa on strbuf_append
         "\" lsp-server\n\"fake\" \"fake.root\" lsp-root\n" strbuf_append
@@ -1955,7 +1964,7 @@ test "language servers: started for a file, initialize, shutdown and exit at the
     "a.fk" "def foo\n" ":lsp\r" "16x100" lev out "fake: running (pid" assert-contains
     out "c (.c .h .cc .cpp .cxx .c++ .hpp .hh .hxx .h++ .m .mm): clangd" assert-contains
     # (no server for other files)
-    "lsp.log" scratch-path unlink drop
+    "lsp.log" scratch-path unlink ignore
     "t.txt" "x\n" "" "6x40" lev "lsp.log" scratch-path exists? 0 assert=
     "\"fake\" \".fk\" \"no-such-lsp-xyz --stdio\" lsp-server\n" init
     "a.fk" "def foo\n" "" "6x60" lev last-row "lsp (fake): no-such-lsp-xyz not found" assert-str=
@@ -1968,7 +1977,7 @@ test "language servers: one that ends started again"
     "--die die" fake-lsp
     "a.fk" "def foo\n" "jk" "6x60" lev
     lsp-log "initialize\ninitialized\ndied\ninitialize\ninitialized\n" assert-contains
-    "lsp.log" scratch-path unlink drop "die" scratch-path unlink drop
+    "lsp.log" scratch-path unlink ignore "die" scratch-path unlink ignore
     "a.fk" "def foo\n" "j:lsp\r" "16x100" lev out "fake: running (pid" assert-contains
     0 __lev_init!
 end
@@ -2317,7 +2326,7 @@ test "an L2 file: :asm, the word's machine code in a pane, its cursor and the so
     "a.sl" asm-prog ":asm\r" "12x100" lev last-row "asm: no word here" assert-str=
     "t.txt" "x\n" ":asm\r" "12x100" lev last-row "asm: not an L2 file" assert-str=
     # (its copy and the files it built removed)
-    "." scratch-path listdir
+    "." scratch-path listdir ignore
     let dl in 0 dl dl_len for j in j dl swap dl_name ".lev-" starts_with? or end assert-false dl dl_free end
 end
 

@@ -60,9 +60,9 @@ global pipe_fds
 
 word reader
     pipe_fds @ @ 4294967295 band
-    dup set_nonblocking drop
+    dup set_nonblocking ignore
     16 alloc
-    2dup 16 async_read
+    2dup 16 async_read ignore
     "read " write_buf over swap puts
     16 free drop
 end

@@ -2,6 +2,9 @@
 1. immediate mem.sl:__oom_data @stdlib/core/mem.sl:10:0
    stack-before: (empty)
    stack-after:  (empty)
+2. immediate ?ret @stdlib/core/io.sl:14:44
+   stack-before: (empty)
+   stack-after:  (empty)
 [preview] transformed source (post-macro + post-compile-time):
 # data fragments
 #   align 8

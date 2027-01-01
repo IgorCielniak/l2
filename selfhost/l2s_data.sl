@@ -117,7 +117,7 @@ end wrapping
 word du-map-new
     du-old 0 !
     du-map @ 8192 0 memset_bytes
-    du-names @ q( as DataUnit DataUnit.kept@ if 2drop else drop du-map-add end ) smap_each
+    du-names @ as Map(str DataUnit) foreach let name:str unit:DataUnit in unit.kept@ not if name.ptr du-map-add end end end
 end
 
 # How many bytes of a label the text starts with.
@@ -160,6 +160,8 @@ word du-line
                     1 ret
                 end
                 a k du-directive? if 1 ret end
+                # (data that is only read: it goes back to .data after it)
+                a k "section" s= r rn ".rodata" s= r rn ".data" s= or and if 1 ret end
                 a k "global" s= if 1 u.keep! 1 ret end
                 a k "extern" s= if
                     while rn 0 > do
@@ -527,12 +529,39 @@ end
 
 # ---- What is written --------------------------------------------------------
 
+# The data, all of it.  What is only read and the loader writes (`section .data ` with blanks
+# after it: see ct-output-line) comes first, so a library's globals are one after the other
+# with nothing between them: libl2 keeps a context's from the first to the last.
+[*, addr:ptr | n:int] -> [*]
+word put-data-all
+    let a n in
+        2 for rest in
+            0
+            let i in
+                begin
+                    a i + n i - "section .data  " index_of let k in
+                        k 0 < if break end
+                        k i + let at in
+                            a at + 15 + n at - 15 - "section .data" index_of let m in
+                                m 0 < if break end
+                                rest if a i + k put else a at + m 15 + put end
+                                at m + 15 + i!
+                            end
+                        end
+                    end
+                again
+                rest if a i + n i - put end
+            end
+        end
+    end
+end
+
 # The output's data or bss: the units that stay.  A unit whose first line does not
 # align it keeps the align of one left out before it.
 [*, addr:ptr, n:int | bss:int] -> [*]
 word put-data
     let a n b in
-        du-tab @ 0 == b bss-set @ 0 != and or if a n put ret end
+        du-tab @ 0 == b bss-set @ 0 != and or if b if a n put else a n put-data-all end ret end
         0 0 0 let i al:ptr aln in
             while i du-n @ < do
                 du-tab @ as DataUnit i DataUnit.[]

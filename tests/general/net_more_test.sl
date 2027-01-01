@@ -12,6 +12,10 @@ import net.sl
 #puts [*, addr:ptr | len:int] -> [*]
 # Prints the string and a newline.
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 # getsockopt for an int option: its value, or the negative errno.
 [*, fd:Fd, level:int | option:int] -> [* | value:any]
 word getopt
@@ -73,12 +77,12 @@ end
 [*, client:Fd | server:Fd] -> [*]
 word tcp_check
     let client server in
-        server tcp_accept
+        server tcp_accept either
         dup 0 >= puti 32 putc
         8 alloc
         let conn buf in
-            client "hi" sock_send puti 32 putc
-            conn buf 2 -1 sock_recv_exact puti 32 putc
+            client "hi" sock_send either puti 32 putc
+            conn buf 2 -1 sock_recv_exact either puti 32 putc
             buf 2 puts
             conn sock_close client sock_close
             buf 8 free
@@ -90,30 +94,30 @@ word binding
     SOCKADDR_SIZE alloc SOCKADDR_SIZE alloc
     let sa sb in
         sa INADDR_LOOPBACK 0 sockaddr_in!
-        AF_INET SOCK_STREAM sock_open
+        AF_INET SOCK_STREAM sock_open ignore
         let fd in
             # port 0: the kernel picks one
-            fd sa sock_bind puti 32 putc
-            fd sock_local_port dup 0 > puti cr
+            fd sa sock_bind as int puti 32 putc
+            fd sock_local_port either dup 0 > puti cr
             sa swap sockaddr_set_port
             # the same port again, for a second socket: EADDRINUSE
-            AF_INET SOCK_STREAM sock_open
-            dup sa sock_bind puti cr sock_close
+            AF_INET SOCK_STREAM sock_open either
+            dup sa sock_bind as int puti cr sock_close
             # a socket bound already
-            fd sb sock_bind puti cr
-            fd 4 sock_listen puti cr
-            sa tcp_connect_sa dup 0 >= puti cr
+            fd sb sock_bind as int puti cr
+            fd 4 sock_listen as int puti cr
+            sa tcp_connect_sa either dup 0 >= puti cr
             fd tcp_check
             fd sock_close
             # nobody listens on the port any more
-            sa tcp_connect_sa as int puti cr
+            sa tcp_connect_sa nip as int puti cr
         end
         # listen on a UDP socket: EOPNOTSUPP
-        AF_INET SOCK_DGRAM sock_open
+        AF_INET SOCK_DGRAM sock_open either
         dup sa sock_bind ignore
-        dup 4 sock_listen puti cr sock_close
+        dup 4 sock_listen as int puti cr sock_close
         # -9 EBADF for a descriptor that is not open
-        -1 sa sock_bind puti 32 putc -1 4 sock_listen puti cr
+        -1 sa sock_bind as int puti 32 putc -1 4 sock_listen as int puti cr
         sa SOCKADDR_SIZE free sb SOCKADDR_SIZE free
     end
 end
@@ -123,11 +127,11 @@ word ipv6
     let ip6 sa in
         "::1" ip6 ipv6_parse drop
         sa ip6 0 sockaddr_in6!
-        sa 4 tcp_listen_sa
+        sa 4 tcp_listen_sa ignore
         let server in
-            sa server sock_local_port sockaddr_set_port
-            sa tcp_connect_sa dup 0 >= puti 32 putc
-            dup sa sock_peer puti 32 putc
+            sa server sock_local_port ignore sockaddr_set_port
+            sa tcp_connect_sa either dup 0 >= puti 32 putc
+            dup sa sock_peer as int puti 32 putc
             sa sockaddr_family puti 32 putc
             sa sockaddr_ip6 ip6 16 memeq puti cr
             server tcp_check
@@ -139,28 +143,28 @@ word ipv6
 end
 
 word options
-    AF_INET SOCK_STREAM sock_open
+    AF_INET SOCK_STREAM sock_open ignore
     let fd in
         fd SOL_SOCKET SO_REUSEADDR getopt puti 32 putc
-        fd SOL_SOCKET SO_REUSEADDR 1 sock_setopt puti 32 putc
+        fd SOL_SOCKET SO_REUSEADDR 1 sock_setopt as int puti 32 putc
         fd SOL_SOCKET SO_REUSEADDR getopt puti 32 putc
-        fd SOL_SOCKET SO_REUSEADDR 0 sock_setopt puti 32 putc
+        fd SOL_SOCKET SO_REUSEADDR 0 sock_setopt as int puti 32 putc
         fd SOL_SOCKET SO_REUSEADDR getopt puti cr
         # an option at a level that does not exist: ENOPROTOOPT
-        fd 9999 1 1 sock_setopt puti 32 putc
-        -1 SOL_SOCKET SO_REUSEADDR 1 sock_setopt puti cr
+        fd 9999 1 1 sock_setopt as int puti 32 putc
+        -1 SOL_SOCKET SO_REUSEADDR 1 sock_setopt as int puti cr
         # TCP_NODELAY (level 6, option 1)
         fd 6 1 getopt puti 32 putc
-        fd 1 tcp_nodelay puti 32 putc
+        fd 1 tcp_nodelay as int puti 32 putc
         fd 6 1 getopt 0 != puti 32 putc
-        fd 0 tcp_nodelay puti 32 putc
+        fd 0 tcp_nodelay as int puti 32 putc
         fd 6 1 getopt puti 32 putc
         # any flag that is not 0 turns it off
-        fd 7 tcp_nodelay puti 32 putc
+        fd 7 tcp_nodelay as int puti 32 putc
         fd 6 1 getopt 0 != puti cr
         fd sock_close
     end
-    -1 1 tcp_nodelay puti cr
+    -1 1 tcp_nodelay as int puti cr
 end
 
 # Sends "ping" from the bound UDP socket a to the bound UDP socket b, and
@@ -173,30 +177,30 @@ word udp_pair
         a sa sock_name ignore b sb sock_name ignore
         sa sockaddr_port 0 > puti 32 putc
         sa sockaddr_port sb sockaddr_port != puti 32 putc
-        a "ping" sb sock_sendto puti 32 putc
-        b buf 8 sa sock_recvfrom buf swap write_buf 32 putc
-        b "pong" sa sock_sendto ignore
-        a buf 8 0 sock_recvfrom buf swap puts
+        a "ping" sb sock_sendto either puti 32 putc
+        b buf 8 sa sock_recvfrom ignore buf swap write_buf 32 putc
+        b "pong" sa sock_sendto ignore drop
+        a buf 8 0 sock_recvfrom ignore buf swap puts
         a sock_close b sock_close
         sa SOCKADDR_SIZE free sb SOCKADDR_SIZE free buf 8 free
     end
 end
 
 word udp
-    INADDR_LOOPBACK 0 udp_bind INADDR_LOOPBACK 0 udp_bind udp_pair
+    INADDR_LOOPBACK 0 udp_bind ignore INADDR_LOOPBACK 0 udp_bind ignore udp_pair
     # a port bound twice
-    INADDR_LOOPBACK 0 udp_bind
+    INADDR_LOOPBACK 0 udp_bind ignore
     let fd in
-        INADDR_LOOPBACK fd sock_local_port udp_bind as int puti cr
+        INADDR_LOOPBACK fd sock_local_port ignore udp_bind nip as int puti cr
         fd sock_close
     end
     16 alloc
     let ip6 in
         "::1" ip6 ipv6_parse drop
-        ip6 0 udp6_bind ip6 0 udp6_bind udp_pair
-        ip6 0 udp6_bind
+        ip6 0 udp6_bind ignore ip6 0 udp6_bind ignore udp_pair
+        ip6 0 udp6_bind ignore
         let fd in
-            ip6 fd sock_local_port udp6_bind as int puti cr
+            ip6 fd sock_local_port ignore udp6_bind nip as int puti cr
             fd sock_close
         end
         ip6 16 free

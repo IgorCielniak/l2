@@ -89,7 +89,7 @@ word set-install
     "/proc/self/exe" realpath ignore path_dir path_dir g_sharen! g_share!
     g_share @ g_sharen @
     let s sn in
-        s sn "INSTALL" path_join file_read not if
+        s sn "INSTALL" path_join file_read if
             2drop
             s sn "selfhost/l2s.sl" path_join is_file? if
                 "this l2 runs from a checkout: git pull and ./build.sh in " s sn str_cat " are its upgrade" str_cat fail
@@ -165,7 +165,7 @@ word has-commit? "rev-parse --verify --quiet " 2swap str_cat "^{commit}" str_cat
 [*] -> [*]
 word fetch
     g_urln @ 0 == if "the installation names no repository: --from URL" fail end
-    src path_dir mkdir_p 0 < if "cannot make " src path_dir str_cat fail end
+    src path_dir mkdir_p if "cannot make " src path_dir str_cat fail end
     # (a clone of another repository is no use)
     src is_dir? if "config remote.origin.url" in-src drop g_url @ g_urln @ streq not if src rm_tree ignore end end
     "asking " g_url @ g_urln @ str_cat " ..." str_cat puts
@@ -294,8 +294,8 @@ word there? 2dup is_symlink? if 2drop 1 else exists? end end
 word in-files "files/" 2swap str_cat let name:str in name path_join name str_free end end
 
 # The two paths change places; one that is not there comes to be there, and
-# the other goes.  0 or a negative errno.
-[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | res:any]
+# the other goes.
+[*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | err:Err]
 word exchange
     let a an b bn in
         a an there? b bn there?
@@ -309,11 +309,11 @@ word exchange
         a an "\0" str_cat drop b bn "\0" str_cat drop
         let ca cb in -100 ca -100 cb 2 5 316 syscall end
         let r in
-            r EINVAL neg != r ENOSYS neg != and if r ret end
+            r EINVAL neg != r ENOSYS neg != and if r as Err ret end
         end
         a an ".swap" str_cat
         let t tn in
-            a an t tn rename dup if ret end drop
+            a an t tn rename ?ret
             b bn a an rename dup if t tn a an rename ignore ret end drop
             t tn b bn rename
         end
@@ -326,7 +326,7 @@ end
 [*, other:ptr, other_len:int | files:ptr] -> [*, addr:ptr | len:int]
 word swap-with
     let o on fl in
-        0 "" 0
+        0 "" 0 as Err
         let done bad badn res in
             fl strlist_len 1 + for i in
                 i fl strlist_len < if
@@ -334,7 +334,7 @@ word swap-with
                 else g_share @ g_sharen @ str_copy o on "share" path_join end
                 let a an b bn in
                     a an b bn exchange res!
-                    res if 64 strbuf_new "cannot put " strbuf_append a an strbuf_append " in place: " strbuf_append res neg strerror strbuf_append strbuf_detach badn! bad! end
+                    res if 64 strbuf_new "cannot put " strbuf_append a an strbuf_append " in place: " strbuf_append res strerror strbuf_append strbuf_detach badn! bad! end
                     a an str_free b bn str_free
                     res if break end
                     1 done+!
@@ -343,7 +343,7 @@ word swap-with
             badn if
                 done for i in
                     g_prefix @ g_prefixn @ fl i strlist_get path_join o on fl i strlist_get in-files let to:str from:str in
-                        to from exchange drop to str_free from str_free
+                        to from exchange ignore to str_free from str_free
                     end
                 end
             end
@@ -376,9 +376,8 @@ end
 [*, sl:List(str), dir:ptr, dir_len:int, rel:ptr | rel_len:int] -> [* | sl:List(str)]
 word files-under
     let sl d dn r rn in
-        d dn r rn path_join listdir
+        d dn r rn path_join listdir ignore
         let dl in
-            dl 0 < if sl ret end
             dl dl_len for i in
                 rn if r rn dl i dl_name path_join else dl i dl_name str_copy end
                 let p pn in
@@ -404,7 +403,7 @@ word previous g_share @ g_sharen @ "-previous" str_cat end
 # ---------------------------------------------------------------------------
 
 [*, share:ptr | share_len:int] -> [*, addr:ptr | len:int]
-word version-of "COMMIT" path_join file_read if trim else 2drop "unknown" end end
+word version-of "COMMIT" path_join file_read if 2drop "unknown" else trim end end
 
 [*] -> [*]
 word rollback
@@ -445,10 +444,10 @@ word install-commit
             sh shn g_dir @ g_dirn @ "try" path_join works? not if "the new version does not run: the old one stays" fail end
             strlist_new st stn g_prefix @ g_prefixn @ str_cat "" files-under
             let fl in
-                sh shn "INSTALL" path_join c cn fl new-record file_write 0 < if "cannot write in " st stn str_cat fail end
+                sh shn "INSTALL" path_join c cn fl new-record file_write if "cannot write in " st stn str_cat fail end
                 # (beside the old one: a rename moves nothing between disks)
                 nw nwn rm_tree ignore
-                nw nwn "files" path_join mkdir_p 0 < if "cannot make " nw nwn str_cat fail end
+                nw nwn "files" path_join mkdir_p if "cannot make " nw nwn str_cat fail end
                 "cp" cmd_new "-a" cmd_arg sh shn cmd_arg nw nwn "share" path_join cmd_arg run-shown
                 fl strlist_len for i in
                     nw nwn fl i strlist_get in-files st stn g_prefix @ g_prefixn @ str_cat

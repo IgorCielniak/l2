@@ -181,9 +181,9 @@ ptr ptr ptr 1 -
 bool int int 1 -
 float float float 1 -
 str tuple str 2 ptr,int
+Err distinct int 1 -
 Fd distinct int 1 -
 Pid distinct int 1 -
-Errno distinct int 1 -
 Span tuple Span 2 ptr,int
 Both tuple Both 3 ptr,int,Fd
 Point pointer ptr 1 -
@@ -333,7 +333,7 @@ end
 
 # Compiles a word w of that body, after words with kinds.
 [*, body:ptr, body_len:int, args:ptr | args_len:int] -> [*]
-word checked
+word checker
     let b bn a an in
         "chk" "import float.sl
 type Fd int
@@ -381,7 +381,7 @@ test-each "what fits" ( "1 \"hi\" fd_w drop" ) ( "3 let n in n \"hi\" fd_w drop 
     ( "0 let p in 8 for p if p 8 + @ p! else mk p! end end end" )
     ( "mk let a in a a! 3 let a in a num end end" ) ( "0 0 let a b in &a mk ! &a b! b @ point end" )
     let b bn in
-        b bn "-O0" checked
+        b bn "-O0" checker
         err "" assert-str=
         code 0 assert=
     end
@@ -630,7 +630,7 @@ test-each "what does not fit"
     ( "mk Other.o@ drop" "'Other.o@' takes p:Other, but gets a Point" )
     ( "mk \"x\" drop Point.x! mk 5.0 Point.x!" "" ) ( "mk 5 Point.r!" "'Point.r!' takes r:float, but gets an int" )
     let b bn m mn in
-        b bn "-O0" checked
+        b bn "-O0" checker
         code m mn wrong-call? assert=
         mn if
             err m mn assert-contains
@@ -649,12 +649,12 @@ test-each "the address of a local left behind"
     ( "5 let n in &n addr &n @ end num" 0 ) ( "5 let n in 6 let m in &n end addr end" 0 )
     ( "5 let n in &n 0 != end drop" 0 ) ( "5 6 let a b in &a &b - end drop" 0 )
     let b bn times in
-        b bn "-O0" checked
+        b bn "-O0" checker
         code 0 assert=
         err "warning[warning-local-address]: the address of a local is left on the stack where its block ends" times
         if assert-contains else assert-not-contains end
         "warning[warning-local-address]" told times assert=
-        b bn "-O0 -W no-kinds" checked
+        b bn "-O0 -W no-kinds" checker
         err "" assert-str=
     end
 end
@@ -679,7 +679,7 @@ end
 
 # A compile, with those arguments, of a word that has one misfit.
 [*, args:ptr | args_len:int] -> [*]
-word told-by let a an in "mk num" a an checked end end
+word told-by let a an in "mk num" a an checker end end
 
 test "the kind warnings' options"
     "-O0 -W no-kinds" told-by
@@ -868,7 +868,7 @@ test-each "operators on floats are the float words" ( "-O0" ) ( "-O2" ) ( "-O3" 
         scratch l2s-in "f.sl --emit-asm -o a.asm" args a an args run
         "f" floats 1 spelled a an floats-out runs
         scratch l2s-in "f.sl --emit-asm -o b.asm" args a an args run
-        "a.asm" scratch-path file_read drop "b.asm" scratch-path file_read drop assert-str=
+        "a.asm" scratch-path file_read ignore "b.asm" scratch-path file_read ignore assert-str=
     end
 end
 
@@ -1070,7 +1070,7 @@ test-each "what fits where a quotation or a word's address is asked"
     ( "q( w ) apply" ) ( "&w quot apply" ) ( "1 q( drop w ) curry apply" ) ( "q( w ) q( w ) compose dup apply qfree" )
     ( "&w quot dup qcall qfree" ) ( "1 q( drop w ) curry qcall" ) ( "q( w ) task_start" ) ( "3 q( w ) store" )
     ( "0 apply" ) ( "made apply" ) ( "made qcall" ) ( "&w raw" ) ( "5 raw" ) ( "&w call" ) ( "0 dup if qcall else drop end" )
-    ( "&w 0 thread_spawn ignore" ) ( "Opts.size alloc let o:Opts in &w o.cb! o.cb@ call q( w ) o.cb! o.cb@ qcall q( w ) o.own! o.own@ apply end" )
+    ( "&w 0 thread_spawn ignore drop" ) ( "Opts.size alloc let o:Opts in &w o.cb! o.cb@ call q( w ) o.cb! o.cb@ qcall q( w ) o.own! o.own@ apply end" )
     ( "1 if &w quot else q( w ) end apply" ) ( "\"w\" word_addr dup 0 != if call else drop end" )
     let b bn in
         b bn quot-body
@@ -1091,8 +1091,8 @@ test-each "a word's address or a number is no quotation, nor the other way round
     ( "&w let f:Quot in f apply end" "'f' is a Quot; a word's address is stored in it; a quotation is" )
     ( "q( w ) call" "'call' takes addr:ptr, but gets a Quot; it wants a word's address (`&WORD`), and qcall runs a quotation" )
     ( "9 call" "'call' takes addr:ptr, but gets an int" )
-    ( "q( w ) 0 thread_spawn ignore" "'thread_spawn' takes fn:ptr, but gets a Quot" )
-    ( "&w quot 0 thread_spawn ignore" "'thread_spawn' takes fn:ptr, but gets a Quot" )
+    ( "q( w ) 0 thread_spawn ignore drop" "'thread_spawn' takes fn:ptr, but gets a Quot" )
+    ( "&w quot 0 thread_spawn ignore drop" "'thread_spawn' takes fn:ptr, but gets a Quot" )
     let b bn m mn in
         b bn quot-body
         # (what is stored is a warning)

@@ -379,8 +379,7 @@ end
 [*, dir:ptr, dir_len:int | re:ptr] -> [*]
 word grep-tree
     let da dn re in
-        da dn listdir
-        dup 0 < if drop ret end
+        da dn listdir ignore
         let dl in
             dl dl_len for i in
                 dl i dl_name

@@ -47,7 +47,7 @@ word main
     # threads, the vDSO not found yet
     cell 0 !
     { 0 0 0 0 0 0 } let l in
-        6 for i in l i 1 + &reader 0 thread_spawn cell! end
+        6 for i in l i 1 + &reader 0 thread_spawn ignore cell! end
         0 6 for i in l i 1 + cell@ dup thread_join swap thread_free + end puti cr
     end
     # (a variable gone from the environment, as C's unsetenv does it)

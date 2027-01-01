@@ -72,15 +72,15 @@ end
 [*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word __ed_put
     let pa pn ta tn in
-        pa pn path_dir mkdir_p drop
-        pa pn ta tn file_write 0 < if "cannot write " pa pn str_cat __ed_fail end
+        pa pn path_dir mkdir_p ignore
+        pa pn ta tn file_write if "cannot write " pa pn str_cat __ed_fail end
     end
 end
 
 [*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word __ed_get
     let pa pn in
-        pa pn file_read not if 2drop "cannot read " pa pn str_cat __ed_fail end
+        pa pn file_read if 2drop "cannot read " pa pn str_cat __ed_fail end
     end
 end
 
@@ -89,9 +89,8 @@ end
 word __ed_copy
     let fa fn ta tn in
         fa fn is_dir? not if ta tn fa fn __ed_get __ed_put ret end
-        fa fn listdir
+        fa fn listdir if "cannot read " fa fn str_cat __ed_fail end
         let dl in
-            dl 0 < if "cannot read " fa fn str_cat __ed_fail end
             dl dl_len for j in
                 j dl swap dl_name
                 let na nn in fa fn na nn path_join ta tn na nn path_join __ed_copy end
@@ -142,14 +141,14 @@ word __ed_parser
         "tree-sitter" which not if 2drop 0 ret end 2drop
         "cc" "gcc" __ed_which2 not if 2drop 0 ret end
         let ca cn in
-            "l2-tree-sitter-" mkdtemp 0 < if 2drop "cannot make a temporary directory" __ed_fail end
+            "l2-tree-sitter-" mkdtemp if 2drop "cannot make a temporary directory" __ed_fail end
             let da dn in
                 "tree-sitter-l2/grammar.js" __ed_path da dn "grammar.js" path_join __ed_copy
                 "tree-sitter-l2/tree-sitter.json" __ed_path da dn "tree-sitter.json" path_join __ed_copy
                 "tree-sitter-l2/src/scanner.c" __ed_path da dn "src/scanner.c" path_join __ed_copy
                 "tree-sitter" cmd_new "generate" cmd_arg da dn cmd_cwd __ed_quiet
                 0 != if da dn rm_tree ignore "tree-sitter generate failed" __ed_fail end
-                ta tn path_dir mkdir_p drop
+                ta tn path_dir mkdir_p ignore
                 ca cn cmd_new "-shared" cmd_arg "-fPIC" cmd_arg "-O2" cmd_arg "-I" cmd_arg "src" cmd_arg
                 "src/parser.c" cmd_arg "src/scanner.c" cmd_arg "-o" cmd_arg ta tn cmd_arg da dn cmd_cwd __ed_quiet
                 da dn rm_tree ignore
@@ -185,7 +184,7 @@ end
 [*, to:ptr | to_len:int] -> [*]
 word __ed_runtime
     let ta tn in
-        ta tn rm_tree 0 < if "cannot replace " ta tn str_cat __ed_fail end
+        ta tn rm_tree if "cannot replace " ta tn str_cat __ed_fail end
         "vim" __ed_path ta tn __ed_copy
         ta tn "plugin/l2.vim" path_join "'l2_command', 'l2'" __ed_l2
         let pa pn sa sn ca cn in
@@ -229,7 +228,7 @@ end
 [*] -> [*]
 word __ed_emacs
     "emacs" which not if 2drop "emacs is not on the PATH" __ed_fail end 2drop
-    "l2-emacs-" mkdtemp 0 < if 2drop "cannot make a temporary directory" __ed_fail end
+    "l2-emacs-" mkdtemp if 2drop "cannot make a temporary directory" __ed_fail end
     let da dn in
         da dn "l2-mode.el" path_join
         let fa fn in
@@ -288,9 +287,8 @@ end
 word __ed_zip_tree
     let na nn pa pn in
         pa pn is_dir? not if na nn pa pn __ed_get __ed_zip_add ret end
-        pa pn listdir
+        pa pn listdir if "cannot read " pa pn str_cat __ed_fail end
         let dl in
-            dl 0 < if "cannot read " pa pn str_cat __ed_fail end
             dl dl_len for j in
                 j dl swap dl_name
                 let ea en in
@@ -423,7 +421,7 @@ word __ed_vscode
             2drop "no code, codium, code-insiders or cursor on the PATH (--vsix FILE writes the extension to a file)" __ed_fail
         end
         let ca cn in
-            "l2-vscode-" mkdtemp 0 < if 2drop "cannot make a temporary directory" __ed_fail end
+            "l2-vscode-" mkdtemp if 2drop "cannot make a temporary directory" __ed_fail end
             let da dn in
                 da dn "l2.vsix" path_join
                 let fa fn in
@@ -445,7 +443,7 @@ word __ed_helix
     let ta tn ca cn in
         ta tn "languages.toml" path_join
         let la ln in
-            la ln file_read not if 2drop "" end
+            la ln file_read if 2drop "" end
             let sa sn in
                 sa sn "name = \"l2\"" contains? not if
                     la ln sa sn

@@ -25,10 +25,6 @@ type Fd int
 # A process id
 type Pid int
 
-# What a word leaves instead of its value when it failed, a negative number (-2 for
-# ENOENT, see errno.sl), or 0: `[path:str -> Fd|Errno]`
-type Errno int error
-
 # File descriptor constants
 const FD_STDIN 0
 const FD_STDOUT 1
@@ -219,7 +215,7 @@ word entry
 end
 
 word main
-    "syscall_64.tbl" file_read not if 2drop "gen_linux_sl: cannot read syscall_64.tbl (run it in the repository)" fail-run end
+    "syscall_64.tbl" file_read if 2drop "gen_linux_sl: cannot read syscall_64.tbl (run it in the repository)" fail-run end
     lines
     65536 strbuf_new header strbuf_append
     64 sset_new -1
@@ -261,7 +257,7 @@ word main
         end
         # (no blank line at the end: one newline)
         sb dup strbuf_len 1 - strbuf_truncate
-        "stdlib/core/linux.sl" 2 pick strbuf_str file_write 0 < if "gen_linux_sl: cannot write stdlib/core/linux.sl" fail-run end
+        "stdlib/core/linux.sl" 2 pick strbuf_str file_write if "gen_linux_sl: cannot write stdlib/core/linux.sl" fail-run end
         drop "wrote stdlib/core/linux.sl" puts
     end
     0

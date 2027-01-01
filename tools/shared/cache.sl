@@ -65,8 +65,8 @@ sized_global __cache_ts 16      # a struct timespec
 # What the path itself is, for the words below.
 [* | path:str] -> [* | ok:bool]
 word lstat
-    0 _fs_cpath let z in
-        z 0 < if 0 ret end
+    0 _fs_cpath let z err in
+        err if 0 ret end
         z _cache_st syscall.lstat 0 ==
     end
 end
@@ -116,53 +116,47 @@ const __LOCK_SH 1
 const __LOCK_EX 2
 const __LOCK_NB 4
 
-# The file or folder locked, as long as the descriptor is open: a negative
-# errno when it is not there (-ENOENT) or another has it (-EAGAIN).  What it
+# The file or folder locked, as long as the descriptor is open.  The error is
+# -ENOENT when it is not there, -EAGAIN when another has it.  What it
 # is stands in _cache_st.
-[*, path:str | how:int] -> [* | fd:int]
+[*, path:str | how:int] -> [*, fd:Fd | err:Err]
 word __hold
     let p:str how in
-        p O_RDONLY O_CLOEXEC bor O_NONBLOCK bor O_NOFOLLOW bor 0 open_file as int let fd in
-            fd 0 < if fd ret end
+        p O_RDONLY O_CLOEXEC bor O_NONBLOCK bor O_NOFOLLOW bor 0 open_file ?ret let fd in
             # (a file system without locks: the time it was used has to do)
-            fd how syscall.flock -11 == if fd syscall.close drop -11 ret end
+            fd how syscall.flock -11 == if fd close ignore -11 fail-ret end
             # (removed while this waited, and perhaps made anew)
             p lstat _cache_st 8 + @ fd _cache_st syscall.fstat drop _cache_st 8 + @ == and not if
-                fd syscall.close drop -2 ret
+                fd close ignore -2 fail-ret
             end
-            fd
+            fd 0
         end
     end
 end
 
-[* | fd:int] -> [*]
+[* | fd:Fd] -> [*]
 word __touch 0 0 0 syscall.utimensat drop end
 
 # The folder, made when it is missing, marked as used now; it is not removed
 # while the descriptor is open, which a program started by this one does not
-# get.  A negative errno when it cannot be made.
-[* | dir:str] -> [* | fd:int]
+# get.
+[* | dir:str] -> [*, fd:Fd | err:Err]
 word cache_use
     let d:str in
         100 for
-            d mkdir_p dup 0 < if ret end drop
-            d __LOCK_SH __hold let fd in
-                fd 0 >= if fd __touch fd ret end
-                fd -2 != if fd ret end
+            d mkdir_p ?ret
+            d __LOCK_SH __hold let fd err in
+                err 0 == if fd __touch fd 0 ret end
+                err -2 != if err fail-ret end
             end
         end
-        -2
+        -2 fail-ret
     end
 end
 
 # The same of a file that has to be there.
-[* | path:str] -> [* | fd:int]
-word cache_use_file
-    __LOCK_SH __LOCK_NB bor __hold let fd in
-        fd 0 >= if fd __touch end
-        fd
-    end
-end
+[* | path:str] -> [*, fd:Fd | err:Err]
+word cache_use_file __LOCK_SH __LOCK_NB bor __hold ?ret dup __touch 0 end
 
 # ---------------------------------------------------------------------------
 #  What is kept
@@ -202,8 +196,7 @@ word __measure
         p lstat not if ret end
         st-mtime e.used@ max e.used!
         st-dir? not if st-size e.size+! ret end
-        p listdir let dl in
-            dl 0 < if ret end
+        p listdir ignore let dl in
             dl dl_len for i in
                 p dl i dl_name path_join let q:str in q e __measure q str_free end
             end
@@ -216,8 +209,7 @@ end
 [*, list:ptr, dir:str | kind:(name:ptr len:int -> k:int)] -> [* | list:ptr]
 word __entries
     let l d:str kind:Quot in
-        d listdir let dl in
-            dl 0 < if l ret end
+        d listdir ignore let dl in
             dl dl_len for i in
                 dl i dl_name kind qcall let k in
                     k 0 == if continue end
@@ -290,14 +282,14 @@ end
 [*] -> [* | sb:ptr]
 word __running
     1024 strbuf_new "\n" strbuf_append
-    "/proc" listdir 4096 halloc let sb dl buf in
-        dl 0 >= if
+    "/proc" listdir ignore 4096 halloc let sb dl buf in
+        dl if
             dl dl_len for i in
                 dl i dl_name let n:str in
                     n parse_int nip not if continue end
                     "/proc/" n str_cat let d:str in
                         d "/exe" str_cat let p:str in
-                            p 0 _fs_cpath buf 4096 syscall.readlink let k in
+                            p 0 _fs_cpath ignore buf 4096 syscall.readlink let k in
                                 k 0 > if sb buf k strbuf_append "\n" strbuf_append sb! end
                             end
                             p str_free
@@ -317,7 +309,7 @@ end
 [*, path:str | running:ptr] -> [* | bool]
 word __run-from?
     let p:str running in
-        p realpath 0 < if str_free 0 ret end
+        p realpath if str_free 0 ret end
         let r:str in
             "\n" r str_cat let q:str in
                 q "/" str_cat let dir:str in
@@ -342,9 +334,9 @@ word cache_remove
         # (a time in the future says nothing)
         all not __now e.used@ - abs CACHE_GRACE < and if 0 ret end
         e entry_path running __run-from? if 0 ret end
-        e entry_path __LOCK_EX __LOCK_NB bor __hold let fd in
-            fd 0 < if 0 ret end
-            defer fd syscall.close drop end
+        e entry_path __LOCK_EX __LOCK_NB bor __hold let fd err in
+            err if 0 ret end
+            defer fd close ignore end
             # (used since it was looked at)
             all not st-dir? and st-mtime e.used@ > and if 0 ret end
             st-dir? not if e entry_path unlink 0 == ret end
@@ -426,8 +418,7 @@ end
 [* | dir:str] -> [* | n:int]
 word live_dead_remove
     0 let d:str n in
-        d listdir let dl in
-            dl 0 < if 0 ret end
+        d listdir ignore let dl in
             dl dl_len for i in
                 dl i dl_name let name:str in
                     name "l2-live-" starts_with? if name.ptr 8 + name.len 8 - parse_int else 0 0 end let pid ok in
@@ -449,8 +440,7 @@ end
 [* | dir:str] -> [*]
 word __temp_dead_remove
     let d:str in
-        d listdir let dl in
-            dl 0 < if ret end
+        d listdir ignore let dl in
             dl dl_len for i in
                 dl i dl_name let name:str in
                     0 name "l2s-ct-" starts_with? if drop 7 end name "l2s-deps-" starts_with? if drop 9 end let k in
@@ -486,19 +476,19 @@ word cache_clean_sometimes
         base "l2/cleaned" path_join let stamp:str in
             stamp lstat let there in
                 there if st-mtime __now - abs CACHE_CLEAN_EVERY < if ret end end
-                base "l2" path_join mkdir_p drop
-                stamp O_RDWR O_CREAT bor O_CLOEXEC bor O_NOFOLLOW bor 0o600 open_file as int let fd in
-                    fd 0 < if
+                base "l2" path_join mkdir_p ignore
+                stamp O_RDWR O_CREAT bor O_CLOEXEC bor O_NOFOLLOW bor 0o600 open_file let fd err in
+                    err if
                         # (a full disk is a reason to go on; one that is not to be written to is none)
-                        fd is? [-28 | -122] not if ret end
+                        err as int is? [-28 | -122] not if ret end
                     else
                         # (another process cleans, or just has)
-                        fd __LOCK_EX __LOCK_NB bor syscall.flock 0 < if fd syscall.close drop ret end
-                        there if stamp lstat drop st-mtime __now - abs CACHE_CLEAN_EVERY < if fd syscall.close drop ret end end
+                        fd __LOCK_EX __LOCK_NB bor syscall.flock 0 < if fd close ignore ret end
+                        there if stamp lstat drop st-mtime __now - abs CACHE_CLEAN_EVERY < if fd close ignore ret end end
                         fd __touch
                     end
                     l2_clean
-                    fd 0 >= if fd syscall.close drop end
+                    err 0 == if fd close ignore end
                 end
             end
         end

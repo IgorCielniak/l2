@@ -105,19 +105,19 @@ global g_stopped
 # A file of the run's directory.
 [*, name:ptr | name_len:int] -> [*, path:ptr | path_len:int]
 word temp
-    g_dir @ 0 == if "l2extract" mkdtemp 0 < if "cannot make a temporary directory" fail end g_dir_len! g_dir! end
+    g_dir @ 0 == if "l2extract" mkdtemp if "cannot make a temporary directory" fail end g_dir_len! g_dir! end
     g_dir @ g_dir_len @ 2swap path_join
 end
 
 [*, path:ptr | path_len:int] -> [*, text:ptr | len:int]
 word read-text
-    let a n in a n file_read not if nip neg strerror let e en in a n ": " str_cat e en str_cat fail end end end
+    let a n in a n file_read dup if nip nip strerror let e en in a n ": " str_cat e en str_cat fail end end drop end
 end
 
 [*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word write-text
     let a n t tn in
-        a n t tn file_write dup 0 < if neg strerror let e en in a n ": " str_cat e en str_cat fail end else drop end
+        a n t tn file_write dup if strerror let e en in a n ": " str_cat e en str_cat fail end else drop end
     end
 end
 
@@ -823,7 +823,7 @@ word change
             let status in
                 o_write @ if
                     status 1 == if "nothing is written" puts
-                    else g_path @ g_path_len @ a n file_write_atomic dup 0 < if neg strerror fail end drop "written" puts end
+                    else g_path @ g_path_len @ a n file_write_atomic dup if strerror fail end drop "written" puts end
                 end
                 status
             end

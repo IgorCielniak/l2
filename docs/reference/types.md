@@ -169,6 +169,156 @@ FORM`, and a line for each field, `field NAME.FIELD OFFSET SIZE COUNT TYPE` (SIZ
 whole field, COUNT `-` when it is no array, `...` when its length is open, SIZE one
 element's then).
 
+### A whole struct at once (`lang/fill.sl`)
+
+`T{ FIELD: VALUE ... }` takes the address of a `T`, or of memory for one, sets every field
+and leaves the address:
+
+```l2
+import stdlib.sl
+import str.sl
+import hma.sl
+import lang/fill.sl
+
+struct Point field x i32 = 0 field y i32 = 0 end
+struct Server
+    field host str = "localhost"
+    field port int = 80
+    field at Point
+    field limits int 2 = [ 10 20 ]
+end
+
+word main
+    Server.size halloc Server{ port: 8000 80 +  at: Point{ x: 3 } } let s:Server in
+        s.host@ puts
+        s.port@ puti cr
+        s.at.x@ puti cr
+        s.at.addr Point{ y: s.port@ } drop  # any Point's address will do
+        s.at.y@ puti cr
+        s hfree
+    end
+    0
+end
+```
+
+```output
+localhost
+8080
+3
+8080
+```
+
+- A VALUE is code that leaves the field's value, up to the next `FIELD:` or the `}`.
+- `= VALUE` after a field's type in the declaration is what it gets where it is not named:
+  one token, a `[ ... ]` or a `T{ ... }`. A field without one has to be named: one added to
+  the struct later is not forgotten anywhere.
+- A field that is a struct takes `T{ ... }`, or the address of a struct, which is copied. An
+  array takes `[ ... ]` with a token or a `T{ ... }` for each element, or 0 for all zeros.
+- A `cunion` takes one of its fields; the bytes after that are 0. An array of open length is
+  not set.
+
+### A struct's fields as locals: `let { x y }:T in`
+
+The other way round, also of `lang/fill.sl`: among a `let`'s names `{ FIELD ... }:T` takes the
+address of a `T`, and each field named is a local.
+
+```l2
+import stdlib.sl
+import str.sl
+import lang/fill.sl
+
+struct Point field x i32 field y i32 end
+struct Server
+    field host str = "localhost"
+    field port int = 80
+    field at Point
+end
+const HOME Server{ at: Point{ x: 3  y: 4 } }
+
+[*, a:Point | b:Point] -> [* | distance:int]
+word apart
+    let { x y }:Point { x: x2  y: y2 }:Point in
+        x x2 - abs y y2 - abs +
+    end
+end
+
+word main
+    HOME let { host port at }:Server in
+        host puts
+        port puti cr
+        at.y@ puti cr
+        at at apart puti cr
+    end
+    0
+end
+```
+
+```output
+localhost
+80
+4
+0
+```
+
+- `x: across` gives the local another name.
+- The locals are copies with the fields' types: `9 x!` sets the local and leaves the struct as it
+  is. A field that is a struct or an array gives its address, so `9 at.y!` does write to it.
+- The `{ ... }:T` may stand anywhere among the names and takes one value.
+
+### Fixed data: `const NAME T{ ... }` and `const NAME [ ... ]`
+
+With `lang/fill.sl` a `const` may be a struct or a list. It is made when the program is
+compiled and lies in it: nothing is set up when the program starts and nothing is freed.
+`NAME` leaves the address.
+
+```l2
+import stdlib.sl
+import str.sl
+import arr.sl
+import lang/fill.sl
+
+struct Page
+    field path str
+    field show ptr( -> )
+end
+
+[*] -> [*]
+word front "the front page" puts end
+[*] -> [*]
+word help "the help" puts end
+
+const DAYS [ 31 28 31 30 31 30 31 31 30 31 30 31 ]
+const PAGES [
+    Page{ path: "/"      show: &front }
+    Page{ path: "/help"  show: &help }
+]
+
+word main
+    DAYS 1 arr_get puti cr
+    PAGES foreach let p:Page in
+        p.path@ write_buf " " write_buf p.show@ call
+    end end
+    0
+end
+```
+
+```output
+28
+/ the front page
+/help the help
+```
+
+- The values are run by the compiler, so they may be any code it can run (`7 24 *`).
+- A list is one of `arr.sl` (the number of elements, then a cell for each; a text takes two
+  cells): `foreach`, `arr_len` and the other words for lists work with it. One of structs
+  holds their addresses.
+- A pointer in it may be 0, `&WORD`, a text's (`"abc" drop`; a 0 is after its bytes), a
+  `T{ ... }`, a list or another such `const`. Any other address is one of the compiler's own
+  memory, and an error.
+- The data cannot be written to: a program that does ends with a segmentation fault. Copy it
+  first.
+- Compile-time code reads the same names.
+
 ### An array of open length at the end
 
 A record is often a few fields and then as many elements as there are: a message and its

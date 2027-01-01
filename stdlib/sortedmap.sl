@@ -3,7 +3,7 @@
 #   sm_new
 #   30 300 sm_set 10 100 sm_set 20 200 sm_set
 #   dup 20 sm_find drop puti cr     # 200 (sm_find leaves the value and a found flag)
-#   q( print_pair ) sm_each             # 10 100, 20 200, 30 300: in key order
+#   dup foreach let k v in k puti " " write_buf v puti cr end end   # in key order
 #   15 sm_lower sm_node_key ...     # the first entry with a key >= 15: 20
 #   20 sm_remove drop
 #   sm_free
@@ -33,13 +33,16 @@ import stdlib.sl
 import hma.sl
 import math.sl
 import lang/quot.sl
+import lang/foreach.sl
 import lang/short_circuit.sl
+
+type SortedMap(v) ptr
 
 const SM_MAX_LEVEL 24
 const SM_SIZE 232
 
 # The number of entries.
-[* | sm:ptr] -> [* | n:int]
+[* | sm:SortedMap(v)] -> [* | n:int]
 word sm_len @ end
 
 # The key of an entry's node.
@@ -60,7 +63,7 @@ word sm_node_next 24 + @ end
 
 # An empty map ordered by the quotation cmp (0:
 # signed integers).
-[* | cmp:(a:any b:any -> order:int)] -> [* | own sm:ptr]
+[* | cmp:(a:any b:any -> order:int)] -> [* | own sm:SortedMap(any)]
 word sm_new_cmp
     let cmp in
         SM_SIZE halloc
@@ -77,12 +80,12 @@ end
 must-use
 
 # An empty map with signed integer keys.
-[*] -> [* | own sm:ptr]
+[*] -> [* | own sm:SortedMap(any)]
 word sm_new 0 sm_new_cmp end
 must-use
 
 # Compares two keys in the map's order.
-[*, a:any, b:any | sm:ptr] -> [* | n:int]
+[*, a:any, b:any | sm:SortedMap(v)] -> [* | n:int]
 word __sm_cmp
     8 + @ dup 0 == if
         drop cmp
@@ -92,7 +95,7 @@ word __sm_cmp
 end
 
 # A random node height: h with probability 3/4^h (xorshift64).
-[* | sm:ptr] -> [* | height:int]
+[* | sm:SortedMap(v)] -> [* | height:int]
 word __sm_height
     16 + dup @
     dup 13 shl bxor dup 7 shr bxor dup 17 shl bxor
@@ -106,7 +109,7 @@ end
 wrapping
 
 # __sm_search in a map of signed integers.
-[*, sm:ptr | key:int] -> [* | node:ptr]
+[*, sm:SortedMap(v) | key:int] -> [* | node:ptr]
 word __sm_search_int
     over 32 + @ 2 pick 24 + @ 8 * 0
     # (x: the last node before the key; lvl: 8 times the level plus 1)
@@ -126,7 +129,7 @@ end
 
 # Records the last node before key on each level in the map's scratch
 # cells, and leaves the first node whose key is >= key (or 0).
-[*, sm:ptr | key:int] -> [* | node:ptr]
+[*, sm:SortedMap(v) | key:int] -> [* | node:ptr]
 word __sm_search
     over 8 + @ 0 == if __sm_search_int ret end
     let s k in
@@ -147,7 +150,7 @@ word __sm_search
 end
 
 # 1 when node is not 0 and holds key.
-[*, sm:ptr, node:ptr | key:any] -> [* | bool]
+[*, sm:SortedMap(v), node:ptr | key:any] -> [* | bool]
 word __sm_is_key
     over 0 == if
         drop 2drop 0
@@ -157,7 +160,7 @@ word __sm_is_key
 end
 
 # Sets the value of key, adding the entry when the key is new.
-[*, sm:ptr, key:int | value:any] -> [* | sm:ptr]
+[*, sm:SortedMap(v), key:int | value:v] -> [* | sm:SortedMap(v)]
 word sm_set
     let s k v in
         s k __sm_search
@@ -194,7 +197,7 @@ word sm_set
 end
 
 # The value of key and 1, or 0 0 when the key is absent.
-[*, sm:ptr | key:int] -> [*, value:any | found:bool]
+[*, sm:SortedMap(v) | key:int] -> [*, value:v | found:bool]
 word sm_find
     let s k in
         s k __sm_search
@@ -203,11 +206,11 @@ word sm_find
 end
 
 # 1 when key has an entry, else 0.
-[*, sm:ptr | key:int] -> [* | bool]
+[*, sm:SortedMap(v) | key:int] -> [* | bool]
 word sm_contains? sm_find nip end
 
 # Removes key's entry; deleted is 1 when there was one.
-[*, sm:ptr | key:int] -> [*, sm:ptr | deleted:bool]
+[*, sm:SortedMap(v) | key:int] -> [*, sm:SortedMap(v) | deleted:bool]
 word sm_remove
     let s k in
         s k __sm_search
@@ -233,11 +236,11 @@ word sm_remove
 end
 
 # The entry with the smallest key, or 0 when the map is empty.
-[* | sm:ptr] -> [* | node:ptr]
+[* | sm:SortedMap(v)] -> [* | node:ptr]
 word sm_first 32 + @ 24 + @ end
 
 # The entry with the largest key, or 0 when the map is empty.
-[* | sm:ptr] -> [* | node:ptr]
+[* | sm:SortedMap(v)] -> [* | node:ptr]
 word sm_last
     let s in
         s 32 + @ s 24 + @ 1 -
@@ -253,11 +256,11 @@ word sm_last
 end
 
 # The first entry whose key is >= key, or 0.
-[*, sm:ptr | key:int] -> [* | node:ptr]
+[*, sm:SortedMap(v) | key:int] -> [* | node:ptr]
 word sm_lower __sm_search end
 
 # The first entry whose key is > key, or 0.
-[*, sm:ptr | key:int] -> [* | node:ptr]
+[*, sm:SortedMap(v) | key:int] -> [* | node:ptr]
 word sm_upper
     let s k in
         s k __sm_search
@@ -266,7 +269,7 @@ word sm_upper
 end
 
 # The last entry whose key is <= key, or 0.
-[*, sm:ptr | key:int] -> [* | node:ptr]
+[*, sm:SortedMap(v) | key:int] -> [* | node:ptr]
 word sm_floor
     let s k in
         s k __sm_search
@@ -277,25 +280,24 @@ word sm_floor
     end
 end
 
-# Calls the quotation fn with each entry in key
-# order, on top of the caller's stack.  fn may delete the entry it
-# was given, but no other, and must not add entries.
-[*, sm:ptr | fn:(... key:any value:any -> ...)] -> [*]
-word sm_each
-    let s fn in
-        s sm_first
-        while dup 0 != do
-            dup 24 + @ >r
-            dup @ swap 8 + @ fn qcall
-            r>
-        end
-        drop
+# The entry at a node and the next node (0: the first one, 1: there is none), for
+# `sm foreach let key value in ... end end`, in key order.  The body may remove the entry it
+# was given, but no other, and must not add any.
+[*, sm:SortedMap(v) | at:any] -> [*, key:int, value:v, at:any | more:bool] || [* | more:bool]
+word _sm_next
+    let sm at in
+        at 1 == if 0 ret end
+        at 0 == if sm sm_first at! end
+        at 0 == if 0 ret end
+        at @ at 8 + @ at 24 + @ dup 0 == if drop 1 end 1
     end
 end
 
+each-with SortedMap by _sm_next
+
 # Frees the node of every entry; the head node and the map are kept, still
 # pointing to the freed nodes.
-[* | sm:ptr] -> [*]
+[* | sm:SortedMap(v)] -> [*]
 word __sm_free_nodes
     sm_first
     while dup 0 != do
@@ -305,7 +307,7 @@ word __sm_free_nodes
 end
 
 # Removes every entry.
-[* | sm:ptr] -> [* | sm:ptr]
+[* | sm:SortedMap(v)] -> [* | sm:SortedMap(v)]
 word sm_clear
     dup __sm_free_nodes
     dup 32 + @ 24 + SM_MAX_LEVEL 8 * memzero
@@ -315,7 +317,7 @@ end
 
 # Frees the map, its entries and its head node (not what the keys or
 # values point to).
-[* | sm:ptr] -> [*]
+[* | sm:SortedMap(v)] -> [*]
 word sm_free
     dup __sm_free_nodes
     dup 32 + @ hfree

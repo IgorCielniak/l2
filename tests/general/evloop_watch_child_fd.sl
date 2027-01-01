@@ -25,16 +25,16 @@ word files
     2dup "a" path_join 2swap "b" path_join
     let a an b bn in
         a an "x" file_write ignore
-        a an b bn rename drop
-        b bn unlink drop
+        a an b bn rename ignore
+        b bn unlink ignore
         a an str_free b bn str_free
     end
 end
 
 word main
-    ev_new
+    ev_new ignore
     "evtest" mkdtemp ignore
-    open_pipe
+    open_pipe ignore
     0 box_new
     let loop d dn r w ww in
         # the pipe: read what the watcher writes, then end
@@ -46,7 +46,7 @@ word main
                 let buf in
                     r buf 64 syscall.read buf swap "read " write_buf puts
                 end
-                rw box@ ev_cancel rw box_free ) ev_on_fd
+                rw box@ ev_cancel rw box_free ) ev_on_fd ignore
             rw swap box!
         end
         # the directory: show the events; after the delete, write to the pipe
@@ -59,14 +59,14 @@ word main
                     ww box@ ev_cancel
                     w "hello" write_all ignore
                 end
-            end ) ev_watch
+            end ) ev_watch ignore
         ww swap box!
         # a child: show its exit code, then make the file events
-        fork dup 0 == if drop 7 exit end
-        loop swap q( d dn | "child exited " write_buf puti cr d dn files ) ev_child drop
+        fork if "no fork" die end dup 0 == if drop 7 exit end
+        loop swap q( d dn | "child exited " write_buf puti cr d dn files ) ev_child ignore drop
         loop ev_run
         r close ignore w close ignore ww box_free
-        d dn rmdir puti cr
+        d dn rmdir as int puti cr
         d dn str_free
         loop ev_count puti cr
         loop ev_free

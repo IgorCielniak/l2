@@ -155,9 +155,125 @@ end
 04 13 22 31 
 ```
 
+## `foreach`
+
+`xs foreach BODY end` runs BODY once for each element of `xs`, with the element on top of the
+stack. Below it lies what lay there before the loop, so `0 xs foreach + end` adds. It is a word
+of the library ([lang/foreach.sl](../../stdlib/lang/foreach.sl)), and `arr.sl` and every library
+with a container bring it along.
+
+- `xs foreach let p:Person in BODY end end` gives the element a name: an ordinary `let`.
+- `xs foreach i in BODY end` gives the index a name.
+
+The type of `xs` says what is gone over and what the body gets:
+
+| Type | Library | The body gets |
+|---|---|---|
+| `Arr(a)`, `List(a)` | `arr.sl`, `dyn_arr.sl` | the element |
+| `Arr(str)`, `List(str)` | `arr.sl`, `str.sl` | the text, two cells |
+| `Map(k v)`, `Map(str v)` | `hashmap.sl`, `smap.sl` | the key, then the value |
+| `SortedMap(v)` | `sortedmap.sl` | the key, then the value, by the order of the keys |
+| `Set(a)`, `Set(str)` | `set.sl` | the member |
+| `Queue(a)` | `deque.sl` | the element, from the front |
+| `PriorityQueue(a)` | `pq.sl` | the priority, then the value, in no order |
+| `Gen(a)` | `gen.sl` | what the generator yields |
+| `BufReader` | `bufio.sl` | the next line |
+
+Only the first two rows, `Queue` and types of yours with a length have an index. A list and a
+queue may get longer or shorter in the body (the length is read each time round, but not when the
+index has a name). From a map or a set the body may remove what it was given, but must not put
+anything in.
+
+```l2
+import stdlib.sl
+import arr.sl
+import smap.sl
+
+word main
+  8 smap_new "ann" 31 smap_set "bob" 27 smap_set
+  let ages:Map(str int) in
+    0 ages foreach let name:str age in age + end end puti cr
+    ages smap_free
+  end
+  ["mon" "tue"] foreach i in i puti " " write_buf puts end
+  0
+end
+```
+
+```output
+58
+0 mon
+1 tue
+```
+
+When the type is not known, the compiler asks for it: `xs as List(int) foreach`, or a type in
+the effect of the word.
+
+### A type of your own: `each-with`
+
+`each-with` tells how `foreach` goes over a type. There are four ways, and each names ordinary
+words:
+
+| | The words |
+|---|---|
+| `each-with TYPE LEN GET` | LEN `[* \| xs] -> [* \| n:int]`, GET `[*, xs \| i:int] -> [* \| value]` |
+| `each-with TYPE by STEP` | STEP `[*, xs \| at] -> [*, value, at \| more:bool] \|\| [* \| more:bool]` |
+| `each-with TYPE NEXT` | NEXT `[* \| xs] -> [*, value \| more:bool] \|\| [* \| more:bool]` |
+| `each-with TYPE through START [FREE]` | START `[* \| xs] -> [* \| ys]`, FREE `[* \| ys] -> [*]` |
+
+- LEN and GET are for what has places with numbers.
+- STEP goes from one place to the next. `at` is a cell that is 0 at first. What else it is, STEP
+  says: an index, or an address. It leaves the value, the next place and 1, or only 0 at the end.
+  Nothing is allocated, and loops over the same value may lie in each other.
+- NEXT is for what is used up: a reader, a generator.
+- START makes something of the value that has an `each-with` itself. FREE gets it at the end, also
+  when the loop is left by `break`, `ret` or a `throw`.
+
+They may leave more than one value: a map's leave two. A linked list:
+
+```l2
+import stdlib.sl
+import lang/foreach.sl
+
+struct Link field value int field next Link* end
+type Chain Link
+
+[*, c:Chain | at:any] -> [*, value:int, at:any | more:bool] || [* | more:bool]
+word chain-step
+  let c at in
+    at 0 == if c else at Link.next@ end
+    let l:Link in
+      l 0 == if 0 ret end
+      l.value@ l 1
+    end
+  end
+end
+
+each-with Chain by chain-step
+
+[*, c:Chain | value:int] -> [* | c:Chain]
+word chain
+  let c value in Link.size alloc as Link let l in value l.value! c l.next! l as Chain end end
+end
+
+word main
+  0 as Chain 3 chain 2 chain 1 chain
+  foreach let x in x puti " " write_buf end end cr
+  0
+end
+```
+
+```output
+1 2 3 
+```
+
+A type with parameters may have one `each-with` for all, `each-with Map by _hm_next`, and others for
+some, `each-with Map(str any) by _smap_next`: the one that says more is taken. A type made of
+another one (`type Ages Map(str int)`) is gone over as that one is, unless it has its own.
+
 ## `range`
 
-arr.sl's `A B range NAME in BODY end` runs BODY with NAME A, A + 1, ... B - 1, and not at all
+`A B range NAME in BODY end` runs BODY with NAME A, A + 1, ... B - 1, and not at all
 when B is A or less. It is a `for` loop of B - A turns (with B kept on the return stack under
 its counter), so `loop-index` reads its index too, and `r@` its counter. The name must be given:
 to have the index on the stack, write it (`2 5 range i in i ... end`).
@@ -195,6 +311,39 @@ end
 234
 45
 ```
+
+## `during`
+
+`VALUE ADDRESS during BODY end` ([lang/during.sl](../../stdlib/lang/during.sl)) gives a global
+another value while the body runs. After it the old one is back, also when the body is left by
+`break`, `continue`, `ret`, `?ret` or a `throw`.
+
+```l2
+import stdlib.sl
+import lang/gvars.sl
+import lang/during.sl
+
+global base
+
+[* | n:int] -> [*]
+word show base @ puti ": " write_buf puti cr end
+
+word main
+  10 base!
+  16 base during 255 show end
+  255 show
+  0
+end
+```
+
+```output
+16: 255
+10: 255
+```
+
+The address is that of a cell of 8 bytes: a name made with `global` or `var`, or `&x` for a
+local. The body works on the stack as it was before the value. In compile-time code there is no
+`defer`, so no `during` either.
 
 ## `while ... do ... end`
 

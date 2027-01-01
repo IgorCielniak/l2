@@ -62,7 +62,7 @@ word main
         fd \"twelve bytes\" once
         fd close ignore
     end
-    \"good.txt\" \"all of it\" file_write 0 < if \"not saved\" eputs 3 ret end
+    \"good.txt\" \"all of it\" file_write if \"not saved\" eputs 3 ret end
     0
 end
 " program
@@ -76,7 +76,7 @@ end
 
 test "no word about a file that is not there"
     "quiet.sl" "word main
-    \"quiet.sl\" file_read let t:str ok in ok if t.len putiln end end
+    \"quiet.sl\" file_read let t:str err in err 0 == if t.len putiln end end
     \"out.txt\" drop 577 420 syscall.open drop
     0
 end
@@ -90,7 +90,7 @@ end
 test "a program that handles all of it, with its arguments and stdin"
     "good.sl" "word main
     argc 2 < if 9 ret end
-    1 arg file_read not if \"cannot read \" ewrite_buf 1 arg eputs 1 ret end puts
+    1 arg file_read if \"cannot read \" ewrite_buf 1 arg eputs 1 ret end puts
     0
 end
 " program
@@ -117,14 +117,14 @@ end
 
 test "--save: a test that fails until the program is right"
     "project.sl" "import app.sl\n" write-scratch 2drop
-    "app.sl" "word main 1 arg file_read drop puts 0 end\n" program
+    "app.sl" "word main 1 arg file_read ignore puts 0 end\n" program
     "db --fail --save app.sl project.sl" l2-here
     code 1 assert=
     out "tests/app_fail.sl: l2 test runs it)\n" assert-contains
     "test" l2-here
     code 1 assert=
     out "app_fail.sl (exit code 1)\n0 passed, 1 failed\n" assert-contains
-    "app.sl" "word main 1 arg file_read not if \"cannot read\" eputs 1 ret end puts 0 end\n" program
+    "app.sl" "word main 1 arg file_read if \"cannot read\" eputs 1 ret end puts 0 end\n" program
     "test" l2-here
     code 0 assert=
     out "1 passed, 0 failed\n" assert-contains
@@ -138,7 +138,7 @@ global total
 word more total @ 1 + total! end
 [* | int] -> [* | int]
 word job 3 for more end end
-word main &job 0 thread_spawn let t in 0 job drop t thread_join drop end total @ 6 != end
+word main &job 0 thread_spawn ignore let t in 0 job drop t thread_join drop end total @ 6 != end
 " program
     "db --order 1:20 --save race.sl" l2-here
     code 1 assert=

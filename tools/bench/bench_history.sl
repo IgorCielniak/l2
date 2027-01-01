@@ -112,7 +112,7 @@ word insns
             "-o" cmd_arg oa on cmd_arg "--" cmd_arg
             args strlist_len for j in j args swap strlist_get cmd_arg end
             capture-ok str_free
-            oa on file_read not if 2drop 0 ret end
+            oa on file_read if 2drop 0 ret end
             let ta tn in
                 ta tn "instructions" index_of
                 dup 0 < if drop 0 ret end
@@ -234,7 +234,7 @@ word record
                 asm asm_n str_free files strlist_free
             end
             "tools/bench/runtime" listdir
-            dup 0 < if "bench_history: no tools/bench/runtime (run from the repository)" fail-run end
+            if "bench_history: no tools/bench/runtime (run from the repository)" fail-run end
             strlist_new
             let dl names_ in
                 dl dl_len for j in
@@ -270,7 +270,7 @@ word record
             let run in
                 1024 strbuf_new run json_emit 10 strbuf_append_char
                 dup strbuf_str fa fn 2swap file_append
-                0 < if "bench_history: cannot write the history" fail-run end
+                if "bench_history: cannot write the history" fail-run end
                 strbuf_free
             end
         end
@@ -297,7 +297,7 @@ end
 [*, file:ptr | file_len:int] -> [* | runs:ptr]
 word load
     let fa fn in
-        fa fn file_read not if "bench_history: cannot read " fa fn str_cat fail-run end
+        fa fn file_read if "bench_history: cannot read " fa fn str_cat fail-run end
         lines
         16 da_new
         let lines runs_ in

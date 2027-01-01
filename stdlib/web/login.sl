@@ -257,7 +257,7 @@ word login_end_others let db:Sqlite s:LoginSession in db s.account@ s.id@ __logi
 [*, db:Sqlite | account:int] -> [* | n:int]
 word login_end_all 0 as LoginSessionId __login-but end
 
-[*, db:Sqlite | account:int] -> [* | l:List(LoginSession)]
+[*, db:Sqlite | account:int] -> [* | own l:List(LoginSession)]
 word login_sessions_of __login-of end
 
 # ---- The way to the login page and back -------------------------------------------------

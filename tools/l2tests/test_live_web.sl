@@ -142,13 +142,13 @@ global the_server_pid
 before-each
     http_server_new let s:HttpServer in
         s "127.0.0.1" 0 &site http_listen_new let l:HttpListener in
-            l http_listener_open 0 >= assert-true
+            l http_listener_open 0 assert=
             l http_listener_port the_port!
         end
         8 da_new things!
         "one" add-thing "two" add-thing "three" add-thing
         &may-hear live_may!
-        fork let pid in
+        fork 0 assert= let pid in
             pid 0 == if
                 1 SIGKILL 0 0 0 syscall.prctl drop
                 s http_run exit
@@ -313,7 +313,7 @@ end
 # What the address answers in the first moment.
 [*, path:str | headers:str] -> [* | answer:str]
 word listen
-    1024 strbuf_new INADDR_LOOPBACK the_port @ tcp_connect as Fd let path:str headers:str sb fd:Fd in
+    1024 strbuf_new INADDR_LOOPBACK the_port @ tcp_connect 0 assert= let path:str headers:str sb fd:Fd in
         defer fd sock_close end
         sb "GET " strbuf_append path strbuf_append " HTTP/1.1\r\nHost: here\r\n" strbuf_append headers strbuf_append "\r\n" strbuf_append drop
         fd sb strbuf_str sock_send_all ignore
@@ -346,7 +346,7 @@ end
 # A change, made by a request.
 [* | name:str] -> [*]
 word make
-    256 strbuf_new INADDR_LOOPBACK the_port @ tcp_connect as Fd let name:str sb fd:Fd in
+    256 strbuf_new INADDR_LOOPBACK the_port @ tcp_connect 0 assert= let name:str sb fd:Fd in
         defer fd sock_close sb strbuf_free end
         sb "POST /new HTTP/1.1\r\nHost: here\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: " strbuf_append
         name.len 5 + strbuf_append_int "\r\n\r\nname=" strbuf_append name strbuf_append drop

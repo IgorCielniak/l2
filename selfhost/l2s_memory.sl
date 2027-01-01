@@ -910,7 +910,7 @@ word mz-read-effect
             fx-outa @ fx-outn @ i mz-item-name let xa xn in
                 fx-outa @ fx-outn @ i mz-item ":bool" ends_with? xa xn "bool" s= or if
                     f.flag_out@ 1 i shl bor f.flag_out!
-                elif fx-outa @ fx-outn @ i mz-item ":Errno" ends_with? xa xn "err" s= or xa xn "error" s= or xa xn "res" s= or if
+                elif fx-outa @ fx-outn @ i mz-item ":Err" ends_with? xa xn "err" s= or xa xn "error" s= or xa xn "res" s= or if
                     f.err_out@ 1 i shl bor f.err_out!
                 end
             end
@@ -1506,6 +1506,10 @@ word mz-op
                     t if t mz-go end
                     mz-nrs @ if mz-nrs -1 +! else MZ_RSTACK mz-fail end
                 [9] => pc mz-leave 0 mz-alive!
+                [17] =>
+                    mz-pop
+                    err-exits o.a@ ErrorExit.[] let x:ErrorExit in x.drop@ for mz-pop drop end x.zeros@ for 0 mv-num mz-push end end
+                    mz-push
                 # ([ ... ]: its elements are in the list, whose address stays)
                 [13] =>
                 [14] =>

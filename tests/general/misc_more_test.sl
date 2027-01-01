@@ -13,6 +13,10 @@ import str.sl
 # arg; math.sl's div_round and mix64; net.sl's Unix sockets, timeouts and
 # shutdown; hash.sl's hmac_sha256; argparse's ap_get_all.
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 [* | da:ptr] -> [* | da:ptr]
 word show dup da_data over da_len put_cells end
 
@@ -37,7 +41,7 @@ word main
     dup da_last puti space dup 7 da_find puti space dup 42 da_find puti cr
     [ 10 20 30 ] let xs in xs arr_data 3 da_extend xs arr_free end show
     da_reverse show
-    0 over q( add_to ) da_each puti cr
+    0 over as List(int) foreach add_to end puti cr
     q( by_desc ) da_sort_by show
     2 da_truncate show 9 da_truncate show da_clear dup da_len puti dup da_last puti cr
     da_free
@@ -56,30 +60,30 @@ word main
     let d dn in
         d dn "sock" path_join
         let pa pn in
-            pa pn 4 unix_listen
+            pa pn 4 unix_listen either
             dup 0 >= puti space
-            pa pn unix_connect dup 0 >= puti space
+            pa pn unix_connect either dup 0 >= puti space
             let srv cl in
-                srv tcp_accept dup 0 >= puti space
+                srv tcp_accept either dup 0 >= puti space
                 let conn in
-                    cl "ping" sock_send_all puti space
+                    cl "ping" sock_send_all as int puti space
                     8 alloc let buf in
-                        conn buf 4 1000 sock_recv_exact puti space buf 4 write_buf space
-                        conn 100 sock_set_timeout puti space
-                        conn buf 1 sock_recv puti space
-                        cl SHUT_WR sock_shutdown puti space
-                        conn buf 1 sock_recv puti space
+                        conn buf 4 1000 sock_recv_exact either puti space buf 4 write_buf space
+                        conn 100 sock_set_timeout as int puti space
+                        conn buf 1 sock_recv either puti space
+                        cl SHUT_WR sock_shutdown as int puti space
+                        conn buf 1 sock_recv either puti space
                         buf 8 free
                     end
                     conn close ignore
                 end
                 cl close ignore srv close ignore
             end
-            "x" 200 str_repeat 2dup 4 unix_listen as int puti cr str_free
-            pa pn unlink drop
+            "x" 200 str_repeat 2dup 4 unix_listen nip as int puti cr str_free
+            pa pn unlink ignore
             pa pn str_free
         end
-        d dn rmdir drop d dn str_free
+        d dn rmdir ignore d dn str_free
     end
 
     # RFC 4231 test cases 1 and 2, and a key longer than a block

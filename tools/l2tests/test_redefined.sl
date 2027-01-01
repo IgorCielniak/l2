@@ -180,7 +180,7 @@ test-each "random programs that define their words again print the same in every
         seed make-program prints-at-all-levels
         dup if
             1024 strbuf_new "seed " +s seed +n -rot +s "\n--- lib.sl\n" +s
-            "lib.sl" scratch-path file_read drop +s "--- p.sl\n" +s "p.sl" scratch-path file_read drop +s
+            "lib.sl" scratch-path file_read ignore +s "--- p.sl\n" +s "p.sl" scratch-path file_read ignore +s
             strbuf_detach fail-test
         else 2drop end
     end

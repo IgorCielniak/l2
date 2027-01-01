@@ -80,6 +80,7 @@ word sf-add
         let f:FieldRec in
             a f.name! n f.name_len! off f.off! size f.bytes! acc f.access! count f.count!
             st 1 + f.struct! ta f.type! tn f.type_len! file @ f.file! 0 f.lazy! 0 f.open!
+            0 f.value! 0 f.value_len!
         end
         sf-n sf-n @ 1 + !
     end
@@ -434,6 +435,33 @@ word open-count?
     peek-token "..." s= dup if token end
 end
 
+# `= VALUE` after a field, read: what the field read last has when a `Struct{ ... }` does
+# not give it: one token, a list `[ ... ]` or a struct `T{ ... }`, kept as it is written.
+[*] -> [*]
+word field-value
+    peek-token "=" s= not if ret end
+    token token
+    sf-n @ 1 - sf-ent let f:FieldRec in
+        tok-len @ 0 == "end" tok= or "field" tok= or "cfield" tok= or if
+            ct-tb-n @ "[parser-struct-invalid] the field '" tb-append f.name@ f.name_len@ tb-append
+            "' needs a value after `=`" sf-error ret
+        end
+        peek-token "{" s= let braces in
+            "[" tok= braces or not if tok @ f.value! tok-len @ f.value_len! ret end
+            ct-tb-n @ 0 let s depth in
+                begin
+                    tok-len @ 0 == if break end
+                    tok @ tok-len @ tb-append " " tb-append
+                    "[" tok= "{" tok= or if 1 depth+! end
+                    "]" tok= "}" tok= or if 1 depth-! depth 0 == if break end end
+                    token
+                again
+                s tb-take str-text f.value_len! f.value!
+            end
+        end
+    end
+end
+
 # A struct's field, its name the token, read: the field at the offset off
 # added, the offset after it.
 [* | off:int] -> [* | off:int]
@@ -448,9 +476,10 @@ word field-read
         end
         fa fn sf-after-open? if off ret end
         # (no type: 8 bytes, a cell of which nothing is known)
-        peek-token let a n in a n "field" s= or-if a n "end" s= end end if
+        peek-token let a n in a n "field" s= or-if a n "end" s= a n "=" s= or end end if
             fa fn off 8 1 -1 -1 "8" sf-add
             sf-n @ 1 - sf-ent 0 FieldRec.lazy!
+            field-value
             off 8 + ret
         end
         token
@@ -481,6 +510,7 @@ word field-read
                     size count * size!
                 end
             else drop end
+            field-value
             off size +
         end
         end
@@ -1090,6 +1120,87 @@ word let-access-word
         end
         drop 0
     end
+end
+
+# ---- A type's name where no word of that name is (ct-type-words)
+
+global tw-code          # the words of the library: for `T {` in code
+global tw-const         # and for a const of `T { ... }` or `[ ... ]`
+global tw-let           # and for a let with `{ x y }:T` among its names
+global tw-let-word      # that let's word (another may bind names too), and how many names
+global tw-let-n         # it has before the `{`
+
+# ct-type-words [*, code:any, const:any | let:any] -> [*]: the immediate words run for them.
+[*] -> [*]
+word b-type-words
+    "ct-type-words" cpop-string-for tw-let! "ct-type-words" cpop-string-for tw-const! "ct-type-words" cpop-string-for tw-code!
+end
+
+# Runs one of them.
+[* | word:ptr] -> [*]
+word type-run
+    str-text 2dup find-name let a n e:Entry in
+        e and-if e.flags@ 1 band end not if
+            ct-tb-n @ "[ct-argument-invalid] '" tb-append a n tb-append "', given to ct-type-words, is no immediate word" tb-append
+            tb-take str-text fail-tok
+        end
+        ct-sp @ >r
+        e imm-run
+        ct-sp r> !
+    end
+end
+
+# The library that has them is not imported: an error at the token.
+[* | const?:bool] -> [*]
+word type-missing
+    let ofc in
+        ct-tb-n @ "[parser-fill-unavailable] " tb-append
+        ofc if "a const of a struct or a list" tb-append else
+            "'" tb-append tok @ tok-len @ tb-append "{ ... }', a whole struct," tb-append
+        end
+        " needs `import lang/fill.sl`" tb-append
+        tb-take str-text fail-tok
+    end
+end
+
+# The token is a struct's name and `{` comes next: its library word is run, with the
+# name as the current token (0: it is not, nothing done).
+[*] -> [* | bool]
+word type-word
+    peek-token "{" s= not or-if tok @ tok-len @ sr-find 0 < end if 0 ret end
+    tw-code @ dup if type-run else drop 0 type-missing end
+    1
+end
+
+# The token is the `{` of a struct's fields among the names of a word like let: the
+# library's word is run, with the word's name and the names before it (let-names).
+[*, word:ptr | n:int] -> [*]
+word type-let
+    tw-let-n! tw-let-word!
+    tw-let @ 0 == if "[parser-fill-unavailable] a struct's fields among the names of a 'let' need `import lang/fill.sl`" fail-tok end
+    tw-let @ type-run
+end
+
+# ct-let-names [*] -> [*, word:any | names:any]: for that word, what it opens the block with
+# and the names before the `{`.
+[*] -> [*]
+word b-let-names
+    1 tw-let-word @ dup 0 == if drop "let" ct-str end cpush
+    list-make let l in
+        tw-let-n @ for i in l 1 let-names @ i 16 * + dup @ swap 8 + @ ct-str list-push end
+        2 l cpush
+    end
+end
+
+# What comes after a const's name is a list or a whole struct: the library's word
+# is run, with the name as the current token (0: it is not).
+[*] -> [* | bool]
+word type-const
+    peek-token let a n in
+        a n "[" s= or-if a n sr-find 0 >= end not if 0 ret end
+    end
+    tw-const @ dup if type-run else drop 1 type-missing end
+    1
 end
 
 # The first name of the path is a field of the struct.

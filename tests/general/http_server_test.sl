@@ -93,13 +93,13 @@ end
 word serve
     http_server_new let more s:HttpServer in
         s "127.0.0.1" 0 &answer http_listen_new let l:HttpListener in
-            l http_listener_open 0 >= assert-true
+            l http_listener_open 0 assert=
             l http_listener_port the_port!
         end
         1200 s.head_ms!  1200 s.idle_ms!  1200 s.move_ms!  1500 s.answer_ms!  2000 s.stop_ms!
         1000 s.body_most!
         s more call
-        fork let pid in
+        fork if "no fork" die end let pid in
             pid 0 == if
                 # (it does not outlive its test: PR_SET_PDEATHSIG)
                 1 SIGKILL 0 0 0 syscall.prctl drop
@@ -135,7 +135,7 @@ end
 
 [*] -> [* | fd:Fd]
 word connected
-    INADDR_LOOPBACK the_port @ tcp_connect dup 0 < if "cannot connect" die end as Fd
+    INADDR_LOOPBACK the_port @ tcp_connect if "cannot connect" die end
 end
 
 # What comes until the server closes, or nothing for 5 s.
@@ -214,7 +214,7 @@ test "a request a byte at a time"
     connected let fd:Fd in
         defer fd sock_close end
         "GET /count HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n5\r\nabcde\r\nC\r\n0123456789ab\r\n0\r\n\r\n" let text:str in
-            fd 1 tcp_nodelay drop
+            fd 1 tcp_nodelay ignore
             text.len for i in fd text.ptr i + 1 say 1 sleep_ms end
         end
         fd heard let got:str in got 200 status_is got "\r\n\r\n17" ends_with? assert-true end

@@ -162,15 +162,13 @@ end
 
 # The whole file (a new string), or 0 0 0.
 [*, path:ptr | pathn:int] -> [*, addr:ptr, len:int | ok:bool]
-word slurp
-    file_read dup 0 == if drop 2drop 0 0 0 end
-end
+word slurp file_read 0 == end
 
 # Writes the file, making its directory first.
 [*, path:ptr, pathn:int, data:ptr | datan:int] -> [*]
 word spit
     let p pn d dn in
-        p pn path_dir mkdir_p drop
+        p pn path_dir mkdir_p ignore
         p pn d dn file_write ignore
     end
 end
@@ -201,7 +199,7 @@ word dir? is_dir? end
 [*, sl:List(str), dir:ptr, dirn:int, suffix:ptr, suffixn:int | nested:int] -> [* | sl:List(str)]
 word find-files
     let sl d dn sx sxn nested in
-        d dn listdir dup 0 < if drop sl ret end
+        d dn listdir ignore
         let dl in
             dl dl_len for
                 dl dl_len r@ - dl over dl_name
@@ -810,7 +808,7 @@ word doc-cases
             end
             ex strlist_len 0 == if out_ ret end
             g_docdir @ g_docdirn @ dir? if g_docdir @ g_docdirn @ rm_tree ignore end
-            g_docdir @ g_docdirn @ mkdir_p drop
+            g_docdir @ g_docdirn @ mkdir_p ignore
             strlist_new 64 alloc
             let seen_ digest in
                 0
@@ -980,7 +978,7 @@ word discover
         64 da_new strlist_new
         let cases seen_ in
             sl strlist_len for
-                sl sl strlist_len r@ - strlist_get realpath 0 == if
+                sl sl strlist_len r@ - strlist_get realpath not if
                     let p pn in
                         0 seen_ strlist_len for
                             seen_ seen_ strlist_len r@ - strlist_get p pn streq if drop 1 end
@@ -1249,7 +1247,7 @@ word run
         argv 0 strlist_get find-program not if
             2drop 127 "" "<cannot run " argv 0 strlist_get ": No such file or directory>" s+3 new-proc ret
         end
-        file_mode 73 band 0 == if
+        file_mode ignore 73 band 0 == if
             127 "" "<cannot run " argv 0 strlist_get ": Permission denied>" s+3 new-proc ret
         end
         argv 0 strlist_get cmd_new
@@ -1264,7 +1262,7 @@ word run
         "l2test-err" drop 1 syscall.memfd_create
         let cmd outf errf in
             cmd -1 outf errf cmd_spawn_fds
-            dup 0 < if
+            if
                 drop outf syscall.close drop errf syscall.close drop cmd cmd_free
                 127 "" "<cannot run " argv 0 strlist_get ": " s+3 ">" str_cat new-proc ret
             end
@@ -2736,7 +2734,7 @@ word tmp-lock
     c-src slurp drop let a n in
         a n "\"/tmp/" contains? if
             "/tmp/l2test-files.lock" 0x80241 438 open_file
-            dup 0 >= if 2 syscall.flock drop else drop end
+            if drop else 2 syscall.flock drop end
         end
         a n str_free
     end
@@ -2761,14 +2759,13 @@ global g_l2_failuren
 # missing one counts for nothing).
 [*] -> [* | ns:int]
 word l2s-newest
-    g_root @ g_rootn @ "tools/shared/cache.sl" path_join file_mtime_ns 0 max
-    g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns max
-    g_root @ g_rootn @ "selfhost" path_join 2dup listdir let dir:str dl in
+    g_root @ g_rootn @ "tools/shared/cache.sl" path_join file_mtime_ns ignore
+    g_root @ g_rootn @ "selfhost/l2s" path_join file_mtime_ns ignore max
+    g_root @ g_rootn @ "selfhost" path_join 2dup listdir ignore let dir:str dl in
         defer dir str_free end
-        dl 0 < if ret end
         dl dl_len for i in
             dl i dl_name ".sl" ends_with? if
-                dir dl i dl_name path_join let file:str in file file_mtime_ns max file str_free end
+                dir dl i dl_name path_join let file:str in file file_mtime_ns ignore max file str_free end
             end
         end
         dl dl_free
@@ -2783,7 +2780,7 @@ word build-libl2
     g_root @ g_rootn @ "build/libl2s.a" path_join g_root @ g_rootn @ "build/libl2s.so" path_join
     let a an so son in
         a an exists so son exists and and-if
-            a an file_mtime_ns so son file_mtime_ns min l2s-newest >=
+            a an file_mtime_ns ignore so son file_mtime_ns ignore min l2s-newest >=
         end
         if 0 ret end
         strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/scripts/build_libl2s.sh" path_join strlist_push
@@ -2804,10 +2801,10 @@ word ensure-libl2
             dup Case.usel2@ over Case.skip@ not and over Case.merr_len@ 0 == and swap deps-missing? not and or
         end
         not if ret end
-        g_root @ g_rootn @ "build" path_join mkdir_p drop
+        g_root @ g_rootn @ "build" path_join mkdir_p ignore
         g_root @ g_rootn @ "build/libl2s.build-lock" path_join
         0x80241 420 open_file
-        dup 0 >= if dup 2 syscall.flock drop end
+        if drop -1 as Fd else dup 2 syscall.flock drop end
         let lk in
             build-libl2 dup if
                 dup Proc.code@ if
@@ -3031,7 +3028,7 @@ end
 # --affected's file read.
 [* | path:str] -> [*]
 word read-affected
-    file_read not if "cannot read the file of --affected" arg-error end
+    file_read if "cannot read the file of --affected" arg-error end
     64 smap_new let text:str sm in
         while text.len do text '\n' cut_char text! let line:str in line.len if sm line 1 smap_set drop end end end
         sm g_affected!
@@ -3136,7 +3133,7 @@ word setup
     else "" end
     g_build_reln! g_build_rel!
     g_build @ g_buildn @ "_doc_examples" path_join g_docdirn! g_docdir!
-    g_build @ g_buildn @ mkdir_p drop
+    g_build @ g_buildn @ mkdir_p ignore
     # (commands run in the root, as test.py's)
     g_root @ g_rootn @ chdir ignore
     strlist_new envp

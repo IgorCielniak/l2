@@ -78,7 +78,7 @@ global m_pid
 global m_start     # monotonic_ns when it started
 global m_ns        # how long it ran
 global m_code      # its exit code
-global m_err       # a negative errno when it could not start, else 0
+global m_err       # why it could not start (an Err), else 0
 global m_late      # 1 when it ran past the time limit and was killed
 global m_out       # its output (a string), and its length
 global m_out_n
@@ -162,8 +162,7 @@ word l2-tests
         end
         oa on str_free
         strlist_new
-        m_root @ m_root_n @ "tools/l2tests" path_join listdir
-        dup 0 < if drop ret end
+        m_root @ m_root_n @ "tools/l2tests" path_join listdir ignore
         let sl dl in
             dl dl_len for j in
                 j dl swap dl_name
@@ -445,16 +444,16 @@ word record-as
             name record-path
             let r rn in
                 rn 0 == if ret end
-                i pass? not if m_env @ not if r rn unlink drop end ret end
+                i pass? not if m_env @ not if r rn unlink ignore end ret end
                 m_commit @ i da_get
                 let c in
                     c 0 == if ret end
                     c dup strlen p pn differs nip if ret end
-                    r rn path_dir mkdir_p drop
+                    r rn path_dir mkdir_p ignore
                     r rn "." str_cat getpid as int int>str str_cat
                     let t tn in
-                        t tn c dup strlen file_write 0 < if ret end
-                        t tn r rn rename drop
+                        t tn c dup strlen file_write if ret end
+                        t tn r rn rename ignore
                     end
                 end
             end
@@ -484,7 +483,7 @@ end
 # The affected files in a file, for l2test.
 [*] -> [* | path:str]
 word affected-list
-    "build/matrix" mkdir_p drop
+    "build/matrix" mkdir_p ignore
     "build/matrix/affected-" m_since @ m_since_n @ 12 min str_cat let path:str in
         4096 strbuf_new affected_files let sb files in
             files strlist_len for i in
@@ -507,7 +506,7 @@ word skip-reason
         name tier-paths let paths:str in
             paths.len 0 == if "" 0 ret end
             m_env @ if m_env @ dup strlen " is set" str_cat 0 ret end
-            name record-path file_read not if 2drop "no commit is recorded that it passed at" 0 ret end
+            name record-path file_read if 2drop "no commit is recorded that it passed at" 0 ret end
             rtrim let c:str in
                 "cat-file -e " c str_cat "^{commit}" str_cat "" git nip nip not if
                     "the commit it last passed at, " c str_cat ", is gone" str_cat 0 ret
@@ -569,11 +568,11 @@ word only-changed
         end
         m_skipped @ if m_skipped @ puti " suites need not run" write_buf m_verbose @ not if " (-v names them)" write_buf end cr end
         "every suite" record-path let whole:str in
-            whole file_mtime let at in
-                at 0 < if "Every suite has not passed in one run yet: ./build.sh matrix\n" write_buf
+            whole file_mtime let at err in
+                err if "Every suite has not passed in one run yet: ./build.sh matrix\n" write_buf
                 else
                     "Every suite passed in one run " write_buf realtime_ns 1000000000 / at - 3600 / puti " hours ago, at " write_buf
-                    whole file_read not if 2drop "?" end rtrim 12 min puts
+                    whole file_read if 2drop "?" end rtrim 12 min puts
                 end
             end
         end
@@ -602,7 +601,7 @@ word use-nasm-cache
     let ra rn in
         ra rn "build/l2tests/nasm-cache" path_join
         let d dn in
-            d dn mkdir_p drop
+            d dn mkdir_p ignore
             # (a link to the program once it is built; -EEXIST when it is there)
             "../nasm_cache" drop d dn "nasm" path_join drop syscall.symlink drop
             d dn ":" str_cat "PATH" getenv not if 2drop "/usr/bin:/bin" end str_cat m_nasm_n! m_nasm!
@@ -662,7 +661,7 @@ word finished
         i log-path
         let la ln in
             # (one that did not start has none: an old one may be there)
-            m_err @ i da_get if 0 0 0 else la ln file_read end
+            m_err @ i da_get if 0 0 0 else la ln file_read 0 == end
             if
                 m_out @ rot i swap da_set_at m_out_n @ i rot da_set_at
             else
@@ -688,7 +687,7 @@ word finished
             i record
             i pass? if
                 i build-dir 2dup rm_tree ignore str_free
-                la ln unlink drop
+                la ln unlink ignore
             end
             la ln str_free
         end
@@ -714,15 +713,16 @@ word start
         m_state @ i 1 da_set_at
         i note-commit
         m_start @ monotonic_ns i swap da_set_at
-        "build/matrix/logs" mkdir_p drop
+        "build/matrix/logs" mkdir_p ignore
         i log-path
         let la ln in
             la ln O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
             # (no log, no run: what it says would be lost, or in between the others' lines)
-            dup 0 < if
+            dup if nip
                 "cannot write " write_buf la ln write_buf ": " write_buf dup strerror puts
                 m_err @ i rot da_set_at la ln str_free i finished ret
             end
+            drop
             la ln str_free
         end
         m_cmds @ i da_get
@@ -743,12 +743,12 @@ word start
                 "L2_NASM_CACHE_DIR" m_store @ m_store_n @ cmd_env
             end
             dup -1 fd fd cmd_spawn_fds
-            swap cmd_free
+            rot cmd_free
             fd close ignore
-            dup 0 < if
-                m_err @ i rot da_set_at i finished
+            dup if
+                m_err @ i rot da_set_at drop i finished
             else
-                m_pid @ i rot da_set_at
+                drop m_pid @ i rot da_set_at
             end
         end
     end
@@ -763,7 +763,7 @@ end
 # A suite that ended finished (1), or 0 when none had.
 [*] -> [* | bool]
 word reap
-    -1 WNOHANG waitpid
+    -1 WNOHANG waitpid ignore
     let pid st in
         pid 0 <= if 0 ret end
         m_pid @ da_len for i in

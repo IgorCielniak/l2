@@ -54,7 +54,7 @@ callback void* started_twice(void* arg)
 
 word main
     # threads.sl's threads
-    3 for &on_thread r@ thread_spawn end
+    3 for &on_thread r@ thread_spawn ignore end
     3 for dup thread_join puti cr thread_free end
     # C's threads: four at once, then one that starts another
     8 cells alloc

@@ -5,8 +5,8 @@
 # well.  Three such words: two files opened, a struct with memory of its
 # own, and a file that is written whole or not at all.
 #
-# A word fails here in the stdlib's two ways: with a negative errno as its
-# result, passed on by `?ret`, or with a throw.  A plain `ret` is no failure.
+# A word fails here in the two ways there are: with an error on top of its
+# results, which `?ret` hands on, or with a throw.  A plain `ret` is no failure.
 
 import stdlib.sl
 import errno.sl
@@ -23,9 +23,8 @@ struct Store
     field index Fd
 end
 
-# Opens the store's two files in the directory: 0, or a negative errno, and
-# then neither is open.
-[*, s:Store, dir:ptr | dir_len:int] -> [* | res:int]
+# Opens the store's two files in the directory, or neither.
+[*, s:Store, dir:ptr | dir_len:int] -> [* | err:Err]
 word store_open
     let s:Store dir:str in
         dir "data" path_join let path:str in
@@ -50,8 +49,8 @@ end
 word try_store
     Store.size halloc let dir:str s:Store in
         defer s hfree end
-        s dir store_open let res in
-            res 0 < if "not opened: " write_buf res strerror puts ret end
+        s dir store_open let err in
+            err if "not opened: " write_buf err strerror puts ret end
             "both files are open" puts
             s store_close
         end
@@ -105,9 +104,8 @@ end
 
 # ---- 3. A file that is written whole or not at all --------------------------
 
-# Writes the rows to a new file: 0, or a negative errno, and then there is
-# no file.
-[*, path:ptr, path_len:int | rows:int] -> [* | res:int]
+# Writes the rows to a new file.  When one cannot be written there is no file.
+[*, path:ptr, path_len:int | rows:int] -> [* | err:Err]
 word report_write
     let path:str rows in
         path O_WRONLY O_CREAT bor O_EXCL bor 0o644 open_file ?ret let fd in
@@ -117,7 +115,7 @@ word report_write
             rows for i in
                 # (the fourth row cannot be written, as on a full disk)
                 i 3 == if ENOSPC fail-ret end
-                fd "a row\n" write_all ?ret drop
+                fd "a row\n" write_all ?ret
             end
             0
         end
@@ -127,14 +125,16 @@ end
 [*, path:ptr, path_len:int | rows:int] -> [*]
 word try_report
     let path:str rows in
-        path rows report_write dup 0 < if "failed: " write_buf strerror puts else drop "written" puts end
+        path rows report_write let err in
+            err if "failed: " write_buf err strerror puts else "written" puts end
+        end
         path exists? if "the file is there" else "there is no file" end puts
         path unlink ignore
     end
 end
 
 word main
-    "/tmp/on_failure-" mkdtemp ?fail "no directory" drop let dir:str in
+    "/tmp/on_failure-" mkdtemp ?fail "no directory" let dir:str in
         defer dir rm_tree ignore dir str_free end
         dir "data" path_join let data:str in
             defer data str_free end

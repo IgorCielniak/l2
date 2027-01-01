@@ -241,7 +241,7 @@ word last_index_of
         n m - 1 +
         begin
             s swap sub u8@ last_index_of_byte
-            ?ret
+            dup 0 < if ret end
             s over + sub m memeq if ret end
         again
     end
@@ -1433,15 +1433,6 @@ each-with List(str) strlist_len strlist_get
 # 1 when the list holds the string.
 [*, sl:List(str), addr:ptr | len:int] -> [* | bool]
 word strlist_contains? strlist_index_of 0 >= end
-
-# Calls the quotation fn with each string of the
-# list, first to last, on top of the caller's stack.
-[*, sl:List(str) | fn:(... text:str -> ...)] -> [*]
-word strlist_each
-    let sl fn in
-        sl strlist_len for j in j sl swap strlist_get fn qcall end
-    end
-end
 
 # Adds the strings of the list other at the end of sl (the list may move:
 # use the one returned).

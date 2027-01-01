@@ -1057,6 +1057,7 @@ end
 # The routines of the checks, in the program's text.
 [*] -> [*]
 word put-check-routines
+    put-err-exits
     ov-reports
     tc-tables
     rs-used @ if

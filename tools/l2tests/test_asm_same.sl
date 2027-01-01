@@ -48,7 +48,7 @@ word put
     let ta tn fa fn xa xn in
         ta tn "/" str_cat fa fn str_cat
         let pa pn in
-            pa pn scratch-path path_dir mkdir_p drop
+            pa pn scratch-path path_dir mkdir_p ignore
             pa pn xa xn write-scratch 2drop
         end
     end
@@ -216,12 +216,12 @@ end
 
 test "two compilers on one tree"
     "a" tree "a" "p.sl" program put
-    "cc2" scratch-path "selfhost/l2s" root-path 2swap copy_file drop
-    "cc2" scratch-path 493 chmod drop
+    "cc2" scratch-path "selfhost/l2s" root-path 2swap copy_file ignore
+    "cc2" scratch-path 493 chmod ignore
     "--old a/selfhost/l2s --new cc2 --tree a -v p.sl" asm-same
     code 0 assert=
     out "same p.sl (with --no-dce)" assert-contains
-    "cc3" "#!/bin/sh\nexec " "selfhost/l2s" root-path str_cat " \"$@\" -O0\n" str_cat write-scratch 493 chmod drop
+    "cc3" "#!/bin/sh\nexec " "selfhost/l2s" root-path str_cat " \"$@\" -O0\n" str_cat write-scratch 493 chmod ignore
     "--old a/selfhost/l2s --new cc3 --tree a p.sl" asm-same
     code 1 assert=
     out "DIFF p.sl\n" assert-contains

@@ -4,14 +4,18 @@ import ../../stdlib/time.sl
 # write_buf, puti and putc into a nonblocking pipe nobody reads for a while:
 # the short writes and the EAGAIN are retried, nothing is lost.
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 word main
-    open_pipe let r w in
+    open_pipe ignore let r w in
         syscall.fork dup 0 == if
             drop
             w close ignore
             400000 alloc
             100 sleep_ms
-            r over 400000 read_all puti cr
+            r over 400000 read_all either puti cr
             0 exit
         end
         drop

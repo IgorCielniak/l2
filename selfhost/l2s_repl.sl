@@ -2153,8 +2153,8 @@ word rp-attach
         pid 0 == if "\e[31m" "[repl] usage: :attach <pid>, a running program's built with --live" rp-say ret end
         # (an empty text: whether it answers)
         pid "<repl>" 1 "" live_send
-        let r rn status in
-            status 0 == if
+        let r rn status err in
+            status 0 == err 0 == and if
                 rp @ pid ReplSession.pid!
                 "\e[2m" "[repl] definitions go to process " a n "; :detach ends it" rp-say-word
             else
@@ -2169,9 +2169,9 @@ end
 word rp-send
     let a n in
         rp @ ReplSession.pid@ "<repl>" 1 a n live_send
-        let r rn status in
+        let r rn status err in
             rn if r rn out-text r rn free end
-            status 0 < if
+            err if
                 rp @ 0 ReplSession.pid!
                 "\e[31m" "[repl] the program has ended: definitions are the session's again" rp-say ret
             end
@@ -2934,6 +2934,7 @@ word compile-const
             s tb-take str-text fail-dsp
         end
     end
+    type-const if ret end
     prio-set @ tok @ tok-len @ find-name 0 != or
     add-word
     token

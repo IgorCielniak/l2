@@ -57,7 +57,7 @@ end
 
 word main
     AREA 4096 + alloc
-    dup AREA + 4096 munmap drop
+    dup AREA + 4096 munmap ignore
     area!
     512 alloc all! 512 alloc one!
     AREA for i in area @ i + i 167 * i 8 shr bxor i 11 shr + u8! end

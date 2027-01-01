@@ -12,23 +12,27 @@ The whole project is the directory
 
 ## must-use: do not lose a result
 
-`save` writes a file. It gives 0, or a negative error number. It is easy to forget the number:
+`take` takes pieces out of a stock. There may be fewer than one asks for, so it tells how many it
+got. It is easy to forget that number:
 
-<!-- file: save.sl -->
+<!-- file: take.sl -->
 
 ```l2
 # docs:skip-check (it has a mistake on purpose)
 import stdlib.sl
-import fs.sl
+import lang/gvars.sl
 
-# 0, or a negative errno.
-[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | res:int]
-word save file_write 0 min end
+global stock
+
+# Takes n pieces out of the stock, or all there are.  How many it took.
+[* | n:int] -> [* | taken:int]
+word take stock @ min dup stock @ swap - stock! end
 must-use
 
 word main
-  "/no/such/dir/ids.txt" "abc\n" save drop
-  "saved" puts
+  3 stock!
+  5 take drop
+  "5 pieces sent" puts
   0
 end
 ```
@@ -37,68 +41,77 @@ A modifier is a word on the definition's last line, after its `end`, or on the l
 such as `inline`, go in front. `must-use` says that a caller must look at the result:
 
 ```bash
-l2s save.sl -o save
-./save
+l2s take.sl -o take
+./take
 ```
 
 ```text
-warning[warning-must-use]: the result of 'save' is dropped: handle it, or drop it with `ignore`
-  --> /home/you/save.sl:11:39
+warning[warning-must-use]: the result of 'take' is dropped: handle it, or drop it with `ignore`
+  --> /home/you/take.sl:14:10
      |
-  11 |   "/no/such/dir/ids.txt" "abc\n" save drop
-     |                                       ^^^^
+  14 |   5 take drop
+     |          ^^^^
 
 1 warning(s) emitted
-[info] built save
-saved
+[info] built take
+5 pieces sent
 ```
 
-The program lied, and the warning told you where. Test the result, or write `ignore` in the place
-of `drop` when it really does not matter. The words of the standard library that can fail are
-marked in this way too.
+The program lied, and the warning told you where. Look at the result, or write `ignore` in the place
+of `drop` when it really does not matter.
+
+A word that leaves an error, an `Err`, needs no `must-use`: a dropped error is a warning by itself
+([errors.md](errors.md#errors-you-must-not-forget)). Use `must-use` for the other results that only
+a mistake throws away: a count that may be too small, or a new string that somebody has to free.
 
 ### Try it: do not lose it
 
-<!-- exercise: saved --Werror -->
+<!-- exercise: sent --Werror -->
 
-`saved` shall write a text to a file, and print "saved" when it worked, else "not saved" and the
-reason. Now it always prints "saved", and the compiler has a warning about it.
+`sent` shall take pieces out of the stock and print how many it sent. When there were fewer than
+asked for, it shall also print how many are missing. Now it always prints the number that was asked
+for, and the compiler has a warning about it.
 
 ```l2 start
 import stdlib.sl
-import fs.sl
-import errno.sl
+import fmt.sl
+import lang/gvars.sl
 
-# 0, or a negative errno.
-[*, path:str | text:str] -> [* | res:int]
-word save file_write 0 min end
+global stock
+
+# Takes n pieces out of the stock, or all there are.  How many it took.
+[* | n:int] -> [* | taken:int]
+word take stock @ min dup stock @ swap - stock! end
 must-use
 
-[*, path:str | text:str] -> [*]
-word saved
-  save drop
-  "saved" puts
+[* | n:int] -> [*]
+word sent
+  let n in
+    n take drop
+    n "%d sent\n" printf
+  end
 end
 ```
 
 ```l2 tests
 import test.sl
 
-test "it worked"
-  "saved\n" assert-stdout ( "/dev/null" "abc" saved )
+test "enough of them"
+  9 stock!
+  "5 sent\n" assert-stdout ( 5 sent )
 end
 
-test "no such directory"
-  "not saved: No such file or directory\n" assert-stdout ( "/no/such/dir/a" "abc" saved )
+test "too few"
+  3 stock!
+  "3 sent\n2 missing\n" assert-stdout ( 5 sent )
 end
 ```
 
 <details>
 <summary>Hints</summary>
 
-1. `save` leaves 0 when it worked. Give the result a name, and ask.
-2. `strerror` makes a text of the number, also of a negative one:
-   `"not saved: " write_buf res strerror puts`.
+1. `take` leaves how many it took. Give that a name too: `n take let taken in`.
+2. Print `taken`. Some are missing when `taken n <`, and `n taken -` is how many.
 
 </details>
 
@@ -107,26 +120,29 @@ end
 
 ```l2 solution
 import stdlib.sl
-import fs.sl
-import errno.sl
+import fmt.sl
+import lang/gvars.sl
 
-# 0, or a negative errno.
-[*, path:str | text:str] -> [* | res:int]
-word save file_write 0 min end
+global stock
+
+# Takes n pieces out of the stock, or all there are.  How many it took.
+[* | n:int] -> [* | taken:int]
+word take stock @ min dup stock @ swap - stock! end
 must-use
 
-[*, path:str | text:str] -> [*]
-word saved
-  save let res in
-    res 0 == if "saved" puts
-    else "not saved: " write_buf res strerror puts
+[* | n:int] -> [*]
+word sent
+  let n in
+    n take let taken in
+      taken "%d sent\n" printf
+      taken n < if n taken - "%d missing\n" printf end
     end
   end
 end
 ```
 
-Worth keeping: mark every word of yours that can fail with `must-use`. The compiler then remembers it
-for you.
+Worth keeping: mark a word with `must-use` when a caller who drops its result has made a mistake. The
+compiler then remembers it for you.
 
 </details>
 
@@ -870,14 +886,14 @@ l2s -W documented shortid.sl -o shortid
 
 ```text
 warning[warning-effect-missing]: 'twice' has no effect above it
-  --> /home/you/project/shortid.sl:132:1
+  --> /home/you/project/shortid.sl:127:1
       |
-  132 | word twice dup + end
+  127 | word twice dup + end
       | ^^^^
 warning[warning-documented]: 'twice' has no effect
-  --> /home/you/project/shortid.sl:132:1
+  --> /home/you/project/shortid.sl:127:1
       |
-  132 | word twice dup + end
+  127 | word twice dup + end
       | ^^^^
 
 2 warning(s) emitted
@@ -922,18 +938,18 @@ l2s -p stamp=1.2 shortid.sl -o release
 
 ```text
 warning[warning-effect-missing]: 'twice' has no effect above it
-  --> /home/you/project/shortid.sl:132:1
+  --> /home/you/project/shortid.sl:127:1
       |
-  132 | word twice dup + end
+  127 | word twice dup + end
       | ^^^^
 
 1 warning(s) emitted
 [info] built mine
 development
 warning[warning-effect-missing]: 'twice' has no effect above it
-  --> /home/you/project/shortid.sl:132:1
+  --> /home/you/project/shortid.sl:127:1
       |
-  132 | word twice dup + end
+  127 | word twice dup + end
       | ^^^^
 
 1 warning(s) emitted
@@ -982,11 +998,11 @@ build/shortid --version
 ```text
 [build] all
 error[warning-effect-missing]: 'twice' has no effect above it
-  --> /home/you/project/shortid.sl:132:1
+  --> /home/you/project/shortid.sl:127:1
 error[warning-unused]: 'twice' is never used
-  --> /home/you/project/shortid.sl:132:1
+  --> /home/you/project/shortid.sl:127:1
 error[warning-documented]: 'twice' has no effect
-  --> /home/you/project/shortid.sl:132:1
+  --> /home/you/project/shortid.sl:127:1
 build: build/shortid failed (status 1)
 status 1
 [build] all

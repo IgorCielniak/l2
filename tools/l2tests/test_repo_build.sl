@@ -96,7 +96,7 @@ test "a fresh tree, then only what changed"
     out "#l2s\nl2db\nl2s\nlev\ntest\nlibl2.a\n" assert-contains
     out "l2s_stages" assert-not-contains
     "t/build/libl2s/l2s_root.sl" read-scratch
-    "[*] -> [* | dir:str]\nword l2s-root-dir \"" "t" scratch-path realpath drop str_cat "/\" end\n" str_cat assert-str=
+    "[*] -> [* | dir:str]\nword l2s-root-dir \"" "t" scratch-path realpath ignore str_cat "/\" end\n" str_cat assert-str=
     "./build.sh" in-tree
     ok out "[build] all is up to date\n" assert-str=
     "t/log" scratch-path exists? assert-false

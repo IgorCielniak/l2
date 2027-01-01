@@ -73,19 +73,19 @@ word read_it
     end
 end
 
-[* | m:RelFile] -> [*]
-word refused dup rel_error puts rel_close end
+[*, m:RelFile | err:Err] -> [*]
+word refused rel_error puts rel_close end
 
 [*, b:RelBlock | root:Node] -> [*]
 word files
-    "/tmp/relptr_test." temp_file syscall.close drop let b root path:str in
-        b root 3 path Node.save puti cr
-        path 3 Node.open let m in
+    "/tmp/relptr_test." temp_file ignore syscall.close drop let b root path:str in
+        b root 3 path Node.save as int puti cr
+        path 3 Node.open ignore let m in
             m Node.root read_it
             m rel_sum_ok? show m Node.verify puti cr
             m rel_close
         end
-        path 3 Node.open_checked dup 0 > puti cr rel_close
+        path 3 Node.open_checked 0 == puti cr rel_close
         # (another version, another struct, no such file)
         path 4 Node.open refused
         path 3 Late.open refused
@@ -99,12 +99,12 @@ word files
             all str_copy let cut:str in
                 path cut.ptr 1 + cut.len 1 - file_write ignore  path 3 Node.open refused
                 cut.ptr 64 + 9 u8!  path cut file_write ignore
-                path 3 Node.open dup 0 > show rel_close
+                path 3 Node.open 0 == show rel_close
                 path 3 Node.open_checked refused
                 cut str_free
             end
         end
-        path unlink drop
+        path unlink ignore
         path str_free
     end
 end
@@ -147,14 +147,14 @@ wrapping
 word damaged
     let a n in
         n 4095 + -4096 band let room in
-            0 room 4096 + 3 34 -1 0 mmap let page in
-                page room + 4096 munmap drop
+            0 room 4096 + 3 34 -1 0 mmap checked if "no memory" die end let page in
+                page room + 4096 munmap ignore
                 page room + n - 0 0 let at good bad in
                     3000 for
                         at a n memcpy 2drop
                         3 random 1 + for at n 64 - random 64 + + 3 random if 256 random else 0 end u8! end
-                        at n 3 Node.at let m in
-                            m 0 < if 1 bad+!
+                        at n 3 Node.at let m err in
+                            err if 1 bad+!
                             elif m Node.verify if 1 good+! m Node.root 4 reach drop
                             else 1 bad+! end
                         end
@@ -162,7 +162,7 @@ word damaged
                     # (both happen, and often)
                     good 300 > show bad 300 > puti cr
                 end
-                page room munmap drop
+                page room munmap ignore
             end
         end
     end

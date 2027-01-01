@@ -473,7 +473,7 @@ word __clock_ends -1 __clocks+! end
 word after
     let ms q in
         1 __clocks+!
-        __loop @ ms 0 q( q | drop __clock_ends 0 "" q __handle ) ev_timer drop
+        __loop @ ms 0 q( q | drop __clock_ends 0 "" q __handle ) ev_timer ignore drop
     end
 end
 
@@ -482,7 +482,7 @@ end
 word every
     let ms q in
         1 __clocks+!
-        __loop @ ms 1 max ms 1 max q( q | drop 0 "" q __handle ) ev_timer drop
+        __loop @ ms 1 max ms 1 max q( q | drop 0 "" q __handle ) ev_timer ignore drop
     end
 end
 
@@ -494,14 +494,14 @@ word run-out
     let line:str q in
         "l2mux" drop 1 syscall.memfd_create as Fd let out in
             "/bin/sh" cmd_new "-c" cmd_arg line cmd_arg cmd_tied let cmd in
-                "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file let null in
+                "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file if drop -1 as Fd end let null in
                     cmd null out null cmd_spawn_fds null close ignore
                 end
                 cmd cmd_free
-            end let pid in
-                pid 0 < if out close ignore pid throw end
+            end let pid err in
+                err if out close ignore err as int throw end
                 1 __clocks+!
-                __loop @ pid q( q out | q out as Fd __ran ) ev_child drop
+                __loop @ pid q( q out | q out as Fd __ran ) ev_child ignore drop
             end
         end
     end
@@ -528,7 +528,7 @@ end
 [* | sig:int] -> [*]
 word _mux_fault
     let sig in
-        sig sig_unblock drop
+        sig sig_unblock ignore
         hlock_reset
         "it faulted: " fault_stack let s:str in s.len if s " overflow" str_cat else sig signal_name end end str_cat let t:str in
             __depth @ if t throw_msg end
@@ -602,7 +602,7 @@ word mux-begin
         # (its programs are not to have it)
         id parse_int drop dup __fd! F_SETFD FD_CLOEXEC syscall.fcntl 0 < if "the server is not there" eputs 2 exit end
     end
-    ev_new __loop! 16 da_new __quots! 8 da_new __waiting! 256 strbuf_new __in! 256 strbuf_new __out!
+    ev_new ?fail "no event loop" __loop! 16 da_new __quots! 8 da_new __waiting! 256 strbuf_new __in! 256 strbuf_new __out!
     stack_guard ignore
     4 7 8 11 4 for _mux_fault.cb signal_handle_fault ignore end                 # ILL BUS FPE SEGV
     MUX_SCRIPT_S syscall.alarm drop
@@ -653,11 +653,11 @@ word mux-end
         MuxWire.ready __begin let sb at in sb stays mux_wire_int at end mux_wire_end __send
         stays not if ret end
     end
-    __loop @ __fd @ as Fd EPOLLIN q( drop __receive __serve_calls ) ev_on_fd drop
+    __loop @ __fd @ as Fd EPOLLIN q( drop __receive __serve_calls ) ev_on_fd ignore drop
     # (some may have come already)
     __serve_calls
     begin
-        __loop @ -1 ev_run_once drop
+        __loop @ -1 ev_run_once ignore drop
         __waiting @ da_len if __serve_calls end
     again
 end

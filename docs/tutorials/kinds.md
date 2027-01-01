@@ -678,9 +678,8 @@ import fs.sl
 word finish let fd n in fd as int puti " bytes" puts n close ignore end end
 
 word main
-  "/tmp/l2-kinds" O_WRONLY O_CREAT bor 0o644 open_file
-  dup 0 < if neg ret end
-  let fd in fd fd "hello" write_all finish end
+  "/tmp/l2-kinds" O_WRONLY O_CREAT bor 0o644 open_file if "cannot open the file" die end
+  let fd in fd fd "hello" syscall.write finish end
   0
 end
 ```
@@ -703,8 +702,9 @@ The names in `finish` are mixed up. At run time the word would close the descrip
 is the count of the bytes. The `as int puti` says nothing about its part of the mistake: after an
 `as` the compiler believes you.
 
-`open_file` leaves an `Fd`, or a negative error number. After the test `dup 0 <` the compiler
-knows that the cell in the branch is no descriptor, so `neg` is fine there.
+`open_file` leaves an `Fd`, and on top of it an `Err`. Both are numbers, and both have a kind of
+their own, so the compiler also tells when one is taken for the other. The raw `syscall.write`
+leaves one number, which is a count or an error ([errors.md](errors.md)).
 
 ## Handles of a C library
 
@@ -1000,5 +1000,5 @@ end
 
 - [structs.md](structs.md): records whose fields have kinds, and variants.
 - [calling_c.md](calling_c.md): more on `extern`, and C's structs.
-- [errors.md](errors.md): negative results, and what to do with them.
+- [errors.md](errors.md): errors, and what to do with them.
 - [the reference](../reference/kinds.md): every rule of the kind check.

@@ -27,14 +27,14 @@ end
 word files
     "dir" tmp-path
     let p pn in
-        p pn 448 mkdir_mode puti cr
-        p pn file_mode 511 band puti cr
+        p pn 448 mkdir_mode as int puti cr
+        p pn file_mode ignore 511 band puti cr
         p pn 448 mkdir_mode 0 < puti cr
-        p pn rmdir puti cr
+        p pn rmdir as int puti cr
     end
     # the first byte through getc, then the rest of standard input
-    getc getc_buffer u8@ swap puti 32 putc puti cr
-    read_stdin puti 32 putc 2dup puts str_free
+    getc ignore getc_buffer u8@ swap puti 32 putc puti cr
+    read_stdin as int puti 32 putc 2dup puts str_free
 end
 
 word errors
@@ -63,7 +63,7 @@ word logging
     # (L2_LOG is not set: the level stays)
     log_from_env log_level puti cr
     LOG_INFO log_set_level
-    open_pipe
+    open_pipe ignore
     let r w in
         w log_set_fd 1 log_set_time
         "stamped" log_info
@@ -113,9 +113,9 @@ word zones
         a n tz_from_tzif offsets
         "zone.tzif" tmp-path
         let p pn in
-            p pn a n file_write puti cr
+            p pn a n file_write as int puti cr
             p pn tz_load offsets
-            p pn unlink drop
+            p pn unlink ignore
             p pn tz_load as int puti cr
         end
         a 4 tz_from_tzif as int puti cr
@@ -152,13 +152,13 @@ word processes
     dup strbuf_str puts strbuf_free
     "/bin/sh" drop "-c" drop "exit 7" drop argv3
     let argv in
-        fork dup 0 == if
+        fork if "no fork" die end dup 0 == if
             drop "/bin/sh" drop argv envp execve
             # (only when it failed)
             100 exit
         end
         wait_code puti cr
-        "/nonexistent/program" drop argv envp execve puti cr
+        "/nonexistent/program" drop argv envp execve as int puti cr
         argv 32 free
     end
 end

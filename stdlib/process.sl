@@ -12,12 +12,12 @@
 #
 #   word on_int drop "interrupted" puts end
 #   callback void on_int(int sig)
-#   SIGINT on_int.cb signal_handle drop      # see docs/reference/c.md
+#   SIGINT on_int.cb signal_handle ignore    # see docs/reference/c.md
 #
 # Exit codes are those a shell reports: the child's exit status, 128 plus
 # the signal that ended it, 127 when the program could not be started, or
-# a negative errno when the fork or the wait failed.  The raw words (fork,
-# execve, waitpid) return what the system calls return.
+# an error's negative number when the fork or the wait failed.  The raw
+# words (fork, execve, waitpid) leave an error of their own.
 #
 # A command keeps copies of its program name and arguments; the name is
 # looked up in PATH when it has no '/'.  Output captured with cmd_output,
@@ -212,20 +212,18 @@ word getppid syscall.getppid end
 #  Raw process calls
 # ---------------------------------------------------------------------------
 
-# 0 in the child, the child's pid in the parent, or a negative errno.
-[*] -> [* | pid:Pid]
-word fork syscall.fork end
-must-use
+# 0 in the child, the child's pid in the parent.
+[*] -> [*, pid:Pid | err:Err]
+word fork syscall.fork checked end
 
 # Replaces the program (path: a C string; argv, envp: NULL-terminated
-# arrays of C strings); returns only on failure, with a negative errno.
-[*, path:ptr, argv:ptr | envp:ptr] -> [* | err:int]
+# arrays of C strings); returns only on failure.
+[*, path:ptr, argv:ptr | envp:ptr] -> [* | err:Err]
 word execve syscall.execve end
-must-use
 
 # Waits for a child (pid -1: any child; options WNOHANG or 0): its pid (or
-# 0 with WNOHANG when none ended, or a negative errno) and its wait status.
-[*, pid:Pid | options:int] -> [*, pid:Pid | status:int]
+# 0 with WNOHANG when none ended) and its wait status.
+[*, pid:Pid | options:int] -> [*, pid:Pid, status:int | err:Err]
 word waitpid
     let pid opts in
         __proc_scratch 16 + 0 !
@@ -233,10 +231,9 @@ word waitpid
         while dup -4 == do
             drop pid __proc_scratch 16 + opts 0 syscall.wait4
         end
-        __proc_scratch 16 + @ 4294967295 band
+        checked __proc_scratch 16 + @ 4294967295 band swap
     end
 end
-must-use
 
 # 1 when the child exited (rather than being ended by a signal).
 [* | status:int] -> [* | bool]
@@ -261,29 +258,27 @@ word exit_code
     dup wifexited if wexitstatus else wtermsig 128 + end
 end
 
-# Waits for the child and gives its exit code (a negative errno when the
-# wait fails).
+# Waits for the child and gives its exit code (an error's negative
+# number when the wait fails).
 [* | pid:Pid] -> [* | code:int]
 word wait_code
-    0 waitpid swap dup 0 < if nip else drop exit_code end
+    0 waitpid dup if nip nip as int else drop nip exit_code end
 end
 must-use
 
 # A descriptor for the child (close-on-exec): readable (POLLIN, EPOLLIN)
-# once it has ended, so a poller can wait for it; a negative errno.
-[* | pid:Pid] -> [* | fd:Fd]
-word pidfd_open 0 syscall.pidfd_open end
-must-use
+# once it has ended, so a poller can wait for it.
+[* | pid:Pid] -> [*, fd:Fd | err:Err]
+word pidfd_open 0 syscall.pidfd_open checked end
 
 # Waits for the child of a pidfd to end (at once when it has) and gives
-# its exit code; a negative errno.
+# its exit code (an error's negative number when that fails).
 [* | pidfd:Fd] -> [* | code:int]
 word pidfd_reap
     tls TLS_SIGINFO +
     let fd info in
         3 fd info 4 0 syscall.waitid
-        ?ret
-        drop
+        dup 0 < if ret end drop
         # si_code: 1 exited, else ended by the signal si_status
         info 8 + i32@ 1 == if info 24 + i32@ else info 24 + i32@ 128 + end
     end
@@ -402,9 +397,9 @@ word cmd_tied dup 64 + 1 ! end
 
 # Has the command started by a word of its own instead of fork and execve,
 # with the descriptors that become its stdin, stdout and stderr (-1: the
-# program's); it leaves a pid to wait for, or a negative errno.  data is
+# program's); it leaves a pid to wait for, and an error.  data is
 # for that word (_cmd_start_data).
-[*, cmd:ptr, start:ptr(ptr Fd Fd Fd -> Pid) | data:ptr] -> [* | cmd:ptr]
+[*, cmd:ptr, start:ptr(ptr Fd Fd Fd -> Pid Err) | data:ptr] -> [* | cmd:ptr]
 word _cmd_start_by
     let cmd start data in
         cmd 72 + start ! cmd 80 + data !
@@ -587,16 +582,14 @@ end
 word _cmd_envp envp _cmd_envp_from end
 
 # An anonymous file holding the command's stdin text, read from its
-# start (fd -1 without a text) and 0, or -1 and a negative errno.
-[* | cmd:ptr] -> [*, fd:Fd | res:int]
+# start (fd -1 without a text).
+[* | cmd:ptr] -> [*, fd:Fd | err:Err]
 word __cmd_stdin_fd
-    40 + @ dup 0 == if drop -1 0 ret end
-    "l2-stdin" drop 1 syscall.memfd_create
-    dup 0 < if nip -1 swap ret end
+    40 + @ dup 0 == if drop -1 as Fd 0 ret end
+    "l2-stdin" drop 1 syscall.memfd_create checked ?ret as Fd
     let sb fd in
         fd sb strbuf_str write_all
-        dup 0 < if fd syscall.close drop -1 swap ret end
-        drop
+        dup if fd close ignore fail-ret end drop
         fd 0 0 syscall.lseek drop
         fd 0
     end
@@ -618,28 +611,31 @@ end
 
 # fork for a command; a tied one's cell keeps this process's pid for
 # _cmd_child.
-[* | cmd:ptr] -> [* | pid:Pid]
+[* | cmd:ptr] -> [*, pid:Pid | err:Err]
 word _cmd_fork 64 + dup @ if getpid ! else drop end fork end
+
+# The command started by its own word (_cmd_start_by).
+[*, cmd:ptr, in_fd:Fd, out_fd:Fd, err_fd:Fd | start:ptr(ptr Fd Fd Fd -> Pid Err)] -> [*, pid:Pid | err:Err]
+word __cmd_start_with call end
 
 # Starts the command: in the child, in_fd, out_fd and err_fd (when not -1)
 # become its stdin, stdout and stderr (the command's stdin text, when it
-# has one, for an in_fd of -1).  The child's pid, or a negative errno.
-[*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:Pid]
+# has one, for an in_fd of -1).  It leaves the child's pid.
+[*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [*, pid:Pid | err:Err]
 word _cmd_fork3
     let cmd in_fd out_fd err_fd in
-        -1 in_fd 0 < if
-            drop cmd __cmd_stdin_fd
-            dup 0 < if nip as Pid ret end
-            drop dup in_fd!
+        -1 as Fd in_fd 0 < if
+            drop cmd __cmd_stdin_fd ?ret
+            dup in_fd!
         end
         cmd _cmd_start_own? if
-            cmd in_fd out_fd err_fd cmd 72 + @ call
-            swap dup 0 >= if syscall.close end drop
+            cmd in_fd out_fd err_fd cmd 72 + @ __cmd_start_with
+            rot dup 0 >= if close ignore else drop end
             ret
         end
         cmd _cmd_path cmd _cmd_argv cmd _cmd_envp
         let own_in path argv env in
-            cmd _cmd_fork
+            cmd _cmd_fork let err in
             dup 0 == if
                 cmd 56 + @ if 0 0 syscall.setpgid drop end
                 in_fd 0 >= if in_fd 0 syscall.dup2 drop end
@@ -653,10 +649,11 @@ word _cmd_fork3
                 127 exit
             end
             cmd 56 + @ over 0 > and if dup dup syscall.setpgid drop end
-            own_in 0 >= if own_in syscall.close drop end
+            own_in 0 >= if own_in close ignore end
             path hfree
             argv hfree
             env envp != if env hfree end
+            err end
         end
     end
 end
@@ -678,7 +675,7 @@ end
 # Kills the child (and its group) and collects it.
 [*, cmd:ptr | pid:Pid] -> [*]
 word __cmd_kill_wait
-    dup >r __cmd_kill r> 0 waitpid ignore ignore
+    dup >r __cmd_kill r> 0 waitpid ignore 2drop
 end
 
 # An exit code for the wait status; the negative values (a time limit, an
@@ -690,17 +687,18 @@ end
 
 # Waits for the child: its wait status; past the deadline (when not 0) it
 # is killed (with its group, when the command has one) and the status is
-# -110; a negative errno when the wait fails.
+# -110; an error's negative number when the wait fails.
 [*, cmd:ptr, pid:Pid | deadline:int] -> [* | status:int]
 word __cmd_wait_status
     let cmd pid dl in
-        dl 0 == if pid 0 waitpid swap dup 0 < if nip else drop end ret end
+        dl 0 == if pid 0 waitpid dup if nip else drop end nip as int ret end
         100000
         begin
             pid WNOHANG waitpid
-            over pid == if nip nip ret end
-            over 0 < if drop nip ret end
-            2drop
+            let got status err in
+                err if drop err as int ret end
+                got if drop status ret end
+            end
             monotonic_ns dl >= if
                 drop cmd pid __cmd_kill_wait -110 ret
             end
@@ -713,27 +711,25 @@ end
 [*, cmd:ptr, pid:Pid | deadline:int] -> [* | code:int]
 word __cmd_wait __cmd_wait_status __cmd_code end
 
-# Ends a command whose output was read with the result res (_cmd_read):
+# Ends a command whose output was read with the error err (_cmd_read):
 # its wait status (as __cmd_wait_status gives it), or for a failed read
-# (res negative) the command is killed and res is the status.
-[*, cmd:ptr, pid:Pid, dl:int | res:int] -> [* | status:int]
+# the command is killed and err is the status.
+[*, cmd:ptr, pid:Pid, dl:int | err:Err] -> [* | status:int]
 word __cmd_reap
-    dup 0 < if
-        >r drop __cmd_kill_wait r> ret
+    dup if
+        as int >r drop __cmd_kill_wait r> ret
     end
     drop __cmd_wait_status
 end
 
 # Reads the descriptor to its end, or until the deadline (when not 0), as
-# a new string.  res is 0 when the input ended (or the deadline passed),
-# or the negative errno of a poll or a read that failed (what was read is
-# kept); an interrupted call is retried.
-[*, fd:Fd | deadline:int] -> [*, addr:ptr, len:int | res:int]
+# a new string: what was read before an error, too.
+[*, fd:Fd | deadline:int] -> [*, addr:ptr, len:int | err:Err]
 word _cmd_read
     dup 0 == if drop fd_read_all ret end
     let fd dl in
         4096 strbuf_new
-        8 alloc 0
+        8 alloc 0 as Err
         let sb pfd res in
             begin
                 dl monotonic_ns - 1000000 / 1 +
@@ -741,12 +737,12 @@ word _cmd_read
                 pfd fd 1 32 shl bor !
                 pfd 1 rot syscall.poll
                 dup -4 == if drop continue end
-                dup 0 < if res! break end
+                dup 0 < if as Err res! break end
                 0 == if break end
                 sb 4096 strbuf_reserve
                 dup strbuf_data over strbuf_len + fd swap 4096 syscall.read
                 dup -4 == if 2drop continue end
-                dup 0 < if res! drop break end
+                dup 0 < if as Err res! drop break end
                 dup 0 == if 2drop break end
                 over 8 + swap over @ + ! drop
             again
@@ -757,29 +753,28 @@ word _cmd_read
 end
 
 # _cmd_fork3 keeping the program's stderr.
-[*, cmd:ptr, in_fd:Fd | out_fd:Fd] -> [* | pid:Pid]
+[*, cmd:ptr, in_fd:Fd | out_fd:Fd] -> [*, pid:Pid | err:Err]
 word __cmd_fork -1 _cmd_fork3 end
 
 # Starts the command with the program's stdin and stdout: its pid (wait
-# for it with wait_code), or a negative errno.
-[* | cmd:ptr] -> [* | pid:Pid]
+# for it with wait_code).
+[* | cmd:ptr] -> [*, pid:Pid | err:Err]
 word cmd_spawn -1 -1 __cmd_fork end
-must-use
 
 # Starts the command with the descriptors as its stdin, stdout and stderr
 # (-1 for the program's own; the command's stdin text, when it has one,
-# for an in_fd of -1): its pid (wait for it with wait_code or waitpid),
-# or a negative errno.  The descriptors stay open in the program.
-[*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:Pid]
+# for an in_fd of -1): its pid (wait for it with wait_code or waitpid).
+# The descriptors stay open in the program.
+[*, cmd:ptr, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [*, pid:Pid | err:Err]
 word cmd_spawn_fds _cmd_fork3 end
-must-use
 
-# Runs the command and waits for it: its exit code (-110 when its time
-# limit ran out).
+# Runs the command and waits for it: its exit code; below 0 when it has none
+# (-110 when its time limit ran out, else the error that kept it from
+# starting).
 [* | cmd:ptr] -> [* | code:int]
 word cmd_run
     dup _cmd_deadline over
-    cmd_spawn dup 0 < if nip nip ret end
+    cmd_spawn dup if nip nip nip as int ret end drop
     swap __cmd_wait
 end
 
@@ -796,18 +791,17 @@ must-use
 
 # Replaces the program with the command, in its directory and with its
 # environment (its stdin text and time limit are not used): returns only
-# when it cannot, with a negative errno (-2 when the program is not
-# found, -22 for a command in a sandbox).
-[* | cmd:ptr] -> [* | err:int]
+# when it cannot (-2 when the program is not found, -22 for a command in a
+# sandbox).
+[* | cmd:ptr] -> [* | err:Err]
 word cmd_exec
     let cmd in
-        cmd _cmd_start_own? if -22 ret end
+        cmd _cmd_start_own? if -22 fail-ret end
         cmd 32 + @ if
             cmd 32 + @ strbuf_data syscall.chdir ?ret
-            drop
         end
         cmd _cmd_path
-        dup 0 == if drop -2 ret end
+        dup 0 == if -2 fail-ret end
         cmd _cmd_argv cmd _cmd_envp
         let path argv env in
             path argv env execve
@@ -816,98 +810,82 @@ word cmd_exec
         end
     end
 end
-must-use
 
 # Starts the command with pipes as its stdin and stdout: write its input
 # to stdin_fd (close it to end the input), read its output from stdout_fd,
-# then close it and wait for pid.  On failure pid is a negative errno and
-# the descriptors are -1.
-[* | cmd:ptr] -> [*, pid:Pid, stdin_fd:Fd | stdout_fd:Fd]
+# then close it and wait for pid.
+[* | cmd:ptr] -> [*, pid:Pid, stdin_fd:Fd, stdout_fd:Fd | err:Err]
 word cmd_spawn_pipes
-    open_pipe over 0 < if drop nip -1 -1 ret end
-    open_pipe over 0 < if
-        drop >r syscall.close drop syscall.close drop drop
-        r> -1 -1 ret
-    end
+    open_pipe ?ret
+    open_pipe dup if nip nip -rot close ignore close ignore fail-ret end drop
     let cmd in_r in_w out_r out_w in
         cmd in_r out_w __cmd_fork
-        in_r syscall.close drop
-        out_w syscall.close drop
-        dup 0 < if
-            in_w syscall.close drop
-            out_r syscall.close drop
-            -1 -1
-        else
-            in_w out_r
-        end
+        in_r close ignore
+        out_w close ignore
+        dup if in_w close ignore out_r close ignore fail-ret end drop
+        in_w out_r 0
     end
 end
-must-use
 
 # Runs the command with its stdout captured: the output as a new string
-# (free it with str_free) and the exit code.  On failure the string is
-# empty and the code a negative errno.
+# (free it with str_free) and the exit code, as cmd_run's: below 0 when it
+# has none (the string is empty then, or what there was of the output).
 [* | cmd:ptr] -> [*, own addr:ptr, len:int | code:int]
 word cmd_output
-    open_pipe over 0 < if
-        drop nip 0 strbuf_new strbuf_detach rot ret
-    end
+    open_pipe dup if
+        as int let cmd r w code in 0 strbuf_new strbuf_detach code ret end
+    end drop
     let cmd out_r out_w in
         cmd _cmd_deadline
         cmd -1 out_w __cmd_fork
-        out_w syscall.close drop
-        dup 0 < if
-            nip
-            out_r syscall.close drop
-            0 strbuf_new strbuf_detach rot
-        else
-            let dl pid in
-                out_r dl _cmd_read
-                out_r syscall.close drop
-                let a n res in a n cmd pid dl res __cmd_reap __cmd_code end
+        out_w close ignore
+        let dl pid err in
+            err if
+                out_r close ignore
+                0 strbuf_new strbuf_detach err as int ret
             end
+            out_r dl _cmd_read
+            out_r close ignore
+            let a n res in a n cmd pid dl res __cmd_reap __cmd_code end
         end
     end
 end
 must-use
 
 # Runs the command with its stdout and its stderr captured: each as a new
-# string (free them with str_free) and the exit code.  On failure both
-# strings are empty and the code a negative errno.  The stderr goes to an
-# anonymous file read back when the command ends, so a command writing much
-# to both never blocks.
+# string (free them with str_free) and the exit code, as cmd_output's.  The
+# stderr goes to an anonymous file read back when the command ends, so a
+# command writing much to both never blocks.
 [* | cmd:ptr] -> [*, own out_addr:ptr, out_len:int, own err_addr:ptr, err_len:int | code:int]
 word cmd_capture
     "l2-stderr" drop 1 syscall.memfd_create
     dup 0 < if
         nip >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
     end
-    open_pipe over 0 < if
-        drop swap syscall.close drop nip
+    open_pipe dup if
+        as int nip nip swap syscall.close drop nip
         >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
-    end
+    end drop
     let cmd err out_r out_w in
         cmd _cmd_deadline
-        cmd -1 out_w err _cmd_fork3
-        out_w syscall.close drop
-        dup 0 < if
-            nip
-            out_r syscall.close drop
-            err syscall.close drop
-            >r 0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach r> ret
-        end
-        swap
-        let pid dl in
+        cmd -1 out_w err as Fd _cmd_fork3
+        out_w close ignore
+        let dl pid why in
+            why if
+                out_r close ignore
+                err syscall.close drop
+                0 strbuf_new strbuf_detach 0 strbuf_new strbuf_detach why as int ret
+            end
             pid out_r dl _cmd_read
-            out_r syscall.close drop
+            out_r close ignore
             let a n res in a n cmd pid dl res __cmd_reap __cmd_code end
         end
         let pid a n code in
             err 0 0 syscall.lseek drop
-            err fd_read_all
+            err as Fd fd_read_all
             err syscall.close drop
             # (an error reading it back is the result, unless there is one)
-            let b m res in a n b m code dup 0 >= res 0 < and if drop res end end
+            let b m res in a n b m code 0 >= res and if res as int else code end end
         end
     end
 end
@@ -939,10 +917,9 @@ end
 #  Signals
 # ---------------------------------------------------------------------------
 
-# Sends a signal to a process: 0 or a negative errno.
-[*, pid:Pid | sig:int] -> [* | res:int]
+# Sends a signal to a process.
+[*, pid:Pid | sig:int] -> [* | err:Err]
 word kill syscall.kill end
-must-use
 
 # The CPU time a process has used, in nanoseconds: its threads', not that of
 # the processes it started.  What waits, or waits for its turn on a busy
@@ -961,7 +938,7 @@ end
 # A file of a directory in /proc ("" when it is gone; a new string).
 [*, dir:ptr, dir_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word __proc_read
-    str_cat 2dup file_read not if 2drop 0 strbuf_new strbuf_detach end
+    str_cat 2dup file_read if 2drop 0 strbuf_new strbuf_detach end
     2swap str_free
 end
 
@@ -998,8 +975,8 @@ word __proc_busy
     let pid zombie in
         32 strbuf_new "/proc/" strbuf_append pid as int strbuf_append_int "/task" strbuf_append strbuf_detach
         2dup listdir 0
-        let dir dirn dl busy in
-            dl 0 < if dir dirn str_free zombie ret end
+        let dir dirn dl gone busy in
+            gone if dir dirn str_free zombie ret end
             dl dl_len for i in
                 busy not if
                     64 strbuf_new dir dirn strbuf_append "/" strbuf_append dl i dl_name strbuf_append strbuf_detach
@@ -1053,13 +1030,12 @@ end
 
 # Sends a signal to the process group whose id is pid (the pid of a
 # command started with cmd_group): every process of its tree, unless some
-# left the group.  0 or a negative errno.
-[*, pid:Pid | sig:int] -> [* | res:int]
+# left the group.
+[*, pid:Pid | sig:int] -> [* | err:Err]
 word kill_tree swap 0 swap - swap kill end
-must-use
 
 # Sends a signal to this process.
-[* | sig:int] -> [* | res:int]
+[* | sig:int] -> [* | err:Err]
 word raise getpid swap kill end
 
 # The code a signal handler returns to: the rt_sigreturn system call.
@@ -1078,11 +1054,11 @@ word raise getpid swap kill end
 
 # rt_sigaction with the handler (or SIG_DFL 0 / SIG_IGN 1), SA_RESTART,
 # and nothing blocked.
-[*, sig:int | handler:any] -> [* | res:int]
+[*, sig:int | handler:any] -> [* | err:Err]
 word __sig_action 0 _sig_action_flags end
 
 # __sig_action with more flags (SA_ONSTACK).
-[*, sig:int, handler:any | flags:int] -> [* | res:int]
+[*, sig:int, handler:any | flags:int] -> [* | err:Err]
 word _sig_action_flags
     __proc_scratch 24 +
     let sig handler more act in
@@ -1096,42 +1072,38 @@ end
 
 # Runs handler, a C function pointer, when the signal arrives: an L2 word
 # declared with `callback void NAME(int sig)`, passed as NAME.cb.
-# Interrupted system calls are restarted.  0 or a negative errno.
-[*, sig:int | handler:ptr] -> [* | res:int]
+# Interrupted system calls are restarted.
+[*, sig:int | handler:ptr] -> [* | err:Err]
 word signal_handle __sig_action end
-must-use
 
 # signal_handle, the handler run on the thread's alternate signal stack
 # (signal_stack) when it has one: so it runs also when the signal is the
 # native stack's overflow.
-[*, sig:int | handler:ptr] -> [* | res:int]
+[*, sig:int | handler:ptr] -> [* | err:Err]
 word signal_handle_onstack 134217728 _sig_action_flags end
 
 # Gives the calling thread an alternate signal stack of 64 KiB unless it
 # has one (threads.sl's threads do; a crash handler's), for the handlers
-# signal_handle_onstack installs.  0 or a negative errno.
-[*] -> [* | res:int]
+# signal_handle_onstack installs.
+[*] -> [* | err:Err]
 word signal_stack
     __proc_scratch
     let ss in
-        0 ss syscall.sigaltstack ?ret drop
+        0 ss syscall.sigaltstack ?ret
         # (ss_flags: SS_DISABLE 2 when it has none)
         ss 8 + @ 2 band 0 == if 0 ret end
-        0 65536 3 34 -1 0 mmap
-        ?ret
+        0 65536 3 34 -1 0 mmap checked ?ret
         ss swap ! ss 8 + 0 ! ss 16 + 65536 !
         ss 0 syscall.sigaltstack
     end
 end
-must-use
 
-# Makes the process ignore the signal (SIG_IGN): 0 or a negative errno.
-[* | sig:int] -> [* | res:int]
+# Makes the process ignore the signal (SIG_IGN).
+[* | sig:int] -> [* | err:Err]
 word signal_ignore 1 __sig_action end
-must-use
 
 # Restores the default action.
-[* | sig:int] -> [* | res:int]
+[* | sig:int] -> [* | err:Err]
 word signal_default 0 __sig_action end
 
 # ---------------------------------------------------------------------------

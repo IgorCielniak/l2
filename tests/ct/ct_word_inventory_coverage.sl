@@ -531,6 +531,9 @@ word verify_ct_word_inventory_coverage
   "ct-struct-record" ct-def-exists? static-assert
   "ct-tags-of" ct-def-exists? static-assert
   "ct-type-last" ct-def-exists? static-assert
+  "ct-type-words" ct-def-exists? static-assert
+  "ct-let-names" ct-def-exists? static-assert
+  "ct-address-word" ct-def-exists? static-assert
   "expansion-frame-call-site" ct-def-exists? static-assert
   "expansion-frame-definition-origin" ct-def-exists? static-assert
   "expansion-frame-name" ct-def-exists? static-assert

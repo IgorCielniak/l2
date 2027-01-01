@@ -31,11 +31,11 @@ import lang/short_circuit.sl
 word fail "l2package: " 2swap str_cat eputs 1 exit end
 
 [*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
-word slurp 2dup file_read if 2swap 2drop else 2drop "cannot read " 2swap str_cat fail "" end end
+word slurp 2dup file_read if 2drop "cannot read " 2swap str_cat fail "" else 2swap 2drop end end
 
 [*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word put
-    let p pn a n in p pn a n file_write 0 < if "cannot write " p pn str_cat fail end end
+    let p pn a n in p pn a n file_write if "cannot write " p pn str_cat fail end end
 end
 
 # ---------------------------------------------------------------------------
@@ -203,9 +203,8 @@ word add-tree
     let r rn p pn in
         g_tar @ "./" p pn str_cat pn if "/" str_cat end 0o755 g_date @ 53 "" tar-entry g_tar!
         1 g_size+!
-        r rn p pn path_join listdir
+        r rn p pn path_join listdir if "cannot read " r rn str_cat "/" str_cat p pn str_cat fail end
         let dl in
-            dl 0 < if "cannot read " r rn str_cat "/" str_cat p pn str_cat fail end
             dl dl_len for i in
                 pn if p pn dl i dl_name path_join else dl i dl_name end
                 let q qn in
@@ -217,7 +216,7 @@ word add-tree
                         else
                             f fn slurp
                             let a n in
-                                "./" q qn str_cat let e en in g_tar @ e en f fn file_mode 0o755 band g_date @ 48 a n tar-entry g_tar! e en str_free end
+                                "./" q qn str_cat let e en in g_tar @ e en f fn file_mode ignore 0o755 band g_date @ 48 a n tar-entry g_tar! e en str_free end
                                 a n md5-hex let sum:str in g_sums @ sum strbuf_append sum str_free end "  " strbuf_append q qn strbuf_append 10 strbuf_append_char g_sums!
                                 n 1023 + 1024 / g_size+!
                                 a n str_free
@@ -251,7 +250,7 @@ word deb
         # (what Debian wants of every package in /usr/share/doc)
         r rn "usr/share/doc/l2" path_join
         let d dn in
-            d dn mkdir_p 0 < if "cannot make " d dn str_cat fail end
+            d dn mkdir_p if "cannot make " d dn str_cat fail end
             d dn "copyright" path_join "L2, a compiled stack language and its tools.\n\nLicense: Apache-2.0\n On Debian systems the text of the Apache License 2.0 is in\n /usr/share/common-licenses/Apache-2.0; it is also in /usr/lib/l2/LICENSE.\n" put
             "l2 (" ver vern str_cat ") unstable; urgency=medium\n\n  * The commit " str_cat com comn str_cat ".\n\n -- " str_cat who whon str_cat "  " str_cat
             g_date @ mail-date str_cat "\n" str_cat

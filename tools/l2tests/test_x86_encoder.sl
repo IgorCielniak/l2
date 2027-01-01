@@ -62,7 +62,7 @@ const X86_BR_BITS64 0x800
 # file has no such literal).
 [*] -> [* | sl:List(str)]
 word table-rows
-    "selfhost/l2s_x86_table.sl" root-path file_read not if "cannot read selfhost/l2s_x86_table.sl" fail-test end
+    "selfhost/l2s_x86_table.sl" root-path file_read if "cannot read selfhost/l2s_x86_table.sl" fail-test end
     let a n in
         a n "word x86_table \"" index_of
         let b in
@@ -509,13 +509,13 @@ word nasm-bytes
                         j keep swap da_get sl swap strlist_get strbuf_append 10 strbuf_append_char
                     end
                     strbuf_detach src srcn 2swap file_write ignore
-                    er ern unlink drop
+                    er ern unlink ignore
                     "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg "-w-all" cmd_arg "-l" cmd_arg lst lstn cmd_arg
                     "-Z" cmd_arg er ern cmd_arg src srcn cmd_arg "-o" cmd_arg t tn "n.bin" path_join cmd_arg run
                     keep da_len da_new
                     keep da_len for 0 da_push end
                     let fl in
-                        er ern file_read not if 2drop "" end
+                        er ern file_read if 2drop "" end
                         fl -rot error-lines
                         if
                             keep da_len da_new
@@ -530,7 +530,7 @@ word nasm-bytes
             end
             sl strlist_len da_new
             sl strlist_len for 0 da_push end
-            lst lstn file_read not if 2drop "" end lines
+            lst lstn file_read if 2drop "" end lines
             let out ls in
                 ls strlist_len for j in
                     j ls swap strlist_get " " str_cat listing-row if
@@ -561,7 +561,7 @@ word nasm-one
         "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg "-w-all" cmd_arg t tn "one.asm" path_join cmd_arg
         "-o" cmd_arg t tn "one.bin" path_join cmd_arg run
         code 0 != if "" ret end
-        t tn "one.bin" path_join file_read not if 2drop "" ret end
+        t tn "one.bin" path_join file_read if 2drop "" ret end
         to_hex
     end
 end

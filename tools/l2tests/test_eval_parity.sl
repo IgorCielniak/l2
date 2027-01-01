@@ -113,7 +113,7 @@ word companion 2swap stem 2swap str_cat end
 # The program's NAME.meta.json, or an empty object.
 [*, path:ptr | path_len:int] -> [* | node:ptr]
 word meta-of
-    ".meta.json" companion file_read if json_parse else 2drop 0 end
+    ".meta.json" companion file_read if 2drop 0 else json_parse end
     dup 0 == if drop json_new_object end
 end
 
@@ -170,7 +170,7 @@ end
 [*, path:ptr, path_len:int | meta:ptr] -> [*, addr:ptr | len:int]
 word stdin-of
     let p pn m in
-        p pn ".stdin" companion file_read if ret end 2drop
+        p pn ".stdin" companion file_read 0 == if ret end 2drop
         m "stdin" json_get dup truthy? if json_str else drop "" end
     end
 end

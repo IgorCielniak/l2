@@ -2045,7 +2045,7 @@ word ctl-b "\x02" end
 word of-this-test
     8 da_new let l in
         "L2MUX_TMPDIR=" place @ place_len @ str_cat let mark:str in
-            "/proc" listdir let names in
+            "/proc" listdir ignore let names in
                 names dl_len for i in
                     names i dl_name let name:str in
                         name parse_int let pid number in
@@ -2075,13 +2075,13 @@ end
 [* | test:Pid] -> [*]
 word stays-behind
     let test_ in
-        test_ pidfd_open let watched in
-            fork if watched as Fd close ignore ret end
+        test_ pidfd_open 0 assert= let watched in
+            fork 0 assert= if watched as Fd close ignore ret end
             # (the runner waits for the test's pipes: none of them here)
             syscall.setsid drop
             watched 3 syscall.dup2 drop 4 0x7fffffff 0 syscall.close_range drop
-            "/dev/null" O_RDWR 0 open_file let null in 3 for i in null i syscall.dup2 drop end end
-            watched 0 >= if 3 as Fd POLLIN -1 wait_fd drop end
+            "/dev/null" O_RDWR 0 open_file 0 assert= let null in 3 for i in null i syscall.dup2 drop end end
+            3 as Fd POLLIN -1 wait_fd ignore drop
             # in order first, then by force; more than once, as one may just be starting
             50 for i in
                 of-this-test let l in
@@ -2140,7 +2140,7 @@ word on-terminal
         a-place
         __mux_tool "l2mux" _sup_tool dup strlen cmd_new given args "L2MUX_TMPDIR" place @ place_len @ cmd_env "TERM" "xterm-256color" cmd_env "SHELL" "shell" scratch-path cmd_env "HOME" scratch cmd_env scratch cmd_cwd let cmd in
             20 80 vt_new as VT let vt:VT in
-                cmd 20 80 pty_spawn let pid master:Fd in
+                cmd 20 80 pty_spawn 0 assert= let pid master:Fd in
                     vt master "shell>" shows? drop
                     vt vt_alt? 1 assert=
                     vt master pid q qcall
@@ -2301,7 +2301,7 @@ word attached
     let given:str rows cols q in
         given mux-cmd let cmd in
             rows cols vt_new as VT let vt:VT in
-                cmd rows cols pty_spawn let pid master:Fd in
+                cmd rows cols pty_spawn 0 assert= let pid master:Fd in
                     vt master pid q qcall
                     master close ignore
                 end
@@ -2487,7 +2487,7 @@ end
 test "many that start at once: one server has them all"
     q(
         8 da_new let pids in
-            10 for i in i "new -d -s s%d" sprintf mux-cmd cmd_spawn pids swap da_push pids! end
+            10 for i in i "new -d -s s%d" sprintf mux-cmd cmd_spawn 0 assert= pids swap da_push pids! end
             10 for i in pids i da_get wait_code 0 assert= end
         end
         "ls" mux-ok '\n' count_byte 10 assert=
@@ -2521,8 +2521,8 @@ test-each "somebody who is connected and says nothing does not keep a server tha
         q( bytes |
             "new -d -s one" mux-ok "" assert-str=
             syscall.geteuid "l2mux-%d/default" sprintf let name:str in
-                place @ place_len @ name path_join unix_connect let sock in
-                    sock 0 >= assert-true
+                place @ place_len @ name path_join unix_connect 0 assert= let sock in
+
                     8 halloc dup 64 ! let message in sock message bytes sock_send_all ignore message hfree end
                     server-pid let server in
                         "kill-server" mux-ok "" assert-str=
@@ -2567,8 +2567,8 @@ end
 word talks
     let s:str in
         syscall.geteuid "l2mux-%d/default" sprintf let name:str in
-            place @ place_len @ name path_join unix_connect let sock in
-                sock 0 >= assert-true
+            place @ place_len @ name path_join unix_connect 0 assert= let sock in
+
                 sock s sock_send_all ignore
                 sock 1 sock_shutdown ignore
                 sock fd_read_all ignore sock close ignore
@@ -2660,8 +2660,8 @@ end
 
 test "a test that is killed leaves no server and no program"
     # (the test of the tests: another process takes the test's part and is killed)
-    open_pipe let out_ in_ in
-            fork let child in
+    open_pipe 0 assert= let out_ in_ in
+            fork 0 assert= let child in
                 child 0 == if
                     a-place
                     "new -d -s one" mux
@@ -3206,6 +3206,6 @@ test "a line of L2 at the prompt and in a shell"
         "l2 1 2" mux-ok "1 2\n" assert-str=
         "l2 \"o\" throw_msg" mux code 1 assert= err "l2 mux: l2: o\n" assert-str=
         "list-scripts" mux-ok '\n' count_byte 1 assert=
-        ".cache/l2/mux" scratch-path listdir let d in d dl_len 1 assert= d dl_free end
+        ".cache/l2/mux" scratch-path listdir ignore let d in d dl_len 1 assert= d dl_free end
     ) with-server
 end

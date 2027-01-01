@@ -68,7 +68,7 @@ word clip-write
         "clipboard" state-path
         let pa pn in
             pn if
-                pa pn path_dir mkdir_p drop
+                pa pn path_dir mkdir_p ignore
                 n 32 + strbuf_new "lev-clipboard " strbuf_append l strbuf_append_int 10 strbuf_append_char
                 a n strbuf_append strbuf_detach
                 let ta tn in pa pn ta tn file_write_atomic ignore ta tn str_free end
@@ -112,8 +112,8 @@ word clip-read
         let pa pn in
             pn if
                 pa pn file_read
-                let fa fn ok in
-                    ok if
+                let fa fn err in
+                    err 0 == if
                         fa fn "lev-clipboard " starts_with? if
                             fa fn 10 index_of_byte
                             let nl in

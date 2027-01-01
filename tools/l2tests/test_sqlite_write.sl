@@ -28,7 +28,7 @@ word rows-of sq_rows 64 strbuf_new let c:SqRows sb in sb c rows-text sb strbuf_d
 # A new database in the scratch directory.
 [* | name:str] -> [* | db:Sqlite]
 word made
-    scratch-path let path:str in path exists? if path unlink drop end path sq_create end
+    scratch-path let path:str in path exists? if path unlink ignore end path sq_create end
 end
 
 [*, n:int | m:int] -> [* | vs:SqValues]
@@ -396,10 +396,10 @@ test "an index sorted in parts knows what is there twice"
         end
         db "CREATE UNIQUE INDEX ta ON t(a)" sq_define 1 assert=
         db "CREATE UNIQUE INDEX tba ON t(b, a)" sq_define 1 assert=
-        "a.db" scratch-path file_read assert-true let was:str in
+        "a.db" scratch-path file_read 0 assert= let was:str in
             0 try db "CREATE UNIQUE INDEX tb ON t(b)" sq_define drop catch caught end SQ_CONSTRAINT assert=
             caught-msg "another row has the same t.b (UNIQUE)" assert-contains
-            "a.db" scratch-path file_read assert-true was assert-str=
+            "a.db" scratch-path file_read 0 assert= was assert-str=
         end
         db sq_close
     end
@@ -459,10 +459,10 @@ test-each "a statement that is not taken makes nothing"
     let sql:str code why:str in
         "a.db" made let db:Sqlite in
             db "CREATE TABLE old(a)" sq_define drop
-            "a.db" scratch-path file_read assert-true let was:str in
+            "a.db" scratch-path file_read 0 assert= let was:str in
                 0 try db sql sq_define drop catch caught end code assert=
                 caught-msg why assert-contains
-                "a.db" scratch-path file_read assert-true was assert-str=
+                "a.db" scratch-path file_read 0 assert= was assert-str=
             end
             db sq_close
         end
@@ -824,7 +824,7 @@ test "a transaction in another is a part of it"
         db "t" rows-of "2\n1|1\n2|2\n" assert-str=
         # an inner one is left: by a throw that goes on, by one that is caught, by ret
         0 try db sq-transaction db 6 put-in-one end catch caught end 66 assert=
-        0 try db sq-transaction try db 6 put-in-one catch caught drop end end catch caught end SQ_MISUSE assert=
+        0 try db sq-transaction 0 try db 6 put-in-one catch caught end drop end catch caught end SQ_MISUSE assert=
         0 try db sq-transaction db 5 put-in-one end catch caught end SQ_MISUSE assert=
         db "t" rows-of "2\n1|1\n2|2\n" assert-str=
         # in one that was begun by hand
@@ -856,10 +856,10 @@ test "a transaction is there as a whole or not at all"
         0 try db sq_begin catch caught end SQ_MISUSE assert=
         db sq_commit
         # one that is open when the file is closed is undone, one without changes writes nothing
-        "a.db" scratch-path file_read assert-true let was:str in
+        "a.db" scratch-path file_read 0 assert= let was:str in
             db sq-transaction end
             db sq_begin  db "t" sq-insert a:int in 8 end drop  db sq_close
-            "a.db" scratch-path file_read assert-true was assert-str=
+            "a.db" scratch-path file_read 0 assert= was assert-str=
         end
         "a.db-journal" scratch-path exists? assert-false
     end
@@ -977,19 +977,19 @@ end
 
 [*, fd:Fd, buf:ptr, n:int | off:int] -> [* | err:int]
 priority 1
-word _sq_put let fd buf n off in 0 fd off buf n step ?ret drop fd buf n off syscall.pwrite64 dup n == if drop 0 end end end
+word _sq_put let fd buf n off in 0 fd off buf n step dup 0 < if ret end drop fd buf n off syscall.pwrite64 dup n == if drop 0 end end end
 [* | fd:Fd] -> [* | err:int]
 priority 1
-word _sq_sync let fd in 1 fd 0 0 0 step ?ret drop 0 end end
+word _sq_sync let fd in 1 fd 0 0 0 step dup 0 < if ret end drop 0 end end
 [*, fd:Fd | size:int] -> [* | err:int]
 priority 1
-word _sq_cut let fd size in 2 fd size 0 0 step ?ret drop fd size syscall.ftruncate end end
+word _sq_cut let fd size in 2 fd size 0 0 step dup 0 < if ret end drop fd size syscall.ftruncate end end
 [*, path:str | mode:int] -> [* | fd:int]
 priority 1
-word _sq_make let path:str mode in 3 -1 0 0 0 step ?ret drop path O_RDWR O_CREAT bor O_TRUNC bor mode open_file as int end end
+word _sq_make let path:str mode in 3 -1 0 0 0 step dup 0 < if ret end drop path O_RDWR O_CREAT bor O_TRUNC bor mode open_file let fd err in err if err as int else fd as int end end end end
 [* | path:str] -> [* | err:int]
 priority 1
-word _sq_remove let path:str in 4 -1 0 0 0 step ?ret drop path unlink end end
+word _sq_remove let path:str in 4 -1 0 0 0 step dup 0 < if ret end drop path unlink as int end end
 [* | path:str] -> [*]
 priority 1
 word _sq_sync_dir let path:str in 5 -1 0 0 0 step drop end end
@@ -1090,9 +1090,9 @@ end
 [*, path:str, db:Disk | j:Disk] -> [*]
 word disks-write
     let path:str db:Disk j:Disk in
-        path db.bytes@ db.size@ file_write 0 assert>=
+        path db.bytes@ db.size@ file_write 0 assert=
         path "-journal" str_cat let jp:str in
-            j.there@ if jp j.bytes@ j.size@ file_write 0 assert>= else jp unlink drop end
+            j.there@ if jp j.bytes@ j.size@ file_write 0 assert= else jp unlink ignore end
             jp str_free
         end
     end
@@ -1135,7 +1135,7 @@ end
 [* | path:str] -> [*]
 word a-base
     let path:str in
-        path exists? if path unlink drop end
+        path exists? if path unlink ignore end
         path sq_create let db:Sqlite in
             512 db.page_size!
             db "CREATE TABLE t(id INTEGER PRIMARY KEY, name TEXT, n INT)" sq_define drop
@@ -1173,7 +1173,7 @@ test-each "stopped before any write, the old state or the new one is there"
         _sqt_rng which 5 + xs64_init drop
         "a.db" scratch-path "b.db" scratch-path let path:str copy:str in
             path a-base
-            path file_read assert-true path 0 db-text let bytes:str old:str in
+            path file_read 0 assert= path 0 db-text let bytes:str old:str in
                 path sq_open_write let db:Sqlite in
                     steps 64 da_new !  database-fd db.fd@ !  fail-at -1 !
                     less if db sq_full_sync end
@@ -1216,7 +1216,7 @@ test "stopped while a half change is undone"
     _sqt_rng 77 xs64_init drop
     "a.db" scratch-path "b.db" scratch-path let path:str copy:str in
         path a-base
-        path file_read assert-true path 0 db-text let bytes:str old:str in
+        path file_read 0 assert= path 0 db-text let bytes:str old:str in
             path sq_open_write let db:Sqlite in
                 steps 64 da_new !  database-fd db.fd@ !  fail-at -1 !
                 db 1 the-change
@@ -1232,8 +1232,8 @@ test "stopped while a half change is undone"
                             list d j half 0 disks-after
                             copy d j disks-write
                             j.there@ if
-                                copy file_read assert-true copy "-journal" str_cat file_read assert-true let b:str jb:str in
-                                    copy O_RDWR 0 open_file as Fd copy _sq_new let db:Sqlite in
+                                copy file_read 0 assert= copy "-journal" str_cat file_read 0 assert= let b:str jb:str in
+                                    copy O_RDWR 0 open_file 0 assert= copy _sq_new let db:Sqlite in
                                         steps 64 da_new !  database-fd db.fd@ !
                                         db sq_close
                                     end
@@ -1302,12 +1302,12 @@ test "the journal of another program is undone, one of a program at work is not"
     "tools/l2tests/sqlite/hot.db" "hot.db" scratch-path copy_file 0 assert=
     "tools/l2tests/sqlite/hot.db-journal" "hot.db-journal" scratch-path copy_file 0 assert=
     "hot.db" scratch-path let path:str in
-        path file_read assert-true path "-journal" str_cat file_read assert-true let b:str j:str in
+        path file_read 0 assert= path "-journal" str_cat file_read 0 assert= let b:str j:str in
             path text-after let text:str in
                 text "300\n1|1|row 1\n" assert-starts-with
                 # by sqlite3 the same
                 sqlite3? if
-                    path b file_write drop  path "-journal" str_cat j file_write drop
+                    path b file_write ignore  path "-journal" str_cat j file_write ignore
                     path "pragma integrity_check;" sqlite3 "ok\n" assert-str=
                     path 0 db-text text assert-str=
                 end
@@ -1542,7 +1542,7 @@ test "gaps in a page are used again, and the page is put together when none is l
         512 db.page_size!
         db "CREATE TABLE t(id INTEGER PRIMARY KEY, s TEXT)" sq_define drop
         db sq-transaction 8 for i in "x" 40 str_repeat let s:str in db "t" sq-insert id:int s:str in i s end drop s str_free end end end
-        "a.db" scratch-path file_size let before in
+        "a.db" scratch-path file_size 0 assert= let before in
             400 for k in
                 k 5 * 8 % k 13 * 50 % let i n in
                     db "t" i sq_delete 1 assert=
@@ -1550,7 +1550,7 @@ test "gaps in a page are used again, and the page is put together when none is l
                 end
                 k 40 % 0 == if "a.db" scratch-path db-problems "" assert-str= end
             end
-            "a.db" scratch-path file_size before assert=
+            "a.db" scratch-path file_size 0 assert= before assert=
         end
         db sq_close
     end

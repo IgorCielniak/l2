@@ -6,6 +6,6 @@ error[ct-parser-error-raised]: foreach does not know the type of what it goes ov
     | = note: compile-time stack: foreach -> ct-parser-error
     | = note: while parsing definition 'f'
     | = note: inside 'while' block opened at 6:11
-    | = note: raised by compile-time code at: stdlib/arr.sl:748:17
+    | = note: raised by compile-time code at: stdlib/lang/foreach.sl:275:17
 
 1 error(s) emitted

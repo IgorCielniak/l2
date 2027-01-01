@@ -722,6 +722,7 @@ struct LoopState
     field dflr int
     field nlab int
     field inlining int
+    field exits int
 end
 
 # An open scope (dsc-tab).

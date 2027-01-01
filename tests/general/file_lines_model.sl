@@ -119,7 +119,7 @@ word round
             p pn a n file_write ignore
             a n plain-breaks
             let br in
-                p pn fl_open drop as FileLines
+                p pn fl_open ignore as FileLines
                 let f in
                     f fl_counted 0 "none counted" same
                     # (jumps, walks, now and then settled, now and then counted on)
@@ -138,17 +138,17 @@ word round
                 end
                 br da_free
             end
-            p pn unlink drop p pn str_free a n str_free
+            p pn unlink ignore p pn str_free a n str_free
         end
-        d dn rmdir drop d dn str_free
+        d dn rmdir ignore d dn str_free
     end
 end
 
 word main
     3 for i in i 77 * 5 + round g_bad @ if "seed " write_buf i 77 * 5 + puti cr 1 ret end end
     "ok" puts
-    "/nonexistent" fl_open puti drop cr
-    "/tmp" fl_open puti drop cr
-    "/dev/null" fl_open puti drop cr
+    "/nonexistent" fl_open as int puti drop cr
+    "/tmp" fl_open as int puti drop cr
+    "/dev/null" fl_open as int puti drop cr
     0
 end

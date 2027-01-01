@@ -12,14 +12,14 @@ import core/linux.sl
 const INIT "large-reconsider
 [*] -> [*]
 word anon
-    \"/proc/self/status\" file_read drop let a n in
+    \"/proc/self/status\" file_read ignore let a n in
         a n \"RssAnon:\" index_of let i in a i + 8 + n i - 8 - dup 10 min nip \" anon\" write_buf write_buf end
     end
 end
 [*, name:ptr, name_len:int | size:int] -> [*]
-word cut let n in 0 _fs_cpath n syscall.truncate drop end end
+word cut let n in 0 _fs_cpath ignore n syscall.truncate drop end end
 [*, name:ptr | name_len:int] -> [*]
-word overwrite O_WRONLY 0 open_file let fd in fd \"NEW\" write_all ignore fd close ignore end end
+word overwrite O_WRONLY 0 open_file ignore let fd in fd \"NEW\" write_all ignore fd close ignore end end
 "
 
 global g_first                  # g_large_first for the next runs
@@ -52,7 +52,7 @@ word on-large 0 g_min! large-run end
 [*, name:ptr, name_len:int | size:int] -> [*]
 word sparse
     let na nn size in
-        na nn "" write-scratch 2dup O_RDWR 0 open_file
+        na nn "" write-scratch 2dup O_RDWR 0 open_file 0 assert=
         let pa pn fd in
             fd size syscall.ftruncate drop
             3 for i in
@@ -228,8 +228,8 @@ test "saving keeps the file's mode and its holes, and says how much it wrote"
     "holes" 3 GB * sparse
     "holes" scratch-path 2dup 384 chmod ignore
     "holes" "ggOtop\x1b:w\r" "6x60" large-run out "B written" assert-contains out "3221225476" assert-contains
-    2dup file_mode 511 band 384 assert=
-    2dup file_size 3221225476 assert=
+    2dup file_mode 0 assert= 511 band 384 assert=
+    2dup file_size 0 assert= 3221225476 assert=
     2dup disk-blocks 2000 < assert-true
     str_free
     "holes" ":1002\r" "6x40" large-run out "1002" assert-contains
@@ -237,7 +237,7 @@ end
 
 # The 512-byte blocks the file has on the disk.
 [*, addr:ptr | len:int] -> [* | n:int]
-word disk-blocks file_mode ignore _fs_stat_buf 64 + @ end
+word disk-blocks file_mode ignore drop _fs_stat_buf 64 + @ end
 
 test "what needs the whole text says so and does nothing"
     -1 g_min! 16777216 g_first! 0 g_kb!
@@ -290,8 +290,8 @@ test "a file cut, longer or changed while it is open: said, and no crash"
         "f" t tn write-scratch 2drop
         "f" "G:l2 \"f\" 0 cut\rggjj/some\r" "6x70" on-large out "pattern not found: some" assert-contains
         "f" t tn write-scratch 2drop
-        "f" ":l2 \"f\" \"more\" file_append drop\r" "6x70" on-large out "f changed on disk" assert-contains
-        "f" ":l2 \"f\" \"more\" file_append drop\r:e\rG" "6x70" on-large out "20000 more" assert-contains
+        "f" ":l2 \"f\" \"more\" file_append ignore\r" "6x70" on-large out "f changed on disk" assert-contains
+        "f" ":l2 \"f\" \"more\" file_append ignore\r:e\rG" "6x70" on-large out "20000 more" assert-contains
         "f" t tn write-scratch 2drop
         "f" "x:l2 \"f\" overwrite\r:w\r" "6x70" on-large out "1 EWe line" assert-contains out "changed on disk since it was read" assert-contains
         "f" "x:l2 \"f\" overwrite\r:w!\r" "6x70" on-large out "written" assert-contains

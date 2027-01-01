@@ -525,7 +525,7 @@ word main 3 f puti cr end
 "
 
 test "it shows the change, and makes it with --write"
-    "p/one.sl" ONE "p" scratch-path mkdir_p drop write-scratch 2drop
+    "p/one.sl" ONE "p" scratch-path mkdir_p ignore write-scratch 2drop
     "p/two.sl" "word c 1 end\n" write-scratch 2drop
     "dup 0 ==" "0=?" "" rw
     code 0 assert=

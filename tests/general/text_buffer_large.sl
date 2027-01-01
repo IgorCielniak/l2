@@ -11,6 +11,10 @@ import regex.sl
 import text.sl
 import map_guard.sl
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 global g_seed
 [* | n:int] -> [* | k:int]
 word rnd g_seed @ 1103515245 * 12345 + 2147483647 band dup g_seed! 8 shr swap % end
@@ -115,7 +119,7 @@ word round
             p pn a n file_write ignore
             a n tb_from a n str_free
         end
-        p pn tb_open_large 0 "large" same
+        p pn tb_open_large as int 0 "large" same
         "[b-e]+a\\b" 0 regex_compile
         let y x re in
             200 for i in
@@ -125,7 +129,7 @@ word round
                 20 rnd 0 == if x 300000 tb_count_more drop end
                 g_bad @ 5 > if break end
                 i 90 == i 150 == or if
-                    x tb_save 0 "saved" same
+                    x tb_save as int 0 "saved" same
                     x tb_modified? 0 "not modified" same
                     x y texts-same
                     p pn file_read ignore y tb_text
@@ -161,36 +165,36 @@ word main
             # CR LF: not a part of the lines, put in where lines are added
             p pn "one\r\ntwo\r\nthree\r\n" file_write ignore
             p pn 384 chmod ignore
-            p pn tb_open_large drop
+            p pn tb_open_large if "cannot open" die end
             let tb in
                 tb tb_crlf? puti " " write_buf tb 1 tb_line 2dup show str_free
                 tb 4 tb_line_start puti cr
                 tb tb 1 tb_line_end "\nmore" tb_insert
-                tb tb_save puti " " write_buf p pn file_mode 511 band puti cr
+                tb tb_save as int puti " " write_buf p pn file_mode ignore 511 band puti cr
                 p pn file_read ignore 2dup show str_free
-                tb p pn "2" str_cat 2dup >r >r tb_save_copy puti r> r> 2dup file_size puti cr 2dup unlink drop str_free
+                tb p pn "2" str_cat 2dup >r >r tb_save_copy as int puti r> r> 2dup file_size either puti cr 2dup unlink ignore str_free
                 tb tb_free
             end
             # one line without an end, UTF-8 characters at the breaks
             p pn "€" 100000 str_repeat 2dup >r >r file_write ignore r> r> str_free
-            p pn tb_open_large drop
+            p pn tb_open_large if "cannot open" die end
             let tb in
                 tb tb_line_count drop while tb 1000000 tb_count_more do end tb tb_settle drop
                 tb tb_line_count puti cr
                 5 for i in tb i tb_line_start dup puti " " write_buf tb swap tb_soft? puti " " write_buf end cr
                 tb 299999 tb_true_line puti cr
                 # cut by another program: zeros, no saving
-                p pn 0 _fs_cpath 5000 syscall.truncate drop
+                p pn 0 _fs_cpath ignore 5000 syscall.truncate drop
                 tb 250000 tb_byte puti " " write_buf tb tb_cut? puti " " write_buf tb tb_changed_on_disk? puti cr
-                tb 0 "x" tb_insert tb tb_save puti cr
+                tb 0 "x" tb_insert tb tb_save as int puti cr
                 tb tb_free
             end
-            p pn unlink drop
-            p pn tb_open_large puti drop cr
-            p pn "" file_write ignore p pn tb_open_large puti drop cr
-            p pn unlink drop p pn str_free
+            p pn unlink ignore
+            p pn tb_open_large as int puti drop cr
+            p pn "" file_write ignore p pn tb_open_large as int puti drop cr
+            p pn unlink ignore p pn str_free
         end
-        d dn rmdir puti cr d dn str_free
+        d dn rmdir as int puti cr d dn str_free
     end
     0
 end

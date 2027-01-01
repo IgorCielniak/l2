@@ -81,9 +81,9 @@ static void ev(const char *t)
 int main(void)
 {
 	ev(\"import stdlib.sl\\nimport threads.sl\\nimport except.sl\");
-	ev(\"word bad throw end word go &bad 7 thread_spawn dup thread_join drop thread_free end compile-time go\");
+	ev(\"word bad throw end word go &bad 7 thread_spawn ignore dup thread_join drop thread_free end compile-time go\");
 	ev(\"1 2 +\");
-	ev(\"word sq dup * end word go2 &sq 7 thread_spawn dup thread_join puti cr thread_free end compile-time go2\");
+	ev(\"word sq dup * end word go2 &sq 7 thread_spawn ignore dup thread_join puti cr thread_free end compile-time go2\");
 	return 0;
 }
 " write-scratch
@@ -180,7 +180,7 @@ test "l2_cli and l2_ks_assemble from C"
         "cp" cmd_new "cli_asm" scratch-path cmd_arg da dn cmd_arg run
         da dn "cli_asm" path_join cmd_new "prog.sl" scratch-path cmd_arg "prog" scratch-path cmd_arg
         300000 cmd_timeout run
-        da dn "cli_asm" path_join unlink drop da dn rmdir drop
+        da dn "cli_asm" path_join unlink ignore da dn rmdir ignore
         out va vn "cli version: 0\n" str_cat assert-contains
     end
     out "asm: unavailable" contains? not if

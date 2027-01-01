@@ -144,7 +144,7 @@ end
 
 # How many descriptors the test has open.
 [*] -> [* | n:int]
-word open-files "/proc/self/fd" listdir dup dl_len swap dl_free end
+word open-files "/proc/self/fd" listdir ignore dup dl_len swap dl_free end
 
 test "files and source text compiled together"
     "lib.sl" "word helper 42 end\n" write-scratch 2drop
@@ -320,7 +320,7 @@ word tmp-env "TMPDIR" "tmp" mkdir-scratch cmd_env end
 
 # Nothing is left there.
 [*] -> [*]
-word tmp-empty "tmp" scratch-path listdir dup dl_len 0 assert= dl_free end
+word tmp-empty "tmp" scratch-path listdir ignore dup dl_len 0 assert= dl_free end
 
 # The process whose id the scratch file holds has ended (or is a zombie, or on its
 # way from there to nothing: X).
@@ -329,8 +329,8 @@ word gone?
     read-scratch trim
     let a n in
         "/proc/" a n str_cat "/stat" str_cat file_read
-        let s sn there in
-            there not if 1 ret end
+        let s sn err in
+            err if 1 ret end
             s sn ") Z" contains? s sn ") X" contains? or
         end
     end
@@ -343,7 +343,7 @@ word wait-for
     split_ws
     let sl in
         1000 for
-            1 sl strlist_len for i in sl i strlist_get scratch-path file_size 0 > and end
+            1 sl strlist_len for i in sl i strlist_get scratch-path file_size ignore 0 > and end
             if 1 ret end
             10 sleep_ms
         end
@@ -360,7 +360,7 @@ word wait-gone
             1000 for sl i strlist_get gone? if break end 10 sleep_ms end
             sl i strlist_get gone? not if
                 # (with its line of /proc: the state, the parent)
-                "/proc/" sl i strlist_get read-scratch trim str_cat "/stat" str_cat file_read not if 2drop "" end
+                "/proc/" sl i strlist_get read-scratch trim str_cat "/stat" str_cat file_read if 2drop "" end
                 let s sn in "still running: " sl i strlist_get str_cat ": " str_cat s sn str_cat fail-test end
             end
         end
@@ -374,11 +374,11 @@ test-each "compilation-run-all: a signal ends all it started" ( SIGINT ) ( SIGTE
     let sig in
         # (a run started with & ignores SIGINT, and its children with it)
         sig signal_default 0 assert=
-        "jobs" prog "-j2 a b c" args tmp-env cmd_spawn
+        "jobs" prog "-j2 a b c" args tmp-env cmd_spawn 0 assert=
         let pid in
             "a.pid b.pid" wait-for assert-true
             pid sig kill 0 assert=
-            pid 0 waitpid nip
+            pid 0 waitpid ignore nip
             let st in
                 st wifsignaled assert-true
                 st wtermsig sig assert=
@@ -394,14 +394,14 @@ test "compilation-run-all: a second signal kills what the first did not end"
     "trap '' INT; echo $$ > $out.pid; while :; do sleep 0.05; done" wait-compiler
     jobs-prog
     SIGINT signal_default 0 assert=
-    "jobs" prog "-j2 a b" args tmp-env cmd_spawn
+    "jobs" prog "-j2 a b" args tmp-env cmd_spawn 0 assert=
     let pid in
         "a.pid b.pid" wait-for assert-true
         pid SIGINT kill 0 assert=
         200 sleep_ms
         "a.pid" gone? assert-false
         pid SIGINT kill 0 assert=
-        pid 0 waitpid nip wtermsig SIGINT assert=
+        pid 0 waitpid ignore nip wtermsig SIGINT assert=
     end
     "a.pid b.pid" wait-gone
     tmp-empty
@@ -410,11 +410,11 @@ end
 test "the compilers end with a script that is killed"
     "echo $$ > $out.pid; while :; do sleep 0.05; done" wait-compiler
     jobs-prog
-    "jobs" prog "-j2 a b" args tmp-env cmd_spawn
+    "jobs" prog "-j2 a b" args tmp-env cmd_spawn 0 assert=
     let pid in
         "a.pid b.pid" wait-for assert-true
         pid SIGKILL kill 0 assert=
-        pid 0 waitpid 2drop
+        pid 0 waitpid ignore 2drop
     end
     "a.pid b.pid" wait-gone
     tmp-empty
@@ -441,10 +441,10 @@ end
             run code 3 assert=
         else
             SIGTERM signal_default 0 assert=
-            cmd_spawn let pid in
+            cmd_spawn 0 assert= let pid in
                 "slow.pid" wait-for assert-true
                 pid SIGTERM kill 0 assert=
-                pid 0 waitpid nip wtermsig SIGTERM assert=
+                pid 0 waitpid ignore nip wtermsig SIGTERM assert=
             end
             "slow.pid" wait-gone
         end
@@ -554,7 +554,7 @@ word targets-prog
     "tgt.sl" "import stdlib.sl
 import build.sl
 [*] -> [* | code:any]
-word gen \"gen ran\" puts \"in.txt\" \"gen.out\" build-copy end
+word gen \"gen ran\" puts \"in.txt\" \"gen.out\" build-copy as int end
 [*] -> [* | code:any]
 word app \"app ran\" puts \"cat gen.out > app.out\" build-sh end
 word main
@@ -1066,7 +1066,7 @@ end
 
 test "watch_snapshot and watch_changed"
     fresh-w
-    "w/ws/build" "w/ws/.h" "w/ws/in" 3 for scratch-path mkdir_p drop end
+    "w/ws/build" "w/ws/.h" "w/ws/in" 3 for scratch-path mkdir_p ignore end
     "w/ws/build/no.sl" "" "w/ws/.h/no.sl" "" "w/ws/no.txt" "" "w/ws/in/b.sl" "" "w/ws/a.sl" ""
     5 for write-scratch 2drop end
     "w/ws" scratch-path let d:str in

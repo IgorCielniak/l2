@@ -177,7 +177,7 @@ innermost. It runs at the scope's `end` and at every other way out of it (`ret`,
 leaves the scope. Its tokens are compiled again at each of those places, with the
 names of the place it is written at. The body takes nothing and leaves nothing
 (`[*] -> [*]`; else `parser-defer-effect` at the defer, when its effect is known), and
-has no `ret`, `?ret`, `?fail` or `defer`; `break` and `continue` are for loops that stand in the body. A defer inside an
+has no `ret`, `?ret`, `fail-ret` or `defer`; `break` and `continue` are for loops that stand in the body. A defer inside an
 `if` or a `match` of its scope runs only when that code ran it; one inside a `try`
 body belongs to the scope around the `try`.
 
@@ -244,16 +244,15 @@ defer on-failure BODY end
 ```
 
 (lang/on_failure.sl, which must be imported) runs BODY only when the scope fails: a throw
-(`?fail` is one) leaves it, or a `?ret` of a negative value. That is for what a word
+(`?fail` is one) leaves it, or an error that `?ret` or `fail-ret` hands on. That is for what a word
 makes and hands to its caller: it is taken back when a later step fails, and kept when
 all went well. A plain `ret` is a normal way out whatever it returns, as are `end`,
-`break` and `continue`, because a negative number there may be an ordinary result. So
-return an error with `fail-ret`, a `?ret` that always returns: `n 0 < if EINVAL fail-ret end`
-(see [returns](definitions.md#labels-word-pointers-and-returns)).
+`break` and `continue`. So make an error with `fail-ret`: `n 0 < if EINVAL fail-ret end`
+(see [Errors](definitions.md#errors-ret-fail-ret-and-fail)).
 
 It is a defer like any other: the same scopes, one order for all defers (the latest
 first), and one in an `if` runs only when that code ran it. In `defer A on-failure B end`
-A runs always and B only on failure. All scopes that a `?ret` or a throw leaves fail; a
+A runs always and B only on failure. All scopes that such an error or a throw leaves fail; a
 throw caught inside the scope does not leave it. A generator, a task or a group's task
 that is ended before it finished (`gen_free`, `task_free`) leaves its scopes as a throw
 does. An error that no `try` catches ends the program with no defer run. At the normal
@@ -265,8 +264,8 @@ import errno.sl
 import hma.sl
 import lang/on_failure.sl
 
-# A new block with the squares of 0..n-1, or a negative errno (and no block).
-[* | n:int] -> [* | cells-or-err:ptr]
+# A new block with the squares of 0..n-1.
+[* | n:int] -> [*, own cells:ptr | err:Err]
 word squares
   let n in
     64 halloc
@@ -274,14 +273,14 @@ word squares
       defer on-failure "freed" puts block hfree end
       n 8 > if ENOBUFS fail-ret end
       n for i in block i 8 * + i i * ! end
-      block
+      block 0
     end
   end
 end
 
 word main
-  4 squares dup 24 + @ puti cr hfree
-  9 squares as int errno_name puts
+  4 squares ignore let cells in cells 24 + @ puti cr cells hfree end
+  9 squares nip errno_name puts
   0
 end
 ```

@@ -2076,8 +2076,8 @@ word wt-draft-of
                     [_] => r rn "/stdlib/" str_cat let b bn in b bn a an str_cat b bn str_free end
                 end
                 let f fn in
-                    f fn realpath f fn str_free let q qn res in
-                        res 0 == if in_set @ q qn smap_find q qn str_free else 0 0 end
+                    f fn realpath f fn str_free let q qn err in
+                        err 0 == if in_set @ q qn smap_find q qn str_free else 0 0 end
                     end
                 end
                 if r rn str_free ret end drop
@@ -2116,7 +2116,7 @@ end
 word wt-draft
     let k in
         k cur_i! in_paths @ k strlist_get cur_path_n! cur_path!
-        in_reals @ k strlist_get file_read not if 2drop "" str_copy end cur_text_n! cur_text!
+        in_reals @ k strlist_get file_read if 2drop "" str_copy end cur_text_n! cur_text!
         1 t_quiet!
         r_names @ strlist_len for r in
             r_names @ r strlist_get 2dup " with upto range " 2swap wt-listed? -rot " elif short else-if " 2swap wt-listed? not r_on @ r da_get and or if
@@ -2136,7 +2136,7 @@ end
 word wt-old-file?
     let k in
         in_paths @ k strlist_get ".sl" ends_with? not if 0 ret end
-        in_reals @ k strlist_get file_read not if str_free 0 ret end
+        in_reals @ k strlist_get file_read if str_free 0 ret end
         let t tn in
             t tn "with" contains? t tn "upto" contains? or t tn "range" contains? or
             t tn str_free
@@ -2172,7 +2172,7 @@ word wt-start
             wt_drafts @ if d dn k wt-draft-file else p pn str_copy end
             let c cn q qn in
                 o_l2s @ o_l2s_n @ cmd_new q qn cmd_arg "--emit-effects" cmd_arg "--check" cmd_arg "--no-cache" cmd_arg c cn cmd_cwd
-                let cmd in cmd j_null @ fd j_null @ cmd_spawn_fds cmd cmd_free end
+                let cmd in cmd j_null @ fd j_null @ cmd_spawn_fds ignore cmd cmd_free end
                 c cn str_free q qn str_free
             end
         end
@@ -2183,10 +2183,10 @@ end
 [*, k:int, path:ptr | len:int] -> [*]
 word wt-read
     let k p pn in
-        in_reals @ k strlist_get file_read not if 2drop ret end
+        in_reals @ k strlist_get file_read if 2drop ret end
         let t tn in
             t tn wt-names-of let names in
-                p pn file_read not if 2drop names smap_free t tn str_free ret end
+                p pn file_read if 2drop names smap_free t tn str_free ret end
                 256 smap_new let o on map in
                     0 while dup on < do
                         let at in
@@ -2216,10 +2216,10 @@ word wt-prepare
     4096 smap_new wt_all! in_reals @ strlist_len let n in
         n zeros wt_files!
         1 o_optional! choose-l2s not if ret end
-        "l2migrate-" mkdtemp let d dn res in
-            res 0 != if "cannot make a temporary directory" error ret end
+        "l2migrate-" mkdtemp let d dn err in
+            err if "cannot make a temporary directory" error ret end
             d dn wt-write-drafts
-            "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file j_null!
+            "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file if drop -1 as Fd end j_null!
             0 while dup n < do
                 let first in
                     first o_jobs @ + n min let stop in
@@ -2228,8 +2228,8 @@ word wt-prepare
                                 first m + let k in
                                     in_paths @ k strlist_get ".sl" ends_with? not if continue end
                                     d dn m wt-out-file let p pn in
-                                        p pn O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file let fd in
-                                            fd 0 >= if pids d dn k fd wt-start m swap da_set_at fd close ignore end
+                                        p pn O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file let fd err in
+                                            err 0 == if pids d dn k fd wt-start m swap da_set_at fd close ignore end
                                         end
                                         p pn str_free
                                     end
@@ -2238,7 +2238,7 @@ word wt-prepare
                             stop first - for m in
                                 pids m da_get let pid in
                                     pid 0 > if
-                                        pid 0 waitpid ignore drop
+                                        pid 0 waitpid ignore 2drop
                                         d dn m wt-out-file let p pn in first m + p pn wt-read p pn str_free end
                                     end
                                 end

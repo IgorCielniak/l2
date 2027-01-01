@@ -221,7 +221,7 @@ end
 test-each "`T|0` has no blanks"
     ( "[* | int] -> [* | ptr | 0]" "[* | int] -> [* | ptr|0]" )
     ( "[* | int] -> [*, n:int | p:ptr | 0]" "[* | int] -> [*, n:int | p:ptr|0]" )
-    ( "[* | int] -> [* | n:int | Errno]" "[* | int] -> [* | n:int|Errno]" )
+    ( "[* | int] -> [* | n:int | Err]" "[* | int] -> [* | n:int|Err]" )
     let t tn w wn in
         t tn "\nword w end\nword main 0 end\n" str_cat
         "`T|0` has no blanks around its `|` (with blanks it stands before the top of the stack): " w wn str_cat says

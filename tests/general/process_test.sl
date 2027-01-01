@@ -6,6 +6,10 @@ import process.sl
 # captured output, pipes both ways, shell command lines, and signals sent
 # to children.
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 [*, addr:ptr | len:int] -> [*]
 word show 91 putc write_buf 93 putc cr end
 
@@ -39,9 +43,9 @@ word main
     getppid 0 > puti cr
 
     # fork and wait by hand
-    fork
+    fork if "no fork" die end
     dup 0 == if 5 exit end
-    0 waitpid swap 0 > puti
+    0 waitpid ignore swap 0 > puti
     dup wifexited puti dup wexitstatus puti dup wifsignaled puti exit_code puti cr
 
     # commands
@@ -64,11 +68,11 @@ word main
     puti 32 putc 2dup show str_free 2dup show str_free cmd_free
 
     # both pipes: the child upper-cases what it reads
-    "tr" cmd_new "a-z" cmd_arg "A-Z" cmd_arg dup cmd_spawn_pipes
+    "tr" cmd_new "a-z" cmd_arg "A-Z" cmd_arg dup cmd_spawn_pipes ignore
     let pid in_fd out_fd in
-        in_fd "hello, pipes\n" write_all puti cr
+        in_fd "hello, pipes\n" write_all as int puti cr
         in_fd close ignore
-        out_fd 64 alloc 2dup 64 read_all
+        out_fd 64 alloc 2dup 64 read_all ignore
         let buf n in buf n write_buf buf 64 free end
         drop
         out_fd close ignore
@@ -84,9 +88,9 @@ word main
     "printf ''" shell_output puti 32 putc 2dup show str_free
 
     # a child ended by a signal
-    "sleep" cmd_new "10" cmd_arg dup cmd_spawn
-    dup SIGTERM kill puti cr
-    0 waitpid nip dup wifsignaled puti dup wtermsig puti exit_code puti cr
+    "sleep" cmd_new "10" cmd_arg dup cmd_spawn either
+    dup SIGTERM kill as int puti cr
+    0 waitpid ignore nip dup wifsignaled puti dup wtermsig puti exit_code puti cr
     cmd_free
     # a group: the time limit kills the whole tree (the grandchild's pid
     # is written to a file, one per test process; it must be gone afterwards)
@@ -99,16 +103,16 @@ while [ $r = 0 ] && [ $i -lt 100 ]; do
   case \"$(cat /proc/$p/stat 2>/dev/null)\" in ''|*') Z '*) r=1;; *) sleep 0.05; i=$((i+1));; esac
 done; echo $r" shell_output puti 32 putc 2dup show str_free
     # kill_tree ends a group's members
-    "sh" cmd_new "-c" cmd_arg "sleep 30 & wait" cmd_arg cmd_group dup cmd_spawn
+    "sh" cmd_new "-c" cmd_arg "sleep 30 & wait" cmd_arg cmd_group dup cmd_spawn ignore
     "sleep 0.1" run_shell drop
-    dup SIGKILL kill_tree puti 32 putc
-    0 waitpid nip dup wifsignaled puti dup wtermsig puti cr drop
+    dup SIGKILL kill_tree as int puti 32 putc
+    0 waitpid ignore nip dup wifsignaled puti dup wtermsig puti cr drop
     cmd_free
 
     # cmd_wait_status: the wait status, and -110 past the time limit
-    "sh" cmd_new "-c" cmd_arg "exit 3" cmd_arg dup -1 -1 -1 cmd_spawn_fds
+    "sh" cmd_new "-c" cmd_arg "exit 3" cmd_arg dup -1 -1 -1 cmd_spawn_fds ignore
     over swap cmd_wait_status dup wifexited puti wexitstatus puti cr cmd_free
-    "sleep" cmd_new "30" cmd_arg 200 cmd_timeout dup -1 -1 -1 cmd_spawn_fds
+    "sleep" cmd_new "30" cmd_arg 200 cmd_timeout dup -1 -1 -1 cmd_spawn_fds ignore
     over swap cmd_wait_status puti cr cmd_free
     0
 end

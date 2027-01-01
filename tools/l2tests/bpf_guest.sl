@@ -79,7 +79,7 @@ end bpf-program "tracepoint/raw_syscalls/sys_enter"
 [*] -> [*]
 word test_calls
     on_call_bpf bpf_attach if bpf_error puts "calls" 0 told ret end
-    fork dup 0 == if
+    fork ignore dup 0 == if
         drop 1000 for syscall.getppid drop end 0 exit
     end
     let pid in
@@ -103,7 +103,7 @@ const UDP_COUNT 100
 word talk
     let fd n at in
         while n 0 > do
-            fd at n 5000 min sock_send dup 0 <= if drop break end n swap - n!
+            fd at n 5000 min sock_send ignore dup 0 <= if drop break end n swap - n!
         end
     end
 end
@@ -112,32 +112,32 @@ end
 word test_net
     net_watch if bpf_error puts "net" 0 told ret end
     127 0 0 1 ipv4 let ip in
-        ip 5000 4 tcp_listen as Fd ip 5001 udp_bind as Fd let server udp in
+        ip 5000 4 tcp_listen ignore ip 5001 udp_bind ignore let server udp in
             65536 alloc let buf in
                 # one sends, by tcp and udp
-                fork dup 0 == if
+                fork ignore dup 0 == if
                     drop
-                    ip 5000 tcp_connect as Fd let c in c TCP_BYTES buf talk c buf 100 sock_recv ignore c syscall.close drop end
+                    ip 5000 tcp_connect ignore let c in c TCP_BYTES buf talk c buf 100 sock_recv ignore drop c syscall.close drop end
                     16 alloc let sa in
                         sa ip 5001 sockaddr_in!
-                        AF_INET SOCK_DGRAM sock_open as Fd let u in
-                            UDP_COUNT for u buf UDP_BYTES sa sock_sendto ignore end
+                        AF_INET SOCK_DGRAM sock_open ignore let u in
+                            UDP_COUNT for u buf UDP_BYTES sa sock_sendto ignore drop end
                         end
                     end
                     0 exit
                 end
                 # another receives, and answers with 50 bytes
-                fork dup 0 == if
+                fork ignore dup 0 == if
                     drop
-                    server tcp_accept as Fd let c in
+                    server tcp_accept ignore let c in
                         TCP_BYTES let left in
                             # (it looks at some of it first)
                             c buf 100 2 0 0 syscall.recvfrom drop
-                            while left 0 > do c buf 65536 sock_recv dup 0 <= if drop break end left swap - left! end
+                            while left 0 > do c buf 65536 sock_recv ignore dup 0 <= if drop break end left swap - left! end
                         end
-                        c buf 50 sock_send ignore
+                        c buf 50 sock_send ignore drop
                     end
-                    UDP_COUNT for udp buf 65536 sock_recv ignore end
+                    UDP_COUNT for udp buf 65536 sock_recv ignore drop end
                     0 exit
                 end
                 let sender receiver in
@@ -198,7 +198,7 @@ word a_number 8 + @ @ end bpf-program "raw_tracepoint/sys_enter"
 word refused
     let name:str p why:str in
         "refused " name str_cat let what:str in
-            p bpf_attach 0 >= if "it was taken" puts what 0 told ret end
+            p bpf_attach 0 == if "it was taken" puts what 0 told ret end
             bpf_error puts
             what bpf_error why contains? told
         end
@@ -220,7 +220,7 @@ end
 [*] -> [*]
 word test_gone
     programs let before in
-        fork dup 0 == if
+        fork ignore dup 0 == if
             drop net_watch if 1 exit end 1000 sleep_seconds 0 exit
         end
         let pid in
@@ -296,9 +296,9 @@ word test_more
     on_sendmsg_bpf bpf_attach if bpf_error puts "kprobe" 0 told end
     on_sent_bpf bpf_attach if bpf_error puts "kretprobe" 0 told end
     on_packet_bpf "/sys/fs/cgroup" bpf_attach_cgroup if bpf_error puts "cgroup" 0 told end
-    127 0 0 1 ipv4 5010 4 tcp_listen as Fd let server in
-        127 0 0 1 ipv4 5010 tcp_connect as Fd let c in
-            8192 alloc let buf in c buf 4321 sock_send ignore buf 8192 free end
+    127 0 0 1 ipv4 5010 4 tcp_listen ignore let server in
+        127 0 0 1 ipv4 5010 tcp_connect ignore let c in
+            8192 alloc let buf in c buf 4321 sock_send ignore drop buf 8192 free end
             c syscall.close drop
         end
         server syscall.close drop
@@ -341,11 +341,11 @@ end
 word serve
     let server buf go in
         CONNECTIONS 8 * alloc let fds in
-            CONNECTIONS for i in server tcp_accept fds i 8 * + swap ! end
+            CONNECTIONS for i in server tcp_accept ignore fds i 8 * + swap ! end
             CONNECTIONS for i in
                 fds i 8 * + @ as Fd let c in
-                    1000 let left in while left 0 > do c buf left sock_recv dup 0 <= if drop break end left swap - left! end end
-                    c buf 100 sock_send ignore
+                    1000 let left in while left 0 > do c buf left sock_recv ignore dup 0 <= if drop break end left swap - left! end end
+                    c buf 100 sock_send ignore drop
                 end
             end
         end
@@ -357,22 +357,22 @@ end
 
 [*] -> [*]
 word test_top
-    "" 1000000000 top_open let t:Top in
+    "" 1000000000 top_open if drop "no /proc" puts "top" 0 told ret end let t:Top in
         t top_net_open
         t.net_known@ not if t.net_why@ t.net_why_len@ puts "top" 0 told ret end
         65536 alloc 127 0 0 1 ipv4 let buf ip in
             # a server and a client with many connections at once
             0 let pair in &pair syscall.pipe drop &pair i32@ &pair 4 + i32@ end let done go in
-                ip 5020 256 tcp_listen let server in
-                    fork dup 0 == if drop server buf go serve 0 exit end
-                    fork dup 0 == if
+                ip 5020 256 tcp_listen ignore let server in
+                    fork ignore dup 0 == if drop server buf go serve 0 exit end
+                    fork ignore dup 0 == if
                         drop
                         CONNECTIONS 8 * alloc let fds in
-                            CONNECTIONS for i in ip 5020 tcp_connect fds i 8 * + swap ! end
-                            CONNECTIONS for i in fds i 8 * + @ as Fd buf 1000 sock_send ignore end
+                            CONNECTIONS for i in ip 5020 tcp_connect ignore fds i 8 * + swap ! end
+                            CONNECTIONS for i in fds i 8 * + @ as Fd buf 1000 sock_send ignore drop end
                             CONNECTIONS for i in
                                 fds i 8 * + @ as Fd let c in
-                                    100 let left in while left 0 > do c buf left sock_recv dup 0 <= if drop break end left swap - left! end end
+                                    100 let left in while left 0 > do c buf left sock_recv ignore dup 0 <= if drop break end left swap - left! end end
                                 end
                             end
                         end
@@ -404,12 +404,12 @@ word test_top
                 end
             end
             # a program that begins and ends between two reads
-            ip 5021 udp_bind let udp in
-                fork dup 0 == if
+            ip 5021 udp_bind ignore let udp in
+                fork ignore dup 0 == if
                     drop
                     16 alloc let sa in
                         sa ip 5021 sockaddr_in!
-                        AF_INET SOCK_DGRAM sock_open as Fd let u in 50 for u buf 900 sa sock_sendto ignore end end
+                        AF_INET SOCK_DGRAM sock_open ignore let u in 50 for u buf 900 sa sock_sendto ignore drop end end
                     end
                     0 exit
                 end
@@ -438,7 +438,7 @@ word round_trips
         0x7fffffff let best in
             10 for
                 monotonic_ns
-                2000 for udp buf 32 sa sock_sendto ignore udp buf 64 sock_recv ignore end
+                2000 for udp buf 32 sa sock_sendto ignore drop udp buf 64 sock_recv ignore drop end
                 monotonic_ns swap - 2000 / best min best!
             end
             best
@@ -450,7 +450,7 @@ end
 # Without and with the two programs in turn, for the machine is slower at first.
 [*] -> [*]
 word test_cost
-    127 0 0 1 ipv4 5030 udp_bind as Fd 16 alloc 64 alloc 0x7fffffff dup let udp sa buf plain counted in
+    127 0 0 1 ipv4 5030 udp_bind ignore 16 alloc 64 alloc 0x7fffffff dup let udp sa buf plain counted in
         sa 127 0 0 1 ipv4 5030 sockaddr_in!
         4 for
             udp sa buf round_trips plain min plain!

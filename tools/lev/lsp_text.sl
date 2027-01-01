@@ -489,7 +489,7 @@ end
 [*] -> [*]
 word lsp-arm
     g_headless @ g_lsp_timer @ or if ret end
-    g_loop @ 200 0 q( drop 0 g_lsp_timer! lsp-flush-all lsp-refresh-all ) ev_timer g_lsp_timer!
+    g_loop @ 200 0 q( drop 0 g_lsp_timer! lsp-flush-all lsp-refresh-all ) ev_timer ignore g_lsp_timer!
 end
 
 # The document's whole text sent next, not its changes.
@@ -801,7 +801,7 @@ end
 [*, path:ptr | path_len:int] -> [*, tb:ptr | made:int]
 word lsp-text-of
     2dup buf-find dup if nip nip Buf.tb@ 0 ret end drop
-    file_read if 2dup tb_from -rot str_free 1 ret end
+    file_read 0 == if 2dup tb_from -rot str_free 1 ret end
     2drop "" tb_from 1
 end
 

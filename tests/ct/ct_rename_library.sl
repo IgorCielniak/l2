@@ -18,8 +18,8 @@ word strlen _old_strlen 100 + end
 word dup_fd syscall.dup as Fd end
 
 word main
-    1 dup_fd close puti cr
-    1 dup_fd _old_close puti cr
+    1 dup_fd close as int puti cr
+    1 dup_fd _old_close as int puti cr
     "four\0" drop strlen puti cr
     0
 end

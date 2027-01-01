@@ -28,7 +28,7 @@ word files
         "word tripled 3 * end\n5 tripled\n" file_write ignore
         p n eval-file puti 32 putc puti 32 putc eval-ok? puti cr
         "4 tripled" eval drop puti cr
-        p n unlink drop
+        p n unlink ignore
         p n eval-file puti 32 putc eval-ok? puti cr
         p n str_free
     end

@@ -43,16 +43,16 @@ end
 # unknown program runs, and ends with 127; in a sandbox it is an errno too).
 [* | cmd:ptr] -> [* | p:Process]
 word process_start
-    dup cmd_spawn_pipes let cmd pid in_ out in
-        pid as int 0 < if
+    dup cmd_spawn_pipes let cmd pid in_ out err in
+        err if
             cmd cmd_error dup 0 == if 2drop "a program cannot be started" end
-            pid as int -rot err_copy cmd cmd_free throw
+            err as int -rot err_copy cmd cmd_free throw
         end
         cmd cmd_free
         Process.size halloc as Process let p:Process in
             pid p.pid! in_ p.in_! out p.out! -1 p.code! 0 p.text! 0 p.room! 0 p.at!
-            in_ set_nonblocking drop out set_nonblocking drop
-            pid pidfd_open p.fd!
+            in_ set_nonblocking ignore out set_nonblocking ignore
+            pid pidfd_open ignore p.fd!
             p
         end
     end
@@ -60,14 +60,14 @@ end
 
 # All of the text: 0 when the process takes no more.
 [*, p:Process | s:str] -> [* | ok:bool]
-word process_write let p:Process s:str in p.in_@ s async_write_all s.len == end end
+word process_write let p:Process s:str in p.in_@ s async_write_all 0 == end end
 
 [* | p:Process] -> [*]
-word process_no_more let p:Process in p.in_@ as int 0 >= if p.in_@ syscall.close drop -1 as Fd p.in_! end end end
+word process_no_more let p:Process in p.in_@ as int 0 >= if p.in_@ close ignore -1 as Fd p.in_! end end end
 
 # The next bytes it prints, n at the most; 0 at the end.
 [*, p:Process, buf:ptr | n:int] -> [* | n:int]
-word process_read let p:Process buf n in p.out@ buf n async_read 0 max end end
+word process_read let p:Process buf n in p.out@ buf n async_read ignore 0 max end end
 
 # The next line it prints, without its end: there until the next one is asked for.  0: there is none.
 [* | p:Process] -> [*, line:str | there:bool]
@@ -107,10 +107,10 @@ word process_end
     let p:Process in
         p process_no_more
         p.code@ -1 == if p.pid@ SIGTERM kill ignore end
-        p.out@ syscall.close drop
+        p.out@ close ignore
         # (it may take a moment to clean up)
         p process_wait drop
-        p.fd@ syscall.close drop
+        p.fd@ close ignore
         p.text@ if p.text@ strbuf_free p.room@ hfree end
         p hfree
     end

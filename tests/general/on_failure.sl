@@ -1,4 +1,4 @@
-# defer on-failure: run by a throw, ?fail and a ?ret of a negative value,
+# defer on-failure: run by a throw, ?fail and an error ?ret hands on,
 # not at a scope's normal ways out; in one order with the other defers.
 import stdlib.sl
 import errno.sl
@@ -9,7 +9,7 @@ import async.sl
 
 word say write_buf " " write_buf end
 
-[* | n:int] -> [* | res:int]
+[* | n:int] -> [* | err:Err]
 word ways
     defer "word" say on-failure "word-failed" say end
     let n in
@@ -19,23 +19,24 @@ word ways
         defer on-failure "2nd" say end
         n 1 == if ENOENT fail-ret end
         n 2 == if EIO throw end
-        n 3 == if -7 ?fail "seven" drop end
-        n 4 == if -1 ret end
-        n 5 == if 5 ?ret drop end
+        n 3 == if -7 as Err ?fail "seven" end
+        n 4 == if -1 as Err ret end
+        n 5 == if 0 as Err ?ret end
         n 6 == if try 1 throw catch drop end end
+        n 7 == if 0 as Err ?fail "no" end
         n 9 == if 9 throw end
         0
     end
 end
 
 # Each run of a loop's body is a scope: only the one that is left fails.
-[* | n:int] -> [* | res:int]
+[* | n:int] -> [* | err:Err]
 word loops
     let n in
         4 for i in
             defer on-failure "undo" say i puti " " say end
             i 0 == if continue end
-            i n == if EPERM neg ?ret drop end
+            i n == if 1 2 EPERM neg as Err ?ret 2drop end
             i 2 == n 7 == and if break end
         end
         n 8 == if 8 throw end
@@ -44,17 +45,17 @@ word loops
 end
 
 # Three scopes left at once: each one's.
-[* | how:int] -> [* | res:int]
+[* | how:int] -> [*, n:int | err:Err]
 word deep
     defer on-failure "a" say end
     let how in
         defer on-failure "b" say end
         1 for i in
             defer on-failure "c" say end
-            how if -3 ?ret drop else 3 throw end
+            how if "x" -3 as Err ?ret 2drop else 3 throw end
         end
     end
-    0
+    7 0
 end
 
 # An inline word's scopes are its own.
@@ -98,14 +99,14 @@ end
 [* | n:int] -> [*]
 word guarded let n in try n job catch drop end end end
 
-[* | res:int] -> [*]
-word show puti cr end
+[* | res:any] -> [*]
+word show as int puti cr end
 
 word main
     10 for n in try n ways catch "err" say err_code end show end
     1 loops show 7 loops show
     try 8 loops catch end show
-    1 deep show try 0 deep catch end show
+    1 deep show puti cr try 0 deep ignore catch end show
     8 half show 7 half show
     try inner catch show end
     try failing catch show end

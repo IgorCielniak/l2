@@ -75,18 +75,18 @@ word clarge? g_win @ dup if Win.buf@ large? end end
 word large-file?
     let a n in
         g_large_min @ dup 0 < if drop g_large_mb @ 1048576 * dup 0 == if drop 1 62 shl end end
-        a n file_size <= and-if a n is_file? end
+        a n file_size ignore <= and-if a n is_file? end
     end
 end
 
 # The file's text as tb_open gives it, a large one as tb_open_large does.
-[*, addr:ptr | len:int] -> [*, tb:ptr | res:int]
+[*, addr:ptr | len:int] -> [*, tb:ptr | err:Err]
 word text-open
     let a n in
         a n large-file? if
             a n tb_open_large
-            let tb res in
-                tb if tb g_large_first @ tb_count_more drop tb tb_settle drop tb res ret end
+            let tb err in
+                tb if tb g_large_first @ tb_count_more drop tb tb_settle drop tb err ret end
             end
         end
         # (no large one, or one that cannot be mapped)
@@ -235,8 +235,8 @@ global g_skipped                # the files :grep left out: larger than that
 # file_read for a file that is not larger.
 [*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]
 word file-text
-    2dup file_size READ_MAX > if 2drop 1 g_skipped+! 0 0 0 ret end
-    file_read
+    2dup file_size ignore READ_MAX > if 2drop 1 g_skipped+! 0 0 0 ret end
+    file_read 0 ==
 end
 
 # Whether the line is too far from the cursor for a loop over lines (said).
@@ -529,7 +529,7 @@ end
 word large-arm
     g_large_timer @ g_headless @ or g_loop @ 0 == or g_count_on @ not or if ret end
     large-next 0 == if ret end
-    g_loop @ 5 0 q( drop 0 g_large_timer! large-tick ) ev_timer g_large_timer!
+    g_loop @ 5 0 q( drop 0 g_large_timer! large-tick ) ev_timer ignore g_large_timer!
 end
 
 # A few milliseconds of it; how far it is shows twice a second.
@@ -647,7 +647,7 @@ end
 
 # The buffer's text saved: tb_save's result.  A large file is another one
 # then, its lines counted anew from the start.
-[* | buf:Buf] -> [* | res:int]
+[* | buf:Buf] -> [* | err:Err]
 word text-save
     let b:Buf in
         b large? not if b.tb@ tb_save ret end
@@ -666,35 +666,37 @@ end
 
 # The bytes from start to end of the text to the file, in parts, a newline
 # after the last line when it has none: a new file that takes its place, or
-# after what it has.  How many lines they are, or a negative errno.
-[*, path:ptr, path_len:int, start:int, end:int | append:bool] -> [* | res:int]
+# after what it has.  It leaves how many lines they are.
+[*, path:ptr, path_len:int, start:int, end:int | append:bool] -> [*, n:int | err:Err]
 word part-write
     let pa pn from to app in
-        pa pn file_mode dup 0 < if drop 420 else 4095 band end
+        pa pn file_mode if drop 420 else 4095 band end
         let mode in
             app if pa pn str_copy pa pn O_WRONLY O_CREAT bor O_APPEND bor mode open_file
             else
                 # (beside it, also when it has no directory)
                 pa pn 47 index_of_byte 0 < if "./" pa pn str_cat else pa pn str_copy end
                 2dup ".tmp-" str_cat 2swap str_free
-                2dup temp_file >r 2swap str_free r>
+                2dup temp_file >r >r 2swap str_free r> r>
             end
-            let t tn fd in
-                fd as int 0 < if t tn str_free fd as int ret end
-                fd from to part-out
-                fd close ignore
-                app not if
-                    dup 0 >= if t tn mode chmod ignore t tn pa pn rename dup 0 < if nip else drop end end
-                    dup 0 < if t tn unlink drop end
+            let t tn fd err in
+                err if t tn str_free err fail-ret end
+                fd from to part-out let n why in
+                    fd close ignore
+                    app not if
+                        why 0 == if t tn mode chmod ignore t tn pa pn rename why! end
+                        why if t tn unlink ignore end
+                    end
+                    t tn str_free
+                    n why
                 end
-                t tn str_free
             end
         end
     end
 end
 
 # part-write's bytes to the descriptor.
-[*, fd:Fd, start:int | end:int] -> [* | res:int]
+[*, fd:Fd, start:int | end:int] -> [*, n:int | err:Err]
 word part-out
     let fd from to in
         from 0
@@ -703,16 +705,16 @@ word part-out
                 at to at - PART_BYTES min slice
                 let a k in
                     a k 10 count_byte n+!
-                    fd a k write_all dup k != if a k str_free 0 min dup 0 == if drop -5 end ret end drop
-                    a k str_free
+                    fd a k write_all
+                    a k str_free ?ret
                     k at+!
                 end
-                at from - to from - fl_wait if -4 ret end
+                at from - to from - fl_wait if -4 fail-ret end
             end
             to from > and-if ctb to 1 - tb_byte 10 != end if
-                fd "\n" write_all 1 != if -5 ret end 1 n+!
+                fd "\n" write_all ?ret 1 n+!
             end
-            n
+            n 0
         end
     end
 end

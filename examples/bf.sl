@@ -165,7 +165,7 @@ word run
                     [Op.add] => cell cell u8@ arg + 255 band u8!
                     [Op.move] => at arg + TAPE_SIZE floormod at!
                     [Op.out] => cell u8@ putc
-                    [Op.in] => cell getc 0 max u8!      # (-1 is the end of the input)
+                    [Op.in] => cell getc ignore 0 max u8!      # (-1 is the end of the input)
                     [Op.clear] => cell 0 u8!
                     [Op.jz] => cell u8@ 0 == if arg pc! end
                     [Op.jnz] => cell u8@ if arg pc! end
@@ -203,7 +203,7 @@ end
 
 word main
     argc 1 > if
-        1 arg file_read not if "cannot read the program" die end
+        1 arg file_read if "cannot read the program" die end
         let src:str in src bf src str_free end
         0 ret
     end

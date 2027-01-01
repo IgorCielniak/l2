@@ -204,7 +204,7 @@ struct App
   field input ptr       # the line a new item is typed on
   field adding i64      # whether it is open
   field quit i64
-  field error i64       # why the file was not read or written, or 0
+  field error Err       # why the file was not read or written, or 0
 end
 ```
 
@@ -237,18 +237,16 @@ word App.new
     App.size alloc as App let app:App in
       path.ptr app.path!  path.len app.path_len!
       8 da_new app.items!  tui_list_new app.list!  tui_input_new app.input!
-      path file_read if
-        let text:str in
-          text let rest:str in
-            while rest.len do
-              rest '\n' str_cut drop rest!
-              let line:str in line.len if app line Item.parse App.add end end
-            end
+      path file_read
+      let text:str err in
+        text let rest:str in
+          while rest.len do
+            rest '\n' str_cut drop rest!
+            let line:str in line.len if app line Item.parse App.add end end
           end
-          text str_free
         end
-      else
-        nip dup ENOENT neg == if drop 0 end app.error!
+        text str_free
+        err ENOENT neg != if err app.error! end
       end
       app.list@ 0 tui_list_select
       app
@@ -289,7 +287,8 @@ import stdlib.sl
 import examples/tutorials/todo/app.sl
 
 word main
-  "/tmp/todo-" temp_file close ignore let path:str in
+  "/tmp/todo-" temp_file if "cannot make a file" die end close ignore
+  let path:str in
     path "[x] buy milk\nwrite a letter\n" file_write ignore
     path App.new let app:App in
       app "call Ann" Item.new App.add
@@ -665,7 +664,8 @@ word press
 end
 
 word main
-  "/tmp/todo-" temp_file close ignore let path:str in
+  "/tmp/todo-" temp_file if "cannot make a file" die end close ignore
+  let path:str in
     path App.new let app:App in
       app "abuy milk\racall Ann" press
       app "\r\e[A " press
@@ -1010,7 +1010,7 @@ The first tests press keys and look at the screen's text. Each gets an `App` wit
 # docs:skip-check (a part of examples/tutorials/todo/test_todo.sl)
 # Each test gets the App of a file of its own, with two items.
 before-each
-  "/tmp/todo-" temp_file close ignore let path:str in
+  "/tmp/todo-" temp_file 0 assert= close ignore let path:str in
     path "[ ] milk\n[x] bread\n" file_write ignore
     path App.new
   end
@@ -1086,10 +1086,10 @@ it takes. The test itself:
 test "in a terminal"
   "TODO" getenv not if 2drop "TODO does not name the program" skip-test ret end
   let program:str in
-    "/tmp/todo-" temp_file close ignore let path:str in
+    "/tmp/todo-" temp_file 0 assert= close ignore let path:str in
       program cmd_new path cmd_arg let cmd in
         8 50 vt_new let vt in
-          cmd 8 50 pty_spawn let pid master:Fd in
+          cmd 8 50 pty_spawn 0 assert= let pid master:Fd in
             vt master "Nothing to do." wait-for assert-true
             master "aread a book\r" write_all ignore
             vt master "0 of 1 done" wait-for assert-true

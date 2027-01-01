@@ -225,7 +225,7 @@ end
 [* | buf:Buf] -> [*]
 word rec-forget
     let b:Buf in
-        b.rec_on@ if b rec-path 2dup unlink drop str_free 0 b.rec_on! -1 b.rec_seq! end
+        b.rec_on@ if b rec-path 2dup unlink ignore str_free 0 b.rec_on! -1 b.rec_seq! end
     end
 end
 
@@ -352,7 +352,7 @@ word ex-cd
             abs-paths getcwd
             let sl oa on in
                 da dn chdir
-                dup 0 < if
+                dup if
                     sl strlist_len for j in j sl swap strlist_get str_free end sl strlist_free
                     oa on str_free
                     strerror "cannot go to " da dn str_cat ": " str_cat 2swap str_cat say-err-str
@@ -386,7 +386,7 @@ word ex-write-cmd
             c cmd_free
             code 0 < if
                 oa on str_free ea en str_free
-                code -110 == if "the command took too long" else "the command failed: " code strerror str_cat end
+                code -110 == if "the command took too long" else "the command failed: " code as Err strerror str_cat end
                 say-err-str ret
             end
             oa on ea en str_cat
@@ -433,8 +433,8 @@ word ex-write-lines
                 let from to in
                     ta tn str_free
                     a n from to app part-write
-                    dup 0 < if a n rot write-err 0 ret end
-                    let k in
+                    let k err in
+                        err if a n err write-err 0 ret end
                         64 strbuf_new 34 strbuf_append_char a n strbuf_append "\" " strbuf_append
                         k strbuf_append_int "L, " strbuf_append to from - strbuf_append_int
                         app if "B appended" else "B written" end strbuf_append
@@ -444,7 +444,7 @@ word ex-write-lines
                 1 ret
             end
             a n ta tn app if file_append else other-write end
-            dup 0 < if a n rot write-err ta tn str_free 0 ret end
+            dup if a n rot write-err ta tn str_free 0 ret end
             drop
             64 strbuf_new 34 strbuf_append_char a n strbuf_append "\" " strbuf_append
             ta tn 10 count_byte strbuf_append_int "L, " strbuf_append tn strbuf_append_int

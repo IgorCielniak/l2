@@ -604,7 +604,31 @@ l2 migrate --write .    # written
 Each change is a rule (`--list-rules`), and each rule reads what the one before it left. `--rule NAME`
 runs only that one (again for more). What a rule cannot decide it lists and leaves. Give all files of
 the program at once: some rules look a name up in the file that defines it. The rules `elif`,
-`short`, `add` and `is` run only when they are named: `elif` needs an l2s from before that change.
+`with`, `upto`, `range`, `short`, `else-if`, `add`, `is` and `errors` run only when they are named:
+`elif` needs an l2s from before that change, and `errors` is for one run only.
+
+### A word that can fail leaves an error on top
+
+A word of the library that can fail leaves its values and, on top of them, an error: an `Err`, 0 when
+all went well. Before, it left a negative number in the place of a value, a flag, or how many bytes
+it had written. See [Errors](tutorials/errors.md).
+
+The rule is `errors`: `l2 migrate --rule errors --write .`. Run it once: it cannot see whether the
+code after a `file_read` is of before or after. It writes anew what it knows right after a call:
+
+| Was | Is |
+|---|---|
+| `open_file dup 0 < if ret end` | `open_file ?ret` |
+| `open_file let fd in fd 0 < if` | `open_file let fd err in err if` |
+| `file_write 0 < if` | `file_write if` |
+| `file_read if`, `file_read not if` | `file_read 0 == if`, `file_read if` |
+| `close drop` | `close ignore` |
+| `fd:Fd\|Errno` | `fd:Fd\|Err` |
+
+It lists the other calls for you to look at. Then give the words of your own that can fail an
+`err:Err` as their last result: the compiler tells each `?ret` in a word that has none. Two things it
+does not tell: a count of bytes that was compared, `write_all n ==`, is `write_all 0 ==` now, and
+the flag of `file_read` that was kept in a local has turned round.
 
 ### `path_join` always joins
 
@@ -1433,12 +1457,12 @@ Without a FILE it is the project, and a FILE may also be a program built already
 left out before a FILE that is the last argument (`l2 trace pay shop.sl`). A WORD may
 have a `*` in it (`"str_*"`). What `print` of the debugger shows as a text, a struct or an enum's
 name is shown so here, and an address with a length after it (`addr len`, `ptr n`, `name name_len`)
-as a text when text is there; a negative number that is an errno has its name (`-2 ENOENT`).
+as a text when text is there; one that is an error of the system has its name (`-2 ENOENT`).
 
 | Option | |
 |---|---|
 | `--if EXPR` | only the calls where it is not 0: L2's words on the names of the effect, `--if "n 100 >"`, `--if 'code "half" streq'`, or of the results, `--if "total 0 <"` |
-| `--failed` | only calls that throw or give a negative number |
+| `--failed` | only calls that throw or leave a negative number, as an error is |
 | `--first N` | only the first N; then the program runs on at full speed |
 | `--summary` | no lines: how many calls, how many failed, and their times |
 | `--no-times` | without the times, for comparing two runs |
@@ -2573,7 +2597,7 @@ and commands), and every other word of the editor's is callable too. What a scri
 a message. An error thrown in a script (except.sl's `throw`) is reported, and so is
 one that doesn't compile, a fault in its code (a bad address, a division by 0, calls
 too deep), and Ctrl-C stops one that runs too long; the editor goes on. The session gets only the compile-time
-words of lang/short_circuit.sl, lang/quot.sl, except.sl, arr.sl and lang/gvars.sl (`and-if`, `q(`, `try`, `range`,
+words of lang/short_circuit.sl, lang/quot.sl, except.sl, lang/foreach.sl, lang/during.sl and lang/gvars.sl (`and-if`, `q(`, `try`, `range`, `during`,
 `global`). Their runtime words, and any other, are the editor's own, so a script
 shares the editor's heap and its `try`. A script's `import` would compile separate
 copies, with state of their own.

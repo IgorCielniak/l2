@@ -108,11 +108,11 @@ word dest "DESTDIR" "" env-option 2swap path_join end
 [*, addr:ptr | len:int] -> [*]
 word fail "build: " 2swap str_cat eputs 1 exit end
 
-# Fails, naming what was tried, for a result that is not 0.
-[*, res:int, what:ptr | what_len:int] -> [*]
+# Fails, naming what was tried, when there is an error.
+[*, err:Err | what:str] -> [*]
 word check
-    let res wa wn in
-        res if wa wn " failed (" str_cat res int>str str_cat ")" str_cat fail end
+    let err what:str in
+        err if what " failed: " str_cat err strerror str_cat fail end
     end
 end
 
@@ -121,7 +121,7 @@ end
 word run
     let sl in
         sl build-run
-        let code in code sl " " join check end
+        let code in code if sl " " join " failed (" str_cat code int>str str_cat ")" str_cat fail end end
         sl strlist_free
     end
 end
@@ -142,19 +142,18 @@ end
 
 [*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word write-text
-    let p pn a n in p pn a n file_write 0 min "writing " p pn str_cat check end
+    let p pn a n in p pn a n file_write "writing " p pn str_cat check end
 end
 
 # The files are there and byte for byte the same.
 [*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | bool]
 word same-files?
     let a an b bn in
-        a an file_size b bn file_size != if 0 ret end
+        a an file_size ignore b bn file_size ignore != if 0 ret end
         a an file_read b bn file_read
-        let ta tn ok1 ua un ok2 in
-            ok1 ok2 and and-if ta tn ua un streq end
-            ok1 if ta tn str_free end
-            ok2 if ua un str_free end
+        let ta tn err1 ua un err2 in
+            err1 err2 bor 0 == and-if ta tn ua un streq end
+            ta tn str_free ua un str_free
         end
     end
 end
@@ -365,7 +364,7 @@ word run-matrix strlist_new "build/l2matrix" strlist_push run-with-arguments end
 # which has no git, has it in selfhost/COMMIT).
 [*] -> [*, addr:ptr | len:int]
 word version
-    "selfhost/COMMIT" file_read if trim ret end 2drop
+    "selfhost/COMMIT" file_read 0 == if trim ret end 2drop
     "git rev-parse --short=12 HEAD 2>/dev/null || echo unknown" shell_output drop trim
     dirty? if "-dirty" str_cat end
 end
@@ -637,7 +636,7 @@ word with-imports
     let files p pn in
         files p pn strlist_contains? p pn exists? not or if files ret end
         files p pn strlist_push files!
-        p pn file_read not if 2drop files ret end
+        p pn file_read if 2drop files ret end
         let a n in
             a n lines let l in
                 l strlist_len for i in
@@ -723,7 +722,7 @@ end
 [*] -> [* | files:List(str)]
 word meta-files
     strlist_new
-    "selfhost/l2s.sl" file_read not if 2drop ret end
+    "selfhost/l2s.sl" file_read if 2drop ret end
     lines let files l in
         l strlist_len for i in
             l i strlist_get trim let a n in
@@ -750,7 +749,7 @@ end
 [*] -> [* | bool]
 word installed-root?
     "build/install/libl2s/l2s_root.sl" file_read
-    let a n ok in ok and-if a n share root-text streq end end
+    let a n err in err 0 == and-if a n share root-text streq end end
 end
 
 [*] -> [* | t:ptr]

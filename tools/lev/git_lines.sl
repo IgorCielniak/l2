@@ -154,7 +154,7 @@ word git-signs-later
             g_bufs @ da_len for i in g_bufs @ i da_get -1 Buf.git_chg! end
             draw g_scr @ tui_render
         end
-    ) ev_timer g_git_timer!
+    ) ev_timer ignore g_git_timer!
 end
 
 [*, buf:Buf | line:int] -> [* | sign:any]

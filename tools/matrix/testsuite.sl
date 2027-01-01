@@ -56,15 +56,14 @@ end
 # without any).
 [*] -> [* | ns:int]
 word newest-stdlib
-    "stdlib" root-path listdir
-    dup 0 < if drop 0 ret end
+    "stdlib" root-path listdir ignore
     0
     let dl newest in
         dl dl_len for j in
             j dl swap dl_name
             2dup ".sl" ends_with? if
                 "stdlib/" 2swap str_cat let name:str in
-                    name root-path let file:str in file file_mtime_ns newest max newest! file str_free end
+                    name root-path let file:str in file file_mtime_ns ignore newest max newest! file str_free end
                     name str_free
                 end
             else
@@ -80,11 +79,11 @@ end
 # this program.
 [*] -> [* | bool]
 word stale?
-    t_exe @ t_exe_n @ file_mtime_ns
+    t_exe @ t_exe_n @ file_mtime_ns ignore
     let built in
-        "tools/matrix/testsuite.sl" root-path file_mtime_ns built >
+        "tools/matrix/testsuite.sl" root-path file_mtime_ns ignore built >
         newest-stdlib built > or
-        "selfhost/l2s" root-path file_mtime_ns built > or
+        "selfhost/l2s" root-path file_mtime_ns ignore built > or
     end
 end
 
@@ -106,7 +105,7 @@ word rerun
         end
         "L2_TEST_REBUILT" n int>str cmd_env
         cmd_exec
-        "test: cannot run the new build of bin/test (" rot int>str str_cat ")" str_cat eputs
+        "test: cannot run the new build of bin/test (" rot as int int>str str_cat ")" str_cat eputs
         1 exit
     end
 end
@@ -131,7 +130,7 @@ word rebuild-self
             "--temp-dir" cmd_arg "build/tools" cmd_arg "-o" cmd_arg na nn cmd_arg
             t_root @ t_root_n @ cmd_cwd
             cmd_run 0 != if "test: building bin/test failed" eputs 1 exit end
-            na nn t_exe @ t_exe_n @ rename 0 < if
+            na nn t_exe @ t_exe_n @ rename if
                 "test: cannot replace " t_exe @ t_exe_n @ str_cat eputs 1 exit
             end
         end

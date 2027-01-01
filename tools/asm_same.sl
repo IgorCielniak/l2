@@ -154,7 +154,7 @@ struct Build
     field mode         # Mode.nodce, Mode.lib or Mode.dce
     field pid Pid
     field start        # monotonic_ns when it started
-    field code         # its exit code (a negative errno when it could not start)
+    field code         # its exit code (below 0 when it could not start)
     field late         # 1 when it ran past the time limit and was killed
 end
 
@@ -295,8 +295,7 @@ end
 word find-sl
     let sl r rn d dn nested in
         r rn d dn path_join
-        let fa fn in fa fn listdir fa fn str_free end
-        dup 0 < if drop sl ret end
+        let fa fn in fa fn listdir ignore fa fn str_free end
         let dl in
             dl dl_len for j in
                 j dl swap dl_name
@@ -521,7 +520,7 @@ word read-meta
             i prog-path ".sl" ends_with? not if ret end
             s side-root i prog-path meta-path
             let ma mn in ma mn file_read ma mn str_free end
-            not if 2drop ret end
+            if 2drop ret end
             let ta tn in
                 ta tn json_parse
                 let m in
@@ -643,14 +642,13 @@ word build-cmd
     end
 end
 
-# Starts the build, its stdout and stderr the descriptor: its pid, or a
-# negative errno.
-[*, i:int, s:int | fd:Fd] -> [* | pid:Pid]
+# Starts the build, its stdout and stderr the descriptor: its pid.
+[*, i:int, s:int | fd:Fd] -> [*, pid:Pid | err:Err]
 word spawn
     let i s fd in
         i s build-cmd
         dup g_null @ fd fd cmd_spawn_fds
-        swap cmd_free
+        rot cmd_free
     end
 end
 
@@ -663,16 +661,18 @@ word start
         let b:Build in
             1 b.state!
             b monotonic_ns Build.start!
-            i s build-dir 2dup mkdir_p drop str_free
+            i s build-dir 2dup mkdir_p ignore str_free
             i s b.mode@ log-path
             let la ln in
                 la ln O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 420 open_file
                 la ln str_free
             end
-            let fd in
-                fd 0 < if fd else i s fd spawn fd close ignore end
-                dup 0 < if b swap Build.code! i s ended ret end
-                b swap Build.pid!
+            let fd err in
+                0 as Pid err err 0 == if 2drop i s fd spawn fd close ignore end
+                let pid why in
+                    why if b why as int Build.code! i s ended ret end
+                    b pid Build.pid!
+                end
                 g_live @ i 2 * s + da_push g_live!
                 1 g_running+!
             end
@@ -685,7 +685,7 @@ end
 [*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word slurp
     let p pn in
-        p pn file_read not if 2drop 0 strbuf_new strbuf_detach end
+        p pn file_read if 2drop 0 strbuf_new strbuf_detach end
         p pn str_free
     end
 end
@@ -746,7 +746,7 @@ end
 # Handles a build that ended (1), or 0 when none had.
 [*] -> [* | bool]
 word reap
-    -1 WNOHANG waitpid
+    -1 WNOHANG waitpid ignore
     let pid st in
         pid 0 <= if 0 ret end
         pid live-index
@@ -785,7 +785,7 @@ end
 [*] -> [*]
 word stop-all
     g_live @ da_len for j in j g_live @ swap da_get k-build Build.pid@ SIGKILL kill ignore end
-    begin -1 0 waitpid ignore 0 <= if break end again
+    begin -1 0 waitpid nip nip if break end again
     g_tmp @ g_tmpn @ rm_tree ignore
     "asm_same: interrupted" eputs 130 exit
 end
@@ -1403,9 +1403,8 @@ end
 [*, from:ptr, from_len:int, to:ptr, to_len:int | top:int] -> [*]
 word copy-tree
     let f fn t tn top in
-        t tn mkdir_p drop
-        f fn listdir
-        dup 0 < if drop ret end
+        t tn mkdir_p ignore
+        f fn listdir ignore
         let dl in
             dl dl_len for i in
                 dl i dl_name
@@ -1501,7 +1500,7 @@ word build-order
     2 for pass in
         g_n @ for i in
             i prog Prog.result@ 0 == if
-                g_root0 @ g_root0n @ i prog-path path_join 2dup file_size -rot str_free
+                g_root0 @ g_root0n @ i prog-path path_join 2dup file_size ignore -rot str_free
                 100000 >= pass 0 == == if
                     g_order @ i 2 * da_push i 2 * 1 + da_push g_order!
                 end
@@ -1631,7 +1630,7 @@ word main
             2dup realpath if 2drop else 2swap str_free end
             g_tmpn! g_tmp!
             set-builds
-            "/dev/null" O_RDONLY O_CLOEXEC bor 0 open_file g_null!
+            "/dev/null" O_RDONLY O_CLOEXEC bor 0 open_file if drop -1 as Fd end g_null!
             16 da_new g_live!
             SIGINT on-stop.cb signal_handle ignore SIGTERM on-stop.cb signal_handle ignore
             build-order

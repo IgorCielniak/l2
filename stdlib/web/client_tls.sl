@@ -2,8 +2,8 @@
 #
 #   import client_tls.sl
 #
-#   "GET" "https://example.org/" "" "" 10000 https_ask let r in
-#       r 0 < if r https_error puts
+#   "GET" "https://example.org/" "" "" 10000 https_ask let r err in
+#       err if err https_error puts
 #       else r http_resp_status puti cr r http_resp_body puts r http_resp_free end
 #   end
 #
@@ -47,46 +47,44 @@ word https_ctx
 end
 
 # All that comes, as fd_read_all.
-[* | ssl:ptr] -> [*, own a:ptr, n:int | res:int]
+[* | ssl:ptr] -> [*, own a:ptr, n:int | err:Err]
 word __https_read
-    4096 strbuf_new 0 let ssl sb res in
+    4096 strbuf_new let ssl sb in
         begin
             sb 16384 strbuf_reserve drop
-            ssl sb strbuf_data sb strbuf_len + 16384 tls_read let n in
-                n 0 <= if n res! break end
+            ssl sb strbuf_data sb strbuf_len + 16384 tls_read let n err in
+                n 0 == if sb strbuf_detach err ret end
                 sb 8 + n +!
             end
         again
-        sb strbuf_detach res
     end
 end
 
 # Sends the request, with "Name: value\r\n" for each header more, and reads the
-# whole response, waiting ms at each step: a resp (http_resp_free), or a negative
-# error: http_fetch's, or E_HTTPS_TLS.
-[*, method:str, url:str, headers:str, body:str | ms:int] -> [* | own resp:any]
+# whole response, waiting ms at each step: a resp (http_resp_free).  The errors
+# are http_fetch's, and E_HTTPS_TLS.
+[*, method:str, url:str, headers:str, body:str | ms:int] -> [*, own resp:ptr|0 | err:Err]
 word https_ask
     let m:str u:str h:str b:str ms in
         u url_parse let url in
-            url 0 == if EINVAL neg ret end
+            url 0 == if EINVAL fail-ret end
             defer url url_free end
             url url_scheme "https" streq_ci let secure in
-                secure or-if url url_scheme "http" streq_ci end and-if url url_host nip 0 > end not if EPROTONOSUPPORT neg ret end
-                url ms _http_dial as Fd let fd:Fd in
-                    fd as int 0 < if fd as int ret end
+                secure or-if url url_scheme "http" streq_ci end and-if url url_host nip 0 > end not if EPROTONOSUPPORT fail-ret end
+                url ms _http_dial ?ret let fd:Fd in
                     defer fd close ignore end
                     m url h b _http_request_text let sb in
                         defer sb strbuf_free end
                         secure not if
-                            fd sb strbuf_str sock_send_all dup 0 < if ret end drop
+                            fd sb strbuf_str sock_send_all ?ret
                             fd fd_read_all _http_response ret
                         end
                         https_ctx let ctx in
-                            ctx 0 == if E_HTTPS_TLS ret end
-                            ctx fd url url_host tls_connect let ssl res in
+                            ctx 0 == if E_HTTPS_TLS fail-ret end
+                            ctx fd url url_host tls_connect let ssl err in
                                 defer ssl if ssl tls_free end end
-                                res 1 != if E_HTTPS_TLS ret end
-                                ssl sb strbuf_str tls_write_all 0 < if EPIPE neg ret end
+                                err if E_HTTPS_TLS fail-ret end
+                                ssl sb strbuf_str tls_write_all if EPIPE fail-ret end
                                 ssl __https_read _http_response
                                 ssl tls_shutdown drop
                             end
@@ -97,10 +95,9 @@ word https_ask
         end
     end
 end
-must-use
 
-# What a negative result of https_ask is.
-[* | error:int] -> [* | text:str]
+# What an error of https_ask means.
+[* | err:Err] -> [* | text:str]
 word https_error
     let e in
         e E_HTTPS_TLS == if "no safe connection: its certificate is not trusted, or it speaks no TLS"

@@ -33,13 +33,13 @@ end
 [* | threads:int] -> [*]
 word round
     let n in
-        n for i in &worker i 3 % thread_spawn end
+        n for i in &worker i 3 % thread_spawn ignore end
         n for dup thread_join drop thread_free end
     end
 end
 
 word main
-    &reader 0 thread_spawn
+    &reader 0 thread_spawn ignore
     6 round 6 round 6 round
     stop 1 atomic_store dup thread_join drop thread_free
     "jobs_total" "" counter_new let c:Counter in

@@ -276,7 +276,7 @@ word hx-parse
             map h.size@ map_watch ignore
             map h.size@ &hx-field map fields call not if format_error format_error_at hx-bad end
             map map_cut? if "the file was cut shorter meanwhile" h.size@ hx-bad end
-            map map_unwatch map h.size@ munmap drop
+            map map_unwatch map h.size@ munmap ignore
         end
         1
     end
@@ -306,14 +306,14 @@ word __lev_field
 end
 word main
     65536 strbuf_new __lev_sb!
-    1 argv@ dup strlen O_RDONLY 0 open_file let __fd in
-        0 __fd 0 2 seek PROT_READ MAP_PRIVATE __fd 0 mmap let __at in
-            __at __fd 0 2 seek &__lev_field __at %N.fields not if
+    1 argv@ dup strlen O_RDONLY 0 open_file if drop 1 ret end let __fd in
+        0 __fd 0 2 seek ignore PROT_READ MAP_PRIVATE __fd 0 mmap let __at in
+            __at __fd 0 2 seek ignore &__lev_field __at %N.fields not if
                 __lev_sb @ \"! \" strbuf_append format_error_at strbuf_append_int 32 strbuf_append_char format_error strbuf_append 10 strbuf_append_char drop
             end
         end
     end
-    1 __lev_sb @ strbuf_str write_all 0 <
+    1 __lev_sb @ strbuf_str write_all 0 !=
 end
 "
 
@@ -354,7 +354,7 @@ word hx-program
                 sb "\nconst __lev_max " strbuf_append HX_FIELDS strbuf_append_int drop
                 HX_PROGRAM "%N" a n replace let xt xtn in sb xt xtn strbuf_append drop xt xtn str_free end
                 ca cn sb strbuf_str file_write sb strbuf_free
-                0 < if "no copy can be written beside the file" say-err ca cn str_free xa xn str_free 0 ret end
+                if "no copy can be written beside the file" say-err ca cn str_free xa xn str_free 0 ret end
             end
             g_compiler @ g_compiler_n @ cmd_new ca cn cmd_arg "-o" cmd_arg xa xn cmd_arg "--no-cache" cmd_arg pa pn path_dir cmd_cwd 60000 cmd_timeout
             let cmd in cmd cmd_capture cmd cmd_free end
@@ -432,7 +432,7 @@ word hx-list
         h.fields@ da_clear drop -1 h.bad!
         h g_hx_new! 4096 strbuf_new g_hx_sb!
         fn if
-            fa fn file_read not if 2drop "cannot read " fa fn str_cat say-err-str 0 else
+            fa fn file_read if 2drop "cannot read " fa fn str_cat say-err-str 0 else
                 let ta tn in fa fn path_abs let pa pn in h a n pa pn ta tn hx-program pa pn str_free end ta tn str_free end
             end
         else
@@ -727,9 +727,9 @@ end
 word hx-open
     let a n in
         a n is_dir? if a n " is a directory" str_cat say-err-str 0 ret end
-        a n O_RDONLY 0 open_file let fd in
-            fd 0 < if "cannot read " a n str_cat ": " str_cat fd strerror str_cat say-err-str 0 ret end
-            fd 0 2 seek let size in
+        a n O_RDONLY 0 open_file let fd err in
+            err if "cannot read " a n str_cat ": " str_cat err strerror str_cat say-err-str 0 ret end
+            fd 0 2 seek ignore let size in
                 size 1 < if fd close ignore a n " has no bytes to show" str_cat say-err-str 0 ret end
                 Hx.size halloc dup Hx.size memzero let h:Hx in
                     a n str_copy h.pathn! h.path!

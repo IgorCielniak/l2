@@ -48,7 +48,7 @@ struct TrItem
     field type ptr              # elf_type's (TR_TYPED)
     field cells int
     field pair int              # a text whose length is the next item (2, 3: when the bytes there are one)
-    field fd int                # its kind is a descriptor's or an error's: a negative number is an errno
+    field fd int                # its kind is an error's: a negative number has a name
 end
 
 # One way a word may go: what it takes and what it leaves
@@ -651,7 +651,7 @@ word tr-kind
             a n "str" streq if TR_TEXT it.form! 2 it.cells! ret end
             a n "char*" streq if TR_CHARS it.form! ret end
             a n "ptr()" streq if TR_CODE it.form! ret end
-            a n "Fd" streq if 1 it.fd! ret end
+            a n "Err" streq a n "Fd" streq or if 1 it.fd! ret end
             a n tr-type-named dup if it.type! TR_TYPED it.form! ret end drop
             'k' a n tr-info let f in
                 defer f if f strlist_free end end
@@ -905,9 +905,9 @@ word tr-item-to
     end
 end
 
-# A negative errno's name ("": it is none).
+# The name of an error's negative number ("": it is none).
 [* | int] -> [*, addr:ptr | len:int]
-word tr-errno 0 swap - errno_name end
+word tr-errno as Err errno_name end
 
 # The items with their names: `n: 5, s: "abc"`.
 [*, sb:ptr, items:ptr | cells:ptr] -> [* | sb:ptr]
@@ -1297,7 +1297,7 @@ word tr-way-out
     end
 end
 
-# One of the results is a negative number that may be an errno.
+# One of the results is a negative number that may be an error.
 [*, items:ptr | cells:ptr] -> [* | bool]
 word tr-bad?
     let items c in
@@ -1492,7 +1492,7 @@ callback void tr-on-tick(int sig)
 # The thread sleeps in a system call.
 [* | tid:Pid] -> [* | bool]
 word tr-waits?
-    as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 0 ret end
+    as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read if 2drop 0 ret end
     2dup ") S " contains? -rot str_free
 end
 
@@ -1694,8 +1694,8 @@ end
 # The int3s in, for the first time (every thread is stopped).
 [*] -> [* | ok:bool]
 word tr-start
-    "/proc/" g_pid @ int>str str_cat "/mem" str_cat O_RDWR 0 open_file g_tr_mem!
-    g_tr_mem @ 0 < if "the program's memory cannot be written" tr-say 0 ret end
+    "/proc/" g_pid @ int>str str_cat "/mem" str_cat O_RDWR 0 open_file if drop "the program's memory cannot be written" tr-say 0 ret end
+    g_tr_mem!
     0x40000 tr-map g_tr_map! g_tr_map @ if
         g_tr_map @ g_tr_slots! g_tr_map @ 0x40000 + dup g_tr_slots_end! g_tr_map_end!
         tr-measure
@@ -1754,7 +1754,7 @@ gave back, how long it took.  Without a FILE the project's program.  A WORD may
 have a * in it (\"str_*\").
   --if EXPR       only the calls where it is not 0: L2's words on the names of
                   the effect, `n 100 >`, or of the results, `r 0 <`
-  --failed        only what throws or gives a negative number (an errno)
+  --failed        only what throws or gives a negative number (an error)
   --first N       only the first N; the program then runs on without a stop
   --summary       no lines: how many calls, how many failed, their times
   --no-times      without the times
@@ -1779,7 +1779,7 @@ word tr-options
                     elif a n "--no-times" streq if 1 g_tr_untimed!
                     elif a n "--if" streq vn 0 > and if va g_tr_if! vn g_tr_ifn! 1 i+!
                     elif a n "-o" streq vn 0 > and if
-                        va vn O_WRONLY O_CREAT bor O_TRUNC bor 420 open_file dup 0 < if
+                        va vn O_WRONLY O_CREAT bor O_TRUNC bor 420 open_file if
                             drop "l2 trace: cannot write " ewrite_buf va vn eputs i 2 ret
                         end
                         g_tr_out! 1 g_tr_file! 1 i+!
@@ -1863,8 +1863,8 @@ global g_tr_bias                # g_bias when the words were looked for
 # The program that l2db started, let go, is waited for.
 [*] -> [*]
 word tr-untraced
-    g_tr_child @ 0 waitpid let id s in
-        id 0 < if ret end
+    g_tr_child @ 0 waitpid rot drop let s err in
+        err if ret end
         s wifexited if 0 g_end_sig! s wexitstatus g_end_code! else s 127 band g_end_sig! end
     end
 end

@@ -2553,7 +2553,6 @@ word ct-run-ops
                         ct-list-close
                         ct-op-loc swap !
                     [32] => arg ct-loop-index-at
-                    [33] => ct-neg-top
                     [34] => ct-rp ct-rp @ 0 arg - Value.[] !
                     [35] =>
                         # (tw-set comes back a second time when a throw
@@ -2572,6 +2571,7 @@ word ct-run-ops
                     [43] => fp arg cd-at ip!
                     [44] => ct-getenv
                     [45] => arg ct-spread
+                    [46] => ct-err-ret 1 !
                     [_] => "compile-time code: a bad operation" fail-tok
                 end
             end

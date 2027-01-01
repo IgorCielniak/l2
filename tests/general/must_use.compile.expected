@@ -1,32 +1,47 @@
 warning[warning-must-use]: the result of 'status' is dropped: handle it, or drop it with `ignore`
-  --> must_use.sl:35:12
+  --> must_use.sl:38:12
      |
-  35 |     status drop
+  38 |     status drop
      |            ^^^^
 warning[warning-must-use]: the result of 'two' is dropped: handle it, or drop it with `ignore`
-  --> must_use.sl:37:9
+  --> must_use.sl:40:9
      |
-  37 |     two 2drop
+  40 |     two 2drop
      |         ^^^^^
 warning[warning-must-use]: the result of 'late' is dropped: handle it, or drop it with `ignore`
-  --> must_use.sl:39:10
+  --> must_use.sl:42:10
      |
-  39 |     late drop
+  42 |     late drop
      |          ^^^^
+warning[warning-must-use]: the result of 'open_pipe' is dropped: handle it, or drop it with `ignore`
+  --> must_use.sl:43:15
+     |
+  43 |     open_pipe drop close drop close ignore
+     |               ^^^^
 warning[warning-must-use]: the result of 'close' is dropped: handle it, or drop it with `ignore`
-  --> must_use.sl:40:21
+  --> must_use.sl:43:26
      |
-  40 |     open_pipe close drop close ignore
-     |                     ^^^^
+  43 |     open_pipe drop close drop close ignore
+     |                          ^^^^
+warning[warning-must-use]: the result of 'gives' is dropped: handle it, or drop it with `ignore`
+  --> must_use.sl:44:11
+     |
+  44 |     gives drop puti gives 2drop gives ignore puti gives nip if 1 puti end cr
+     |           ^^^^
+warning[warning-must-use]: the result of 'gives' is dropped: handle it, or drop it with `ignore`
+  --> must_use.sl:44:27
+     |
+  44 |     gives drop puti gives 2drop gives ignore puti gives nip if 1 puti end cr
+     |                           ^^^^^
 warning[warning-must-use]: the result of 'small' is dropped: handle it, or drop it with `ignore`
-  --> must_use.sl:42:13
+  --> must_use.sl:46:13
      |
-  42 |     4 small drop 5 small ignore 6 small-too 2drop 7 small-too drop puti cr
+  46 |     4 small drop 5 small ignore 6 small-too 2drop 7 small-too drop puti cr
      |             ^^^^
 warning[warning-must-use]: the result of 'small-too' is dropped: handle it, or drop it with `ignore`
-  --> must_use.sl:42:45
+  --> must_use.sl:46:45
      |
-  42 |     4 small drop 5 small ignore 6 small-too 2drop 7 small-too drop puti cr
+  46 |     4 small drop 5 small ignore 6 small-too 2drop 7 small-too drop puti cr
      |                                             ^^^^^
 
-6 warning(s) emitted
+9 warning(s) emitted

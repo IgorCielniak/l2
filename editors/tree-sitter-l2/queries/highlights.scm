@@ -33,7 +33,7 @@
 ((word) @keyword.repeat
   (#any-of? @keyword.repeat
     "for" "while" "do" "begin" "again" "break" "continue" "foreach"
-    "range"))
+    "range" "during"))
 
 ((word) @keyword.exception
   (#any-of? @keyword.exception "try" "catch" "finally" "throw" "rethrow" "throw_msg"))
@@ -126,6 +126,7 @@
   "continue"
   "foreach"
   "range"
+  "during"
 ] @keyword.repeat
 
 "ret" @keyword.return

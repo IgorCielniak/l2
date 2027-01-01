@@ -22,7 +22,7 @@ other, with results as you type ([how it works](tools.md#learning-l2-step-by-ste
   what you forgot
 - [Structs, variants and `derive`](tutorials/structs.md)
 - [Containers](tutorials/containers.md): arrays, maps, sets, queues
-- [Errors](tutorials/errors.md): results below zero, `?ret`, `throw` and `catch`
+- [Errors](tutorials/errors.md): an error on top of the results, `?ret`, `throw` and `catch`
 - [Kinds](tutorials/kinds.md): say what a value is, and let the compiler check it
 - [Regular expressions, quotations and JSON](tutorials/data.md)
 

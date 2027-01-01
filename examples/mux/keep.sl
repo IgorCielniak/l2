@@ -63,7 +63,7 @@ word save
         saved @ if saved @ saved_len @ str_free end
         now saved_len! saved!
         file path_dir mkdir_p ignore
-        file now file_write_atomic 0 != if "the sessions cannot be saved" error end
+        file now file_write_atomic if "the sessions cannot be saved" error end
     end
 end
 
@@ -131,9 +131,9 @@ word restore
     end
 end
 
-file file_read let text:str ok in
+file file_read let text:str err in
     # (only for a server that has just started, not when this file is read again)
-    ok sessions da_len 0 == and if try text restore catch err_msg error end end
+    err 0 == sessions da_len 0 == and if try text restore catch err_msg error end end
 end
 
 10000 q( save ) every

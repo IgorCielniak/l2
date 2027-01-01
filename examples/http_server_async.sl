@@ -208,12 +208,9 @@ word acceptor_task
     let listener in
         defer listener sock_close end
         begin
-            listener async_accept
-            let fd in
-                # (out of descriptors: some will be back soon)
-                fd 0 < if 100 async_sleep_ms continue end
-                q( fd | fd client_task ) task_start
-            end
+            # (out of descriptors: some will be back soon)
+            listener async_accept if drop 100 async_sleep_ms continue end
+            let fd in q( fd | fd client_task ) task_start end
         again
     end
 end
@@ -235,9 +232,9 @@ end
 word main
     parse_port
     dup INADDR_LOOPBACK swap BACKLOG tcp_listen
-    dup 0 < if drop "could not listen (port already in use?)" die end
+    if "could not listen (port already in use?)" die end
     let port listener in
-        listener set_nonblocking drop
+        listener set_nonblocking if "the socket cannot be made nonblocking" die end
         "listening on http://127.0.0.1:" write_buf port puti cr
         task-group
             q( listener | listener acceptor_task ) task_call acceptor!

@@ -21,11 +21,14 @@
 import stdlib.sl
 import blk.sl
 import arr.sl
-import lang/quot.sl
+import lang/foreach.sl
+
+# A queue of values, each with a priority.
+type PriorityQueue(a) ptr
 
 # As pq_new, its memory from the allocator A (blk.sl; 0 is pq_new's own): the
 # queue keeps it for its growth and pq_free.
-[* | A:ptr] -> [* | own pq:ptr]
+[* | A:ptr] -> [* | own pq:PriorityQueue(any)]
 word pq_new_in
     let a in
         a 40 a_alloc
@@ -40,7 +43,7 @@ must-use
 
 # A new, empty queue with room for 8 entries (it grows as needed); free
 # it with pq_free.
-[*] -> [* | own pq:ptr]
+[*] -> [* | own pq:PriorityQueue(any)]
 word pq_new
     40 halloc
     dup 8 24 * blk_alloc !
@@ -52,11 +55,11 @@ end
 must-use
 
 # The allocator the queue's memory comes from (0: blk.sl's).
-[* | pq:ptr] -> [* | A:ptr]
+[* | pq:PriorityQueue(a)] -> [* | A:ptr]
 word pq_allocator 32 + @ end
 
 # Frees the queue and its entries.
-[* | pq:ptr] -> [*]
+[* | pq:PriorityQueue(a)] -> [*]
 word pq_free
     dup 32 + @ 0 == if
         dup @ over 16 + @ 24 * blk_free
@@ -67,16 +70,16 @@ word pq_free
 end
 
 # The number of entries.
-[* | pq:ptr] -> [* | n:int]
+[* | pq:PriorityQueue(a)] -> [* | n:int]
 word pq_len 8 + @ end
 
 # 1 when the queue has no entries, else 0.
-[* | pq:ptr] -> [* | bool]
+[* | pq:PriorityQueue(a)] -> [* | bool]
 word pq_empty? pq_len 0 == end
 
 # The address of entry i in heap order (entry 0 comes out next); i is
 # not checked.
-[*, pq:ptr | i:int] -> [* | addr:ptr]
+[*, pq:PriorityQueue(a) | i:int] -> [* | addr:ptr]
 word __pq_entry
     24 * swap @ +
 end
@@ -166,7 +169,7 @@ end
 ;
 
 # Doubles the entry array when it is full.
-[* | pq:ptr] -> [*]
+[* | pq:PriorityQueue(a)] -> [*]
 inline word _pq_room
     let q in
         q pq_len q 16 + @ >= if
@@ -178,7 +181,7 @@ end
 
 # Adds value with the given priority, doubling the entry array when it
 # is full; returns pq (the same address).
-[*, pq:ptr, priority:any | value:any] -> [* | pq:ptr]
+[*, pq:PriorityQueue(a), priority:any | value:a] -> [* | pq:PriorityQueue(a)]
 word pq_push
     let q p v in
         q _pq_room
@@ -191,7 +194,7 @@ end
 
 # The entry pq_pop would return, left in the queue.  The queue must not be
 # empty (check pq_empty?).
-[* | pq:ptr] -> [*, priority:any | value:any]
+[* | pq:PriorityQueue(a)] -> [*, priority:any | value:a]
 word pq_peek
     @ dup @ swap 16 + @
 end
@@ -199,7 +202,7 @@ end
 # Removes and returns the entry with the smallest priority; pq stays on the
 # stack under it, as da_pop leaves its array.  The queue must not be empty
 # (check pq_empty?).
-[* | pq:ptr] -> [*, pq:ptr, priority:any | value:any]
+[* | pq:PriorityQueue(a)] -> [*, pq:PriorityQueue(a), priority:any | value:a]
 word pq_pop
     let q in
         q q pq_peek
@@ -212,20 +215,15 @@ end
 
 # Removes every entry (the capacity stays); the insertion numbers start
 # again, so the order of equal priorities is that of the pushes after it.
-[* | pq:ptr] -> [* | pq:ptr]
+[* | pq:PriorityQueue(a)] -> [* | pq:PriorityQueue(a)]
 word pq_clear
     dup 8 + 0 !
     dup 24 + 0 !
 end
 
-# Calls the quotation fn with each entry
-# on top of the caller's stack, in no particular order (the heap's), leaving the queue as it is: fn must not push, pop or
-# clear it.
-[*, pq:ptr | fn:(... priority:any value:any -> ...)] -> [*]
-word pq_each
-    let q fn in
-        q pq_len for j in
-            j q swap __pq_entry dup @ swap 16 + @ fn qcall
-        end
-    end
-end
+# The entry i in the heap's order, for `pq foreach let priority value in ... end end`, which
+# leaves the queue as it is.
+[*, pq:PriorityQueue(a) | i:int] -> [*, priority:any | value:a]
+word _pq_entry_at __pq_entry dup @ swap 16 + @ end
+
+each-with PriorityQueue pq_len _pq_entry_at

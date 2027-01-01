@@ -125,14 +125,14 @@ end
 [*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word write-at
     let p pn t tn in
-        p pn path_dir str_copy mkdir_p drop
-        p pn t tn file_write 0 < if "cannot write " p pn str_cat fail-test end
+        p pn path_dir str_copy mkdir_p ignore
+        p pn t tn file_write if "cannot write " p pn str_cat fail-test end
     end
 end
 
 # The file's contents ("" when it cannot be read).
 [*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
-word read-at file_read not if 2drop "" end end
+word read-at file_read if 2drop "" end end
 
 # Runs the sh script in DIR (for cp, ln and the like); the test fails when
 # it fails.
@@ -307,7 +307,7 @@ end
 [*, source:ptr, source_len:int, dir:ptr, dir_len:int | by_path:int] -> [*, msg:ptr | msg_len:int]
 word bootstrap
     let s sn d dn bp in
-        d dn mkdir_p drop
+        d dn mkdir_p ignore
         s sn root-path
         let src srcn in
             root compiler-path cmd-in src srcn cmd_arg "--no-cache" cmd_arg "--backend" cmd_arg "native" cmd_arg "-O3" cmd_arg
@@ -647,7 +647,7 @@ end
 # The file's JSON, or an empty object when there is none.
 [*, path:ptr | path_len:int] -> [* | node:ptr]
 word read-json
-    file_read if json_parse else 2drop 0 end
+    file_read if 2drop 0 else json_parse end
     dup 0 == if drop json_new_object end
 end
 
@@ -725,9 +725,7 @@ end
 word files-in
     let d dn x xn in
         strlist_new
-        d dn root-path listdir
-        dup 0 < if drop ret end
-        let dl in
+        d dn root-path listdir ignore let dl in
             dl dl_len for j in
                 j dl swap dl_name
                 2dup x xn ends_with? if
@@ -743,9 +741,7 @@ end
 [*, sl:List(str), dir:ptr, dir_len:int, prefix:ptr | prefix_len:int] -> [* | sl:List(str)]
 word __tree
     let sl d dn p pn in
-        d dn listdir
-        dup 0 < if drop sl ret end
-        let dl in
+        d dn listdir ignore let dl in
             dl dl_len for k in
                 k dl swap dl_name
                 let e en in
@@ -1335,7 +1331,7 @@ test-each "suite programs" ( 0 ) ( 1 ) ( 2 ) ( 3 )
                 else drop end
             end
             wrong_ joined "" assert-str=
-            g_l2s_dir @ g_l2s_dirn @ "programs-" shard int>s str_cat path_join passed int>s file_write drop
+            g_l2s_dir @ g_l2s_dirn @ "programs-" shard int>s str_cat path_join passed int>s file_write ignore
         end
     end
 end
@@ -1923,7 +1919,7 @@ test-each "native backend" ( "tests/fib.sl" ) ( "tests/alloc.sl" ) ( "tests/gene
     ( "selfhost/tests/features.sl" )
     need-l2s
     let r rn in
-        "native" scratch-path 2dup mkdir_p drop r rn path_stem path_join
+        "native" scratch-path 2dup mkdir_p ignore r rn path_stem path_join
         let b bn in
             r rn root-path b bn ".nasm" str_cat "--backend nasm" "" native-build
             "[info] built " b bn str_cat ".nasm\n" str_cat assert-str=
@@ -1948,7 +1944,7 @@ end
 @timeout 300000
 test "native backend: libraries, the default, what goes to nasm"
     need-l2s
-    "selfhost/hello.sl" root-path "native" scratch-path 2dup mkdir_p drop
+    "selfhost/hello.sl" root-path "native" scratch-path 2dup mkdir_p ignore
     let h hn w wn in
         "PATH=" w wn "none" path_join str_cat
         let nopath nopathn in
@@ -1985,7 +1981,7 @@ end
 @timeout 900000
 test "native backend: l2s itself, a fixed point through its own assembler"
     need-l2s
-    "selfhost/l2s.sl" root-path "native" scratch-path 2dup mkdir_p drop
+    "selfhost/l2s.sl" root-path "native" scratch-path 2dup mkdir_p ignore
     let s sn w wn in
         s sn w wn "l2s_own" path_join "--backend native -O3" "" native-build
         "[info] built " w wn "l2s_own" path_join str_cat "\n" str_cat assert-str=
@@ -2000,7 +1996,7 @@ end
 @timeout 900000
 test "pie self"
     need-l2s
-    "selfhost/l2s.sl" root-path "pie" scratch-path 2dup mkdir_p drop
+    "selfhost/l2s.sl" root-path "pie" scratch-path 2dup mkdir_p ignore
     let s sn w wn in
         root s1-in "-I" cmd_arg "selfhost" root-path cmd_arg "-I" cmd_arg "stdlib" root-path cmd_arg
         s sn cmd_arg "--pie --backend native -o" args w wn "l2s_pie" path_join cmd_arg
@@ -2299,7 +2295,7 @@ end
 [*, where:ptr | where_len:int] -> [*, addr:ptr | len:int]
 word ct-profile-case
     let w wn in
-        "p.txt" scratch-path unlink drop
+        "p.txt" scratch-path unlink ignore
         "tests/ct" root-path s1-own-in
         "--ct-profile" cmd_arg w wn args "ct_store_values.sl --no-artifact" args run
         "exit " rc int>s str_cat "\n--- stderr\n" str_cat err profile-rows str_cat
@@ -2381,7 +2377,7 @@ word coverage-of
     let p pn in
         scratch s1-own-in
         "tests/fib.sl" root-path cmd_arg "--coverage -o" args p pn cmd_arg run ran-ok
-        "l2cov.out" scratch-path unlink drop
+        "l2cov.out" scratch-path unlink ignore
         scratch p pn cmd-in run code 0 assert=
         "l2cov.out" scratch-path exists? assert-true
         l2cov-cmd p pn cmd_arg "l2cov.out" scratch-path cmd_arg run
@@ -2498,8 +2494,8 @@ word next-line
                 end
             end
             drop
-            fd g_wtmp @ 4096 read
-            dup 0 <= if drop 0 0 0 ret end
+            fd g_wtmp @ 4096 read ignore
+            dup 0 == if drop 0 0 0 ret end
             g_wbuf @ g_wtmp @ rot strbuf_append drop
         again
     end
@@ -2535,9 +2531,9 @@ word watch-log
         d dn "a.sl" path_join "import stdlib/stdlib.sl\nword main 7 puti cr 0 end\n" write-at
         d dn s1-in "-I" cmd_arg "inc" scratch-path cmd_arg
         "a.sl --watch -o prog" args
-        open_pipe "/dev/null" O_RDWR 0 open_file
+        open_pipe 0 assert= "/dev/null" O_RDWR 0 open_file 0 assert=
         let cmd r w nul in
-            cmd nul w nul _cmd_fork3
+            cmd nul w nul _cmd_fork3 0 assert=
             w syscall.close drop nul syscall.close drop
             let pid in
                 256 strbuf_new g_wbuf! strlist_new g_wlog!
@@ -2545,10 +2541,10 @@ word watch-log
                 "build/x.sl" ".hidden/x.sl" "sub/x.sl" 3 for d dn 2swap path_join "# changed\n" write-at end
                 r "changed" watch-until
                 r "watching" watch-until
-                d dn "a.sl" path_join "# more\n" file_append drop
+                d dn "a.sl" path_join "# more\n" file_append ignore
                 r "changed" watch-until
                 r "watching" watch-until
-                pid 9 kill ignore pid 0 waitpid ignore drop
+                pid 9 kill ignore pid 0 waitpid ignore 2drop
                 r syscall.close drop
                 g_wlog @ joined
             end
@@ -2630,7 +2626,7 @@ end
 [*, dir:ptr, dir_len:int, name:ptr, name_len:int, where:ptr | where_len:int] -> [*, addr:ptr | len:int]
 word macro-profile-case
     let d dn nm nmn w wn in
-        "p.txt" scratch-path unlink drop
+        "p.txt" scratch-path unlink ignore
         d dn s1-own-in
         nm nmn cmd_arg "--no-artifact --macro-profile" args w wn args run
         "--- stderr\n" err macro-profile-rows str_cat "\n--- stdout\n" str_cat out macro-profile-rows str_cat
@@ -3065,7 +3061,7 @@ end
 [*, dir:ptr, dir_len:int, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word eliminated
     let d dn nm nmn in
-        "dce.jsonl" scratch-path unlink drop
+        "dce.jsonl" scratch-path unlink ignore
         d dn s1-in "-I" cmd_arg "stdlib" root-path cmd_arg "-I" cmd_arg root cmd_arg
         nm nmn cmd_arg "--no-artifact --events-stream" args "dce.jsonl" scratch-path cmd_arg
         "--events-filter dce.*" args run
@@ -3395,7 +3391,7 @@ end
 [*, dir:ptr, dir_len:int, args:ptr, args_len:int, names:ptr | names_len:int] -> [*, addr:ptr | len:int]
 word event-rows
     let d dn a an nm nmn in
-        "e.jsonl" scratch-path unlink drop
+        "e.jsonl" scratch-path unlink ignore
         d dn s1-own-in
         a an semi-args "--no-artifact --events-stream" args "e.jsonl" scratch-path cmd_arg 120000 cmd_timeout run
         stream-ended
@@ -3895,8 +3891,8 @@ word main
     # a file
     \"/dev/null\" eval-file puti cr
     # two threads, their evals one at a time
-    &worker 3 1048576 1048576 1048576 thread_spawn_sized
-    &worker 4 1048576 1048576 1048576 thread_spawn_sized
+    &worker 3 1048576 1048576 1048576 thread_spawn_sized ignore
+    &worker 4 1048576 1048576 1048576 thread_spawn_sized ignore
     thread_join puti cr thread_join puti cr
     \"done\" puts cr
     0
@@ -3974,9 +3970,9 @@ test "the compile-time helper's cache"
         let sl in 0 sl strlist_len for j in j sl swap strlist_get "elf64" contains? + end end
     end
     1 assert<=
-    "cache/l2s" scratch-path listdir
+    "cache/l2s" scratch-path listdir ignore
     let dl in
-        0 dl 0 >= if dl dl_len for j in j dl swap dl_name "helper-" starts_with? + end end 1 assert=
+        0 dl dl_len for j in j dl swap dl_name "helper-" starts_with? + end 1 assert=
     end
 end
 
@@ -3995,16 +3991,16 @@ test "the compile-time helper without nasm, ld or cc"
         "PATH" "bin" scratch-path cmd_env "XDG_CACHE_HOME" "cache" scratch-path cmd_env run ran-ok
         out "7\n2.500000\n" assert-starts-with
     end
-    "cache/l2s" scratch-path listdir
+    "cache/l2s" scratch-path listdir ignore
     let dl in
-        0 dl 0 >= if dl dl_len for j in j dl swap dl_name "helper-" starts_with? + end end 1 assert=
+        0 dl dl_len for j in j dl swap dl_name "helper-" starts_with? + end 1 assert=
         # (an executable, ET_EXEC, needing libm)
         0 0
         let na nn in
             dl dl_len for j in
                 j dl swap dl_name 2dup "helper-" starts_with? if nn! na! else 2drop end
             end
-            "cache/l2s" scratch-path na nn path_join file_read drop
+            "cache/l2s" scratch-path na nn path_join file_read ignore
             let ha hn in
                 ha 16 + u8@ 2 assert=
                 ha hn "libm.so.6" contains? assert-true

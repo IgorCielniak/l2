@@ -515,7 +515,8 @@ clears it and goes to its upper left corner, `term_leave` gives the old screen b
 What if someone presses Ctrl-C? That sends the program the *signal* SIGINT, which ends it on the
 spot, and the terminal would stay without a cursor. `SIGINT signalfd_new` gives a descriptor
 instead that has something to read once Ctrl-C was pressed. `stop POLLIN pause wait_fd` waits that
-many milliseconds for it, so it is the pause as well, and leaves 0 when nothing came.
+many milliseconds for it, so it is the pause as well, and leaves 0 when nothing came. Both words
+can fail, so each leaves an error on top, which is 0 when all is well.
 
 ### To do
 
@@ -581,7 +582,8 @@ end
 1. Before the loop `term_enter`, after it `term_leave`. In it: clear, show, wait, step.
 2. After a step the two boards change places: `board next board! next!`. The next round reads the
    new one and writes over the old one.
-3. `stop POLLIN pause wait_fd if break end` waits, and ends the loop at Ctrl-C.
+3. `stop POLLIN pause wait_fd ignore if break end` waits, and ends the loop at Ctrl-C. Without
+   the descriptor nobody can stop the show, so `die` when `signalfd_new` leaves an error.
 4. At the end `stop close ignore`, and free both boards.
 5. In `main`: `argc 1 > if board 4 0 else board GENERATIONS FRAME_MS end play`.
 
@@ -595,13 +597,13 @@ end
 # milliseconds apart; Ctrl-C ends it.  The board is freed.
 [*, board:ptr, generations:int | pause:int] -> [*]
 word play
-    board_new SIGINT signalfd_new
+    board_new SIGINT signalfd_new if "cannot wait for Ctrl-C" die end
     let board generations pause next stop in
         term_enter
         generations for
             term_clear_home
             board show
-            stop POLLIN pause wait_fd if break end
+            stop POLLIN pause wait_fd ignore if break end
             board next step
             board next board! next!
         end

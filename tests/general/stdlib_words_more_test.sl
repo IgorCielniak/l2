@@ -1,5 +1,5 @@
 # Stdlib words no other test calls: str.sl's count_byte, to_upper!,
-# utf8_encode and strlist_each; hash.sl's one-shot sha256, sha1 and
+# utf8_encode; hash.sl's one-shot sha256, sha1 and
 # adler32 (and adler32_update in pieces); encoding.sl's hex_decode;
 # bigint.sl's big_copy, big_neg, big_abs, big_div and big_mod (floored, as
 # Python's // and %; 0, no number, for a division by zero); bitset.sl's bitset_len; core.sl's 3dup, 2over and
@@ -28,10 +28,6 @@ word hex
     end
 end
 
-# Prints "<" the string ">" (strlist_each's callback).
-[*, addr:ptr | len:int] -> [*]
-word print_item 60 putc write_buf 62 putc end
-
 # Prints the number and frees it.
 [* | big:ptr] -> [*]
 word big_show dup big_to_str 2dup puts str_free big_free end
@@ -53,7 +49,7 @@ word strings
         buf 8 free
     end
     "a,b,,c" 44 split_char
-    dup q( print_item ) strlist_each cr
+    dup foreach 60 putc write_buf 62 putc end cr
     strlist_free
 end
 

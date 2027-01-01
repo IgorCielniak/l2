@@ -1238,8 +1238,8 @@ end
 [*, path:str, table:ptr, format:int | strict:bool] -> [*, v:ptr | err:str]
 word _data_load
     let path:str table format strict in
-        path file_read let text:str ok in
-            ok not if
+        path file_read let text:str err in
+            err if
                 0 path ": cannot be read" str_cat ret
             end
             text path table format strict _data_parse
@@ -1471,8 +1471,8 @@ word _data_text
     end
 end
 
-# The struct written to a file, whole or not at all: 0, or the negative errno.
-[*, v:ptr, path:str, table:ptr | format:int] -> [* | res:int]
+# The struct written to a file, whole or not at all.
+[*, v:ptr, path:str, table:ptr | format:int] -> [* | err:Err]
 word _data_save
     let v path:str table format in
         1024 strbuf_new v table format _data_text let sb in

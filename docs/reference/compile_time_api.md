@@ -247,6 +247,20 @@ directive's SourceOrigin at key `source-origin`.
   error while the program is still being read (but `ct-program-types`
   and `ct-program-type`: the types read so far). See [The program
   model](compilation.md#the-program-model); `--emit-model FILE` writes it as JSON.
+  A type's `fields` are maps too, `value` the token after `=` in the declaration of a field
+  (a `[ ... ]` or `T{ ... }` whole; nil: none).
+- `ct-type-words` `[*, code:any, const:any | let:any] -> [*]`\
+  The words (strings) that are run where a struct's name stands before `{`: the first in
+  code, the second after `const NAME`, and for `const NAME [` too; the third at a `{` among
+  the names of a `let`. They are immediate words; the name (in a `const` the one it defines,
+  in a `let` the `{`) is the current token, and they read the rest and put code in its
+  place. `lang/fill.sl` has them.
+- `ct-let-names` `[*] -> [*, word:any | names:any]`\
+  For the third of these: the word that binds the names (`let`, or a library's own), and
+  the list of the names before the `{`. The block isn't open yet: what is put there opens it.
+- `ct-address-word` `[* | address:int] -> [*, name:any | label:any]`\
+  The word whose code starts at that address, as `&WORD` gives it in compile-time code, and
+  the label of its code in the program (nil nil: there is none).
 - `ct-type-last` `[*] -> [* | name:any]`\
   The name of the struct, enum, bits type, variant or kind read last
   in the file being read, nil when there is none.
@@ -791,7 +805,7 @@ Blocks that need code of their own are frames pushed with `ct-control-push`.
 
 - `ct-scope-on-exit` `[* | tokens:any] -> [*]`\
   The tokens are compiled wherever the innermost scope is left (its
-  `end`, `ret`, `?ret`, `?fail`, `break`, `continue`) and run by a throw that
+  `end`, `ret`, `?ret`, `fail-ret`, `break`, `continue`) and run by a throw that
   leaves it, the latest given first, as a `defer`'s body: they must
   leave the stack as they found it and see the locals of this place.
   The scope is one whose text has the word `defer` (the compiler
@@ -806,7 +820,7 @@ Blocks that need code of their own are frames pushed with `ct-control-push`.
   |---|---|
   | `"end"` | its `end` (`again` too), or the end of one run of a loop's body |
   | `"ret"` | a `ret` |
-  | `"?ret"` | a `?ret`, whose value is negative |
+  | `"fail"` | an error that `?ret` or `fail-ret` hands on |
   | `"break"` | a `break` |
   | `"continue"` | a `continue` |
   | `"throw"` | a throw (`?fail` too), or the end of an unfinished generator or task |

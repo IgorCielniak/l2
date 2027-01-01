@@ -194,7 +194,7 @@ word ms-capture
         ll_paths @ strlist_len for i in
             ll_paths @ i strlist_get
             let pa pn in
-                pa pn file_read not if 2drop "" str_copy end
+                pa pn file_read if 2drop "" str_copy end
                 let ta tn in m.texts@ ta tn strlist_push m.texts! end
                 pa pn str_copy
                 let ca cn in m.paths@ ca cn strlist_push m.paths! end
@@ -605,7 +605,7 @@ end
 [*, path:ptr | path_len:int] -> [* | ok:bool]
 word analyse-path
     let pa pn in
-        pa pn file_read not if 2drop 0 ret end
+        pa pn file_read if 2drop 0 ret end
         let ta tn in
             tn 1 + halloc
             let ca in

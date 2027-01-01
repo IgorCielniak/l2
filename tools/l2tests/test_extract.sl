@@ -202,6 +202,45 @@ word main 3 4 5 clamp-sum puti cr 1 2 5 clamp-sum puti cr 0 end
 " becomes
 end
 
+test "a let of a struct's fields: its locals, and the whole of it"
+    "import lang/fill.sl
+struct P field x int field y int end
+[* | p:P] -> [* | int]
+word f
+    let { x y: h }:P in «x h * 2 +» end
+end
+word main 0 end
+" "import lang/fill.sl
+struct P field x int field y int end
+[*, x:int | h:int] -> [* | int]
+word part * 2 + end
+
+[* | p:P] -> [* | int]
+word f
+    let { x y: h }:P in x h part end
+end
+word main 0 end
+" becomes
+    "import lang/fill.sl
+struct P field x int field y int end
+[* | p:P] -> [* | int]
+word f
+    «let { x y: h }:P in x h * end» 2 +
+end
+word main 0 end
+" "import lang/fill.sl
+struct P field x int field y int end
+[* | p:P] -> [* | int]
+word part let { x y: h }:P in x h * end end
+
+[* | p:P] -> [* | int]
+word f
+    part 2 +
+end
+word main 0 end
+" becomes
+end
+
 test "a local set and read later comes back"
     "[* | n:int] -> [* | m:int]
 word count
@@ -607,7 +646,7 @@ word shuffled
                     end
                 end
                 sb ta at + tn at - strbuf_append strbuf_detach
-                let a m in pa pn a m file_write 0 >= assert-true a m str_free end
+                let a m in pa pn a m file_write 0 assert= a m str_free end
                 n
             end
         end
@@ -633,7 +672,7 @@ test "random parts of the standard library's words: programs do what they did"
                 root "/tests/general/" str_cat tests i strlist_get str_cat
                 let t tn in
                     "env -u L2_ROOT tree/selfhost/l2s " t tn str_cat ".sl --no-cache -o p && ./p > out" str_cat sh-ok
-                    "out" read-scratch t tn ".expected" str_cat file_read drop assert-str=
+                    "out" read-scratch t tn ".expected" str_cat file_read ignore assert-str=
                 end
             end
         end

@@ -4,10 +4,10 @@
 #
 #   word load-config
 #       try
-#           "cfg.json" file_read dup 0 < if throw end
+#           "cfg.json" file_read ?fail "cannot read cfg.json"
 #           parse-config
 #       catch                       # [* | err]: the stacks as at try, plus the error
-#           dup ENOENT neg == if drop default-config else rethrow end
+#           dup err_code ENOENT neg == if err_free default-config else rethrow end
 #       end
 #   end
 #
@@ -26,8 +26,8 @@
 # error with no try around it is printed to stderr ("uncaught error: ...")
 # and the program exits 70.
 #
-# An error is a cell: a small integer code (the stdlib's convention is a
-# negative errno: `ENOENT neg throw`), or an error record (err_new,
+# An error is a cell: a small integer code (the system's errors are
+# negative: `ENOENT neg throw`), or an error record (err_new,
 # throw_msg) holding a code and a message.  err_code and err_msg read
 # either kind; a code's message is its strerror.  Codes are kept between
 # -65535 and 65535: a value above that is taken for a record's address.
@@ -591,6 +591,32 @@ noreturn
 [*, addr:ptr | len:int] -> [*]
 word throw_msg 32 halloc __err_msg_fill throw end
 noreturn
+
+# `?fail "cannot save"`, [* | err:Err] -> [*]: a new error record with the error as its code
+# and the message is thrown, unless the error is 0.  Then it is taken off the stack.
+[*] -> [*]
+word ?fail
+    ct-parser-current 0 ct-parser-peek
+    let at text in
+        text nil? or-if text token-lexeme "\"" string-starts-with? not end if
+            "[parser-early-return-invalid] '?fail' takes its message, a string literal after it: ?fail \"message\"" ct-parser-error
+        end
+        ct-parser-consume drop
+        list-new
+        at "_err_dup" token-with-lexeme list-append
+        at "if" token-with-lexeme list-append
+        at "as" token-with-lexeme list-append
+        at "int" token-with-lexeme list-append
+        text list-append
+        at "err_new" token-with-lexeme list-append
+        at "throw" token-with-lexeme list-append
+        at "end" token-with-lexeme list-append
+        at "drop" token-with-lexeme list-append
+        ct-parser-inject
+    end
+end
+immediate
+compile-only
 
 # A finally part's pending error is kept.
 [* | err:any] -> [*]

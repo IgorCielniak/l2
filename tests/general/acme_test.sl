@@ -203,7 +203,7 @@ word authority
                 end
                 path "/challenge/1" streq if
                     said "{}" assert-str=
-                    web_port @ "http://127.0.0.1:%d/.well-known/acme-challenge/tok-en_1" sprintf http_get let r in
+                    web_port @ "http://127.0.0.1:%d/.well-known/acme-challenge/tok-en_1" sprintf http_get ignore let r in
                         r 0 > and-if r http_resp_body account @ account_len @ json_parse print_of "tok-en_1.%s" sprintf streq end if 1 else 2 end shown!
                     end
                     x "{\"status\":\"processing\"}" resp_write ret
@@ -229,7 +229,7 @@ word hello "hello" resp_write end
 [* | s:HttpServer] -> [* | pid:int]
 word beside_
     let s:HttpServer in
-        fork let pid in
+        fork if "no fork" die end let pid in
             pid 0 == if 1 SIGKILL 0 0 0 syscall.prctl drop s http_run exit end
             pid as int
         end
@@ -237,7 +237,7 @@ word beside_
 end
 
 [* | l:HttpListener] -> [* | port:int]
-word opened let l:HttpListener in l http_listener_open 0 >= assert-true l http_listener_port end end
+word opened let l:HttpListener in l http_listener_open 0 assert= l http_listener_port end end
 
 [*] -> [*]
 word begin_
@@ -272,9 +272,9 @@ end
 # Whom the server's certificate is of.
 [*] -> [* | who:str]
 word shows
-    tls_client_ctx INADDR_LOOPBACK safe_port @ tcp_connect as Fd TLS_TEXT_SIZE halloc let ctx fd:Fd buf in
+    tls_client_ctx INADDR_LOOPBACK safe_port @ tcp_connect 0 assert= TLS_TEXT_SIZE halloc let ctx fd:Fd buf in
         ctx 0 tls_ctx_verify
-        ctx fd "a.test" tls_connect 1 assert= let ssl in ssl buf tls_peer_subject ssl tls_free end
+        ctx fd "a.test" tls_connect 0 assert= let ssl in ssl buf tls_peer_subject ssl tls_free end
         fd close ignore ctx tls_ctx_free
     end
 end
@@ -298,8 +298,8 @@ test "a server gets its certificate, shows it, and keeps it"
         # (not for a name it does not have)
         "a.test b.test" dir d path_join acme_left 0 assert=
     end
-    "cert.pem" at_ file_read assert-true "-----BEGIN PRIVATE KEY-----" starts_with? assert-true
-    "account.pem" at_ file_read assert-true "PRIVATE KEY" contains? assert-true
+    "cert.pem" at_ file_read 0 assert= "-----BEGIN PRIVATE KEY-----" starts_with? assert-true
+    "account.pem" at_ file_read 0 assert= "PRIVATE KEY" contains? assert-true
     # (the answer is not left lying there)
     "answers/tok-en_1" at_ exists? assert-false
     "failed" at_ exists? assert-false
@@ -323,7 +323,7 @@ test "port 80 sends the rest to https"
     defer end_ end
     "/ /x?y /.well-known/acme-challenge/ /.well-known/acme-challenge/none /.well-known/acme-challenge/..%2f..%2faccount.pem /.well-known/acme-challenge/../account.pem"
     " " split foreach let path:str in
-        web_port @ path "http://127.0.0.1:%d%s" sprintf http_get let r in
+        web_port @ path "http://127.0.0.1:%d%s" sprintf http_get ignore let r in
             r http_resp_status is? [308 | 400] assert-true
             r http_resp_body "KEY" contains? assert-false
         end
@@ -336,9 +336,9 @@ test "why there is none is told, and it waits before it tries again"
     "/CN=from the authority" comes assert-true
     "limited.test" "other" let name:str d:str in
         name dir d path_join acme_get "too many certificates; wait a week" assert-str=
-        dir d path_join "failed" path_join file_read assert-true "1 " starts_with? assert-true
+        dir d path_join "failed" path_join file_read 0 assert= "1 " starts_with? assert-true
         name dir d path_join acme_get "too many certificates; wait a week" assert-str=
-        dir d path_join "failed" path_join file_read assert-true "2 " starts_with? assert-true
+        dir d path_join "failed" path_join file_read 0 assert= "2 " starts_with? assert-true
         name dir d path_join acme_left 0 assert=
     end
     "http://127.0.0.1:1/dir" acme_server
@@ -360,7 +360,7 @@ test "until there is one the server shows its own"
     web_again
     shows "/CN=a.test" assert-str=
     30 for "failed" at_ exists? if break end 100 sleep_ms end
-    "failed" at_ file_read assert-true "1 " starts_with? assert-true
+    "failed" at_ file_read 0 assert= "1 " starts_with? assert-true
     "cert.pem" at_ exists? assert-false
 end
 
@@ -370,11 +370,11 @@ test-each "renewed when a third of its time is left" ( 90 0 ) ( 31 0 ) ( 29 1 )
         days in_days begin_
         defer end_ end
         "/CN=from the authority" comes assert-true
-        "cert.pem" at_ file_read assert-true let before:str in
+        "cert.pem" at_ file_read 0 assert= let before:str in
             web_pid @ as Pid SIGTERM kill ignore web_pid @ as Pid wait_code 0 assert=
             web_again
             0 let changed in
-                20 for "cert.pem" at_ file_read drop before streq not if 1 changed! break end 100 sleep_ms end
+                20 for "cert.pem" at_ file_read ignore before streq not if 1 changed! break end 100 sleep_ms end
                 changed other assert=
             end
         end

@@ -709,7 +709,7 @@ on every one of l2s's (as --lint).  memory adds the memory that a loop makes
 in each round and never frees (memory=all more of it).  -W no-NAME turns one
 off: memory (memory freed twice, used after it was freed, or not freed on one
 way through a word), maybe (a result that may be 0 or an error, `T|0` or
-`T|Errno` in its word's effect, used without a test), must-use (a dropped
+`T|Err` in its word's effect, used without a test), must-use (a dropped
 result of a word marked so, or that may be an error), kinds (a value of another
 kind than the word called takes) and implicit-compile-only are on by default.
 Repeatable; also -WNAME.

@@ -191,7 +191,7 @@ end
 test "a program without %v is the same"
     "no" "word main 5 \"s\" \"%d %s\\n\" printf 0 end\n" "--emit-asm -o no.asm" compile-src
     code 0 assert=
-    "no.asm" scratch-path file_read 1 assert= "_fmt_call_" contains? 0 assert=
+    "no.asm" scratch-path file_read 0 assert= "_fmt_call_" contains? 0 assert=
 end
 
 test "in the REPL"

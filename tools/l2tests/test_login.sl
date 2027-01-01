@@ -127,10 +127,10 @@ before-each
     "a key" live_key!
     http_server_new let s:HttpServer in
         s "127.0.0.1" 0 &site http_listen_new let l:HttpListener in
-            l http_listener_open 0 >= assert-true
+            l http_listener_open 0 assert=
             l http_listener_port the_port!
         end
-        fork let pid in
+        fork 0 assert= let pid in
             pid 0 == if 1 SIGKILL 0 0 0 syscall.prctl drop s http_run exit end
             pid the_server_pid!
         end

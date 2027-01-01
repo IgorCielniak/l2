@@ -645,7 +645,13 @@ word __ls_frame_names
                                     b 1 +
                                     let m in
                                         while m j < do
-                                            out_ 0 m _ll_tok_text __ls_frame_add out_!
+                                            0 m _ll_tok_text _ll_names_local? if
+                                                out_ 0 m _ll_tok_text __ls_frame_add out_!
+                                                # (a struct's field: its kind is the field's)
+                                                0 m ll_taken_type let t:str in
+                                                    t.len if out_ as List(str) __ls_pop out_ t strlist_push out_! end
+                                                end
+                                            end
                                             1 m+!
                                         end
                                     end
@@ -1000,8 +1006,7 @@ end
 [*, list:ptr, dir:ptr | dir_len:int] -> [* | list:ptr]
 word __ls_walk
     let sl da dn in
-        da dn listdir
-        dup 0 < if drop sl ret end
+        da dn listdir ignore
         let dl in
             0
             while dup dl dl_len < sl strlist_len 2000 < and do
@@ -1066,7 +1071,7 @@ word __ls_texts
                     files over strlist_get lsp_path_to_uri
                     let ua un in
                         ua un lsp_doc nip nip not if
-                            files over strlist_get file_read if
+                            files over strlist_get file_read 0 == if
                                 let ta tn in
                                     uris ua un strlist_push uris!
                                     texts_ ta tn strlist_push texts_!
@@ -1187,6 +1192,25 @@ word __ls_local_places
     end
 end
 
+# For each of these places, whether it is a struct's field too (see ll_field_local?);
+# 0 when there are none.
+[* | params:ptr] -> [* | flags:ptr|0]
+word __ls_field_places
+    let p in
+        p lsp_param_uri p lsp_param_pos __ls_tok_at let i in
+            i 0 < if 0 ret end
+            0 0 _ll_ftoks i 0 ll_tok ll_local_places let places in
+                places 0 == if 0 ret end
+                16 da_new let flags in
+                    places da_len 2 / for k in flags 0 places k 2 * da_get ll_field_local? da_push flags! end
+                    places da_free
+                    flags
+                end
+            end
+        end
+    end
+end
+
 # The name of the word at the request's position (without a &).
 [* | params:ptr] -> [*, addr:ptr|0, len:int | ok:bool]
 word __ls_name_at
@@ -1252,11 +1276,12 @@ word ls_rename
             end
             p "newName" json_get json_str oa on part _ls_new_name
             end
+            # (the places that are a field's name too: `x: NEW`)
+            local if p __ls_field_places else 0 end
             local dup not if drop na nn __ls_occurrences end json_new_object
-            let ra rn locs changes in
-                0
-                while dup locs json_len < do
-                    locs over json_at
+            let ra rn fields locs changes in
+                locs json_len for at in
+                    locs at json_at
                     let loc in
                         loc "uri" json_get json_str
                         let ua un in
@@ -1265,14 +1290,19 @@ word ls_rename
                             end
                             changes ua un json_get
                             json_new_object "range" loc "range" json_get __ls_range_copy json_set
-                            "newText" ra rn json_new_str json_set
+                            "newText"
+                            fields and-if fields at da_get end if
+                                na part ": " str_cat let b:str in
+                                    b ra rn str_cat let t:str in t json_new_str t str_free end
+                                    b str_free
+                                end
+                            else ra rn json_new_str end
+                            json_set
                             json_push drop
                         end
                     end
-                    1 +
                 end
-                drop
-                locs json_free
+                locs json_free fields if fields da_free end
                 json_new_object "changes" changes json_set
             end
         end
@@ -1583,7 +1613,7 @@ const __LS_LIMIT_MS 120000  # a compiler running longer is ended
 
 # The compiler started on the open document (its text in a copy beside its
 # file, so its imports resolve as the file's), told to write the program's
-# model (--emit-model) too; 0 or below when it cannot.
+# model (--emit-model) too; 0 when it cannot.
 [*, uri:ptr | uri_len:int] -> [* | pid:any]
 word __ls_job_start
     2dup lsp_doc not if 2drop 2drop 0 ret end
@@ -1596,18 +1626,18 @@ word __ls_job_start
         2dup ls_job_copy_n! ls_job_copy! ".json" str_cat ls_job_model_n! ls_job_model!
         ua un str_copy ls_job_uri_n! ls_job_uri!
         256 strbuf_new ls_job_out! -1 ls_job_fd! 0 ls_job_pid!
-        ls_job_copy @ ls_job_copy_n @ ta tn file_write 0 < if pa pn str_free __ls_job_end 0 ret end
+        ls_job_copy @ ls_job_copy_n @ ta tn file_write if pa pn str_free __ls_job_end 0 ret end
         ls_compiler @ ls_compiler_n @ cmd_new ls_job_copy @ ls_job_copy_n @ cmd_arg "--check" cmd_arg
         "--diagnostics-format" cmd_arg "json" cmd_arg
         "--emit-model" cmd_arg ls_job_model @ ls_job_model_n @ cmd_arg pa pn path_dir cmd_cwd cmd_tied
         ls_lints @ if ls_lints @ strlist_len for i in "-W" cmd_arg ls_lints @ i strlist_get cmd_arg end end
         pa pn str_free
         open_pipe
-        let cmd r w in
-            r 0 < if cmd cmd_free r ret end
+        let cmd r w err in
+            err if cmd cmd_free 0 ret end
             cmd -1 w w cmd_spawn_fds
             w close ignore cmd cmd_free
-            dup 0 < if r close ignore ret end
+            if drop r close ignore 0 ret end
             r ls_job_fd! dup ls_job_pid!
         end
     end
@@ -1619,11 +1649,11 @@ word __ls_job_end
     ls_job_uri @ 0 == if ret end
     ls_job_pid @ 0 > if
         ls_job_pid @ SIGKILL kill ignore
-        ls_job_pid @ 0 waitpid ignore ignore
+        ls_job_pid @ 0 waitpid ignore 2drop
         0 0 0 lsp_on_wait
     end
     ls_job_fd @ 0 >= if ls_job_fd @ close ignore end
-    ls_job_copy @ ls_job_copy_n @ unlink drop ls_job_model @ ls_job_model_n @ unlink drop
+    ls_job_copy @ ls_job_copy_n @ unlink ignore ls_job_model @ ls_job_model_n @ unlink ignore
     ls_job_copy @ ls_job_copy_n @ str_free ls_job_model @ ls_job_model_n @ str_free
     ls_job_uri @ ls_job_uri_n @ str_free ls_job_out @ strbuf_free
     0 ls_job_pid! 0 ls_job_uri! 0 ls_job_out! -1 ls_job_fd!
@@ -1647,7 +1677,7 @@ end
 word __ls_job_result
     ls_job_uri @ ls_job_uri_n @ __ls_path
     let ran pa pn in
-        ls_job_model @ ls_job_model_n @ file_read if
+        ls_job_model @ ls_job_model_n @ file_read 0 == if
             2dup ls_job_copy @ ls_job_copy_n @ pa pn replace 2swap str_free
         else
             2drop "" str_copy
@@ -1695,7 +1725,7 @@ end
 word __ls_word_named
     let a n in
         a n "word '" index_of
-        ?ret
+        dup 0 < if ret end
         6 + a over + n rot - 2dup 39 index_of_byte
         dup 0 < if drop 2drop -1 ret end
         nip ll_find
@@ -2470,9 +2500,11 @@ word __ls_mark_locals
                     elif a n "let" streq if
                         blk locs strlist_len da_push blk!
                         1 i+!
-                        while 0 i __ls_word_at? and-if 0 i "in" _ll_tok_is? not end do
-                            locs 0 i _ll_tok_text 58 _ll_cut strlist_push locs!
-                            flags i 8 * + 1 !
+                        while i nt < and-if 0 i _ll_tok_kind is? [LK_WORD | LK_PUNCT] end and-if 0 i "in" _ll_tok_is? not end do
+                            0 i _ll_tok_text _ll_names_local? if
+                                locs 0 i _ll_tok_text 58 _ll_cut strlist_push locs!
+                                flags i 8 * + 1 !
+                            end
                             1 i+!
                         end
                         1 i+!
@@ -2774,7 +2806,7 @@ word __ls_settle
         ls_job_uri @ 0 == if __ls_next not if ret end end
         1
         begin
-            ls_job_fd @ 1 __LS_LIMIT_MS wait_fd 0 <= if drop 0 break end
+            ls_job_fd @ 1 __LS_LIMIT_MS wait_fd ignore 0 <= if drop 0 break end
             __ls_job_read not if break end
         again
         __ls_job_done
@@ -2869,11 +2901,11 @@ end
 [*, path:ptr, path_len:int, name:ptr | name_len:int] -> [* | status:int]
 word ll_print_stack
     let pa pn na nn in
-        pa pn realpath 0 != if
+        pa pn realpath if
             2drop "l2 stack: no file " pa pn str_cat puts 1 ret
         end
         let ra rn in
-            ra rn file_read not if 2drop "l2 stack: cannot read " pa pn str_cat puts 1 ret end
+            ra rn file_read if 2drop "l2 stack: cannot read " pa pn str_cat puts 1 ret end
             ra rn 2swap ll_analyse
         end
         na nn ll_find
@@ -2964,7 +2996,7 @@ word l2lsp_run
                         args i 1 + strlist_get str_copy ls_compiler_n! ls_compiler! 2 i+! continue
                     end
                     a n "--root" streq if
-                        args i 1 + strlist_get realpath 0 != if
+                        args i 1 + strlist_get realpath if
                             2drop "l2lsp: no directory " args i 1 + strlist_get str_cat eputs 2 ret
                         end
                         ll_root_n! ll_root! 2 i+! continue

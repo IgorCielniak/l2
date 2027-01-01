@@ -7,8 +7,8 @@ other programs.
 
 The whole program is
 [examples/tutorials/changed.sl](../../examples/tutorials/changed.sl). It uses strings
-([strings.md](strings.md)), a map ([containers.md](containers.md)) and negative results
-([errors.md](errors.md)).
+([strings.md](strings.md)), a map ([containers.md](containers.md)) and the errors that
+words leave ([errors.md](errors.md)).
 
 ## Reading and writing whole files
 
@@ -21,15 +21,18 @@ import errno.sl
 import strbuf.sl
 
 word main
-  "/tmp/files-" temp_file close ignore let path:str in
-    path "one\ntwo\n" file_write puti cr       # the bytes written, or a negative errno
+  "/tmp/files-" temp_file if "cannot make a file" die end close ignore
+  let path:str in
+    path "one\ntwo\n" file_write if "cannot write" die end
     path "three\n" file_append ignore
-    path file_read if
-      let text:str in text write_buf text str_free end
-    else
-      nip strerror eputs                      # 0 and the negative errno
+    path file_read let text:str err in
+      err if
+        err strerror eputs
+      else
+        text write_buf text str_free
+      end
     end
-    path file_size puti " bytes" puts
+    path file_size ignore puti " bytes" puts
     path unlink ignore
     path exists? puti cr
     path str_free
@@ -39,7 +42,6 @@ end
 ```
 
 ```output
-8
 one
 two
 three
@@ -47,18 +49,22 @@ three
 0
 ```
 
+Each of these words leaves an error on top: 0 when it worked. Here a program that cannot
+write its file ends with `die`, and what may go wrong at the end without harm is dropped
+with `ignore`.
+
 `temp_file` makes a new, empty file: the text you give it and a few random characters are its name. It
-leaves the path, a new string, and the open file, which is closed here at once.
+leaves the path, a new string, the open file, which is closed here at once, and the error.
 
 | Word | Effect |
 |---|---|
-| `file_read` | `[*, path:ptr \| path_len:int] -> [*, addr:ptr\|0, len:int \| ok:bool]`: a new string; when `ok` is 0, `len` is a negative errno |
-| `file_write`, `file_append` | `[*, path:ptr, path_len:int, data:ptr \| data_len:int] -> [* \| res:int]`: the number of bytes written, or a negative errno |
-| `file_write_atomic` | the same inputs; 0 or a negative errno. The file has its old or its new contents at any moment, never a part |
-| `copy_file`, `rename` | `[*, from:ptr, from_len:int, to:ptr \| to_len:int] -> [* \| res:int]` |
+| `file_read` | `[*, path:ptr \| path_len:int] -> [*, own addr:ptr, len:int \| err:Err]`: a new string |
+| `file_write`, `file_append` | `[*, path:ptr, path_len:int, data:ptr \| data_len:int] -> [* \| err:Err]`: all of the data, or an error |
+| `file_write_atomic` | the same. The file has its old or its new contents at any moment, never a part |
+| `copy_file`, `rename` | `[*, from:ptr, from_len:int, to:ptr \| to_len:int] -> [* \| err:Err]` |
 | `exists?`, `is_file?`, `is_dir?` | `[*, path:ptr \| path_len:int] -> [* \| bool]` |
-| `file_size`, `file_mtime` | `[*, path:ptr \| path_len:int] -> [* \| n:int]` |
-| `unlink`, `mkdir_p`, `rmdir`, `rm_tree` | `[*, path:ptr \| path_len:int] -> [* \| res:int]` |
+| `file_size`, `file_mtime` | `[*, path:ptr \| path_len:int] -> [*, n:int \| err:Err]` |
+| `unlink`, `mkdir_p`, `rmdir`, `rm_tree` | `[*, path:ptr \| path_len:int] -> [* \| err:Err]` |
 
 `changed` writes its snapshot with `file_write_atomic`. If the program is stopped in the
 middle, the old snapshot is still whole.
@@ -85,7 +91,7 @@ end
 import test.sl
 
 test "a file that is there"
-  "/tmp/learn-" temp_file close ignore let path:str in
+  "/tmp/learn-" temp_file 0 assert= close ignore let path:str in
     path "blue\n" file_write ignore
     path settings let s:str in s "blue\n" assert-str= s str_free end
     path unlink ignore path str_free
@@ -100,10 +106,10 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `file_read` leaves an address, a length and a flag. With the flag 1 the first two are the
-   string you want, and nothing is left to do.
-2. With the flag 0 two cells are left that are of no use. Drop them, and copy "none" with
-   `str_copy`.
+1. `file_read` leaves an address, a length and an error. When the error is 0 the first two are
+   the string you want, and nothing is left to do.
+2. `if` right after it is the part for an error. Two cells are left then that are of no use.
+   Drop them, and copy "none" with `str_copy`.
 
 </details>
 
@@ -117,7 +123,7 @@ import str.sl
 
 [* | path:str] -> [* | text:str]
 word settings
-  file_read not if 2drop "none" str_copy end
+  file_read if 2drop "none" str_copy end
 end
 ```
 
@@ -139,8 +145,8 @@ import fs.sl
 import bufio.sl
 import errno.sl
 
-# The number of lines, or a negative errno.
-[*, path:ptr | path_len:int] -> [* | n:int]
+# The number of lines.
+[*, path:ptr | path_len:int] -> [*, n:int | err:Err]
 word count-lines
   O_RDONLY 0 open_file ?ret
   dup 4096 br_new
@@ -151,14 +157,23 @@ word count-lines
     2drop
     n
   end
+  0
+end
+
+[* | path:str] -> [*]
+word show-lines
+  count-lines let n err in
+    err if err strerror puts else n puti " lines" puts end
+  end
 end
 
 word main
-  "/tmp/files-" temp_file close ignore let path:str in
+  "/tmp/files-" temp_file if "cannot make a file" die end close ignore
+  let path:str in
     path "one\ntwo\nthree" file_write ignore
-    path count-lines puti cr
+    path show-lines
     path unlink ignore
-    path count-lines ENOENT neg == puti cr
+    path show-lines
     path str_free
   end
   0
@@ -166,11 +181,11 @@ end
 ```
 
 ```output
-3
-1
+3 lines
+No such file or directory
 ```
 
-`open_file` is `[*, path:ptr, path_len:int, flags:int | mode:int] -> [* | fd:Fd]`. To write, the flags are
+`open_file` is `[*, path:ptr, path_len:int, flags:int | mode:int] -> [*, fd:Fd | err:Err]`. To write, the flags are
 `O_WRONLY O_CREAT bor O_TRUNC bor` and the mode is the new file's permissions, such as
 `0o644`. Descriptor 0 is standard input: `0 4096 br_new` reads it.
 
@@ -187,7 +202,7 @@ import fs.sl
 import bufio.sl
 import errno.sl
 
-[* | path:str] -> [* | n:int]
+[* | path:str] -> [*, n:int | err:Err]
 word longest
   O_RDONLY 0 open_file ?ret
   dup 4096 br_new 0
@@ -196,6 +211,7 @@ word longest
     # your code goes here
     best
   end
+  0
 end
 ```
 
@@ -203,16 +219,16 @@ end
 import test.sl
 
 test "of one, three and fifteen"
-  "/tmp/learn-" temp_file close ignore let path:str in
+  "/tmp/learn-" temp_file 0 assert= close ignore let path:str in
     path "one\nthree\nfifteen\nsix\n" file_write ignore
-    path longest 7 assert=
+    path longest 0 assert= 7 assert=
     path unlink ignore path str_free
   end
 end
 
 test "of an empty file"
-  "/tmp/learn-" temp_file close ignore let path:str in
-    path longest 0 assert=
+  "/tmp/learn-" temp_file 0 assert= close ignore let path:str in
+    path longest 0 assert= 0 assert=
     path unlink ignore path str_free
   end
 end
@@ -236,7 +252,7 @@ import fs.sl
 import bufio.sl
 import errno.sl
 
-[* | path:str] -> [* | n:int]
+[* | path:str] -> [*, n:int | err:Err]
 word longest
   O_RDONLY 0 open_file ?ret
   dup 4096 br_new 0
@@ -245,6 +261,7 @@ word longest
     while reader br_line do nip best max best! end 2drop
     best
   end
+  0
 end
 ```
 
@@ -493,8 +510,8 @@ Worth keeping: the parts of a path are views. `path_join` makes a new string, an
 
 ## Walking a tree
 
-`listdir` (`[*, path:ptr | path_len:int] -> [* | dl:ptr]`) lists one directory. `walk`
-(`[*, path:ptr, path_len:int | fn:any] -> [* | res:any]`) goes through everything below it. It calls a
+`listdir` (`[*, path:ptr | path_len:int] -> [*, dl:ptr | err:Err]`) lists one directory. `walk`
+(`[*, path:ptr, path_len:int | fn:any] -> [* | err:Err]`) goes through everything below it. It calls a
 quotation with each path and its type, `DT_REG` for a plain file and `DT_DIR` for a
 directory:
 
@@ -509,13 +526,13 @@ word show
 end
 
 word main
-  "l2-files" mkdtemp 0 < if "cannot make a directory" die end
+  "l2-files" mkdtemp if "cannot make a directory" die end
   let dir:str in
     dir chdir ignore
     "site/img" mkdir_p ignore
     "site/index.html" "hello" file_write ignore
     "site/img/logo.svg" "<svg/>" file_write ignore
-    "site" q( show ) walk puti cr
+    "site" q( show ) walk if "cannot read all of it" eputs end
     "/" chdir ignore
     dir rm_tree ignore
     dir str_free
@@ -528,7 +545,6 @@ end
 site/img/
 site/img/logo.svg
 site/index.html
-0
 ```
 
 The names come in order. The path is only valid during the call. `mkdtemp` makes a new
@@ -543,8 +559,12 @@ its SHA-256 sum (`hash.sl`) and compares it with the one in the map `old`:
 [*, path:ptr | path_len:int] -> [*]
 word check-file
   let path:str in
-    path file_read not if nip path rot fatal end
-    2dup digest sha256_hex 2drop str_free
+    path file_read
+    let text:str err in
+      err if path err fatal end
+      text digest sha256_hex 2drop
+      text str_free
+    end
     old @ path smap_find
     let hash known in
       known if
@@ -586,7 +606,7 @@ end
 import test.sl
 
 test "two files and a directory"
-  "l2-learn" mkdtemp ignore let dir:str in
+  "l2-learn" mkdtemp 0 assert= let dir:str in
     dir "sub" path_join let sub:str in
       sub mkdir_p ignore
       sub "a" path_join let p:str in p "x" file_write ignore p str_free end
@@ -599,7 +619,7 @@ test "two files and a directory"
 end
 
 test "an empty directory"
-  "l2-learn" mkdtemp ignore let dir:str in
+  "l2-learn" mkdtemp 0 assert= let dir:str in
     dir count-files 0 assert=
     dir rm_tree ignore dir str_free
   end
@@ -941,7 +961,8 @@ new      site/new.txt
 ### Solutions
 
 1. The total is a global, because `walk` calls the quotation with only the path and the type
-on top. (It could also stay on the stack, below them.)
+on top. (It could also stay on the stack, below them.) A file that is gone before it was measured
+counts as 0: `ignore` drops the error, and the size under it is 0.
 
 <!-- file: du.sl -->
 
@@ -954,12 +975,12 @@ global total
 
 [*, path:ptr, path_len:int | type:any] -> [*]
 word add-size
-  DT_REG == if file_size total+! else 2drop end
+  DT_REG == if file_size ignore total+! else 2drop end
 end
 
 word main
   argc 2 < if "usage: du DIR" eputs 2 ret end
-  1 arg q( add-size ) walk 0 < if "cannot read the directory" eputs 1 ret end
+  1 arg q( add-size ) walk if "cannot read the directory" eputs 1 ret end
   total @ puti cr
   0
 end

@@ -80,14 +80,14 @@ word serve
         ctx "localhost" tls_ctx_self_signed assert-true
         client ctx tls_ctx_trust_ctx assert-true  client trusted!
         s "127.0.0.1" 0 &answer http_listen_new let l:HttpListener in
-            l http_listener_open 0 >= assert-true  l http_listener_port the_port!
+            l http_listener_open 0 assert=  l http_listener_port the_port!
         end
         s "127.0.0.1" 0 ctx &answer https_listen_ctx let l:HttpListener in
-            l http_listener_open 0 >= assert-true  l http_listener_port secure_port!
+            l http_listener_open 0 assert=  l http_listener_port secure_port!
         end
         1200 s.head_ms!  600 s.idle_ms!  600 s.move_ms!  1000 s.answer_ms!  2000 s.stop_ms!
         600000 s.body_most!
-        fork let pid in
+        fork if "no fork" die end let pid in
             pid 0 == if
                 1 SIGKILL 0 0 0 syscall.prctl drop
                 "/dev/null\0" drop 1 0 syscall.open 2 syscall.dup2 drop
@@ -127,7 +127,7 @@ const FIRST "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
 word client_new
     Client.size halloc as Client let c:Client in
         c Client.size memzero
-        INADDR_LOOPBACK the_port @ tcp_connect dup 0 < if "cannot connect" die end as Fd c.fd!
+        INADDR_LOOPBACK the_port @ tcp_connect if "cannot connect" die end c.fd!
         256 strbuf_new c.out!  1024 strbuf_new c.in!  256 strbuf_new c.told!
         4096 hpack_new c.packed!  4096 hpack_new c.coming!  4096 arena_new_heap c.memory!
         c.out@ FIRST strbuf_append drop
@@ -496,7 +496,7 @@ test "the server ends: what was asked is answered, and what comes in the next se
 end
 
 test "HTTP/1.1 goes on as before"
-    INADDR_LOOPBACK the_port @ tcp_connect as Fd 1024 strbuf_new let fd:Fd sb in
+    INADDR_LOOPBACK the_port @ tcp_connect 0 assert= 1024 strbuf_new let fd:Fd sb in
         defer fd sock_close sb strbuf_free end
         fd "GET / HTTP/1.1\r\nHost: a\r\n\r\nPRI * HTTP/2.0\r\n\r\n" sock_send_all ignore
         while fd 1000 sock_readable? do
@@ -512,17 +512,17 @@ end
 # What the client offers, and what the first bytes of the answer are: a frame of
 # SETTINGS, or text.
 test-each "over TLS the client is told" ( "\x02h2\x08http/1.1" 1 ) ( "\x08http/1.1" 0 ) ( "\x02h2" 1 ) ( "" 0 )
-    INADDR_LOOPBACK secure_port @ tcp_connect as Fd let protocols:str two fd:Fd in
+    INADDR_LOOPBACK secure_port @ tcp_connect 0 assert= let protocols:str two fd:Fd in
         defer fd sock_close end
         fd 3000 sock_set_timeout ignore
         trusted @ as ptr fd "localhost" tls_new_client let ssl in
             defer ssl tls_free end
             protocols.len if ssl protocols SSL_set_alpn_protos 0 assert= end
-            ssl tls_handshake 1 assert=
-            ssl two if FIRST else "GET / HTTP/1.1\r\nHost: a\r\n\r\n" end tls_write_all 0 > assert-true
+            ssl tls_handshake 0 assert=
+            ssl two if FIRST else "GET / HTTP/1.1\r\nHost: a\r\n\r\n" end tls_write_all 0 assert=
             64 alloc let buf in
                 defer buf 64 free end
-                ssl buf 64 tls_read 9 >= assert-true
+                ssl buf 64 tls_read 0 assert= 9 >= assert-true
                 two if buf be32@ 0x1804 assert= else buf 9 "HTTP/1.1 " assert-str= end
             end
         end

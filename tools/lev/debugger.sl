@@ -321,7 +321,7 @@ word dsrc-of
     let b in
         g_dbg_srcs @ da_len for i in g_dbg_srcs @ i da_get dup Dsrc.buf@ b == if ret end drop end
         b dup buf-abs
-        let pa pn in pa pn file_read not if 2drop "" str_copy end pa pn str_free end
+        let pa pn in pa pn file_read if 2drop "" str_copy end pa pn str_free end
         dsrc-new
         let s:Dsrc in
             b Buf.tb@ tb_modified? not if b buf-chgs s.seq! end
@@ -476,7 +476,7 @@ word dbg-run-cmd
     g_dbg_state @ DS_STOP != if 2drop "the program is not stopped" say-err ret end
     DK_RUN 0 dbg-send
     DS_RUN g_dbg_state!
-    g_headless @ not if dbg-slow-end g_loop @ 200 0 q( drop 0 g_dbg_slow! dbg-running draw g_scr @ tui_render ) ev_timer g_dbg_slow! end
+    g_headless @ not if dbg-slow-end g_loop @ 200 0 q( drop 0 g_dbg_slow! dbg-running draw g_scr @ tui_render ) ev_timer ignore g_dbg_slow! end
 end
 
 # The place in the past the program is looked at (l2db's recording; 0: what is
@@ -594,7 +594,7 @@ end
 # in time, -1 at its end.
 [* | wait_ms:int] -> [* | n:int]
 word dbg-read
-    g_dbg_out @ POLLIN rot wait_fd 0 <= if 0 ret end
+    g_dbg_out @ POLLIN rot wait_fd ignore 0 <= if 0 ret end
     g_dbg_buf @ 65536 strbuf_reserve g_dbg_buf!
     g_dbg_out @ g_dbg_buf @ strbuf_data g_dbg_buf @ strbuf_len + 65536 syscall.read
     let n in
@@ -1404,8 +1404,8 @@ end
 [*] -> [*, cmd_in:any, ans_out:any, cmd_out:any | ans_in:any]
 word dbg-pipes
     open_pipe open_pipe
-    let r1 w1 r2 w2 in
-        r1 0 < r2 0 < or if "debug: no pipe" say-err -1 -1 -1 -1 ret end
+    let r1 w1 why1 r2 w2 why2 in
+        why1 why2 or if "debug: no pipe" say-err -1 -1 -1 -1 ret end
         r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
         # (l2db writes to a pipe whose reader may be gone, and lev to one)
         g_lsp_pipe @ not if SIGPIPE lsp-sigpipe.cb signal_handle ignore 1 g_lsp_pipe! end
@@ -1417,7 +1417,7 @@ end
 [*, cmd_out:any | ans_in:any] -> [*]
 word dbg-listen
     g_dbg_out! g_dbg_in! DS_BUILD g_dbg_state!
-    g_headless @ not if g_loop @ g_dbg_out @ EPOLLIN &dbg-ready quot ev_on_fd g_dbg_w! end
+    g_headless @ not if g_loop @ g_dbg_out @ EPOLLIN &dbg-ready quot ev_on_fd ignore g_dbg_w! end
 end
 
 # The program that runs debugged: stopped where it is, and left running
@@ -1439,13 +1439,13 @@ word dbg-attach
             let la ln ca cn in
                 la ln cmd_new "db" cmd_arg "--control" cmd_arg ca cn cmd_arg "--attach" cmd_arg "" cmd_stdin cmd_group
                 # (what a build of l2db says is not for the screen)
-                O_WRONLY "/dev/null" rot 0 open_file
+                O_WRONLY "/dev/null" rot 0 open_file if drop -1 as Fd end
                 let cmd null in
                     cmd -1 null null cmd_spawn_fds cmd cmd_free null close ignore
-                    let kid in
+                    let kid err in
                         la ln str_free ca cn str_free r1 close ignore w2 close ignore
-                        kid 0 <= if w1 close ignore r2 close ignore "debug: l2 does not start" say-err ret end
-                        g_headless @ not if g_loop @ kid q( drop ) ev_child drop end
+                        err if w1 close ignore r2 close ignore "debug: l2 does not start" say-err ret end
+                        g_headless @ not if g_loop @ kid q( drop ) ev_child ignore drop end
                     end
                 end
             end

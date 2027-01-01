@@ -676,9 +676,9 @@ word __build_abs
     end
 end
 
-# An anonymous file for a child's output, or a negative errno.
+# An anonymous file for a child's output, -1 when there is none.
 [*] -> [* | fd:Fd]
-word __build_memfd "l2-build" drop 1 syscall.memfd_create end
+word __build_memfd "l2-build" drop 1 syscall.memfd_create -1 max as Fd end
 
 # The path the compiler opens the script's descriptor by (a new string).
 [* | fd:Fd] -> [*, addr:ptr | len:int]
@@ -697,7 +697,7 @@ word __build_mem_file
     let c a n fd in
         fd 0 >= if
             c c Compilation.mems@ fd da_push Compilation.mems!
-            fd a n write_all n == if fd __build_fd_path 1 ret end
+            fd a n write_all 0 == if fd __build_fd_path 1 ret end
         end
         c "cannot make a file in memory" __build_fail drop
         "" str_copy 0
@@ -924,7 +924,7 @@ end
 # stdin, stdout, stderr).  It ends when the script does; with an in_fd of
 # its own it is a process group too (the terminal's Ctrl-C does not reach
 # it, and it could not read the terminal).
-[*, c:ptr, told:bool, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [* | pid:Pid]
+[*, c:ptr, told:bool, in_fd:Fd, out_fd:Fd | err_fd:Fd] -> [*, pid:Pid | err:Err]
 word __build_run_command
     let c told i o e in
         c told __build_argv
@@ -943,7 +943,7 @@ end
 
 # Starts the compiler on the compilation (in_fd: see __build_run_command): 1, its pid in the record; else
 # 0, the compilation finished with a status of 2 (nothing to compile, a
-# file that could not be written) or the negative errno of the start.
+# file that could not be written) or the error's negative number of the start.
 [*, c:ptr | in_fd:Fd] -> [* | started:bool]
 word __build_start
     swap __build_reset swap
@@ -960,8 +960,8 @@ word __build_start
         c __build_memfd Compilation.errfd!
         c monotonic_ns Compilation.started!
         c 1 i c Compilation.outfd@ c Compilation.errfd@ __build_run_command
-        let pid in
-            pid 0 < if c pid __build_finish 0 ret end
+        let pid err in
+            err if c err as int __build_finish 0 ret end
             c pid Compilation.pid!
             1
         end
@@ -990,7 +990,7 @@ word compilation-exec
     let c in
         c __build_ready not if c compilation-log ewrite_buf c compilation-status ret end
         c monotonic_ns Compilation.started!
-        c 0 -1 -1 -1 __build_run_command dup 0 >= if wait_code end
+        c 0 -1 -1 -1 __build_run_command dup if as int nip else drop wait_code end
         c swap __build_finish
         c compilation-status
     end
@@ -1131,8 +1131,8 @@ end
 word __build_file_number
     let p pn k kn in
         p pn file_read
-        let a n ok in
-            ok not if -1 ret end
+        let a n err in
+            err if -1 ret end
             a n k kn __build_number_after
             a n str_free
         end
@@ -1236,7 +1236,7 @@ end
 [*, list:ptr, from:int | to:int] -> [* | n:int]
 word __build_reap
     let list from to in
-        -1 0 waitpid
+        -1 as Pid 0 waitpid ignore
         let pid status in
             pid 0 > if
                 # (after a signal: what a compiler started and left, as a
@@ -1269,7 +1269,7 @@ end
 # run: too).
 [*, list:ptr | jobs:int] -> [* | failed:int]
 word compilation-run-all
-    0 0 0 -1 0 "/dev/null" O_RDONLY O_CLOEXEC bor 0 open_file 128 halloc
+    0 0 0 -1 0 "/dev/null" O_RDONLY O_CLOEXEC bor 0 open_file if drop -1 as Fd end 128 halloc
     let list jobs next printed running room used null old in
         jobs 1 < if build-cpus jobs! build-memory room! end
         0 __build_signal! 0 __build_all_n! list __build_all!
@@ -1335,7 +1335,7 @@ word build-list-free strs_free end
 # is missing.
 [*, addr:ptr | len:int] -> [* | ns:int]
 word build-mtime
-    file_mtime_ns dup 0 < if drop -1 end
+    file_mtime_ns if drop -1 end
 end
 
 # The newest modification time of the files of the list (build-mtime's
@@ -1401,9 +1401,9 @@ end
 word __build_tree
     let sl d dn in
         sl d dn str_copy strlist_push sl!
-        dn if d dn else "." end listdir
+        dn if d dn else "." end listdir ignore
         let dl in
-            dl 0 >= if
+            dl if
                 dl dl_len for i in
                     dl i dl_name
                     let na nn in
@@ -1438,9 +1438,9 @@ word __build_glob_step
                     p pn "**" streq if
                         out d dn __build_tree out!
                     elif p pn __build_wild? if
-                        dn if d dn else "." end listdir
+                        dn if d dn else "." end listdir ignore
                         let dl in
-                            dl 0 >= if
+                            dl if
                                 dl dl_len for k in
                                     dl k dl_name
                                     let na nn in
@@ -1504,21 +1504,19 @@ end
 
 # Copies the file (copy_file: its contents and permission bits), making
 # the target's directory when it is missing; into a directory, under the
-# file's own name.  0, or a negative errno.
-[*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | res:int]
+# file's own name.
+[*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | err:Err]
 word build-copy
     let f fn t tn in
         t tn is_dir? if t tn f fn path_base path_join else t tn str_copy end
         let da dn in
             da dn path_dir mkdir_p
-            dup 0 < if da dn str_free ret end
-            drop
+            dup if da dn str_free ret end drop
             f fn da dn copy_file
             da dn str_free
         end
     end
 end
-must-use
 
 # ---------------------------------------------------------------------------
 #  Targets
@@ -1529,7 +1527,7 @@ must-use
 #       "src/lib.sl" target-input "build/libx.a" target-output
 #   "app" q( build-app ) target-add "lib" target-dep
 #       "src/*.sl" build-glob target-inputs "build/app" target-output
-#   "clean" q( "build" rm_tree ) target-add
+#   "clean" q( "build" rm_tree as int ) target-add
 #   dup targets-main exit                 # the targets the command line names
 #
 # A target has a name, a quotation [*] -> [* | code:any] that makes it (0 for
@@ -1693,7 +1691,7 @@ word __build_touch
     let sl in
         sl strlist_len for i in
             sl i strlist_get 0 _fs_cpath
-            let path in path 0 > if -100 path 0 0 syscall.utimensat drop end end
+            let path err in err 0 == if -100 path 0 0 syscall.utimensat drop end end
         end
     end
 end

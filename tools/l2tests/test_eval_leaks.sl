@@ -347,7 +347,7 @@ test "failing imports of modules that rename the library's words or change the r
     # (the few KB are tables that grow; each of these evals takes up to 47 MB)
     grow-host cmd_new "import stdlib.sl" cmd_arg "10" cmd_arg "10" cmd_arg "1500" cmd_arg
     "import async_uring.sl nosuch" cmd_arg "import async_test.sl nosuch" cmd_arg "import sqlite/tables.sl nosuch" cmd_arg
-    "import typeinfo.sl nosuch" cmd_arg "import web/login.sl nosuch" cmd_arg 290000 cmd_timeout run
+    "import lang/typeinfo.sl nosuch" cmd_arg "import web/login.sl nosuch" cmd_arg 290000 cmd_timeout run
     code 0 assert=
     out "done\n" assert-str=
 end
@@ -408,7 +408,7 @@ import fs.sl
 import str.sl
 [*] -> [* | n:int]
 word pages
-    \"/proc/self/statm\" file_read drop
+    \"/proc/self/statm\" file_read ignore
     split_ws let l:List(str) in l 1 strlist_get parse_int drop l 2 strlist_get parse_int drop - end
 end
 [*, text:any | n:int] -> [*]

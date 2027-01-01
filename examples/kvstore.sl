@@ -105,7 +105,7 @@ end
 [* | s:Store] -> [*]
 word store_clear
     let s:Store in
-        s.map@ q( value_free 2drop ) smap_each
+        s.map@ as Map(str Value) foreach value_free 2drop end
         s.map@ smap_clear drop
     end
 end
@@ -121,7 +121,7 @@ end
 
 # The keys in the order of the alphabet (a strlist of views; free the list).
 [* | s:Store] -> [* | keys:ptr]
-word store_keys strlist_new swap Store.map@ q( drop strlist_push ) smap_each strlist_sort end
+word store_keys strlist_new swap Store.map@ as Map(str Value) foreach drop strlist_push end strlist_sort end
 
 # A line for each entry.
 [* | s:Store] -> [*]
@@ -175,35 +175,32 @@ word store_read
     end
 end
 
-# Writes the file and empties the journal: 0, or a negative errno.
-[* | s:Store] -> [* | res:int]
+# Writes the file and empties the journal.
+[* | s:Store] -> [* | err:Err]
 word store_save
     let s:Store in
         s store_text
         let text:str in
-            s.path@ text file_write_atomic
-            text str_free
+            defer text str_free end
+            s.path@ text file_write_atomic ?ret
         end
-        dup 0 < if ret end
         s.log@ unlink ignore                     # (there may be none)
+        0
     end
 end
 
-# The store as the file has it; 0, and nothing is changed, when it cannot be
-# read.
-[* | s:Store] -> [* | ok:bool]
+# The store as the file has it; nothing is changed when it cannot be read.
+[* | s:Store] -> [* | err:Err]
 word store_load
     let s:Store in
-        s.path@ file_read
-        let text:str ok in
-            ok if
-                s store_clear
-                s text store_read
-                s.log@ unlink ignore             # (what it had changed is gone)
-            end
+        s.path@ file_read ?ret
+        let text:str in
+            s store_clear
+            s text store_read
+            s.log@ unlink ignore                 # (what it had changed is gone)
             text str_free
-            ok
         end
+        0
     end
 end
 
@@ -241,7 +238,7 @@ word change
         s line apply dup if
             line "\n" str_cat
             let entry:str in
-                s.log@ entry file_append 0 < if "cannot write the journal" eputs end
+                s.log@ entry file_append if "cannot write the journal" eputs end
                 entry str_free
             end
         end
@@ -268,15 +265,16 @@ end
 word store_open
     store_new
     let s:Store in
-        s.path@ file_read
-        let text:str ok in ok if s text store_read end text str_free end
+        # (a new store has no file yet: an empty text)
+        s.path@ file_read ignore
+        let text:str in s text store_read text str_free end
         s.log@ file_read
-        let text:str ok in
-            ok if
+        let text:str err in
+            err 0 == if
                 s text replay
-                s store_save 0 < if "cannot save the store" eputs end
+                s store_save if "cannot save the store" eputs end
+                text str_free
             end
-            text str_free
         end
         s
     end
@@ -298,9 +296,9 @@ end
 word save_command
     let s:Store in
         s store_save
-        let res in
-            res 0 < if res "save: cannot write the file (%d)\n" printf ret end
-            s store_len s.path@ file_size "saved %d keys (%d bytes)\n" printf
+        let err in
+            err if err as int "save: cannot write the file (%d)\n" printf ret end
+            s store_len s.path@ file_size ignore "saved %d keys (%d bytes)\n" printf
         end
     end
 end
@@ -328,7 +326,7 @@ word command
                     ["count"] => s store_len puti cr
                     ["save"] => s save_command
                     ["load"] =>
-                        s store_load if s store_len "loaded %d keys\n" printf
+                        s store_load 0 == if s store_len "loaded %d keys\n" printf
                         else "load: cannot read the file" puts
                         end
                     ["clear"] => s line change drop
@@ -360,7 +358,7 @@ end
 # The commands on a store in a new directory, removed after them.
 [*] -> [*]
 word run_temporary
-    "l2-kvstore-" mkdtemp 0 < if "cannot make a directory" die end
+    "l2-kvstore-" mkdtemp if "cannot make a directory" die end
     let dir:str in
         dir "store.kv" path_join
         let path:str in

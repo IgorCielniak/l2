@@ -156,7 +156,7 @@ word __hf_packed
         __hf_kept @ not if 64 smap_new __hf_kept! end
         __hf_size @ __HF_KEPT_MOST > if
             # (all of it goes: what is used comes back at once)
-            __hf_kept @ q( swap drop swap drop hfree ) smap_each  __hf_kept @ smap_free 64 smap_new __hf_kept!
+            __hf_kept @ as Map(str ptr) foreach let path:str packed in packed hfree end end  __hf_kept @ smap_free 64 smap_new __hf_kept!
             0 __hf_size!
         end
         bytes gzip let packed:str in
@@ -369,22 +369,21 @@ end
 
 struct __HfHow field flags i64 field mode i64 field resolve i64 end
 
-# Opens the file of that path below the folder: an errno when it is not to be had.
-[*, folder:str | path:str] -> [* | file:Fd|Errno]
+# Opens the file of that path below the folder.
+[*, folder:str | path:str] -> [*, file:Fd | err:Err]
 word __hf_open
     4096 halloc __HfHow.size alloc as __HfHow let folder:str path:str buf how:__HfHow in
         defer buf hfree how __HfHow.size free end
-        folder.len 4095 > path.len 4095 > or if ENAMETOOLONG neg as Fd ret end
+        folder.len 4095 > path.len 4095 > or if ENAMETOOLONG fail-ret end
         buf folder memcpy 2drop buf folder.len + 0 u8!
-        buf O_PATH O_DIRECTORY bor O_CLOEXEC bor 0 syscall.open as Fd let at:Fd in
-            at 0 < if at ret end
+        buf O_PATH O_DIRECTORY bor O_CLOEXEC bor 0 syscall.open checked ?ret let at:Fd in
             defer at close ignore end
             buf path memcpy 2drop buf path.len + 0 u8!
             # (NONBLOCK: a pipe is not waited for)
             O_CLOEXEC O_NONBLOCK bor how.flags!  0 how.mode!
             # (RESOLVE_BENEATH and RESOLVE_NO_MAGICLINKS)
             10 how.resolve!
-            at buf how __HfHow.size syscall.openat2 as Fd
+            at buf how __HfHow.size syscall.openat2 checked
         end
     end
 end
@@ -517,7 +516,7 @@ end
 
 [*] -> [*]
 word __hf_drop_all
-    __hf_files @ q( swap drop swap drop as __HfFile __hf_drop ) smap_each
+    __hf_files @ as Map(str __HfFile) foreach let path:str file in file __hf_drop end end
     __hf_files @ smap_clear drop
 end
 
@@ -545,17 +544,16 @@ word __hf_all
     end
 end
 
-# The file of that path below the folder as it is now, or an errno.
-[*, x:HttpExchange, folder:str | path:str] -> [* | f:__HfFile|Errno]
+# The file of that path below the folder as it is now.
+[*, x:HttpExchange, folder:str | path:str] -> [*, f:__HfFile|0 | err:Err]
 word __hf_file_new
     let x:HttpExchange folder:str path:str in
-        folder path __hf_open let file:Fd in
-            file 0 < if file as int as __HfFile ret end
+        folder path __hf_open ?ret let file:Fd in
             __HfFile.size halloc as __HfFile let f:__HfFile in
                 f __HfFile.size memzero
                 f.gz.addr -1 as Fd __hf_look
                 f.main.addr file __hf_look
-                f.main.kind@ 8 != if f ret end
+                f.main.kind@ 8 != if f 0 ret end
                 path http_type_of f.type!
                 f.type@ __hf_packs? f.may_pack!
                 f.main.changed@ f.main.size@ "" __hf_mark f.mark!
@@ -565,46 +563,46 @@ word __hf_file_new
                 f f.packed_mark@ __hf_about f.packed_about!
                 # (one that somebody packed already, not older than the file)
                 f.may_pack@ if
-                    folder x.memory@ path ".gz" __hf_joined __hf_open let gz:Fd in
-                        f.gz.addr gz __hf_look
-                        gz 0 >= if
+                    folder x.memory@ path ".gz" __hf_joined __hf_open let gz:Fd err in
+                        f.gz.addr err if -1 as Fd else gz end __hf_look
+                        err 0 == if
                             f.gz.kind@ 8 == f.gz.changed@ f.main.changed@ >= and if __HfPacks.file f.packs! end
                         end
                     end
                 end
                 f.main.size@ __HF_SMALL <= if f.main.addr __hf_all f.bytes! __hf_files_size f.bytes@ nip +! end
-                f
+                f 0
             end
         end
     end
 end
 
 # The file of that path below the folder, or an errno.  It is good until __hf_left: see `users`.
-[*, x:HttpExchange, folder:str | path:str] -> [* | f:__HfFile|Errno]
+[*, x:HttpExchange, folder:str | path:str] -> [*, f:__HfFile|0 | err:Err]
 word __hf_file
     let x:HttpExchange folder:str path:str in
         __hf_files @ not if __HF_FILES smap_new __hf_files! end
         x.memory@ folder.len path.len + 1 + arena_alloc folder.len path.len + 1 + let key:str in
             key.ptr folder memcpy 2drop  key.ptr folder.len + 0 u8!  key.ptr folder.len + 1 + path memcpy 2drop
             __hf_files @ key smap_find monotonic_ns 1000000 / let f:__HfFile kept now in
-                kept and-if now f.looked@ - __HF_LOOK_MS < end if f ret end
-                x folder path __hf_file_new let new:__HfFile in
-                    new as int 0 < and-if new as int neg is? [ENFILE | EMFILE] end if
+                kept and-if now f.looked@ - __HF_LOOK_MS < end if f 0 ret end
+                x folder path __hf_file_new let new:__HfFile err in
+                    err as int neg is? [ENFILE | EMFILE] if
                         # (the kept ones hold descriptors)
-                        __hf_drop_all 0 kept! x folder path __hf_file_new new!
+                        __hf_drop_all 0 kept! x folder path __hf_file_new err! new!
                     end
-                    new as int 0 >= and-if kept end if
+                    err 0 == kept and if
                         new.main.addr f.main.addr __hf_same? new.gz.addr f.gz.addr __hf_same? and if
-                            new __hf_free  now f.looked!  f ret
+                            new __hf_free  now f.looked!  f 0 ret
                         end
                     end
                     kept if __hf_files @ key smap_remove drop drop f __hf_drop end
-                    new as int 0 < if new as __HfFile ret end
+                    err ?ret
                     now new.looked!
-                    new.main.kind@ 8 != if 1 new.old! new ret end
+                    new.main.kind@ 8 != if 1 new.old! new 0 ret end
                     __hf_files @ smap_len __HF_FILES >= if __hf_drop_all end
                     __hf_files @ key new smap_set drop
-                    new
+                    new 0
                 end
             end
         end
@@ -689,10 +687,10 @@ word resp_from
         x __hf_reads
         path __hf_path? not if 404 http_refuse end
         path.len 0 == or-if path "/" ends_with? end if x.memory@ path "index.html" __hf_joined path! end
-        x folder path __hf_file let f:__HfFile in
-            f as int 0 < if
-                f as int neg is? [ENOENT | ENOTDIR | EXDEV | ELOOP | EACCES | ENAMETOOLONG | ENXIO] if 404 http_refuse end
-                f as int throw
+        x folder path __hf_file let f:__HfFile err in
+            err if
+                err as int neg is? [ENOENT | ENOTDIR | EXDEV | ELOOP | EACCES | ENAMETOOLONG | ENXIO] if 404 http_refuse end
+                err as int throw
             end
             f.users.addr 1 +!
             defer f __hf_left end

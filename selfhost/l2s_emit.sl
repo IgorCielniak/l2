@@ -354,6 +354,7 @@ word pv-line-log
         n 7 > and-if a 7 "binding" s= a 7 + u8@ 2 == and end if 1 0 0 lg-put ret end
         a n "ret" s= if 9 0 0 lg-put ret end
         a n "for_drop" s= if 15 0 0 lg-put ret end
+        a n "err_ret" s= if 17 0 0 lg-put ret end
         a n "match_select" s= a n "match_leave" s= or if 0 0 0 lg-put ret end
         n 12 > and-if a 12 "branch_zero " s= end if 4 a 12 + n 12 - lg-put-text ret end
         n 5 > and-if a 5 "jump " s= end if 5 a 5 + n 5 - lg-put-text ret end
@@ -737,6 +738,7 @@ word tb-pv-op
                 [7] => "for_begin " tb-append a n tb-pv-loop
                 [8] => "for_end " tb-append a n tb-pv-loop
                 [9] => "ret" tb-append
+                [17] => "err_ret" tb-append
                 [10] => "match_select" tb-append
                 [11] => "match_leave" tb-append
                 [12] => '&' tb-byte a n tb-append
@@ -1703,6 +1705,7 @@ word tb-ir-op
                 [7] => "for_begin " tb-append a n side tb-ir-loop-side
                 [8] => "for_end " tb-append a n side tb-ir-loop-side
                 [9] => "ret" tb-append
+                [17] => "err_ret" tb-append
                 [10] => "match_select" tb-append
                 [11] => "match_leave" tb-append
                 [12] => "word_ptr " tb-append a n tb-append
@@ -1855,7 +1858,7 @@ word tb-ir-ct-line
             '\n' tb-byte ret
         end
         a n "branch_zero " ir-starts? a n "jump " ir-starts? or a n "label " ir-starts? or
-        a n "ret" s= or a n "match_select" s= or a n "match_leave" s= or a n "for_drop" s= or
+        a n "ret" s= or a n "match_select" s= or a n "match_leave" s= or a n "for_drop" s= or a n "err_ret" s= or
         a n "syntax" s= or a n "binding" s= or if
             "  " tb-append a n tb-append '\n' tb-byte ret
         end

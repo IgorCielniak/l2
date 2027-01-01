@@ -216,7 +216,7 @@ word main
         end
         g_file @ g_filen @ is_file? not if g_file @ g_filen @ " is not a file" str_cat fail end
         g_word @ g_wordn @ own-names g_wordn! g_word!
-        "l2fuzz" mkdtemp 0 < if "cannot make a temporary directory" fail end
+        "l2fuzz" mkdtemp if "cannot make a temporary directory" fail end
         let da dn in
             da dn "fuzz" path_join let pa pn in
                 pa pn ca cn build-program if

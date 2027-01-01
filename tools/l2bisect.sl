@@ -215,9 +215,10 @@ word log-path "log" dir-path end
 word wait4
     let pid in
         pid pidfd_open
-        let fd in
+        let fd err in
             begin
-                fd POLLIN 200 wait_fd 0 > if break end
+                err if break end
+                fd POLLIN 200 wait_fd ignore 0 > if break end
                 g_stop @ if pid SIGTERM kill_tree ignore 200 sleep_ms pid SIGKILL kill_tree ignore break end
             again
             fd close ignore
@@ -240,11 +241,11 @@ end
 word run-logged
     let cmd in
         cmd "" cmd_stdin cmd_group git-env drop
-        g_verbose @ if -1 else log-path O_WRONLY O_CREAT bor O_TRUNC bor 0o644 open_file end
+        g_verbose @ if -1 as Fd else log-path O_WRONLY O_CREAT bor O_TRUNC bor 0o644 open_file if drop -1 as Fd end end
         let log in
             cmd -1 log log cmd_spawn_fds cmd cmd_free
             log 0 >= if log close ignore end
-            dup 0 < if drop 0 127 ret end
+            if drop 0 127 ret end
             wait4
         end
     end
@@ -258,7 +259,7 @@ word shell-cmd let a n in "/bin/sh" cmd_new "-c" cmd_arg a n cmd_arg end end
 [*] -> [*, addr:ptr | len:int]
 word log-why
     g_verbose @ if "" ret end
-    log-path file_read not if 2drop "" ret end
+    log-path file_read if 2drop "" ret end
     lines
     let ls in
         0
@@ -355,7 +356,7 @@ word copy-over
         t tn p pn path_join
         let a n in
             a n path_dir mkdir_p ignore
-            g_repo @ g_repon @ p pn path_join a n copy_file 0 < if "cannot copy " p pn str_cat fail end
+            g_repo @ g_repon @ p pn path_join a n copy_file if "cannot copy " p pn str_cat fail end
         end
     end
 end
@@ -432,10 +433,10 @@ end
 # ---------------------------------------------------------------------------
 
 # Counts the instructions of this program and of those it starts from now
-# on (outside the kernel): a descriptor to read the count from, or a
-# negative errno where that is not allowed (kernel.perf_event_paranoid) or
-# the machine has no counter.
-[*] -> [* | fd:any]
+# on (outside the kernel): a descriptor to read the count from.
+# It is refused where that is not allowed (kernel.perf_event_paranoid) or the
+# machine has no counter.
+[*] -> [*, fd:Fd | err:Err]
 word perf-open
     128 alloc
     let at in
@@ -443,7 +444,7 @@ word perf-open
         # (PERF_TYPE_HARDWARE, the size, PERF_COUNT_HW_INSTRUCTIONS; the bits
         # inherit, exclude_kernel, exclude_hv)
         at 4 + 128 u32! at 8 + 1 ! at 40 + 2 32 bor 64 bor !
-        at 0 -1 -1 8 syscall.perf_event_open
+        at 0 -1 -1 8 syscall.perf_event_open checked
         at 128 free
     end
 end
@@ -620,7 +621,7 @@ end
 [*, a:ptr, a_len:int, b:ptr | b_len:int] -> [* | bool]
 word same-files?
     let a an b bn in
-        a an file_size b bn file_size != if 0 ret end
+        a an file_size ignore b bn file_size ignore != if 0 ret end
         a an file_read ignore b bn file_read ignore
         let x xn y yn in x xn y yn streq x xn str_free y yn str_free end
     end
@@ -738,9 +739,8 @@ end
 [*, base:ptr | base_len:int] -> [*]
 word stale-dirs
     let b bn in
-        b bn listdir
+        b bn listdir ignore
         let dl in
-            dl 0 < if ret end
             dl dl_len for i in
                 dl i dl_name
                 let a n in
@@ -759,7 +759,7 @@ end
 word make-trees
     "XDG_CACHE_HOME" getenv over 0 > and if "l2/bisect" path_join else 2drop "HOME" getenv ignore ".cache/l2/bisect" path_join end
     let b bn in
-        b bn mkdir_p 0 < if "cannot make " b bn str_cat fail end
+        b bn mkdir_p if "cannot make " b bn str_cat fail end
         b bn stale-dirs
         b bn getpid as int int>str path_join str_copy g_dirn! g_dir!
         g_dir @ g_dirn @ mkdir_p ignore
@@ -833,7 +833,7 @@ end
 # How much slower BAD is: too little is the end of the search.
 [*] -> [*]
 word slower-by
-    perf-open g_perf!
+    perf-open if drop -1 as Fd end g_perf!
     0 1 compare
     let d e in
         g_failed @ if g_failed @ g_failedn @ fail end

@@ -87,7 +87,7 @@ struct HttpTransport
     field start ptr(HttpListener -> )               # 0, or once, when requests are taken
     # for one that is not over TCP (http3.sl), else 0: opens a socket for the listener's
     # address, and starts the tasks that serve on it, until the server ends
-    field listen ptr(HttpListener -> Fd|Errno)
+    field listen ptr(HttpListener -> Fd Err)
     field serve ptr(HttpListener -> )
 end
 
@@ -373,15 +373,15 @@ end
 [*, s:HttpServer, address:str, port:int | handler:ptr(HttpExchange -> )] -> [*]
 word http_listen http_listen_new drop end
 
-# Opens the listener's socket: 0 or a negative errno.
-[* | l:HttpListener] -> [* | res:int]
+# Opens the listener's socket.
+[* | l:HttpListener] -> [* | err:Err]
 word http_listener_open
     let l:HttpListener in
         l.transport@ let t:HttpTransport in
             t and-if t.listen@ end if l t.listen@ call else l.address.addr 4096 tcp_listen_sa end
         end
-        dup 0 < if ret end
-        as Fd dup l.socket! set_nonblocking
+        ?ret
+        dup l.socket! set_nonblocking
     end
 end
 
@@ -391,14 +391,14 @@ end
 word _http_listener_open_or_say
     let l:HttpListener in
         l.socket@ 0 >= if 1 ret end
-        l http_listener_open let res in
-            res 0 >= if 1 ret end
+        l http_listener_open let err in
+            err 0 == if 1 ret end
             "http_server: cannot listen on " ewrite_buf
             SOCKADDR_TEXT_SIZE halloc let text in
                 l.address.addr text sockaddr_format ewrite_buf
                 text hfree
             end
-            ": " ewrite_buf res neg strerror eputs
+            ": " ewrite_buf err strerror eputs
             0
         end
     end
@@ -423,7 +423,7 @@ end
 
 # The port the listener has (the one the kernel picked, when it was 0); 0 when it is not open.
 [* | l:HttpListener] -> [* | port:int]
-word http_listener_port HttpListener.socket@ sock_local_port let port in port 0 < if 0 else port as int end end end
+word http_listener_port HttpListener.socket@ sock_local_port ignore end
 
 # ---------------------------------------------------------------------------
 #  Connections
@@ -629,7 +629,7 @@ word _http_conn_write
         c.listener@ HttpListener.transport@ let t:HttpTransport in
             t if c buf n t.write@ call else
                 c.socket@ buf n MSG_NOSIGNAL 0 0 syscall.sendto 0 max let out in
-                    out n == or-if c.socket@ buf out + n out - async_write_all n out - == end
+                    out n == or-if c.socket@ buf out + n out - async_write_all 0 == end
                 end
             end
         end
@@ -1393,7 +1393,7 @@ word _http_drain
         c.listener@ HttpListener.transport@ let t:HttpTransport in t if c t.close@ call end end
         c.socket@ SHUT_WR sock_shutdown ignore
         c _http_conn_take
-        while c.socket@ c.room@ http_server HttpServer.head_most@ async_read 0 > do end
+        while c.socket@ c.room@ http_server HttpServer.head_most@ async_read ignore 0 > do end
     end
 end
 
@@ -1640,7 +1640,7 @@ word __http_signal
     let fd:Fd in
         begin
             fd await_readable
-            fd signalfd_read 0 > if http_stop end
+            fd signalfd_read ignore if http_stop end
         again
     end
 end
@@ -1659,7 +1659,7 @@ word http_run
             end
         end
         SIGPIPE signal_ignore ignore
-        SIGTERM signalfd_new SIGINT signalfd_new let term:Fd interrupt:Fd in
+        SIGTERM signalfd_new ignore SIGINT signalfd_new ignore let term:Fd interrupt:Fd in
             task-group
                 async_epoll
                 q( term | term __http_signal ) task_start
@@ -1687,7 +1687,7 @@ endif
                 task_group_current task_group_cancel
             end
             term close ignore interrupt close ignore
-            SIGTERM sig_unblock drop SIGINT sig_unblock drop
+            SIGTERM sig_unblock ignore SIGINT sig_unblock ignore
         end
         s __http_spares_free
         0

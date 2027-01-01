@@ -11,7 +11,7 @@ word stop "stopped at " write_buf puti cr 0 exit end noreturn noinline
 
 # The return stack is one cell deeper on the path that ends in stop.
 [*, a:int | b:int] -> [* | q:int]
-word checked
+word reached
     dup >r
     dup 0 == if drop r> + stop end
     /
@@ -63,11 +63,11 @@ word use-quot q( 5 + ) qcall swap q( 1 - ) qcall * end noinline
 
 word main
     hook &twice !
-    0 1000 for r@ 7 + r@ checked + end puti cr
+    0 1000 for r@ 7 + r@ reached + end puti cr
     0 100 for r@ r@ 3 * r@ 1 bxor use-kept + end puti cr
     0 100 for r@ r@ 5 bxor use-via + end puti cr
     0 100 for r@ r@ 5 bxor use-quot + end puti cr
     0 100 for r@ through + end puti cr
-    41 0 checked puti cr
+    41 0 reached puti cr
     0
 end

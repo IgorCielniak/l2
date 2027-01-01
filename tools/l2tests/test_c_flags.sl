@@ -65,7 +65,7 @@ word terr err py-text end
 
 # A file's contents as text (py-text; "" when it cannot be read).
 [*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
-word tfile file_read not if 2drop "" ret end py-text end
+word tfile file_read if 2drop "" ret end py-text end
 
 # The text, with the scratch directory and the root written as <dir> and
 # <root>, is the one recorded under KEY.
@@ -120,7 +120,7 @@ end
 # Whether the file starts as an ELF file does (\x7fELF).
 [*, path:ptr | path_len:int] -> [* | bool]
 word elf?
-    file_read not if 2drop 0 ret end
+    file_read if 2drop 0 ret end
     let a n in
         n 4 >=
         a u8@ 127 == and a 1 + u8@ 69 == and a 2 + u8@ 76 == and a 3 + u8@ 70 == and
@@ -197,7 +197,7 @@ test "--dump-cfg=FILE"
         compile src srcn cmd_arg "--no-artifact" cmd_arg "--dump-cfg=" dot dotn str_cat cmd_arg
         temp-dir run
         assert-ok
-        dot dotn file_read assert-true "digraph" assert-contains
+        dot dotn file_read 0 assert= "digraph" assert-contains
     end
 end
 
@@ -570,7 +570,7 @@ end
 [*, path:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word dir-text
     2dup exists? not if 2drop "" ret end
-    listdir
+    listdir ignore
     let dl in
         strlist_new
         dl dl_len for j in j dl swap dl_name strlist_push end
@@ -582,8 +582,8 @@ end
 test "--clean"
     # (a compile's files for the stems p and q, and others: an object no
     # assembly is beside, a binary, a text, a directory)
-    "cl/sub" scratch-path mkdir_p drop
-    "cl/.l2cache/l2s" scratch-path mkdir_p drop
+    "cl/sub" scratch-path mkdir_p ignore
+    "cl/.l2cache/l2s" scratch-path mkdir_p ignore
     "cl/.l2cache/l2s/k.manifest" "" write-scratch 2drop
     "p.asm" "p.o" "p.lock" "p.ctrun" "p.ctrun.asm" "p.ctrun.o" "p.cfg.dot" "a.out.link_src" "p.part0.asm"
     "p.part1.o" "p.part0.out" "other.o" "prog" "notes.txt" "repl.sl" "q.asm" "q.o"
@@ -599,7 +599,7 @@ test "--clean"
     tout "[info] removed 12 files and the build cache from " assert-contains
     "cl" scratch-path dir-text "notes.txt\nother.o\nprog\nsub" assert-str=
     # (nothing else in it: the directory goes too)
-    "cl2" scratch-path mkdir_p drop
+    "cl2" scratch-path mkdir_p ignore
     "cl2/r.asm" "" write-scratch 2drop
     "cl2/r.o" "" write-scratch 2drop
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl2" scratch-path cmd_arg run
@@ -609,14 +609,14 @@ test "--clean"
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl2" scratch-path cmd_arg run
     tout "does not exist: nothing to remove" assert-contains
     # (nothing of a compile's)
-    "cl3" scratch-path mkdir_p drop
+    "cl3" scratch-path mkdir_p ignore
     "cl3/keep.txt" "" write-scratch 2drop
     compile "--clean" cmd_arg "--temp-dir" cmd_arg "cl3" scratch-path cmd_arg run
     tout "[info] nothing to remove in " assert-contains
 end
 
 test "--docs FILE"
-    "d" scratch-path mkdir_p drop
+    "d" scratch-path mkdir_p ignore
     "d/lib.sl" "# Says goodbye.\n[*] -> [*]\nword bye end\n" write-scratch 2drop
     "d/main.sl" "import ./lib.sl\nimport str.sl\n# Says hello.\n[* | any] -> [* | y:any]\nword hello 1 + end\n# Its own.\n[*] -> [*]\nword __inner end\n"
     write-scratch
@@ -795,7 +795,7 @@ test "--run and refusals"
         # temporary file)
         "argv0.sl" "import stdlib.sl\nword main 0 arg puts 0 end\n" write-scratch
         let av avn in
-            "sub" scratch-path mkdir_p drop
+            "sub" scratch-path mkdir_p ignore
             compile av avn cmd_arg "-o" cmd_arg "sub/../a0" scratch-path cmd_arg "--run" cmd_arg temp-dir run
             assert-ok
             tout trim 1 last-lines "" join "a0" scratch-path assert-str=

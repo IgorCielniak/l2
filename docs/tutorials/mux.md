@@ -146,7 +146,7 @@ word open-items
 end
 
 "todo" 200 q(
-    "todo.txt" file_read not if 2drop "" end open-items let n in
+    "todo.txt" file_read ignore open-items let n in
         n if n "#[fg=yellow]%d to do" sprintf else "all done" end
     end
 ) status-part
@@ -168,7 +168,8 @@ all done
 ```
 
 `#[fg=yellow]` is a style, for the text after it. A script works in the folder of its file, so `todo.txt` is
-the one beside `demo.sl`. `file_read` leaves the text and a flag, 0 when there is no such file. The picture never waits for the quotation: until a new
+the one beside `demo.sl`. `file_read` leaves the text and an error. When there is no such
+file the text is empty, which is right here, so `ignore` drops the error. The picture never waits for the quotation: until a new
 text comes, the last one is shown. So a slow file system makes the number old, and nothing else.
 
 ### Try it: a bar

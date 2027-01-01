@@ -17,16 +17,16 @@ reads. `net.sl` has a word for each step:
 
 | Word | Effect |
 |---|---|
-| `tcp_listen` | `[*, ip:int, port:int \| backlog:int] -> [* \| fd:Fd]`: port 0 takes any free port; `backlog` clients can wait to be accepted (with a small number one more is kept waiting for a second or longer) |
-| `sock_local_port` | `[* \| fd:Fd] -> [* \| port:int]`: the port it got |
-| `tcp_accept` | `[* \| fd:Fd] -> [* \| client:Fd]`: waits for the next client |
-| `tcp_connect` | `[*, ip:int \| port:int] -> [* \| fd:Fd]` |
-| `sock_send_all` | `[*, fd:Fd, buf:ptr \| len:int] -> [* \| res:int]` |
-| `sock_recv` | `[*, fd:Fd, buf:ptr \| len:int] -> [* \| n:int]`: 0 when the other side closed |
+| `tcp_listen` | `[*, ip:int, port:int \| backlog:int] -> [*, fd:Fd \| err:Err]`: port 0 takes any free port; `backlog` clients can wait to be accepted (with a small number one more is kept waiting for a second or longer) |
+| `sock_local_port` | `[* \| fd:Fd] -> [*, port:int \| err:Err]`: the port it got |
+| `tcp_accept` | `[* \| fd:Fd] -> [*, client:Fd \| err:Err]`: waits for the next client |
+| `tcp_connect` | `[*, ip:int \| port:int] -> [*, fd:Fd \| err:Err]` |
+| `sock_send_all` | `[*, fd:Fd, buf:ptr \| len:int] -> [* \| err:Err]` |
+| `sock_recv` | `[*, fd:Fd, buf:ptr \| len:int] -> [*, n:int \| err:Err]`: how many bytes came, 0 when the other side closed |
 | `sock_close` | `[* \| fd:Fd] -> [*]` |
 
-All of them give a negative errno on failure. `INADDR_LOOPBACK` is 127.0.0.1, the machine
-itself. `127 0 0 1 ipv4` makes the same address.
+All but `sock_close` can fail, and leave an error on top. `INADDR_LOOPBACK` is 127.0.0.1, the
+machine itself. `127 0 0 1 ipv4` makes the same address.
 
 This program is both sides. `fork` splits it in two processes. The child is the client:
 
@@ -49,9 +49,8 @@ end
 # Sends two lines, each after the answer to the one before.
 [* | port:int] -> [*]
 word client
-  INADDR_LOOPBACK swap tcp_connect
+  INADDR_LOOPBACK swap tcp_connect if "cannot connect" die end
   let fd in
-    fd 0 < if "cannot connect" die end
     fd 4096 br_new
     let reader in
       fd reader "hello\n" ask
@@ -66,9 +65,8 @@ end
 # Accepts one client and sends each of its lines back in upper case.
 [* | server:Fd] -> [*]
 word serve-one
-  tcp_accept
+  tcp_accept if "cannot accept" die end
   let fd in
-    fd 0 < if "cannot accept" die end
     fd 4096 br_new
     let reader in
       while reader br_line do
@@ -87,12 +85,11 @@ word serve-one
 end
 
 word main
-  INADDR_LOOPBACK 0 4096 tcp_listen
+  INADDR_LOOPBACK 0 4096 tcp_listen if "cannot listen" die end
   let server in
-    server 0 < if "cannot listen" die end
-    fork
+    fork if "cannot start a process" die end
     let pid in
-      pid 0 == if server sock_local_port client 0 exit end
+      pid 0 == if server sock_local_port ignore client 0 exit end
       server serve-one
       pid wait_code ignore
     end
@@ -140,12 +137,12 @@ import test.sl
 import bufio.sl
 
 test "a client comes and says hello"
-  INADDR_LOOPBACK 0 4096 tcp_listen let server in
+  INADDR_LOOPBACK 0 4096 tcp_listen 0 assert= let server in
     server 200 sock_set_timeout ignore
-    server sock_local_port greet
-    server tcp_accept let fd in
-      fd 0 > assert-true
-      fd 0 < if ret end
+    server sock_local_port 0 assert= greet
+    server tcp_accept let fd err in
+      err 0 assert=
+      err if ret end
       fd 500 sock_set_timeout ignore
       fd 64 br_new let r in
         r br_line drop "hello" assert-str=
@@ -162,9 +159,9 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `INADDR_LOOPBACK port tcp_connect` leaves the connection's descriptor. The port is on the
-   stack already, so `INADDR_LOOPBACK swap tcp_connect` will do.
-2. Give the descriptor a name: `let fd in ... end`. Nobody may be listening: `fd 0 < if ret end`.
+1. `INADDR_LOOPBACK port tcp_connect` leaves the connection's descriptor and an error. The port
+   is on the stack already, so `INADDR_LOOPBACK swap tcp_connect` will do.
+2. Give both a name: `let fd err in ... end`. Nobody may be listening: `err if ret end`.
    Then `fd "hello\n" sock_send_all ignore`, and `fd sock_close`.
 
 </details>
@@ -178,8 +175,8 @@ import net.sl
 
 [* | port:int] -> [*]
 word greet
-  INADDR_LOOPBACK swap tcp_connect let fd in
-    fd 0 < if ret end
+  INADDR_LOOPBACK swap tcp_connect let fd err in
+    err if ret end
     fd "hello\n" sock_send_all ignore
     fd sock_close
   end
@@ -209,7 +206,7 @@ import str.sl
 word get-line
   256 alloc let fd:Fd buf in
     defer buf 256 free end
-    fd buf 256 sock_recv let n in
+    fd buf 256 sock_recv ignore let n in
       buf n '\n' str_cut drop 2drop str_copy
     end
   end
@@ -224,8 +221,8 @@ import time.sl
 # What get-line makes of two pieces, the second a little later.
 [*, first:str | second:str] -> [* | line:str]
 word line-of
-  SOCK_STREAM socketpair let a:str b:str us:Fd them:Fd in
-    fork let pid in
+  SOCK_STREAM socketpair 0 assert= let a:str b:str us:Fd them:Fd in
+    fork 0 assert= let pid in
       pid 0 == if
         them a sock_send_all ignore
         b.len if 60 sleep_ms them b sock_send_all ignore end
@@ -294,7 +291,7 @@ a body. `web/client.sl` reads one and writes the answer:
 | `http_method`, `http_path`, `http_query` | `[* \| req:ptr] -> [*, addr:ptr \| len:int]`: views into the request |
 | `http_header` | `[*, req:ptr, name:ptr \| name_len:int] -> [*, addr:ptr, len:int \| found:bool]` |
 | `http_read_body` | `[*, req:ptr, fd:Fd \| max:int] -> [*, addr:ptr\|0, len:int \| ok:bool]`: a new string |
-| `http_respond` | `[*, fd:Fd, status:ptr, status_len:int, type:ptr, type_len:int, body:ptr, body_len:int \| with_body:bool] -> [* \| n:int]` |
+| `http_respond` | `[*, fd:Fd, status:ptr, status_len:int, type:ptr, type_len:int, body:ptr, body_len:int \| with_body:bool] -> [* \| err:Err]` |
 
 `guestbook` answers a `GET` with the entries and a `POST` by adding one. The word for one
 request reads almost like that sentence:
@@ -351,9 +348,8 @@ word serve
   MAX_HEAD http_request_new
   let server req in
     begin
-      server tcp_accept
+      server tcp_accept if drop continue end
       let fd in
-        fd 0 < if continue end
         fd 5000 sock_set_timeout ignore       # a client that says nothing
         req fd handle
         fd sock_close
@@ -451,11 +447,11 @@ import test.sl
 
 [* | request:str] -> [* | answer:str]
 word told
-  SOCK_STREAM socketpair let request:str us:Fd them:Fd in
+  SOCK_STREAM socketpair 0 assert= let request:str us:Fd them:Fd in
     us request sock_send_all ignore us SHUT_WR sock_shutdown ignore
     them answer-one them sock_close
     2048 alloc let buf in
-      us buf 2048 sock_recv 0 max buf swap str_copy
+      us buf 2048 sock_recv ignore buf swap str_copy
       buf 2048 free
     end
     us sock_close
@@ -480,8 +476,8 @@ end
 
 1. `req fd http_read` leaves 1 when a request came. So `if ... end` around the rest.
 2. `http_respond` takes the descriptor, the status, the type, the text and a flag, which is 1
-   for "with the text". The text is `req http_path`. What it leaves, the bytes written, you
-   can `ignore`.
+   for "with the text". The text is `req http_path`. The error that it leaves you can
+   `ignore`.
 
 </details>
 
@@ -510,8 +506,8 @@ Worth keeping: a server is this word in a loop, after `tcp_accept` and before `s
 
 ## The client
 
-`http_get` (`[*, url:ptr | url_len:int] -> [* | resp:any]`) fetches a URL. `http_fetch` sends any method
-with a body. The result is a response, or a negative number when there was none:
+`http_get` (`[*, url:ptr | url_len:int] -> [*, resp:ptr|0 | err:Err]`) fetches a URL. `http_fetch` sends
+any method with a body. Both leave the response, and an error when there was none:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/guest.sl)
@@ -522,8 +518,8 @@ word main
   else
     1 arg http_get
   end
-  let resp in
-    resp 0 < if resp strerror "guest: %s\n" eprintf 1 ret end
+  let resp err in
+    err if err strerror "guest: %s\n" eprintf 1 ret end
     defer resp http_resp_free end
     resp http_resp_body write_buf
     resp http_resp_status
@@ -555,7 +551,7 @@ import str.sl
 
 [* | url:str] -> [* | text:str]
 word fetch
-  http_get let resp in
+  http_get let resp err in
     # your code goes here
     "" str_copy
   end
@@ -571,17 +567,17 @@ import fmt.sl
 # What fetch makes of a server's one answer.
 [*, status:str | body:str] -> [* | text:str]
 word from
-  INADDR_LOOPBACK 0 4096 tcp_listen as Fd let status:str body:str server in
-    fork let pid in
+  INADDR_LOOPBACK 0 4096 tcp_listen 0 assert= let status:str body:str server in
+    fork 0 assert= let pid in
       pid 0 == if
-        server tcp_accept as Fd 4096 http_request_new let fd req in
+        server tcp_accept ignore 4096 http_request_new let fd req in
           req fd http_read drop
           fd status "text/plain" body 1 http_respond ignore
           fd sock_close
         end
         0 exit
       end
-      server sock_local_port "http://127.0.0.1:%d/" sprintf let url:str in
+      server sock_local_port 0 assert= "http://127.0.0.1:%d/" sprintf let url:str in
         server sock_close
         url fetch
         url str_free
@@ -607,7 +603,7 @@ end
 <details>
 <summary>Hints</summary>
 
-1. There are three cases. `resp 0 <`: no answer, and nothing to free. `resp http_resp_status`
+1. There are three cases. `err` is not 0: no answer, and nothing to free. `resp http_resp_status`
    is not 200: free `resp`, and leave the empty string. Else the text.
 2. The text of `http_resp_body` goes away with the response. So copy it, and then free the
    response: `resp http_resp_body str_copy resp http_resp_free`.
@@ -624,8 +620,8 @@ import str.sl
 
 [* | url:str] -> [* | text:str]
 word fetch
-  http_get let resp in
-    resp 0 < if "" str_copy ret end
+  http_get let resp err in
+    err if "" str_copy ret end
     defer resp http_resp_free end
     resp http_resp_status 200 == if resp http_resp_body else "" end str_copy
   end
@@ -685,7 +681,8 @@ Any other HTTP client works too. Run `./guestbook` without an argument and try
 
 The client took an address with a number in it, but `http_get` also takes names. `dns.sl`
 resolves them. For your own connection, `dns_resolve_sa` fills in a socket address, and
-`tcp_connect_sa` connects to it:
+`tcp_connect_sa` connects to it. It leaves a flag and an error: that a name does not exist is an
+answer, and no name server to ask is a failure.
 
 ```l2
 import stdlib.sl
@@ -695,7 +692,9 @@ import dns.sl
 word main
   SOCKADDR_SIZE alloc
   let sa in
-    "localhost" 80 sa dns_resolve_sa 1 == if "found" else "not found" end puts
+    "localhost" 80 sa dns_resolve_sa let found err in
+      err if "nobody answers" elif found if "found" else "not found" end puts
+    end
     sa sockaddr_port puti cr
     sa SOCKADDR_SIZE free
   end
@@ -723,8 +722,9 @@ When an answer takes long, other clients have to wait. L2 has three ways to do b
 
 1. Add `GET /count` to `guestbook`. It answers with the number of entries.
 2. Write a UDP pair. The server prints one datagram and answers with its length. Use
-   `udp_bind` (`[*, ip:int | port:int] -> [* | fd:Fd]`), `sock_recvfrom` (`[*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [* | n:int]`)
-   and `sock_sendto` (`[*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [* | n:int]`).
+   `udp_bind` (`[*, ip:int | port:int] -> [*, fd:Fd | err:Err]`), `sock_recvfrom`
+   (`[*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [*, n:int | err:Err]`) and `sock_sendto`
+   (`[*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [*, n:int | err:Err]`).
 
 ### Solutions
 
@@ -752,10 +752,10 @@ word client
   SOCKADDR_SIZE alloc 64 alloc
   let port sa buf in
     sa INADDR_LOOPBACK port sockaddr_in!
-    INADDR_LOOPBACK 0 udp_bind
+    INADDR_LOOPBACK 0 udp_bind if "no socket" die end
     let fd in
-      fd "hello" sa sock_sendto ignore
-      fd buf 64 sock_recv
+      fd "hello" sa sock_sendto ignore drop
+      fd buf 64 sock_recv ignore
       let n in buf n "client got: %s\n" printf end
       fd sock_close
     end
@@ -765,17 +765,17 @@ word client
 end
 
 word main
-  INADDR_LOOPBACK 0 udp_bind
+  INADDR_LOOPBACK 0 udp_bind if "no socket" die end
   SOCKADDR_SIZE alloc 64 alloc
   let fd sa buf in
     defer fd sock_close sa SOCKADDR_SIZE free buf 64 free end
-    fork
+    fork if "cannot start a process" die end
     let pid in
-      pid 0 == if fd sock_local_port client 0 exit end
-      fd buf 64 sa sock_recvfrom             # sa becomes the sender
+      pid 0 == if fd sock_local_port ignore client 0 exit end
+      fd buf 64 sa sock_recvfrom ignore      # sa becomes the sender
       let n in
         buf n "server got: %s\n" printf
-        n "%d" sprintf let text:str in fd text sa sock_sendto ignore text str_free end
+        n "%d" sprintf let text:str in fd text sa sock_sendto ignore drop text str_free end
       end
       pid wait_code ignore
     end

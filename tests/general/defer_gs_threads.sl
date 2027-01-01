@@ -60,7 +60,7 @@ word main
     "alone " write_buf 1000 rounds puti cr
     [ 0 0 0 0 ] arr_data
     let hs in
-        4 for i in hs i cells + &rounds 20000 thread_spawn ! end
+        4 for i in hs i cells + &rounds 20000 thread_spawn ignore ! end
         "beside " write_buf 20000 rounds puti cr
         4 for i in hs i cells + @ dup thread_join puti cr thread_free end
         hs 1 cells - arr_free

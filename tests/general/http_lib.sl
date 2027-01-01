@@ -50,7 +50,7 @@ word main
         req http_request_free
     end
 
-    1 "200 OK" "text/plain" "hello\n" 1 http_respond puti cr
-    1 "404 Not Found" "text/plain" "gone\n" 0 http_respond puti cr
+    1 "200 OK" "text/plain" "hello\n" 1 http_respond as int puti cr
+    1 "404 Not Found" "text/plain" "gone\n" 0 http_respond as int puti cr
     0
 end

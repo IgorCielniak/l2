@@ -30,8 +30,8 @@ word main
     4 chan_new ch!
     wg_new wg!  rw_new rw!
     wg @ 6 wg_add
-    &producer 0 thread_spawn &producer 1000 thread_spawn &producer 2000 thread_spawn
-    &consumer 0 thread_spawn &consumer 0 thread_spawn &consumer 0 thread_spawn
+    &producer 0 thread_spawn ignore &producer 1000 thread_spawn ignore &producer 2000 thread_spawn ignore
+    &consumer 0 thread_spawn ignore &consumer 0 thread_spawn ignore &consumer 0 thread_spawn ignore
     let p1 p2 p3 c1 c2 c3 in
         p1 thread_join drop p2 thread_join drop p3 thread_join drop
         ch @ chan_close

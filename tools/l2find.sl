@@ -126,8 +126,8 @@ word program-dir
         hex sha256_hex drop 16 let h hn in
             cache_home dup if "l2/find" path_join h hn path_join end let d n in
                 # (held until this process ends)
-                n 0 == or-if d n cache_use 0 < end if
-                    "l2find" mkdtemp 0 < if "cannot make a temporary directory" fail end 1
+                n 0 == or-if d n cache_use nip end if
+                    "l2find" mkdtemp if "cannot make a temporary directory" fail end 1
                 else cache_clean_sometimes d n 0 end
             end
         end
@@ -139,8 +139,8 @@ end
 [*, path:str | text:str] -> [*]
 word write-new
     let p:str t:str in
-        p is_file? if p file_read if t streq if ret end else 2drop end end
-        p t file_write_atomic 0 < if "cannot write " p str_cat fail end
+        p is_file? if p file_read if 2drop else t streq if ret end end end
+        p t file_write_atomic if "cannot write " p str_cat fail end
     end
 end
 
@@ -150,7 +150,7 @@ word fresh?
     let d:str in
         d "find" path_join let p:str in
             p is_file? not if 0 ret end
-            g_compiler @ g_compilern @ let c:str in c is_file? if c file_mtime_ns p file_mtime_ns >= if 0 ret end end end
+            g_compiler @ g_compilern @ let c:str in c is_file? if c file_mtime_ns ignore p file_mtime_ns ignore >= if 0 ret end end end
             p cmd_new "--fresh" cmd_arg dup cmd_run swap cmd_free 0 ==
         end
     end

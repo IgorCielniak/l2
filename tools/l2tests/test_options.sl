@@ -82,7 +82,7 @@ end
 # scratch directory (written here), and choosing a word with ifdef FAST.
 [*] -> [*, addr:ptr | len:int]
 word with-module
-    "inc" scratch-path mkdir_p drop
+    "inc" scratch-path mkdir_p ignore
     "inc/mymod.sl" "word helper 5 end\n" write-scratch 2drop
     "import stdlib.sl
 import mymod.sl
@@ -408,10 +408,10 @@ test "--strip and --small"
     "plain" symbols "no symbols" assert-not-contains
     "stripped" symbols "no symbols" assert-contains
     "small" symbols "no symbols" assert-contains
-    "stripped" scratch-path file_size "plain" scratch-path file_size assert<
-    "small" scratch-path file_size "stripped" scratch-path file_size assert<=
+    "stripped" scratch-path file_size 0 assert= "plain" scratch-path file_size 0 assert= assert<
+    "small" scratch-path file_size 0 assert= "stripped" scratch-path file_size 0 assert= assert<=
     # (--strip after --small: still --small)
-    "both" scratch-path file_size "small" scratch-path file_size assert=
+    "both" scratch-path file_size 0 assert= "small" scratch-path file_size 0 assert= assert=
     "small" exe code 0 assert=
     out "49\nhello\nhello\n" assert-str=
 end
@@ -619,17 +619,17 @@ test "--watch builds again when the source changes"
     "w" prog "--check" build
     "w.sl" scratch-path
     let p pn in
-        scratch l2s-in p pn cmd_arg "-o w --watch --no-cache" args cmd_spawn_pipes
+        scratch l2s-in p pn cmd_arg "-o w --watch --no-cache" args cmd_spawn_pipes 0 assert=
         let pid in_fd out_fd in
             in_fd syscall.close drop
             4096 strbuf_new
             let sb in
                 out_fd "[watch] built" 1 monotonic_ns 60000000000 + sb read-until assert-true
-                p pn prog "# changed\n" str_cat file_write drop
+                p pn prog "# changed\n" str_cat file_write ignore
                 out_fd "[watch] built" 2 monotonic_ns 60000000000 + sb read-until assert-true
                 sb strbuf_str "[watch] w.sl changed; building again" assert-contains
             end
-            pid 15 kill drop
+            pid 15 kill ignore
             pid wait_code drop
             out_fd syscall.close drop
         end
@@ -642,7 +642,7 @@ end
 test "--watch tells a failed build"
     "wbad.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch
     let p pn in
-        scratch l2s-in p pn cmd_arg "-o wbad --watch --no-cache" args cmd_spawn_pipes
+        scratch l2s-in p pn cmd_arg "-o wbad --watch --no-cache" args cmd_spawn_pipes 0 assert=
         let pid in_fd out_fd in
             in_fd syscall.close drop
             4096 strbuf_new
@@ -650,7 +650,7 @@ test "--watch tells a failed build"
                 out_fd "[watch] failed (1)" 1 monotonic_ns 60000000000 + sb read-until assert-true
                 sb strbuf_str "[watch] built" assert-not-contains
             end
-            pid 15 kill drop
+            pid 15 kill ignore
             pid wait_code drop
             out_fd syscall.close drop
         end
@@ -708,7 +708,7 @@ end
 
 test "-L and a C library"
     "cc" have? not if "cc is not installed" skip-test end
-    "clib" scratch-path mkdir_p drop
+    "clib" scratch-path mkdir_p ignore
     "clib/triple.c" "long triple(long x) { return 3 * x; }\n" write-scratch
     let c cn in
         "cc" cmd_new "-c" cmd_arg c cn cmd_arg "-o" cmd_arg "clib/triple.o" scratch-path cmd_arg run
@@ -724,7 +724,7 @@ end
 
 test "-L and -l with a space in them, linked by the own linker and by ld"
     "cc" have? not "ld" have? not or if "cc or ld is not installed" skip-test end
-    "c lib" scratch-path mkdir_p drop
+    "c lib" scratch-path mkdir_p ignore
     "c lib/four.c" "long four(long x) { return 4 * x; }\n" write-scratch
     let c cn in
         "cc" cmd_new "-shared" cmd_arg "-fPIC" cmd_arg "-Wl,-soname,libfour x.so" cmd_arg c cn cmd_arg

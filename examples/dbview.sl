@@ -144,7 +144,7 @@ end
 [*] -> [*]
 word show_books
     "dbview-" mkdtemp let dir:str err in
-        err 0 < if "cannot make a directory" throw_msg end
+        err if "cannot make a directory" throw_msg end
         dir "/books.db" str_cat let path:str in
             defer path unlink ignore dir rmdir ignore path str_free dir str_free end
             path make_books

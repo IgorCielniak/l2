@@ -16,13 +16,14 @@
 # byte at a time: what comes after it stays unread (for a process the
 # program starts, or one it becomes).
 #
-#     le_new
-#     with le in
+#     le_new let le in
 #         begin
-#             le @ "> " 2 le_read
-#             dup 0 < if 2drop break end
-#             ... use the line (it stays until the next le_read) ...
+#             le "> " 2 le_read let line n in
+#                 n 0 < if break end           # the end of the input
+#                 ... use the line (it stays until the next le_read) ...
+#             end
 #         again
+#         le le_free
 #     end
 
 import stdlib.sl

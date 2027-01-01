@@ -13,6 +13,10 @@ import errno.sl
 # query over TCP, and a truncated UDP answer asked again over TCP of a
 # server in a child process.
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 # Decodes pairs of hex digits (spaces skipped) into buf.
 [*, addr:ptr, len:int | buf:ptr] -> [* | n:int]
 word hex>bytes
@@ -46,7 +50,7 @@ end
 word show_query
     DNS_MSG_SIZE alloc
     let id na nl qt buf in
-        buf id na nl qt dns_query_build
+        buf id na nl qt dns_query_build either
         dup 0 > if buf swap put_hex else puti cr end
         buf DNS_MSG_SIZE free
     end
@@ -93,7 +97,7 @@ word answers
     DNS_MSG_SIZE alloc 256 alloc
     let ha hl id qt msg out in
         ha hl msg hex>bytes
-        msg swap id qt out 4 dns_answers
+        msg swap id qt out 4 dns_answers either
         dup out swap
         qt DNS_AAAA == if show_v6s else
         qt DNS_A == if show_v4s else nip puti cr end end
@@ -108,8 +112,8 @@ word show_name
     let ha hl off msg out in
         ha hl msg hex>bytes
         msg swap off out dns_name_read
-        dup 0 < if puti " " write_buf puti cr else
-            swap puti " " write_buf out swap puts
+        dup if as int puti 2drop cr else
+            drop swap puti " " write_buf out swap puts
         end
         msg DNS_MSG_SIZE free out DNS_NAME_SIZE free
     end
@@ -132,7 +136,7 @@ end
 word show_resolve_sa
     SOCKADDR_SIZE alloc SOCKADDR_TEXT_SIZE alloc
     let na nl port sa buf in
-        na nl port sa dns_resolve_sa puti " " write_buf
+        na nl port sa dns_resolve_sa either puti " " write_buf
         sa buf sockaddr_format puts
         sa SOCKADDR_SIZE free buf SOCKADDR_TEXT_SIZE free
     end
@@ -165,33 +169,33 @@ word round_trip
     SOCKADDR_SIZE alloc SOCKADDR_SIZE alloc DNS_MSG_SIZE alloc 64 alloc 256 alloc
     let ta tl qt rha rhl ssa from msg rdata out in
         ssa ta tl 0 sockaddr_ip! drop
-        ssa udp_bind_sa
+        ssa udp_bind_sa ignore
         from ta tl 0 sockaddr_ip! drop
-        from udp_bind_sa
-        ssa sockaddr_family SOCK_DGRAM sock_open
+        from udp_bind_sa ignore
+        ssa sockaddr_family SOCK_DGRAM sock_open ignore
         let server spoofer client in
-            ssa server sock_local_port sockaddr_set_port
-            client ssa 16962 "host.test" qt dns_query_send puti cr
-            server msg DNS_MSG_SIZE from sock_recvfrom
+            ssa server sock_local_port ignore sockaddr_set_port
+            client ssa 16962 "host.test" qt dns_query_send as int puti cr
+            server msg DNS_MSG_SIZE from sock_recvfrom ignore
             let n in
                 n puti cr
                 rha rhl rdata hex>bytes
                 let rl in msg n qt rdata rl fake_answer end
                 let len in
                     # the answer from another socket, then with another id
-                    spoofer msg len from sock_sendto ignore
+                    spoofer msg len from sock_sendto ignore drop
                     msg 16963 be16!
-                    server msg len from sock_sendto ignore
+                    server msg len from sock_sendto ignore drop
                     msg 16962 be16!
-                    server msg len from sock_sendto ignore
+                    server msg len from sock_sendto ignore drop
                 end
             end
-            client ssa 16962 qt out 4 2000 dns_response_recv
+            client ssa 16962 qt out 4 2000 dns_response_recv ignore
             out swap qt DNS_AAAA == if show_v6s else show_v4s end
             # nobody answers this one
-            client ssa 7 "host.test" qt dns_query_send 0 < if "send failed" puts end
-            client ssa 7 qt out 4 50 dns_response_recv puti cr
-            "host.test" qt ssa out 4 50 dns_resolve_with puti cr
+            client ssa 7 "host.test" qt dns_query_send if "send failed" puts end
+            client ssa 7 qt out 4 50 dns_response_recv either puti cr
+            "host.test" qt ssa out 4 50 dns_resolve_with either puti cr
             server sock_close spoofer sock_close client sock_close
         end
         ssa SOCKADDR_SIZE free from SOCKADDR_SIZE free
@@ -213,7 +217,7 @@ word long_name
         1 buf labels ll 1 + * 1 - DNS_A
         DNS_MSG_SIZE alloc
         let id na nl qt msg in
-            msg id na nl qt dns_query_build puti
+            msg id na nl qt dns_query_build either puti
             # nothing written past the longest query (12 + 255 + 4 bytes)
             0 msg 271 + dup DNS_MSG_SIZE + 271 - swap
             while 2dup > do dup u8@ 0 != if rot 1 + -rot end 1 + end 2drop
@@ -246,15 +250,15 @@ end
 word serve_tcp
     DNS_MSG_SIZE 2 + alloc 64 alloc
     let sfd buf rdata in
-        sfd buf 2 sock_recv ignore
+        sfd buf 2 sock_recv ignore drop
         buf be16@
         let qlen in
-            sfd buf 2 + qlen sock_recv ignore
+            sfd buf 2 + qlen sock_recv ignore drop
             "0a010203" rdata hex>bytes
             let rl in buf 2 + qlen DNS_A rdata rl fake_answer end
             let len in
                 buf len be16!
-                sfd buf len 2 + sock_send ignore
+                sfd buf len 2 + sock_send ignore drop
             end
         end
         buf DNS_MSG_SIZE 2 + free rdata 64 free
@@ -267,16 +271,16 @@ end
 word tcp_round_trip
     SOCKADDR_SIZE alloc 64 alloc
     let sa out in
-        INADDR_LOOPBACK 0 4 tcp_listen
+        INADDR_LOOPBACK 0 4 tcp_listen ignore
         let lfd in
-            sa INADDR_LOOPBACK lfd sock_local_port sockaddr_in!
-            sa sockaddr_family SOCK_STREAM sock_open
+            sa INADDR_LOOPBACK lfd sock_local_port ignore sockaddr_in!
+            sa sockaddr_family SOCK_STREAM sock_open ignore
             let cfd in
-                cfd sa sock_connect puti cr
-                cfd 4660 "host.test" DNS_A dns_tcp_query_send puti cr
-                lfd tcp_accept
+                cfd sa sock_connect as int puti cr
+                cfd 4660 "host.test" DNS_A dns_tcp_query_send as int puti cr
+                lfd tcp_accept ignore
                 let sfd in sfd serve_tcp sfd sock_close end
-                cfd 4660 DNS_A out 4 2000 dns_tcp_response_recv out swap show_v4s
+                cfd 4660 DNS_A out 4 2000 dns_tcp_response_recv ignore out swap show_v4s
                 cfd sock_close
             end
             lfd sock_close
@@ -290,12 +294,12 @@ end
 word truncating_server
     DNS_MSG_SIZE alloc SOCKADDR_SIZE alloc
     let ufd lfd buf from in
-        ufd buf DNS_MSG_SIZE from sock_recvfrom
+        ufd buf DNS_MSG_SIZE from sock_recvfrom ignore
         let n in
             buf 2 + 131 u8! buf 3 + 128 u8!
-            ufd buf n from sock_sendto ignore
+            ufd buf n from sock_sendto ignore drop
         end
-        lfd tcp_accept
+        lfd tcp_accept ignore
         let sfd in sfd serve_tcp sfd sock_close end
         buf DNS_MSG_SIZE free from SOCKADDR_SIZE free
     end
@@ -309,10 +313,10 @@ word same_port
     let sa in
         begin
             sa "127.0.0.1" 0 sockaddr_ip! drop
-            sa udp_bind_sa
+            sa udp_bind_sa ignore
             let ufd in
-                sa ufd sock_local_port sockaddr_set_port
-                sa 4 tcp_listen_sa
+                sa ufd sock_local_port ignore sockaddr_set_port
+                sa 4 tcp_listen_sa either
                 dup EADDRINUSE neg != if ufd swap ret end
                 drop ufd sock_close
             end
@@ -328,16 +332,16 @@ word fallback
     let sa in
         sa same_port
         let ufd lfd in
-            fork
+            fork if "no fork" die end
             dup 0 == if drop ufd lfd truncating_server 0 exit end
             let pid in
                 ufd sock_close lfd sock_close
                 64 alloc
                 let out in
-                    "host.test" DNS_A sa out 4 3000 dns_resolve_with out swap show_v4s
+                    "host.test" DNS_A sa out 4 3000 dns_resolve_with ignore out swap show_v4s
                     out 64 free
                 end
-                pid 0 waitpid nip exit_code puti cr
+                pid 0 waitpid ignore nip exit_code puti cr
             end
         end
         sa SOCKADDR_SIZE free

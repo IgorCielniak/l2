@@ -30,9 +30,9 @@ word serve
     http_server_new tls_server_ctx let s:HttpServer ctx in
         ctx "localhost" tls_ctx_self_signed assert-true
         https_ctx ctx tls_ctx_trust_ctx assert-true
-        s "127.0.0.1" 0 ctx &answer https_listen_ctx let l:HttpListener in l http_listener_open 0 >= assert-true l http_listener_port the_port! end
-        s "127.0.0.1" 0 &answer http_listen_new let l:HttpListener in l http_listener_open 0 >= assert-true l http_listener_port plain_port! end
-        fork let pid in
+        s "127.0.0.1" 0 ctx &answer https_listen_ctx let l:HttpListener in l http_listener_open 0 assert= l http_listener_port the_port! end
+        s "127.0.0.1" 0 &answer http_listen_new let l:HttpListener in l http_listener_open 0 assert= l http_listener_port plain_port! end
+        fork if "no fork" die end let pid in
             pid 0 == if 1 SIGKILL 0 0 0 syscall.prctl drop s http_run exit end
             pid the_pid!
         end
@@ -53,28 +53,28 @@ before-each serve end
 after-each served end
 
 test "headers and bodies, safe and in the open"
-    "GET" "/who" safe "Authorization: Bearer x\r\n" "" 3000 https_ask let r in
+    "GET" "/who" safe "Authorization: Bearer x\r\n" "" 3000 https_ask 0 assert= let r in
         r http_resp_status 200 assert= r http_resp_body "Bearer x safe" assert-str= r http_resp_free
     end
-    "GET" "/who" open_ "Authorization: Bearer x\r\n" "" 3000 https_ask let r in r http_resp_body "Bearer x" assert-str= r http_resp_free end
-    "POST" "/echo" safe "" "hello" 3000 https_ask let r in r http_resp_body "POST hello" assert-str= r http_resp_free end
+    "GET" "/who" open_ "Authorization: Bearer x\r\n" "" 3000 https_ask 0 assert= let r in r http_resp_body "Bearer x" assert-str= r http_resp_free end
+    "POST" "/echo" safe "" "hello" 3000 https_ask 0 assert= let r in r http_resp_body "POST hello" assert-str= r http_resp_free end
     # (one without a body says so)
-    "POST" "/echo" safe "" "" 3000 https_ask let r in r http_resp_status 200 assert= r http_resp_body "POST " assert-str= r http_resp_free end
-    "GET" "/nothing" safe "" "" 3000 https_ask let r in r http_resp_status 404 assert= r http_resp_free end
+    "POST" "/echo" safe "" "" 3000 https_ask 0 assert= let r in r http_resp_status 200 assert= r http_resp_body "POST " assert-str= r http_resp_free end
+    "GET" "/nothing" safe "" "" 3000 https_ask 0 assert= let r in r http_resp_status 404 assert= r http_resp_free end
 end
 
 test "long answers and ones in pieces"
-    "GET" "/big" safe "" "" 3000 https_ask let r in r http_resp_body nip 500000 assert= r http_resp_free end
-    "GET" "/pieces" safe "" "" 3000 https_ask let r in r http_resp_body "abcabcabc" assert-str= r http_resp_free end
+    "GET" "/big" safe "" "" 3000 https_ask 0 assert= let r in r http_resp_body nip 500000 assert= r http_resp_free end
+    "GET" "/pieces" safe "" "" 3000 https_ask 0 assert= let r in r http_resp_body "abcabcabc" assert-str= r http_resp_free end
 end
 
 test "what does not work is told"
     # (the certificate is for localhost)
-    "GET" the_port @ "https://127.0.0.1:%d/" sprintf "" "" 3000 https_ask let e in
+    "GET" the_port @ "https://127.0.0.1:%d/" sprintf "" "" 3000 https_ask nip let e in
         e E_HTTPS_TLS assert= e https_error "certificate" assert-contains
     end
-    "GET" plain_port @ "https://localhost:%d/" sprintf "" "" 3000 https_ask E_HTTPS_TLS assert=
-    "GET" "ftp://localhost/" "" "" 3000 https_ask EPROTONOSUPPORT neg assert=
-    "GET" "http://127.0.0.1:1/" "" "" 3000 https_ask ECONNREFUSED neg assert=
-    "GET" "nothing" "" "" 3000 https_ask 0 assert<
+    "GET" plain_port @ "https://localhost:%d/" sprintf "" "" 3000 https_ask nip E_HTTPS_TLS assert=
+    "GET" "ftp://localhost/" "" "" 3000 https_ask nip EPROTONOSUPPORT neg assert=
+    "GET" "http://127.0.0.1:1/" "" "" 3000 https_ask nip ECONNREFUSED neg assert=
+    "GET" "nothing" "" "" 3000 https_ask nip 0 assert<
 end

@@ -105,8 +105,8 @@ test-async \"limits\"
     end
 end
 test-async \"a loop\"
-    monotonic_ns ev_new let t0 loop in
-        loop 86400000 0 q( drop 7 n! ) ev_timer drop
+    monotonic_ns ev_new ignore let t0 loop in
+        loop 86400000 0 q( drop 7 n! ) ev_timer ignore drop
         loop ev_run loop ev_free
         n @ 7 assert=
         t0 elapsed_ms 86400000 assert=
@@ -241,18 +241,18 @@ end
 test "a real descriptor: the clock runs as a real one, and the message says so"
     "import process.sl
 word first_byte
-    let fd:Fd in 8 alloc let b in fd b 1 async_read b 8 free end end
+    let fd:Fd in 8 alloc let b in fd b 1 async_read ignore b 8 free end end
 end
 test-async \"a child\"
     monotonic_ns let t0 in
         8 alloc let ends in
             ends 2048 syscall.pipe2 0 assert=
-            fork let pid in
+            fork ignore let pid in
                 pid 0 == if 30 syscall_sleep ends 4 + u32@ \"x\" syscall.write drop 0 exit end
                 task-group
                     q( ends | ends u32@ as Fd first_byte 1 assert= 1 n! ) task_start
                 end
-                pid waitpid drop
+                pid waitpid ignore 2drop
                 task-group q( 3600000 async_sleep_ms 2 n! ) task_start end
             end
             ends 8 free
@@ -307,7 +307,7 @@ end
 [* | pid:Pid] -> [* | bool]
 word ended?
     as int int>str let n:str in
-        "/proc/" n str_cat "/stat" str_cat file_read not if 2drop 1 ret end
+        "/proc/" n str_cat "/stat" str_cat file_read if 2drop 1 ret end
         let t:str in t ") Z" contains? end
     end
 end
@@ -320,17 +320,17 @@ import fs.sl
 test-async \"reads what never comes\"
     16 alloc let ends in
         ends 0 syscall.pipe2 0 assert=
-        \"pids\" getppid int>str str_copy \" \" str_cat getpid int>str str_cat file_write_atomic drop
+        \"pids\" getppid int>str str_copy \" \" str_cat getpid int>str str_cat file_write_atomic ignore
         ends u32@ ends 8 + 1 syscall.read drop
     end
 end
 " "" program
     "t" scratch-path cmd_new scratch cmd_cwd
     let c in
-        c cmd_spawn let pid in
+        c cmd_spawn 0 assert= let pid in
             pid 0 > assert-true
             500 for "pids" scratch-path exists? if break end 20 sleep_ms end
-            "pids" scratch-path file_read assert-true split_ws let pids in
+            "pids" scratch-path file_read 0 assert= split_ws let pids in
                 pid SIGKILL kill ignore
                 c pid cmd_wait_status drop
                 pids strlist_len 2 assert=

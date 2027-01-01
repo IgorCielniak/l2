@@ -46,7 +46,7 @@ end
 # or this one).
 [*] -> [*, addr:ptr | len:int]
 word path-with-docs
-    "docs" scratch-path mkdir_p drop
+    "docs" scratch-path mkdir_p ignore
     "docs/l2docs" "#!/bin/sh
 case \"$*\" in *mmap|*epoll) n=5;; *) n=0;; esac
 echo \"[info] docs entries: $n/100\" >&2
@@ -492,7 +492,7 @@ word lev-start-docs
         "-u" cmd_arg "NONE" cmd_arg "--compiler" cmd_arg compiler-path cmd_arg
         "L2_ROOT" root cmd_env "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
         "PATH" path-with-docs cmd_env "NO_COLOR" cmd_unset_env scratch cmd_cwd
-        rows cols pty_spawn g_lev_fd! g_lev_pid!
+        rows cols pty_spawn 0 assert= g_lev_fd! g_lev_pid!
         rows cols vt_new g_lev_vt!
     end
 end

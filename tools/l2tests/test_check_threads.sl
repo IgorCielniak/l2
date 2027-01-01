@@ -33,7 +33,7 @@ end
 
 # Compiles it and runs it, 60 seconds at most.
 [*, text:ptr, text_len:int, flags:ptr | flags_len:int] -> [*]
-word checked built "p" scratch-path cmd_new 60000 cmd_timeout run end
+word run-checked built "p" scratch-path cmd_new 60000 cmd_timeout run end
 
 [*, text:ptr, text_len:int, part:ptr | part_len:int] -> [*]
 word assert-lacks
@@ -51,7 +51,7 @@ global n
 global flag_
 [*, f:any | g:any] -> [*]
 word both
-    0 thread_spawn swap 0 thread_spawn
+    0 thread_spawn ignore swap 0 thread_spawn ignore
     dup thread_join drop thread_free dup thread_join drop thread_free
 end
 "
@@ -68,7 +68,7 @@ word add
     x @ 1 + x!
 end
 word main &add &add both 0 end
-" program f fn checked
+" program f fn run-checked
         rc 1 assert=
         err "threadcheck: data race on the global 'x'\n  thread " assert-starts-with
         err " in add (p.sl:18), holding no lock\n  thread " assert-contains
@@ -89,7 +89,7 @@ word gets drop x@ drop
 word puts-it drop 1 x!
     y@ 2 Pair.a! end
 word main 16 halloc y! &gets &puts-it both 0 end
-" program f fn checked
+" program f fn run-checked
         rc 1 assert=
         err ") read it in gets (p.sl:19), holding no lock\n" assert-contains
         err ") read it in gets (p.sl:20), holding no lock\n" assert-contains
@@ -115,7 +115,7 @@ word main
     y @ hfree
     0
 end
-" program "" checked
+" program "" run-checked
     rc 1 assert=
     err "threadcheck: data race on a block of 16 bytes, bytes 8 to 15, allocated in main (p.sl:25)" assert-starts-with
     err "wrote it in left (p.sl:20), holding the lock 'm'\n" assert-contains
@@ -131,7 +131,7 @@ word first drop 7 x! end
 [* | p:any] -> [*]
 word second drop 60 sleep_ms x @ y! end
 word main &first &second both 0 end
-" program "" checked
+" program "" run-checked
     err "data race on the global 'x'" assert-contains
     err "threadcheck: 1 data race\n" assert-ends-with
 end
@@ -143,7 +143,7 @@ word user drop y @ 5 ! end
 [* | p:any] -> [*]
 word freer drop 60 sleep_ms y @ hfree end
 word main 64 halloc y! &user &freer both 0 end
-" program "" checked
+" program "" run-checked
     err "threadcheck: data race on a block of 64 bytes, bytes 0 to 7, allocated in main (p.sl:20)" assert-starts-with
     err " freed it in freer (p.sl:19)" assert-contains
 end
@@ -159,7 +159,7 @@ import slab.sl
 import blk.sl
 [* | i:int] -> [*]
 word w let i in i 100 * sleep_ms " 2swap str_cat " end end
-word main &w 0 thread_spawn &w 1 thread_spawn dup thread_join drop swap dup thread_join drop thread_free thread_free 0 end
+word main &w 0 thread_spawn ignore &w 1 thread_spawn ignore dup thread_join drop swap dup thread_join drop thread_free thread_free 0 end
 " str_cat program
 end
 
@@ -178,9 +178,9 @@ test-each "memory another thread had before"
     ( "slab_realloc" "100 slab_alloc dup i ! 4000 slab_realloc dup 3000 + i ! slab_free" )
     ( "slab_allocator" "slab_allocator let a in a 64 a_alloc dup i ! a swap 64 a_free a allocator_free end" )
     ( "slab_reset" "64 slab_alloc dup i ! slab_free i if slab_reset end" )
-    ( "threads" "&sleep_ms 1 thread_spawn thread_free 200000 alloc dup 200000 i memset_bytes 200000 free" )
+    ( "threads" "&sleep_ms 1 thread_spawn ignore thread_free 200000 alloc dup 200000 i memset_bytes 200000 free" )
     let name nn t tn in
-        t tn in-turn "" checked
+        t tn in-turn "" run-checked
         err "" assert-str= rc 0 assert=
     end
 end
@@ -201,7 +201,7 @@ word user drop y @ 5 ! end
 [* | p:any] -> [*]
 word freer drop 60 sleep_ms y @ " gone gn str_cat " end
 word main " str_cat make mn str_cat " y! &user &freer both 0 end
-" str_cat program "" checked
+" str_cat program "" run-checked
         rc 1 assert=
         err "threadcheck: data race on a block of " assert-starts-with
         err " wrote it in user (p.sl:19)" assert-contains
@@ -219,7 +219,7 @@ word first drop try 1 60 shl halloc ignore catch drop end 7 x! end
 [* | p:any] -> [*]
 word second drop 60 sleep_ms x @ y! end
 word main &none oom_handler! &first &second both 0 end
-" program "" checked
+" program "" run-checked
     err "data race on the global 'x'" assert-contains
     err "threadcheck: 1 data race\n" assert-ends-with
 end
@@ -233,7 +233,7 @@ word z drop &atomic_add let f in x 1 f call drop end end
 [* | p:any] -> [*]
 word zz drop 3 x! end
 word main 100 strbuf_new y! &w &w both &z &zz both 0 end
-" program "" checked
+" program "" run-checked
     err ", through strbuf_append" assert-contains
     err " in w (p.sl:17)" assert-contains
     err "changed it (atomic) in atomic_add (called through its address)" assert-contains
@@ -250,7 +250,7 @@ word c1 drop 1 n 1 syscall.write drop end
 [* | p:any] -> [*]
 word c2 drop 65 n! end
 word main &a &b both &c1 &c2 both 0 end
-" program "" checked
+" program "" run-checked
     err "on the global 'x'" assert-contains
     err "changed it (atomic) in a (p.sl:17)" assert-contains
     err "on the global 'n', byte 0" assert-contains
@@ -276,11 +276,11 @@ word late drop 3 for thread_yield end m mutex_lock m mutex_unlock flag_ 1 atomic
 word never drop 0 0 0 0 2drop 2drop end
 word main
     m mutex_init n mutex_init
-    &ab 0 thread_spawn &ba 0 thread_spawn &late 0 thread_spawn
+    &ab 0 thread_spawn ignore &ba 0 thread_spawn ignore &late 0 thread_spawn ignore
     3 for dup thread_join drop thread_free end
     0
 end
-" program f fn checked
+" program f fn run-checked
         rc 1 assert=
         err "threadcheck: locks taken in different orders: 2 threads can each wait for the next for ever\n" assert-starts-with
         err "took the lock 'm' in ab (p.sl:16),\n    then the lock 'n' in ab (p.sl:16)\n" assert-contains
@@ -301,10 +301,10 @@ word t2 drop n o two end
 word t3 drop o m two end
 word main
     m mutex_init n mutex_init o mutex_init
-    &t1 0 thread_spawn &t2 0 thread_spawn &t3 0 thread_spawn 3 for thread_free end
+    &t1 0 thread_spawn ignore &t2 0 thread_spawn ignore &t3 0 thread_spawn ignore 3 for thread_free end
     0
 end
-" program "" checked
+" program "" run-checked
     err "3 threads can each wait for the next for ever" assert-contains
     err "threadcheck: 1 mistake with locks\n" assert-ends-with
 end
@@ -313,12 +313,12 @@ test "a mutex locked twice, unlocked by another, not locked"
     "word main
     m mutex_init
     argc 2 == if m mutex_unlock 0 ret end
-    argc 3 == if m mutex_lock &mutex_unlock m thread_spawn thread_free 0 ret end
+    argc 3 == if m mutex_lock &mutex_unlock m thread_spawn ignore thread_free 0 ret end
     m mutex_lock
     m mutex_lock
     0
 end
-" program "" checked
+" program "" run-checked
     rc 1 assert=
     err "threadcheck: a thread locks a mutex that it holds, and waits for ever: the lock 'm'\n  the main thread in main (p.sl:20)\n  held by the main thread, which took it in main (p.sl:19)\n" assert-starts-with
     "p" scratch-path cmd_new "a" args 30000 cmd_timeout run
@@ -350,7 +350,7 @@ word main
     y 8 \"a counter that may miss some\" thread_note_races
     &w &w both x @ puti cr 0
 end
-" program "" checked
+" program "" run-checked
     rc 0 assert= err "" assert-str= out "200\n" assert-str=
 end
 
@@ -365,12 +365,12 @@ test-each "orders of :asm code, told or not" ( "" "" 1 ) ( "flag_ thread_note_re
 [* | p:any] -> [*]
 word w drop x 8 thread_note_write x fill7 " r rn str_cat " flag_ put1 end
 word main
-    &w 0 thread_spawn
+    &w 0 thread_spawn ignore
     while flag_ get1 0 == do cpu_pause end " str_cat a an str_cat "
     x 8 thread_note_read x get1 puti cr
     thread_free 0
 end
-" str_cat program "" checked
+" str_cat program "" run-checked
         out "7\n" assert-str=
         races if err "data race on the global 'x'" assert-contains rc 1 assert=
         else err "" assert-str= rc 0 assert= end
@@ -384,48 +384,48 @@ end
 word silent
     program
     let t tn in
-        t tn "" checked err "" assert-str= rc 0 assert=
-        t tn "-O3" checked err "" assert-str= rc 0 assert=
+        t tn "" run-checked err "" assert-str= rc 0 assert=
+        t tn "-O3" run-checked err "" assert-str= rc 0 assert=
     end
 end
 
 test-each "nothing is reported for"
     ( "join" "[* | p:any] -> [*]
 word w drop 1 x! end
-word main &w 0 thread_spawn thread_free x @ drop 2 x! &w 0 thread_spawn dup thread_join drop 3 x! thread_free 0 end" )
+word main &w 0 thread_spawn ignore thread_free x @ drop 2 x! &w 0 thread_spawn ignore dup thread_join drop 3 x! thread_free 0 end" )
     ( "thread_done?" "[* | p:any] -> [*]
 word w drop 1 x! end
-word main &w 0 thread_spawn while dup thread_done? 0 == do thread_yield end x @ drop thread_free 0 end" )
+word main &w 0 thread_spawn ignore while dup thread_done? 0 == do thread_yield end x @ drop thread_free 0 end" )
     ( "a mutex" "[* | p:any] -> [*]
 word w drop 500 for m mutex_lock 1 x+! x @ y! m mutex_unlock end end
 word main m mutex_init &w &w both 0 end" )
     ( "a mutex held at the first start" "[* | p:any] -> [*]
 word w drop m mutex_lock 1 x+! m mutex_unlock end
-word main m mutex_init m mutex_lock &w 0 thread_spawn 5 x! m mutex_unlock thread_free 0 end" )
+word main m mutex_init m mutex_lock &w 0 thread_spawn ignore 5 x! m mutex_unlock thread_free 0 end" )
     ( "trylock" "[* | p:any] -> [*]
 word w drop 200 for m mutex_trylock if 1 x+! m mutex_unlock end end end
 word main &w &w both 0 end" )
     ( "an atomic flag" "[* | p:any] -> [*]
 word w drop 7 x! flag_ 1 atomic_store end
-word main &w 0 thread_spawn while flag_ atomic_load 0 == do cpu_pause end x @ puti cr 8 x! thread_free 0 end" )
+word main &w 0 thread_spawn ignore while flag_ atomic_load 0 == do cpu_pause end x @ puti cr 8 x! thread_free 0 end" )
     ( "a lock of atomic_cas" "[* | p:any] -> [*]
 word w drop 300 for while flag_ 0 1 atomic_cas 0 == do cpu_pause end 1 x+! flag_ 0 atomic_store end end
 word main &w &w both 0 end" )
     ( "a semaphore" "[* | p:any] -> [*]
 word w drop 9 x! m sem_post end
-word main m 0 sem_init &w 0 thread_spawn m sem_wait x @ drop 1 x! thread_free 0 end" )
+word main m 0 sem_init &w 0 thread_spawn ignore m sem_wait x @ drop 1 x! thread_free 0 end" )
     ( "a condition variable" "[* | p:any] -> [*]
 word w drop m mutex_lock 1 x! n cond_signal m mutex_unlock end
-word main m mutex_init n cond_init &w 0 thread_spawn m mutex_lock while x @ 0 == do n m cond_wait end 2 x! m mutex_unlock thread_free 0 end" )
+word main m mutex_init n cond_init &w 0 thread_spawn ignore m mutex_lock while x @ 0 == do n m cond_wait end 2 x! m mutex_unlock thread_free 0 end" )
     ( "a timed wait" "[* | p:any] -> [*]
 word w drop m mutex_lock 1 x! n cond_broadcast m mutex_unlock end
-word main m mutex_init n cond_init &w 0 thread_spawn m mutex_lock while x @ 0 == do n m 5 cond_wait_ms drop end m mutex_unlock thread_free 0 end" )
+word main m mutex_init n cond_init &w 0 thread_spawn ignore m mutex_lock while x @ 0 == do n m 5 cond_wait_ms drop end m mutex_unlock thread_free 0 end" )
     ( "a channel" "[* | p:any] -> [*]
 word w drop 200 for 8 halloc dup 7 ! x @ swap chan_put drop end x @ chan_close end
-word main 4 chan_new x! &w 0 thread_spawn while x @ chan_get do dup dup @ 1 + ! x @ chan_len drop hfree end drop thread_free x @ chan_free 0 end" )
+word main 4 chan_new x! &w 0 thread_spawn ignore while x @ chan_get do dup dup @ 1 + ! x @ chan_len drop hfree end drop thread_free x @ chan_free 0 end" )
     ( "a wait group" "[* | p:any] -> [*]
 word w drop 1 x! y @ wg_done end
-word main wg_new dup y! 1 wg_add &w 0 thread_spawn y @ wg_wait x @ drop 1 x! thread_free y @ wg_free 0 end" )
+word main wg_new dup y! 1 wg_add &w 0 thread_spawn ignore y @ wg_wait x @ drop 1 x! thread_free y @ wg_free 0 end" )
     ( "once" "[* | p:any] -> [*]
 word w drop flag_ q( 5 x! ) once x @ drop end
 word main &w &w both 0 end" )
@@ -437,18 +437,18 @@ word main rw_new y! &w &r both &w &w both y @ rw_free 0 end" )
     ( "a pipe" "import core/linux.sl
 [* | p:any] -> [*]
 word w drop 5 x! y 4 + u32@ \"a\" syscall.write drop end
-word main y 0 syscall.pipe2 drop &w 0 thread_spawn y u32@ n 1 syscall.read drop x @ drop 6 x! thread_free 0 end" )
+word main y 0 syscall.pipe2 drop &w 0 thread_spawn ignore y u32@ n 1 syscall.read drop x @ drop 6 x! thread_free 0 end" )
     ( "the heap" "[* | p:any] -> [*]
 word w drop 500 for i in i 63 band 8 + halloc dup i ! 200 hrealloc dup 192 + i ! hfree end end
 word main &w &w both &w &w both 0 end" )
     ( "threads one after the other" "[* | p:any] -> [*]
 word w drop 1 x+! end
-word main 40 for &w 0 thread_spawn thread_free end x @ puti cr 0 end" )
+word main 40 for &w 0 thread_spawn ignore thread_free end x @ puti cr 0 end" )
     ( "a thread of a thread" "[* | p:any] -> [*]
 word v drop 1 x+! end
 [* | p:any] -> [*]
-word w drop 1 x! &v 0 thread_spawn thread_free 1 x+! end
-word main &w 0 thread_spawn thread_free 1 x+! 0 end" )
+word w drop 1 x! &v 0 thread_spawn ignore thread_free 1 x+! end
+word main &w 0 thread_spawn ignore thread_free 1 x+! 0 end" )
     ( "the same order of locks" "[* | p:any] -> [*]
 word w drop 100 for m mutex_lock n mutex_lock 1 x+! n mutex_unlock m mutex_unlock end end
 word main &w &w both 0 end" )
@@ -466,12 +466,12 @@ word w drop
     m mutex_lock n mutex_lock n mutex_unlock m mutex_unlock
     o mutex_lock 1 x! cv cond_signal o mutex_unlock
 end
-word main &w 0 thread_spawn 40 sleep_ms
+word main &w 0 thread_spawn ignore 40 sleep_ms
     o mutex_lock while x @ 0 == do cv o cond_wait end o mutex_unlock
     n mutex_lock m mutex_lock m mutex_unlock n mutex_unlock thread_free 0 end" )
     ( "different orders, never at once" "[* | p:any] -> [*]
 word w drop m mutex_lock n mutex_lock n mutex_unlock m mutex_unlock end
-word main n mutex_lock m mutex_lock m mutex_unlock n mutex_unlock &w 0 thread_spawn thread_free n mutex_lock m mutex_lock m mutex_unlock n mutex_unlock 0 end" )
+word main n mutex_lock m mutex_lock m mutex_unlock n mutex_unlock &w 0 thread_spawn ignore thread_free n mutex_lock m mutex_lock m mutex_unlock n mutex_unlock 0 end" )
     let name nn t tn in t tn silent end
 end
 
@@ -484,7 +484,7 @@ test-each "tests/ programs with threads, unchanged"
             code if "does not build:\n" out+err str_cat fail-test end
             n nn scratch-path cmd_new 60000 cmd_timeout run
             rc 0 assert= err "threadcheck" assert-lacks
-            out p pn 3 - ".expected" str_cat file_read drop assert-str=
+            out p pn 3 - ".expected" str_cat file_read ignore assert-str=
         end
     end
 end
@@ -518,15 +518,15 @@ word w let i in
 end end
 word main
     100 chan_new x! LOG_WARN log_set_level
-    &w 1 thread_spawn &w 2 thread_spawn &w 3 thread_spawn 3 for thread_free end
+    &w 1 thread_spawn ignore &w 2 thread_spawn ignore &w 3 thread_spawn ignore 3 for thread_free end
     x @ chan_free 0
 end
-" program "" checked
+" program "" run-checked
     err "" assert-str= rc 0 assert=
 end
 
 test "with no threads, or not a program, nothing"
-    "import stdlib.sl\nword main 1 puti cr 0 end\n" "" checked
+    "import stdlib.sl\nword main 1 puti cr 0 end\n" "" run-checked
     rc 0 assert= out "1\n" assert-str= err "" assert-str=
     "p.sl" scratch-path let s sn in
         scratch l2s-in s sn cmd_arg "--check-threads --artifact shared --no-cache -o" args "p.so" scratch-path cmd_arg run
@@ -638,7 +638,7 @@ word random-program
     end
     "word main\n  rw_new rwp!\n  3 for i in ro i 8 * + i ! end\n" t+
     r-phases @ for p in "  wg_new g" t+ p n+ "! g" t+ p n+ " @ " t+ r-threads @ n+ " wg_add\n" t+ end
-    r-threads @ for t in "  &t" t+ t n+ " 0 thread_spawn\n" t+ end
+    r-threads @ for t in "  &t" t+ t n+ " 0 thread_spawn ignore\n" t+ end
     "  " t+ r-threads @ n+ " for thread_free end\n  c0 @ c1 @ + a0 @ + own @ + bytes @ + drop 1 c0! 1 a0!\n" t+
     r-phases @ for p in p 0 r-cell drop "  g" t+ p n+ " @ wg_free\n" t+ end
     "  rw rw_free 0\nend\n" t+
@@ -668,7 +668,7 @@ test "random programs whose races are known"
     let seed count in
         count for i in
             seed i + random-program
-            r-b @ strbuf_str i 3 % match [0] => "" [1] => "-O3" [_] => "-O1" end checked
+            r-b @ strbuf_str i 3 % match [0] => "" [1] => "-O3" [_] => "-O1" end run-checked
             reported r-want @ strbuf_str streq not
             err "different orders" contains? r-order @ 1 == != or
             r-want @ strbuf_len 0 == r-order @ 1 != and rc 0 == != or if

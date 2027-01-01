@@ -75,9 +75,9 @@ word client_new
         c.ctx@ SSL_new c.ssl!
         BIO_ADDR_new let address in
             address "127.0.0.1" the_port @ sockaddr_ip! drop
-            AF_INET SOCK_DGRAM sock_open as Fd c.fd!
+            AF_INET SOCK_DGRAM sock_open ignore as Fd c.fd!
             c.fd@ address sock_connect 0 assert=
-            c.fd@ set_nonblocking drop
+            c.fd@ set_nonblocking ignore
             c.ssl@ c.fd@ as int SSL_set_fd 1 assert=
             c.ssl@ address SSL_set1_initial_peer_addr 1 assert=
             address BIO_ADDR_free

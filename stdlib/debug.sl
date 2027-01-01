@@ -157,7 +157,7 @@ end
 # - the signal number when a signal ends it (e.g. 11 for SIGSEGV)
 # - 256 + the status when it exits with another (abort, a failed assert,
 #   `1 exit`: 257)
-# - negative errno on fork/wait4 failure
+# - below 0, an error's number, when the fork or the wait fails
 [* | ptr] -> [* | signal:int]
 word catch_runtime_error
 	syscall.fork

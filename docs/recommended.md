@@ -41,11 +41,15 @@ documents and the examples use it too.
 
 | Job | Take |
 |---|---|
-| a word that can fail | leave a number below zero, and say so: `-> [* \| fd:Fd\|Errno]` |
-| a search that may find nothing | leave 0, and say so: `-> [* \| p:ptr\|0]` |
-| hand the failure on | `?ret` |
-| throw it away on purpose | `ignore` (`drop` warns) |
-| a failure far down, handled far up | `throw`, and `try ... catch ... end` |
+| a word that can fail | leave an error on top of the results, 0 when all went well: `-> [*, fd:Fd \| err:Err]` |
+| look at it | `let fd err in err if ... end` right after the call |
+| hand it on | `?ret` |
+| make one | `EINVAL fail-ret` |
+| drop it on purpose | `ignore` (`drop` warns) |
+| a raw system call's number | `syscall.NAME checked`, which leaves the value and the error |
+| a search that may find nothing | leave 0, and say so: `-> [* \| p:ptr\|0]`; where 0 may be a value, a flag on top: `-> [*, n:int \| found:bool]` |
+| a failure far down, handled far up, or code where nearly every word can fail | `throw`, and `try ... catch ... end` |
+| throw the error a word left | `?fail "cannot save"` |
 | find out what breaks when a call fails | `l2 db --fail FILE` |
 | find where a changed version does something else | `l2 db --diff OLD NEW` |
 
@@ -105,10 +109,10 @@ word count-words
     end
 end
 
-# The words of the file, counted; an error when it cannot be read.
-[* | path:str] -> [* | words:int|Errno]
+# The words of the file, counted.
+[* | path:str] -> [*, words:int | err:Err]
 word report
-    file_read not if nip ret end
+    file_read ?ret
     let text:str in
         defer text str_free end
         text count-words let m in
@@ -117,17 +121,18 @@ word report
             m smap_len
         end
     end
+    0
 end
 
 word main
     "/tmp/l2-recommended.txt" let path:str in
-        path "the cat and the dog and the bird" file_write 0 < if "cannot write" eputs 1 ret end
+        path "the cat and the dog and the bird" file_write if "cannot write" eputs 1 ret end
         defer path unlink ignore end
-        path report let n in
-            n 0 < if "cannot read" eputs 1 ret end
+        path report let n err in
+            err if "cannot read" eputs 1 ret end
             n "%d different words\n" printf
         end
-        "/tmp/l2-no-such-file" report 0 < if "that one is not there" puts end
+        "/tmp/l2-no-such-file" report nip if "that one is not there" puts end
     end
     0
 end

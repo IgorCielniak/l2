@@ -32,6 +32,7 @@ import blk.sl
 import lang/quot.sl
 import lang/short_circuit.sl
 import lang/maptype.sl
+import lang/foreach.sl
 
 # The key's hash (FNV-1a, its bits mixed), 2 to 2^63 - 1.
 [*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax]
@@ -213,21 +214,25 @@ word smap_remove
     end
 end
 
-# Calls the quotation fn with each entry on
-# top of the caller's stack (so it can accumulate below them).  fn may remove entries but must not add any.
-[*, sm:Map(str v) | fn:(... key:str value:any -> ...)] -> [*]
-word smap_each
-    let sm fn in
-        sm 8 + @ for
-            sm 16 + @ sm 8 + @ r@ - 32 * +
-            dup @ 2 >= if
-                dup 8 + @ over 16 + @ rot 24 + @ fn qcall
-            else
-                drop
+# The next entry from slot i on and the slot after it, for
+# `sm foreach let key:str value in ... end end`: in no order.  The body may remove entries but
+# must not add any.
+[*, sm:Map(str v) | i:int] -> [*, key:str, value:v, i:int | more:bool] || [* | more:bool]
+word _smap_next
+    let sm i in
+        sm 8 + @ sm 16 + @ let cap slots in
+            while i cap < do
+                slots i 32 * + let slot in
+                    1 i+!
+                    slot @ 2 >= if slot 8 + @ slot 16 + @ slot 24 + @ i 1 ret end
+                end
             end
         end
+        0
     end
 end
+
+each-with Map(str any) by _smap_next
 
 # The first slot from slot on that holds an entry (end when none does).
 [*, slot:ptr | end:ptr] -> [* | slot:ptr]

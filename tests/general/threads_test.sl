@@ -52,7 +52,7 @@ word spawn_n
     let fn arg n in
         n 8 * alloc
         0 while dup n < do
-            2dup 8 * + fn arg thread_spawn !
+            2dup 8 * + fn arg thread_spawn ignore !
             1 +
         end
         drop
@@ -252,8 +252,8 @@ end
 # A thread that spawns two threads itself and joins them.
 [* | n:int] -> [* | sum:any]
 word spawn_pair
-    dup &square swap thread_spawn
-    swap 1 + &square swap thread_spawn
+    dup &square swap thread_spawn ignore
+    swap 1 + &square swap thread_spawn ignore
     let h1 h2 in
         h1 thread_join h2 thread_join +
         h1 thread_free h2 thread_free
@@ -265,10 +265,10 @@ word self_id drop thread_self_id end
 
 word main
     # join values
-    &sum_to 10 thread_spawn
-    &sum_to 100 thread_spawn
-    &sum_to 100000 thread_spawn
-    &fib 20 thread_spawn
+    &sum_to 10 thread_spawn ignore
+    &sum_to 100 thread_spawn ignore
+    &sum_to 100000 thread_spawn ignore
+    &fib 20 thread_spawn ignore
     let a b c d in
         a thread_join puti cr
         b thread_join puti cr
@@ -278,9 +278,9 @@ word main
         a thread_done? puti cr
         a thread_free b thread_free c thread_free d thread_free
     end
-    &leave_nothing 5 thread_spawn dup thread_join puti cr thread_free
-    &leave_two 5 thread_spawn dup thread_join puti cr thread_free
-    &quit_early 5 thread_spawn dup thread_join puti cr thread_free
+    &leave_nothing 5 thread_spawn ignore dup thread_join puti cr thread_free
+    &leave_two 5 thread_spawn ignore dup thread_join puti cr thread_free
+    &quit_early 5 thread_spawn ignore dup thread_join puti cr thread_free
 
     # a shared counter: atomic_add, then a compare-and-swap loop
     8 alloc
@@ -315,8 +315,8 @@ word main
     16 alloc
     dup 1 sem_init
     dup 8 + 0 sem_init
-    &pinger over thread_spawn
-    &ponger 2 pick thread_spawn
+    &pinger over thread_spawn ignore
+    &ponger 2 pick thread_spawn ignore
     thread_free thread_free
     dup sem_value puti cr
     dup sem_trywait puti cr
@@ -328,9 +328,9 @@ word main
     mutex_new
     dup mutex_trylock puti cr
     dup mutex_trylock puti cr
-    &mutex_trylock over thread_spawn dup thread_join puti cr thread_free
+    &mutex_trylock over thread_spawn ignore dup thread_join puti cr thread_free
     dup mutex_unlock
-    &mutex_trylock over thread_spawn dup thread_join puti cr thread_free
+    &mutex_trylock over thread_spawn ignore dup thread_join puti cr thread_free
     dup mutex_locked? puti cr
     dup mutex_unlock
     mutex_free
@@ -340,7 +340,7 @@ word main
     let w in
         w mutex_lock
         w 8 + w 20 cond_wait_ms puti cr
-        &set_flag w thread_spawn
+        &set_flag w thread_spawn ignore
         0 while w 16 + @ 0 == do drop w 8 + w 10000 cond_wait_ms end
         puti cr
         w mutex_unlock
@@ -358,17 +358,17 @@ word main
     hfree
 
     # threads spawning threads, ids, small stacks
-    &spawn_pair 3 thread_spawn dup thread_join puti cr thread_free
-    &self_id 0 thread_spawn
+    &spawn_pair 3 thread_spawn ignore dup thread_join puti cr thread_free
+    &self_id 0 thread_spawn ignore
     dup thread_join over thread_id == puti cr
     dup thread_join thread_self_id != puti cr
     thread_free
-    &fib 15 4096 4096 8192 thread_spawn_sized dup thread_join puti cr thread_free
+    &fib 15 4096 4096 8192 thread_spawn_sized ignore dup thread_join puti cr thread_free
 
     # many spawn / join cycles
     0
     0 while dup 300 < do
-        &square over thread_spawn
+        &square over thread_spawn ignore
         dup thread_join swap thread_free
         rot + swap 1 +
     end

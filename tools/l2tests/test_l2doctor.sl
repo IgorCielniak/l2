@@ -185,7 +185,7 @@ const READS "getenv oa-getenv env-value rp-env-flag"
 [*, path:str | known:str] -> [*]
 word reads
     let path:str known:str in
-        path file_read assert-true split_ws let w in
+        path file_read 0 assert= split_ws let w in
             w strlist_len 1 - for i in
                 w i strlist_get let name:str in
                     name "\"L2" starts_with? name "\"LEV_" starts_with? or READS split_ws w i 1 + strlist_get strlist_contains? and if
@@ -209,11 +209,11 @@ word reads-in
 end
 
 test "the doctor knows each variable that is read, and each tool"
-    "tools/l2doctor.sl" root-path file_read assert-true let known:str in
+    "tools/l2doctor.sl" root-path file_read 0 assert= let known:str in
         "selfhost tools stdlib" split_ws let dirs in
             dirs strlist_len for d in known dirs d strlist_get root-path q( reads-in ) walk 0 assert= 2drop end
         end
-        "build.sl" root-path file_read assert-true lines let l in
+        "build.sl" root-path file_read 0 assert= lines let l in
             l strlist_len for i in
                 l i strlist_get let line:str in
                     line "const INSTALLED_TOOLS " starts_with? if known "const TOOLS " line.ptr 22 + line.len 22 - str_cat contains? assert-true end
@@ -251,8 +251,8 @@ test "what tools left behind"
     getpid "cd tmp && P=$(cat ../pid) && mkdir l2fuzz0123456789ab lev-run-$P l2fuzz-mine lev-run-%d && echo 12345 > lev-run-$P/x && touch -d '3 hours ago' l2fuzz0123456789ab l2fuzz-mine" sprintf sh-ok
     # (relative: a socket's path has at most 107 bytes)
     "run" scratch-path chdir 0 assert=
-    "../pid" file_read assert-true trim "l2-live-" 2swap str_cat 1 unix_listen as Fd close ignore
-    getpid "l2-live-%d" sprintf 1 unix_listen let mine in
+    "../pid" file_read 0 assert= trim "l2-live-" 2swap str_cat 1 unix_listen 0 assert= close ignore
+    getpid "l2-live-%d" sprintf 1 unix_listen 0 assert= let mine in
         scratch chdir 0 assert=
         doctor
         code 0 assert=
@@ -273,8 +273,8 @@ test "a server of l2 mux that was killed: its socket"
     "work" scratch-path chdir 0 assert=
     syscall.geteuid "../mux/l2mux-%d" sprintf let d:str in
         d mkdir_p 0 assert=
-        d "gone" path_join 1 unix_listen as Fd close ignore
-        d "there" path_join 1 unix_listen let fd in
+        d "gone" path_join 1 unix_listen 0 assert= close ignore
+        d "there" path_join 1 unix_listen 0 assert= let fd in
             "pre" "--json" doctor-cmd "L2MUX_TMPDIR" "../mux" cmd_env seen
             "ok" "l2 mux: 1 server runs" says
             "note" "l2 mux: 1 socket of a server that was killed -> l2 clean --leftovers" says

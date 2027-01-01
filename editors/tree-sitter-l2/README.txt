@@ -44,7 +44,7 @@ What the tree looks like
   Code: if_block (elif_clause, else_clause), for_block,
   while_block, begin_block, let_block (local names), match_block
   (match_arm with a pattern and an optional guard), loop_block (the
-  stdlib's foreach, range), try_block
+  stdlib's foreach, range, during), try_block
   (except.sl's: catch_clause, finally_clause), list, quotation, string
   (escape_sequence), char, number, splice ($name), word_pointer (&name),
   comment, effect ([* | int] -> [* | int] above a word).  Everything else is a

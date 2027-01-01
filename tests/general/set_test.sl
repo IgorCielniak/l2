@@ -4,7 +4,7 @@ import set.sl
 # Integer and string sets: add / has / remove, growth past the initial
 # capacity, re-adding removed members, iteration accumulating on the
 # caller's stack, the string set's own copies, clear and free; and
-# hashmap.sl's hm_each.
+# foreach over hashmap.sl's map.
 
 [*, total:int | int] -> [* | total:int]
 word sum_up +
@@ -46,7 +46,7 @@ word main
     # 1000 members: the set grows several times
     0 while dup 1000 < do swap over 3 * iset_add drop swap 1 + end drop
     dup iset_len puti cr              # 1001 (-7, 0 and 0, 3, .. 2997)
-    0 over q( sum_up ) iset_each puti cr    # 1498493
+    0 over as Set(int) foreach sum_up end puti cr    # 1498493
     0 while dup 1000 < do swap over 6 * iset_remove drop swap 1 + end drop
     dup iset_len puti cr              # 501
     dup 1500 iset_contains? puti cr      # 0 (even multiple of 3: removed)
@@ -79,7 +79,7 @@ word main
     dup "pear" sset_contains? puti cr    # 0
     "pear" sset_add puti cr             # 1: back in
     dup sset_len puti cr              # 4
-    0 0 2 pick q( count_str ) sset_each swap puti 32 putc puti cr   # 4 and 13 + 'a'+'p'+'k'
+    0 0 2 pick as Set(str) foreach count_str end swap puti 32 putc puti cr   # 4 and 13 + 'a'+'p'+'k'
     # many members: "k0" .. "k1999", then remove the even ones
     64 alloc let buf in
         0 while dup 2000 < do
@@ -105,10 +105,10 @@ word main
     "apple" sset_add puti cr                         # 1
     sset_free
 
-    # ── hm_each ──
+    # ── foreach over a map ──
     8 hm_new
     2 10 hm_set 3 100 hm_set 4 1000 hm_set
-    0 over q( sum_pairs ) hm_each puti cr                # 4320
+    0 over as Map(int int) foreach sum_pairs end puti cr                # 4320
     hm_free
     0
 end

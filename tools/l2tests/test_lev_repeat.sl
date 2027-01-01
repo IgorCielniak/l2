@@ -47,7 +47,7 @@ word lev-on
         "e.sl" cmd_arg "--compiler" cmd_arg compiler-path cmd_arg
         "L2_ROOT" root cmd_env "LEV_CLIPBOARD" "internal" cmd_env "XDG_STATE_HOME" "state" scratch-path cmd_env
         scratch cmd_cwd run ok
-        scratch listdir
+        scratch listdir ignore
         let d in
             d dl_len for i in d i dl_name ".l" starts_with? if "a copy was left there" fail-test end end
             d dl_free

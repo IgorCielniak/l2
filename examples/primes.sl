@@ -146,7 +146,7 @@ word job_start
     let lo hi job:Job in
         lo job.lo! hi job.hi!
         &count_slice job thread_spawn
-        dup 0 < if "thread_spawn failed" die end
+        if "cannot start a thread" die end
         job.thread!
         job
     end

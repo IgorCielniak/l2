@@ -190,7 +190,7 @@ word term-ended
             # (what it wrote and was not read yet: read to the end, 4 MB at most)
             t.fd@ 0 >= if
                 1024 for
-                    t.fd@ POLLIN 0 wait_fd 0 <= if break end
+                    t.fd@ POLLIN 0 wait_fd ignore 0 <= if break end
                     b term-read 0 <= if break end
                 end
             end
@@ -212,7 +212,7 @@ end
 word term-read
     4096 alloc
     let b:Buf buf in
-        b.term@ Term.fd@ buf 4096 read
+        b.term@ Term.fd@ buf 4096 read ignore
         dup 0 > if b buf 2 pick term-feed end
         buf 4096 free
     end
@@ -228,7 +228,7 @@ word term-pump
         t.done@ if ret end
         t.wait@
         let ms in
-            while t.fd@ POLLIN ms wait_fd 0 > do
+            while t.fd@ POLLIN ms wait_fd ignore 0 > do
                 b term-read 0 <= if
                     b t.pid@ 2000 lsp-reap term-ended ret
                 end
@@ -256,9 +256,9 @@ word term-start
             # (the program knows it is in lev's terminal, an xterm's)
             cmd "LEV_TERM" "1" cmd_env "TERM" "xterm-256color" cmd_env drop
             cmd rows cols pty_spawn
-            let pid fd in
+            let pid fd err in
                 cmd cmd_free
-                pid 0 == if "cannot start the program: " fd as int strerror str_cat say-err-str ret end
+                err if "cannot start the program: " err strerror str_cat say-err-str ret end
                 tb_new buf-new
                 Term.size halloc dup Term.size 0 memset
                 let b t in
@@ -271,8 +271,8 @@ word term-start
                     g_headless @ if
                         b term-pump
                     else
-                        t g_loop @ fd EPOLLIN q( b | drop b term-read 0 <= if b Buf.term@ dup Term.w@ ev_cancel 0 Term.w! end draw g_scr @ tui_render ) ev_on_fd Term.w!
-                        t g_loop @ pid q( b | b swap term-ended draw g_scr @ tui_render ) ev_child Term.cw!
+                        t g_loop @ fd EPOLLIN q( b | drop b term-read 0 <= if b Buf.term@ dup Term.w@ ev_cancel 0 Term.w! end draw g_scr @ tui_render ) ev_on_fd ignore Term.w!
+                        t g_loop @ pid q( b | b swap term-ended draw g_scr @ tui_render ) ev_child ignore Term.cw!
                     end
                 end
             end
@@ -419,7 +419,7 @@ word term-resize
         t.rows@ w.h@ != t.cols@ w.w@ != or if
             t w.h@ Term.rows! t w.w@ Term.cols!
             t.vt@ w.h@ 1 max w.w@ 1 max vt_resize
-            t.fd@ w.h@ 1 max w.w@ 1 max pty_resize drop
+            t.fd@ w.h@ 1 max w.w@ 1 max pty_resize ignore
             w.buf@ term-redraw
         end
     end
@@ -590,15 +590,14 @@ word live-pids
     "XDG_RUNTIME_DIR" getenv not if 2drop 0 0 ret end
     0 0
     let d dn k pid in
-        d dn listdir
+        d dn listdir ignore
         let dl in
-            dl 0 < if 0 0 ret end
             dl dl_len for j in
                 j dl swap dl_name
                 2dup "l2-live-" starts_with? if 8 - swap 8 + swap parse_int else 2drop 0 0 end
                 if
                     # (not one whose program was killed)
-                    dup as Pid 0 kill 0 < if drop else pid! 1 k+! end
+                    dup as Pid 0 kill if drop else pid! 1 k+! end
                 else drop end
             end
             dl dl_free
@@ -724,7 +723,8 @@ word live-read
     let buf in
         begin
             g_live_fd @ 1 - buf 4096 read
-            dup 0 <= if buf 4096 free 0 == ret end
+            if drop buf 4096 free 0 ret end
+            dup 0 == if drop buf 4096 free 1 ret end
             g_live_out @ buf rot strbuf_append drop
         again
     end
@@ -751,8 +751,8 @@ word ex-patch
             g_live_pid @ pa pn l1 1 + sb strbuf_str live_connect
             sb strbuf_free pa pn str_free
         end
-        let fd in
-            fd 0 < if
+        let fd err in
+            err if
                 "patch: no program built with --live is process " g_live_pid @ int>str str_cat say-err-str
                 0 g_live_pid! ret
             end
@@ -765,7 +765,7 @@ word ex-patch
             else
                 "sent to the program" say
                 fd dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop
-                g_live_w g_loop @ fd EPOLLIN q( drop live-read if live-done end ) ev_on_fd !
+                g_live_w g_loop @ fd EPOLLIN q( drop live-read if live-done end ) ev_on_fd ignore !
             end
         end
     end
@@ -1029,14 +1029,14 @@ word ex-expand
         let xa xn in
             ctb tb_text
             let ta tn in xa xn ta tn file_write ta tn str_free end
-            0 < if xa xn str_free pa pn str_free "expand: cannot write a copy" say-err ret end
+            if xa xn str_free pa pn str_free "expand: cannot write a copy" say-err ret end
             g_compiler @ g_compiler_n @ cmd_new xa xn cmd_arg "--check" cmd_arg "--macro-preview" cmd_arg
             pa pn path_dir cmd_cwd
             # (Ctrl-C ends a compiler that hangs)
             20000 cmd_timeout dup cmd_capture
             let cmd oa on ea en code in
                 cmd cmd_free
-                xa xn unlink drop
+                xa xn unlink ignore
                 code 0 < if "cannot run " g_compiler @ g_compiler_n @ str_cat say-err-str else
                     ea en xa xn cline 1 + expansions
                     let sa sn in

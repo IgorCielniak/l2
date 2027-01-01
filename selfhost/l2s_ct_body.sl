@@ -342,24 +342,6 @@ word ct-loop-index-at
     end
 end
 
-# Op 33: ?ret's and ?fail's test (`dup 0 <`): 1 pushed when the integer
-# on top is negative.
-[*] -> [*]
-word ct-neg-top
-    cpop
-    let k v in
-        k 0 != if
-            ct-tb-n @
-            let s in
-                "[ct-argument-type] '?ret' and '?fail' take an integer, got " tb-append k kind-text tb-append
-                s tb-take str-text fail-tok
-            end
-        end
-        k v cpush
-        v 0 < cpush-int
-    end
-end
-
 # A return in compile-time code: the word's loops' counters dropped (op
 # 34, a for_drop each cell in the ops' text), its let frames left.
 [*] -> [*]
@@ -373,52 +355,6 @@ word ct-ret
         34 swap cg-op
     else drop end
     cg-wdepth @ pv-cop-leaves "ret" pv-cop-add 7 0 cg-op
-end
-
-# ?ret's and ?fail's test in the body's ops, as qx-test logs it.
-[*] -> [* | label:int]
-word ct-qx-ops
-    "dup" pv-cop-add "0" pv-cop-add "<" pv-cop-add
-    pv-c? if pv-clab else -1 end
-    dup "branch_zero" rot 1 swap pv-cop-lab
-end
-
-# `?ret` in compile-time code: a return (ct-ret) when the value on top is
-# negative.
-[*] -> [*]
-word ct-qret
-    33 0 cg-op
-    cg-n @ ct-qx-ops
-    let jz no in
-        6 loc-add 32 shl cg-op
-        ct-ret
-        jz cg-n @ cg-patch
-        "label" 1 no pv-cop-lab
-    end
-end
-
-# `?fail "msg"` in compile-time code (see compile-qfail).
-[*] -> [*]
-word ct-qfail
-    token
-    tok-len @ 0 > and-if tok @ u8@ '"' == end not if
-        "[parser-early-return-invalid] '?fail' takes its message, a string literal after it: ?fail \"message\"" fail-tok
-    end
-    "err_new" find-name "throw" find-name
-    let en th in
-        en 0 == th 0 == or if
-            "[parser-early-return-invalid] '?fail' throws with except.sl's err_new and throw: import stdlib/except.sl" fail-tok
-        end
-        33 0 cg-op
-        cg-n @ ct-qx-ops
-        let jz no in
-            6 loc-add 32 shl cg-op
-            1 lit-place 1 decode-string ct-str 0 lit-place ct-const-op
-            en ct-word-ref th ct-word-ref
-            jz cg-n @ cg-patch
-            "label" 1 no pv-cop-lab
-        end
-    end
 end
 
 # The number of a built-in.
@@ -856,9 +792,8 @@ word ct-token
     "break" tok= if ct-break ret end
     "continue" tok= if ct-continue ret end
     "ret" tok= if ct-ret ret end
-    tok @ u8@ is? ['?' | 'l' | '_'] if
-        "?ret" tok= if ct-qret ret end
-        "?fail" tok= if ct-qfail ret end
+    tok @ u8@ is? ['l' | '_'] if
+        "_err_ret" tok= if "err_ret" pv-cop-add 46 0 cg-op ct-ret ret end
         "loop-index" tok= if ct-loop-index ret end
         "__for_kept" tok= if cli-kept 1 ! ret end
     end
@@ -895,6 +830,7 @@ word ct-token
     end
     drop
     "as" tok= if kd-as pv-c? pv-lg @ 0 != and if 2 swap 0 tok @ 0 kd-note else drop end ret end
+    type-word if ret end
     tok @ tok-len @ ct-builtin-id 271 != if tok @ tok-len @ pv-cop-add end
     # (an operator's built-in stands for the program's definition of it:
     # without one there is none) (immediate: run as the parser reads the

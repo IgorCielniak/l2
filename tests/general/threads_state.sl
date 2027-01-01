@@ -110,7 +110,7 @@ end
 
 word main
     [ ] arr_free
-    0 WORKERS for dup &worker swap thread_spawn swap 1 + end drop
+    0 WORKERS for dup &worker swap thread_spawn ignore swap 1 + end drop
     WORKERS for dup thread_join drop thread_free end
     1 round
     failures @ puti cr

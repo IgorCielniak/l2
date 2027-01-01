@@ -1,7 +1,7 @@
 # formats - well-known binary formats described with format.sl, for reading
 # and writing them and for lev's :hex
 #
-#   "a.png" file_read drop PngFile.parse let f:PngFile in
+#   "a.png" file_read ignore PngFile.parse let f:PngFile in
 #       0 f.chunks[] let c:PngChunk in c.kind@ puts c.head@ PngHead.width@ ... end
 #       f PngFile.free
 #   end
@@ -224,13 +224,13 @@ enum DnsType a 1 ns cname 5 soa ptr 12 mx 15 txt aaaa 28 srv 33 opt 41 https 65 
 enum DnsCode ok format server nxdomain notimpl refused end
 
 format DnsQuestion big
-    field name  bytes ( here left 0 dns_name_skip )     # (dns_name_read reads it)
+    field name  bytes ( here left 0 dns_name_skip dup if nip else drop end )     # (dns_name_read reads it)
     field type  u16:DnsType
     field class u16
 end
 
 format DnsRecord big
-    field name  bytes ( here left 0 dns_name_skip )
+    field name  bytes ( here left 0 dns_name_skip dup if nip else drop end )
     field type  u16:DnsType
     field class u16
     field ttl   u32

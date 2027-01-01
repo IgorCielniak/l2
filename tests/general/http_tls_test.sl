@@ -6,6 +6,10 @@ import tls.sl
 import process.sl
 import test.sl
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 global the_port
 global plain_port
 global the_pid
@@ -38,13 +42,13 @@ word serve
         client ctx tls_ctx_trust_ctx assert-true
         client trusted!
         s "127.0.0.1" 0 ctx &answer https_listen_ctx let l:HttpListener in
-            l http_listener_open 0 >= assert-true  l http_listener_port the_port!
+            l http_listener_open 0 assert=  l http_listener_port the_port!
         end
         s "127.0.0.1" 0 &http_to_https http_listen_new let l:HttpListener in
-            l http_listener_open 0 >= assert-true  l http_listener_port plain_port!
+            l http_listener_open 0 assert=  l http_listener_port plain_port!
         end
         500 s.head_ms!  500 s.idle_ms!
-        fork let pid in
+        fork if "no fork" die end let pid in
             pid 0 == if
                 1 SIGKILL 0 0 0 syscall.prctl drop
                 s http_run exit
@@ -58,7 +62,7 @@ end
 word served the_pid @ as Pid SIGTERM kill ignore the_pid @ as Pid wait_code end
 
 [* | port:int] -> [* | fd:Fd]
-word connected INADDR_LOOPBACK swap tcp_connect dup 0 < if "cannot connect" die end as Fd end
+word connected INADDR_LOOPBACK swap tcp_connect if "cannot connect" die end end
 
 # All that comes for the text, over TLS; `clean` when the server said goodbye.
 [* | text:str] -> [*, answer:str | clean:bool]
@@ -66,12 +70,12 @@ word ask
     the_port @ connected 4096 strbuf_new let text:str fd:Fd sb in
         defer fd sock_close end
         fd 3000 sock_set_timeout ignore
-        trusted @ as ptr fd "localhost" tls_connect 1 assert= let ssl in
+        trusted @ as ptr fd "localhost" tls_connect 0 assert= let ssl in
             defer ssl tls_free end
-            ssl text tls_write_all text.len assert=
+            ssl text tls_write_all 0 assert=
             begin
                 sb 16384 strbuf_reserve drop
-                ssl sb strbuf_data sb strbuf_len + 16384 tls_read
+                ssl sb strbuf_data sb strbuf_len + 16384 tls_read either
                 dup 0 <= if sb strbuf_detach rot 0 == ret end
                 sb 8 + swap +!
             again

@@ -251,7 +251,7 @@ word od-file od_files @ -rot smap_find drop as OdFile end
 word order-prepare
     64 smap_new od_made! 64 smap_new od_words! 1024 smap_new od_files!
     in_reals @ strlist_len for k in
-        in_reals @ k strlist_get file_read not if 2drop continue end
+        in_reals @ k strlist_get file_read if 2drop continue end
         let t tn in
             t tn od_made @ od-makes
             in_paths @ k strlist_get ".sl" ends_with? if
@@ -297,8 +297,8 @@ word od-join
         f 0 == if ret end
         f.seen@ cur_i @ 1 + == if ret end
         cur_i @ 1 + f.seen!
-        f.zero@ q( let a n v in od_zero @ a n v smap_set drop end ) smap_each
-        f.library@ not if f.words@ q( 1 == if od-take else 2drop end ) smap_each end
+        f.zero@ as Map(str int) foreach let name:str v in od_zero @ name v smap_set drop end end
+        f.library@ not if f.words@ as Map(str int) foreach 1 == if od-take else 2drop end end end
         f.imports@ strlist_len for i in f.imports@ i strlist_get od-join end
     end
 end

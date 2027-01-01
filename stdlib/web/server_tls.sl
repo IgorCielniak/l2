@@ -101,7 +101,7 @@ end
 word __https_load
     tls_server_ctx let d:HttpsData ctx in
         ctx 0 == if 0 ret end
-        d.cert@ file_mtime_ns 0 max d.changed!
+        d.cert@ file_mtime_ns ignore d.changed!
         ctx d.cert@ d.key@ tls_ctx_cert_files not if ctx tls_ctx_free 0 ret end
         d ctx __https_ctx!
         1
@@ -115,16 +115,16 @@ word _https_look
     monotonic_ns 1000000 / let d:HttpsData now in
         d.cert@ nip 0 == or-if now d.looked@ - __HTTPS_LOOK_MS < end if ret end
         now d.looked!
-        d.cert@ file_mtime_ns let at in at 0 > and-if at d.changed@ != end if d __https_load drop end end
+        d.cert@ file_mtime_ns ignore let at in at and-if at d.changed@ != end if d __https_load drop end end
     end
 end
 
 # Waits for what TLS needs next: 1, or 0 when that is nothing more.
-[*, c:HttpConn | res:int] -> [* | more:bool]
+[*, c:HttpConn | err:Err] -> [* | more:bool]
 word __https_wait
-    let c:HttpConn res in
-        res TLS_WANT_READ == if c.socket@ await_readable 1 ret end
-        res TLS_WANT_WRITE == if c.socket@ await_writable 1 ret end
+    let c:HttpConn err in
+        err TLS_WANT_READ == if c.socket@ await_readable 1 ret end
+        err TLS_WANT_WRITE == if c.socket@ await_writable 1 ret end
         0
     end
 end
@@ -138,9 +138,9 @@ word __https_open
         end
         0 == if 0 ret end
         begin
-            c.transport_data@ tls_handshake let res in
-                res 0 > if 1 ret end
-                c res __https_wait not if 0 ret end
+            c.transport_data@ tls_handshake let err in
+                err 0 == if 1 ret end
+                c err __https_wait not if 0 ret end
             end
         again
     end
@@ -150,9 +150,9 @@ end
 word __https_read
     let c:HttpConn buf n in
         begin
-            c.transport_data@ buf n tls_read let res in
-                res 0 >= if res ret end
-                c res __https_wait not if res ret end
+            c.transport_data@ buf n tls_read let got err in
+                err 0 == if got ret end
+                c err __https_wait not if err as int ret end
                 c.stirs@ c.waits_to@ 0 == and if HTTP_STIRRED ret end
             end
         again
@@ -168,9 +168,9 @@ word __https_write
     let c:HttpConn buf n in
         begin
             # (all of it or nothing: again with the same bytes until it is out)
-            c.transport_data@ buf n tls_write let res in
-                res 0 > if 1 ret end
-                c res __https_wait not if 0 ret end
+            c.transport_data@ buf n tls_write nip let err in
+                err 0 == if 1 ret end
+                c err __https_wait not if 0 ret end
             end
         again
     end
@@ -241,7 +241,7 @@ end
 word https_listen
     tls_server_ctx let s:HttpServer address:str port cert:str key:str handler ctx in
         ctx 0 == if 0 ret end
-        cert file_mtime_ns 0 max let changed in
+        cert file_mtime_ns ignore let changed in
             ctx cert key tls_ctx_cert_files not if ctx tls_ctx_free 0 ret end
             s address port ctx handler https_listen_ctx cert key changed _https_files!
         end

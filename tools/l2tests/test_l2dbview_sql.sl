@@ -776,14 +776,14 @@ test-each "damaged files: an error, no crash" ( 1 ) ( 2 ) ( 3 )
     let seed in
         shelf dbv_close
         _sqt_rng seed xs64_init drop
-        "shelf.db" scratch-path file_read assert-true let file:str in
+        "shelf.db" scratch-path file_read 0 assert= let file:str in
             60 for
                 file str_copy let hurt:str in
                     1 5 below shl for
                         2 below if hurt.len below else hurt.len 4096 / below 4096 * 100 below + end hurt.ptr +
                         4 below match [0] => 0 [1] => 255 [2] => 128 [_] => 256 below end u8!
                     end
-                    "hurt.db" scratch-path hurt file_write 0 >= assert-true
+                    "hurt.db" scratch-path hurt file_write 0 assert=
                     hurt str_free
                 end
                 try
@@ -811,7 +811,7 @@ word written
     let sql:str form:SqSelectForm in
         shelf let f:DbvFile in
             f.db@ sql sq_select let q:SqSelect in
-                "out.txt" scratch-path O_RDWR O_CREAT bor O_TRUNC bor 420 open_file as Fd let fd:Fd in
+                "out.txt" scratch-path O_RDWR O_CREAT bor O_TRUNC bor 420 open_file 0 assert= let fd:Fd in
                     q fd form sq_select_write 0 assert=
                     fd syscall.close drop
                 end
@@ -819,7 +819,7 @@ word written
             end
             f dbv_close
         end
-        "out.txt" scratch-path file_read assert-true
+        "out.txt" scratch-path file_read 0 assert=
     end
 end
 
@@ -855,12 +855,12 @@ test "an answer longer than the first rows"
     "n.db" scratch-path dbv_open let f:DbvFile in
         f.db@ "SELECT a, b * 2 AS twice FROM t" sq_select let q:SqSelect in
             1 q.hold!
-            "long.txt" scratch-path O_RDWR O_CREAT bor O_TRUNC bor 420 open_file as Fd let fd:Fd in q fd SqSelectForm.csv sq_select_write 0 assert= fd syscall.close drop end
+            "long.txt" scratch-path O_RDWR O_CREAT bor O_TRUNC bor 420 open_file 0 assert= let fd:Fd in q fd SqSelectForm.csv sq_select_write 0 assert= fd syscall.close drop end
             q sq_select_free
         end
         f dbv_close
     end
-    "long.txt" scratch-path file_read assert-true let s:str in
+    "long.txt" scratch-path file_read 0 assert= let s:str in
         s '\n' split_char let l in
             l strlist_len 5002 assert=
             l 1234 strlist_get "1234,2468" assert-str=

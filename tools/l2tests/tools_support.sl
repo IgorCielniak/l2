@@ -92,7 +92,7 @@ end
 # its absolute path.
 [*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word mkdir-scratch
-    scratch-path 2dup mkdir_p 0 < if "cannot make a scratch directory" fail-test end
+    scratch-path 2dup mkdir_p if "cannot make a scratch directory" fail-test end
 end
 
 # The list's strings, a line each (a new string).

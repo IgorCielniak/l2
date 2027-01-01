@@ -280,7 +280,7 @@ word lv-arm
     g_changes @ g_lv_seen! 1 g_lv_due!
     g_lv_timer @ if g_lv_timer @ ev_cancel 0 g_lv_timer! end
     g_headless @ if drop ret end
-    g_loop @ swap 0 q( drop 0 g_lv_timer! lv-next draw g_scr @ tui_render ) ev_timer g_lv_timer!
+    g_loop @ swap 0 q( drop 0 g_lv_timer! lv-next draw g_scr @ tui_render ) ev_timer ignore g_lv_timer!
 end
 
 # Without a terminal: what is due run, and waited for.
@@ -375,7 +375,7 @@ word lv-watch
         lv-look dup if lv-watch else drop end
         # (however late this comes: until they were drawn with it)
         g_lv_told @ not if g_lv_from @ lv-passed LV_SLOW >= g_lv_told! draw g_scr @ tui_render end
-    ) ev_timer g_lv_tw!
+    ) ev_timer ignore g_lv_tw!
 end
 
 # The command started (and freed), lv-ended called at its end; without a
@@ -386,19 +386,20 @@ word lv-spawn
         cpu g_lv_cpu! monotonic_ns g_lv_from!
         cmd cmd_group cmd_tied cmd!
         open_pipe open_pipe
-        let r1 w1 r2 w2 in
+        let r1 w1 why1 r2 w2 why2 in
+            why1 why2 or if cmd cmd_free 0 ret end
             cmd -1 w1 w2 cmd_spawn_fds cmd cmd_free w1 close ignore w2 close ignore
-            let pid in
-                pid 0 <= if r1 close ignore r2 close ignore 0 ret end
+            let pid err in
+                err if r1 close ignore r2 close ignore 0 ret end
                 pid g_lv_pid! r1 g_lv_o! r2 g_lv_e! step g_lv_step! 0 g_lv_late! 0 g_lv_told!
             end
             g_lv_out @ strbuf_reset drop g_lv_err @ strbuf_reset drop
             r1 fd-nonblock r2 fd-nonblock
         end
         g_headless @ if lv-wait 1 ret end
-        g_loop @ g_lv_o @ EPOLLIN q( drop g_lv_o @ g_lv_out @ g_lv_ow lv-read ) ev_on_fd g_lv_ow!
-        g_loop @ g_lv_e @ EPOLLIN q( drop g_lv_e @ g_lv_err @ g_lv_ew lv-read ) ev_on_fd g_lv_ew!
-        g_loop @ g_lv_pid @ q( 0 g_lv_cw! lv-ended draw g_scr @ tui_render ) ev_child g_lv_cw!
+        g_loop @ g_lv_o @ EPOLLIN q( drop g_lv_o @ g_lv_out @ g_lv_ow lv-read ) ev_on_fd ignore g_lv_ow!
+        g_loop @ g_lv_e @ EPOLLIN q( drop g_lv_e @ g_lv_err @ g_lv_ew lv-read ) ev_on_fd ignore g_lv_ew!
+        g_loop @ g_lv_pid @ q( 0 g_lv_cw! lv-ended draw g_scr @ tui_render ) ev_child ignore g_lv_cw!
         cpu lv-watch
         1
     end
@@ -415,9 +416,9 @@ word lv-read
     let fd sb w buf in
         begin
             fd buf 4096 read
-            let n in
-                n 0 == w @ 0 != and if w @ ev_cancel w 0 ! end
-                n 0 <= if break end
+            let n err in
+                err 0 == n 0 == and w @ 0 != and if w @ ev_cancel w 0 ! end
+                err n 0 == or if break end
                 sb strbuf_len LV_OUT < if sb buf n strbuf_append drop end
             end
         again
@@ -434,7 +435,7 @@ word lv-wait
         let pid in
             begin
                 g_lv_o @ g_lv_out @ g_lv_none lv-read g_lv_e @ g_lv_err @ g_lv_none lv-read
-                pid WNOHANG waitpid st!
+                pid WNOHANG waitpid ignore st!
                 pid == if break end
                 g_lv_late @ not if lv-look drop end
                 2 sleep_ms
@@ -804,7 +805,7 @@ word lv-build
                 64 strbuf_new ".lev-" strbuf_append getpid as int strbuf_append_int "-live-" strbuf_append pa pn path_base_of strbuf_append strbuf_detach
                 2dup pa pn path_dir 2swap path_join g_lv_copyn! g_lv_copy! str_free
                 g_lv_copy @ g_lv_copyn @ sb strbuf_str file_write sb strbuf_free
-                0 < if
+                if
                     pa pn str_free "no copy can be written beside the file" lv-all-fail
                     g_lv_set @ da_clear drop lv-clean ret
                 end
@@ -888,8 +889,8 @@ end
 [*] -> [*]
 word lv-types
     g_lv_tt @ if g_lv_tt @ g_lv_ttn @ str_free 0 g_lv_tt! end
-    "" lv-path 2dup file_read
-    let pa pn a n ok in
+    "" lv-path 2dup file_read ignore
+    let pa pn a n in
         pa pn str_free
         a n tt_in_bytes let t in t if t t TypeTable.bytes@ str_copy g_lv_ttn! g_lv_tt! end end
         a n str_free
@@ -897,8 +898,8 @@ word lv-types
     g_lv_leaves @ da_len for i in g_lv_leaves @ i da_get dup if json_free else drop end end
     g_lv_leaves @ da_clear g_lv_leaves!
     g_lv_set @ da_len for i in g_lv_leaves 0 push end
-    ".json" lv-path 2dup file_read
-    let pa pn a n ok in
+    ".json" lv-path 2dup file_read ignore
+    let pa pn a n in
         pa pn str_free
         # (a definition's record is a line)
         a n "\"name\":\"__lev_x" index_of
@@ -1047,9 +1048,9 @@ word lv-result
         v.kind@ LV_TEST == if v lv-test-result ret end
         v.kind@ LV_PROG == if v code lv-prog-result ret end
         ".res" lv-path 2dup file_read
-        let pa pn ra rn ok in
+        let pa pn ra rn err in
             pa pn str_free
-            ok not rn 8 < or if ra rn str_free v code lv-ran-off ret end
+            err 0 != rn 8 < or if ra rn str_free v code lv-ran-off ret end
             ra LV_MEM + g_lv_mem! rn LV_MEM - 0 max g_lv_memn!
             64 strbuf_new ra rn lv-cells
             let sb in

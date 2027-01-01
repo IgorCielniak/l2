@@ -149,7 +149,7 @@ word main
         d 0 > r 0 > and n 0 > and puti cr
         d 4096 < r 4096 < and n 4096 < and puti cr
     end
-    3 for i in &work 11 stack-need work thread_spawn_sized dup thread_join puti cr thread_free end
+    3 for i in &work 11 stack-need work thread_spawn_sized ignore dup thread_join puti cr thread_free end
     0
 end
 " "1\n1\n12\n5039\n12\n5039\n12\n5039\n" runs
@@ -168,7 +168,7 @@ test-each "promises, trusts and stack-need hold under every option"
         l2s "tests/general/max_stack_test.sl" root-path cmd_arg "--no-cache" cmd_arg "-o" cmd_arg "m" scratch-path cmd_arg a an args run
         code 0 assert=
         "m" scratch-path exists? if "m" scratch-path cmd_new run code 0 assert= end
-        out "tests/general/max_stack_test.expected" root-path file_read assert-true assert-contains
+        out "tests/general/max_stack_test.expected" root-path file_read 0 assert= assert-contains
     end
 end
 
@@ -218,7 +218,7 @@ test "in the REPL and without events a promise is not looked at"
 end
 
 test "the plugin stack-depth"
-    "p" "word work let n in n show n end end\nword main &work 7 thread_spawn dup thread_join drop thread_free 0 end\n" "-p stack-depth --no-artifact" compile-src
+    "p" "word work let n in n show n end end\nword main &work 7 thread_spawn ignore dup thread_join drop thread_free 0 end\n" "-p stack-depth --no-artifact" compile-src
     code 0 assert=
     out "main:\n  data    " assert-contains
     out "\nwork (started as a thread or a task):\n  data    " assert-contains

@@ -764,6 +764,7 @@ word lg-ct-op
                 ret
             end
             a n "for_drop" s= if 15 lg-op0 ret end
+            a n "err_ret" s= if 17 lg-op0 ret end
             a n "list_begin" s= if 13 lg-op0 ret end
             a n "list_end" s= if 14 lg-op0 ret end
             a n "ret" s= if 9 lg-op0 ret end
@@ -1501,7 +1502,7 @@ word b-scope-exit
     match
         [1] => "end" ct-str 1 swap cpush
         [2] => "ret" ct-str 1 swap cpush
-        [3] => "?ret" ct-str 1 swap cpush
+        [3] => "fail" ct-str 1 swap cpush
         [4] => "break" ct-str 1 swap cpush
         [5] => "continue" ct-str 1 swap cpush
         [6] => "throw" ct-str 1 swap cpush

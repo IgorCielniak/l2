@@ -1532,7 +1532,7 @@ word c-array-suffix
     let d n f in
         begin
             d n f '[' find-byte
-            ?ret
+            dup 0 < if ret end
             dup 1 + f!
             dup 1 0
             let first p ok groups in
@@ -2434,7 +2434,7 @@ end
 # is the importing file (then closed: -1).
 [*, path-addr:ptr, path-len:int | fd:int] -> [*, path-addr:ptr, path-len:int | fd:int]
 word not-self
-    ?ret
+    dup 0 < if ret end
     file @ 0 == if
         ret
     end

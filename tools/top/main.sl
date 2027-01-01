@@ -1031,11 +1031,11 @@ word key-question
         Mode.normal app.mode!
         key 'y' != if app "nothing sent" say ret end
         app chosen let p:TopProc in
-            p if app.t@ p app.signal@ top_signal else ESRCH neg end let res in
+            p if app.t@ p app.signal@ top_signal else ESRCH neg as Err end let err in
                 app.signal@ signal_name let name:str in
-                    res 0 == if name app.pid@ "sent %s to %d" sprintf
-                    elif res ESRCH neg == if app.pid@ "%d has ended" sprintf
-                    else app.pid@ res strerror "cannot signal %d: %s" sprintf end
+                    err 0 == if name app.pid@ "sent %s to %d" sprintf
+                    elif err ESRCH neg == if app.pid@ "%d has ended" sprintf
+                    else app.pid@ err strerror "cannot signal %d: %s" sprintf end
                 end
                 let text:str in app text say text str_free end
             end
@@ -1499,7 +1499,7 @@ word record-loop
         now-seconds every / every * monotonic_ns 32 halloc 0 let before written events err in
             begin
                 realtime let s ns in every s every % - 1000 * ns 1000000 / - end
-                let wait in stop events 1 wait poller_wait 0 > if break end end
+                let wait in stop events 1 wait poller_wait ignore 0 > if break end end
                 now-seconds every / every * let now in
                     # (woken a moment too early)
                     now before == if continue end
@@ -1515,7 +1515,7 @@ word record-loop
                             code err!
                         end
                         monotonic_ns written!
-                        h.path@ file_mode 0 < if h.path@ "%s is gone" sprintf wrong-new end
+                        h.path@ file_mode nip if h.path@ "%s is gone" sprintf wrong-new end
                     end
                 end
             again
@@ -1527,7 +1527,7 @@ end
 
 # stop is ready when the signal comes; it does nothing else any more.
 [*, stop:Fd | sig:int] -> [*]
-word stop-on let stop:Fd sig in stop sig signalfd_new EPOLLIN 0 poller_add ignore end end
+word stop-on let stop:Fd sig in stop sig signalfd_new if drop -1 as Fd end EPOLLIN 0 poller_add ignore end end
 
 # `l2 top --record`.
 [* | ap:ptr] -> [* | code:int]
@@ -1537,10 +1537,10 @@ word record
             ok every 1 >= and every 600 <= and not if "--record takes an --interval of 1 to 600 whole seconds" wrong end
             ap "limit" 32 ap_get_int let limit ok in
                 ok limit 1 >= and limit 1048576 <= and not if "--limit takes megabytes, 1 or more" wrong end
-                poller_new let stop:Fd in
+                poller_new ?fail "no poller" let stop:Fd in
                     stop SIGHUP stop-on stop SIGINT stop-on stop SIGTERM stop-on
-                    ap "root" "" ap_get_or monotonic_ns top_open let t:Top in
-                        t 0 < if "cannot read /proc: " t strerror str_cat wrong end
+                    ap "root" "" ap_get_or monotonic_ns top_open let t:Top why in
+                        why if "cannot read /proc: " why strerror str_cat wrong end
                         # (now, so that the first sample knows what they had the disks do)
                         1 t.io! t monotonic_ns top_read
                         ap "history" "" ap_get_or let name:str in
@@ -1572,8 +1572,8 @@ word start
     let ap in
         ap "record" ap_flag? if ap record ret end
         ap "limit" ap_get nip nip ap "arguments" ap_flag? or if "--limit and --arguments go with --record" wrong end
-        ap "root" "" ap_get_or monotonic_ns top_open let t:Top in
-            t 0 < if "cannot read /proc: " t strerror str_cat wrong end
+        ap "root" "" ap_get_or monotonic_ns top_open let t:Top why in
+            why if "cannot read /proc: " why strerror str_cat wrong end
             ap "no-bpf" ap_flag? not if t top_net_open end
             t app-new let app:App in
                 hist_path let usual:str in

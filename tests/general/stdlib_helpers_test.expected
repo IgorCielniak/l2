@@ -15,7 +15,7 @@
 2 1 
 1 0 1 0 1 1 1 0 1 0 1 
 "sh" 1 1 "/bin/sh" 0 0 0 0 0 0 0 
-1 1 24 0 2 "through a pipe" "and back" 
+1 1 0 0 2 "through a pipe" "and back" 
 -9 0 
 "SIGTERM" "SIGKILL" "SIGSYS" "" "" 
 15 9 9 0 0 0
@@ -27,5 +27,5 @@ data stack underflow in word: add3
 disk full at 3: no space
 
 "say \"hi\"\n\tbye\\" ""
-10 4 "0123" 6 "456789" -110 2 2 "xy" 0 
+0 4 "0123" 6 "456789" -110 0 2 "xy" 0 
 1 1 1 0 -2 

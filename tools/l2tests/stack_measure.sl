@@ -17,9 +17,9 @@ const PAINT_PAGE 0x7e0000000000
 word read_mem
     let pid at to size in
         "/proc/" pid as int int>str str_cat "/mem" str_cat let p pn in
-            p pn 0 0 open_file let fd in
+            p pn 0 0 open_file let fd err in
                 p pn str_free
-                fd 0 < if 0 ret end
+                err if 0 ret end
                 fd to size at syscall.pread64 fd close ignore size ==
             end
         end
@@ -80,11 +80,12 @@ end
 word measure
     "/dev/null" drop 2 0 syscall.open 0 0 let path n null ok started in
         path n "\0" str_cat drop path!
-        fork let pid in
+        fork let pid err in
+            err if path hfree 0 ret end
             pid 0 == if path null child_of end
             null syscall.close drop
             begin
-                pid 0 waitpid let got st in
+                pid 0 waitpid ignore let got st in
                     got pid != if break end
                     measured 24 + st !
                     st 127 band 127 != if break end

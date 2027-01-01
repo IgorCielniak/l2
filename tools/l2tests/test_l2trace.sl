@@ -153,7 +153,7 @@ test "--if on inputs and on results, --failed, --first, a pattern, -o"
     err "bad(n: 6) threw 77\n" assert-str=
     "--no-times --first 2 -o t.txt fib -- p" trace
     code 3 assert= err "" assert-str=
-    "t.txt" scratch-path file_read drop "fib(n: 2)\n  fib(n: 1) -> f: 1\nfib -> f: 1\n" assert-str=
+    "t.txt" scratch-path file_read ignore "fib(n: 2)\n  fib(n: 1) -> f: 1\nfib -> f: 1\n" assert-str=
     "--no-times --first 3 o* -- p" trace
     err "outer(n: 5) threw 77\nouter(n: 1) -> r: 2\nopened(s: \"f\") -> fd: -2 ENOENT\n" assert-str=
 end
@@ -225,9 +225,9 @@ word main
     16 sched_new let s in
         s &job 1 sched_spawn_arg drop s &job 2 sched_spawn_arg drop s sched_run s sched_free
     end
-    fork dup 0 == if drop 5 child exit end 0 waitpid nip wexitstatus puti cr
+    fork ignore dup 0 == if drop 5 child exit end 0 waitpid ignore nip wexitstatus puti cr
     6 child drop
-    argc 1 > if \"true\" cmd_new cmd_exec drop end
+    argc 1 > if \"true\" cmd_new cmd_exec ignore end
     9 child drop
     0
 end
@@ -261,18 +261,18 @@ test "a program that runs, with its threads: traced until N calls or Ctrl-C, unh
     err "tick(?)\n" assert-contains
     err "[2] tick" assert-contains err "[3] tick" assert-contains
     __db_tool "l2db" _sup_tool dup strlen cmd_new "--trace -o trace.out tick --attach" args g_target @ int>str cmd_arg
-    scratch cmd_cwd cmd_spawn
+    scratch cmd_cwd cmd_spawn 0 assert=
     let pid in
         # (it traces)
         6000 for
-            "trace.out" scratch-path 2dup is_file? if file_read drop else 2drop "" end "] tick" contains? if break end
+            "trace.out" scratch-path 2dup is_file? if file_read ignore else 2drop "" end "] tick" contains? if break end
             10 sleep_ms
         end
         pid SIGINT kill 0 assert=
         pid wait_code 0 assert=
     end
-    "trace.out" scratch-path file_read drop "] tick" assert-contains
+    "trace.out" scratch-path file_read ignore "] tick" assert-contains
     # (nothing of it is left)
-    "/proc/" g_target @ int>str str_cat "/maps" str_cat file_read drop " r-xp 00000000 00:00 0 \n" contains? 0 assert=
+    "/proc/" g_target @ int>str str_cat "/maps" str_cat file_read ignore " r-xp 00000000 00:00 0 \n" contains? 0 assert=
     target-ends
 end

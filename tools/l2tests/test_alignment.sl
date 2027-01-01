@@ -34,7 +34,7 @@ word check-program
         "tests/general/global_alignment.sl" root-path f fn build
         "p" scratch-path cmd_new run
         "the program of '" f fn str_cat "'" str_cat ok
-        out "tests/general/global_alignment.expected" root-path file_read 1 assert= assert-str=
+        out "tests/general/global_alignment.expected" root-path file_read 0 assert= assert-str=
     end
 end
 
@@ -69,13 +69,13 @@ test-each "after a C object's data of an odd size" ( "native" "own" ) ( "native"
         "cc" have? "ar" have? and "ld" have? and "nasm" have? and not if "cc, ar, ld and nasm are needed" skip-test end
         "o.c" "char odd_data[3] = {1, 2, 3}; char odd_bss[5]; long odd_sum(void) { return odd_data[0] + odd_bss[4]; }\n" write-scratch 2drop
         "cc -O2 -c o.c -o o.o && rm -f libo.a && ar rcs libo.a o.o" sh-ok
-        "tests/general/global_alignment.sl" root-path file_read drop
+        "tests/general/global_alignment.sl" root-path file_read ignore
         "word main\n" "extern long odd_sum(void)\nword main odd_sum 1 != if 1 exit end\n" replace
         "g.sl" 2swap write-scratch
         "libo.a" scratch-path " --backend " str_cat b bn str_cat " --linker " str_cat l ln str_cat build
         "p" scratch-path cmd_new run
         "the program" ok
-        out "tests/general/global_alignment.expected" root-path file_read 1 assert= assert-str=
+        out "tests/general/global_alignment.expected" root-path file_read 0 assert= assert-str=
     end
 end
 
@@ -87,7 +87,7 @@ test-each "an object linked by cc after one of an odd size" ( "native" ) ( "nasm
         "m.c" "#include <stddef.h>\nlong l2_main(size_t, ...);\nint main(void) { return l2_main(0); }\n" write-scratch 2drop
         "tests/general/global_alignment.sl" root-path "--artifact obj --c-abi --backend " b bn str_cat build
         "cc -c o.s -o o.o && cc o.o m.c p -o linked && ./linked" sh-ok
-        out "tests/general/global_alignment.expected" root-path file_read 1 assert= assert-str=
+        out "tests/general/global_alignment.expected" root-path file_read 0 assert= assert-str=
     end
 end
 

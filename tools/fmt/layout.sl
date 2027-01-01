@@ -16,7 +16,7 @@
 #   body is one level in from its `[PATTERN] =>`.  The first `if` after an
 #   `elif` in its block (blocks in the condition between them have their
 #   own) continues the chain, which one `end` closes; an `if` after an
-#   `else` is a block of its own.
+#   `else` is a block of its own.  `T{ ... }` and a const's `[ ... ]` are blocks too.
 # - spacing: runs of spaces and tabs between tokens become one space; the
 #   spaces before a trailing comment are kept (at least one); trailing
 #   spaces go; the file ends with one newline.
@@ -39,7 +39,7 @@ import lang/short_circuit.sl
 import lang/is.sl
 
 global __lf_quote       # the closing byte of a quotation open at a line's end (0: none)
-global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, 'R' a routes' or table's, ';', '}', ')', ']' an is?'s; 'M' a match, 'C' its clause, 'b' a begin)
+global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, 'R' a routes' or table's, ';', '}', ')', ']' an is?'s, 'F' a `T{`, 'L' a list in one or a const's; 'M' a match, 'C' its clause, 'b' a begin)
 global __lf_from        # the line each opened on (a line opening several is one level)
 global __lf_asm         # 1 inside an :asm body (until its `}`), 2 between an :asm word's name and its `{`
 global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
@@ -62,6 +62,7 @@ global __lf_page_col    # the column it starts at, where its `end` is
 global __lf_page_open   # how many ( are open in its first line
 global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
 global __lf_is          # 1 after an is? (is.sl), whose [ opens a block its ] closes
+global __lf_const       # 1 after a const's name, whose `[` or `T{` may go on over lines
 global __lf_lineno      # the line being formatted
 global __lf_elif        # the depths at which an elif waits for the if continuing its chain (a dyn array)
 
@@ -300,8 +301,8 @@ word __lf_opener?
         a n is? [
             "word" | "if" | "for" | "while" | "begin" | "let" | "defer" | "arena-scope" | "task-group" |
             "task-group-ms" | "and-if" | "or-if" | "match" | "struct" | "cstruct" | "cunion" |
-            # (the stdlib's loop: arr.sl)
-            "foreach"
+            # (the stdlib's: lang/foreach.sl, lang/during.sl)
+            "foreach" | "during"
         ]
         __lf_loops @ if a n "range" streq or end
         __lf_try @ if a n "try" streq or end
@@ -381,6 +382,10 @@ word __lf_elif_take
     __lf_elif @ da_pop drop drop 1
 end
 
+# A struct's name may start with it.
+[* | addr:ptr] -> [* | bool]
+word __lf_type_start? u8@ let c in c 'A' >= c 'Z' <= and c 'a' >= c 'z' <= and or c '_' == or end end
+
 # The blocks the token opens or closes (a definition's name, the word
 # after block-opener, and what an enum, bits or variant lists are names:
 # they open nothing).
@@ -388,6 +393,14 @@ end
 word __lf_track
     let a n in
         __lf_named @ if 0 __lf_named! ret end
+        # (fill.sl's `T{ ... }`, and the lists in it and of a const)
+        __lf_const @ 0 __lf_const! __lf_top is? ['F' | 'L'] or if
+            a u8@ '[' == if a n + 1 - u8@ ']' != if 'L' __lf_push end ret end
+        end
+        __lf_top 'L' == if a n + 1 - u8@ ']' == if __lf_pop ret end end
+        a n "const" streq __lf_top is? [0 | 'P'] and if 1 __lf_const! 1 __lf_named! ret end
+        n 1 > and-if a n + 1 - u8@ '{' == a __lf_type_start? and end if 'F' __lf_push ret end
+        __lf_top 'F' == if a n "}" streq if __lf_pop ret end end
         # (a block word's or a modifier's definition: to its `;`, nothing in it is a block)
         __lf_top 'W' == if a n ";" streq if __lf_pop end ret end
         a n is? ["block-word" | "modifier-word"] __lf_top is? [0 | 'P'] and if 'W' __lf_push 1 __lf_named! ret end
@@ -570,7 +583,7 @@ word __lf_format_line
                         t tn "do" streq __lf_depth 0 > and or
                         t tn ";" streq or t tn "}" streq or
                         __lf_quot @ if t tn ")" streq __lf_top ')' == and or end
-                        t tn "]" streq __lf_top ']' == and or
+                        t tn "]" streq __lf_top is? [']' | 'L'] and or
                         t tn "=>" streq __lf_depth 0 > and __lf_top 'M' != and or
                     else 0 end
                     if __lf_depth 0 > if __lf_open_level level! end end
@@ -1080,7 +1093,7 @@ word l2fmt_run
         while i files strlist_len < do
             files i strlist_get
             let p pn in
-                p pn file_read not if
+                p pn file_read if
                     2drop "l2fmt: cannot read " p pn str_cat eputs 1 ret
                 end
                 2dup __lf_universal 2swap str_free
@@ -1094,7 +1107,7 @@ word l2fmt_run
                             check_ if
                                 "would reformat " write_buf p pn puts
                             else
-                                p pn fa fn file_write 0 < if
+                                p pn fa fn file_write if
                                     "l2fmt: cannot write " p pn str_cat eputs 1 ret
                                 end
                                 "formatted " write_buf p pn puts

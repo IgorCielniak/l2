@@ -266,7 +266,7 @@ test "an import that is not found: the nearest file, where it stands"
     first-error "column" json_get json_int 8 assert=
     "import stdlb.sl\nword main 3 puti 0 end\n" "did you mean 'stdlib.sl'?" "import stdlib.sl\nword main 3 puti 0 end\n" becomes
     # (a file of the program's own; the directory stays as it is)
-    "parts" scratch-path mkdir drop
+    "parts" scratch-path mkdir ignore
     "parts/shapes.sl" "word side 4 end\n" write-scratch 2drop
     "import stdlib.sl\nimport parts/shaeps.sl\nword main side puti 0 end\n" "did you mean 'parts/shapes.sl'?"
     "import stdlib.sl\nimport parts/shapes.sl\nword main side puti 0 end\n" becomes

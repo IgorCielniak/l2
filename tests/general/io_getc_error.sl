@@ -1,17 +1,17 @@
 import ../../stdlib/stdlib.sl
 
-# getc: -1 at the end of the input, -errno (not -1) on an error.
+# getc: -1 at the end of the input, and on an error, with what it was.
 
 word main
-    open_pipe let r w in
+    open_pipe ignore let r w in
         w "A" write_all ignore
         w close ignore
         r 0 syscall.dup2 drop
         r close ignore
-        getc puti cr       # 65
-        getc puti cr       # -1: the end
+        getc as int puti " " write_buf puti cr       # 0 65
+        getc as int puti " " write_buf puti cr       # 0 -1: the end
         0 close ignore
-        getc puti cr       # -9: EBADF
+        getc as int puti " " write_buf puti cr       # -9: EBADF
     end
     0
 end

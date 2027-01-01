@@ -835,7 +835,7 @@ word mux_stat
         "/proc/" pid as int int>str str_cat 2dup "/stat" str_cat 2swap str_free let path:str in
             512 halloc let buf in
                 defer buf hfree path str_free end
-                path buf 511 file_read_into let n in
+                path buf 511 file_read_into ignore let n in
                     n 0 <= if 0 0 0 0 ret end
                     # (the name may hold anything: the last `)` ends it)
                     buf n ")" last_index_of let at in
@@ -860,10 +860,10 @@ end
 word __hup_ignored?
     let pid in
         "/proc/" pid as int int>str str_cat 2dup "/status" str_cat 2swap str_free let path:str in
-            path file_read let text:str ok in
+            path file_read let text:str err in
                 path str_free
                 text "SigIgn:" index_of let at in
-                    0 ok at 0 >= and if drop text.ptr at + 7 + text.len at - 7 - 17 min trim parse_hex drop 1 band end
+                    0 err 0 == at 0 >= and if drop text.ptr at + 7 + text.len at - 7 - 17 min trim parse_hex drop 1 band end
                     text str_free
                 end
             end
@@ -876,8 +876,8 @@ end
 word mux_session_pids
     let sid in
         8 da_new let list in
-            "/proc" listdir let dl in
-                dl 0 <= if list ret end
+            "/proc" listdir ignore let dl in
+                dl not if list ret end
                 dl dl_len for i in
                     dl i dl_name parse_int let pid ok in
                         ok pid 0 > and if
@@ -912,9 +912,9 @@ word mux_program
         p mux_front_group let group in
             group 0 <= if "" str_copy ret end
             "/proc/" group as int int>str str_cat 2dup "/comm" str_cat 2swap str_free let path:str in
-                path file_read let text:str ok in
+                path file_read let text:str err in
                     path str_free
-                    ok not if "" str_copy ret end
+                    err if text str_free "" str_copy ret end
                     text trim str_copy text str_free
                 end
             end
@@ -930,7 +930,7 @@ word mux_pane_dir
             group 0 > if
                 "/proc/" group as int int>str str_cat 2dup "/cwd" str_cat 2swap str_free let path:str in
                     4096 halloc let buf in
-                        path 0 _fs_cpath buf 4096 syscall.readlink let n in
+                        path 0 _fs_cpath ignore buf 4096 syscall.readlink let n in
                             path str_free
                             n 0 > if buf n str_copy buf hfree ret end
                         end
@@ -1192,17 +1192,17 @@ word mux_pane_start
                                 dir is_dir? not if "HOME" getenv drop dir! dir is_dir? not if "/" dir! end end
                                 cmd dir cmd_cwd cmd!
                             end
-                            cmd p.rows@ p.cols@ pty_spawn let pid fd in
+                            cmd p.rows@ p.cols@ pty_spawn let pid fd err in
                                 cmd cmd_free
-                                pid 0 <= if
-                                    p.vt@ "cannot start the program: " fd as int strerror str_cat let text:str in text vt_feed text str_free end
+                                err if
+                                    p.vt@ "cannot start the program: " err strerror str_cat let text:str in text vt_feed text str_free end
                                     -1 p.fd! 1 p.over! 127 p.code!
                                     ret
                                 end
                                 pid p.pid! fd p.fd!
                                 fd F_SETFL O_RDWR O_NONBLOCK bor syscall.fcntl drop
-                                m.loop@ fd EPOLLIN q( p | p __pane_event ) ev_on_fd p.watch!
-                                m.loop@ pid q( p | p __pane_ended ) ev_child p.child!
+                                m.loop@ fd EPOLLIN q( p | p __pane_event ) ev_on_fd ignore p.watch!
+                                m.loop@ pid q( p | p __pane_ended ) ev_child ignore p.child!
                             end
                         end
                     end
@@ -1244,7 +1244,7 @@ word __pane_hang_up
                 p mux_front_group let group in
                     group __hang_up p.pid@ __hang_up
                     # (reaped by the loop, whenever it ends)
-                    m.loop@ p.pid@ q( drop ) ev_child drop
+                    m.loop@ p.pid@ q( drop ) ev_child ignore drop
                     m.ending@ p.pid@ da_push group da_push m.now@ da_push m.ending!
                 end
             end
@@ -1328,7 +1328,7 @@ word __pane_size
         rows p.rows@ != cols p.cols@ != or if
             rows p.rows! cols p.cols!
             p.vt@ rows cols vt_resize
-            p.fd@ 0 >= if p.fd@ rows cols pty_resize drop end
+            p.fd@ 0 >= if p.fd@ rows cols pty_resize ignore end
         end
         # (its first size is what it starts with)
         p.vt@ vt_rows rows != p.vt@ vt_cols cols != or if p.vt@ rows cols vt_resize end
@@ -1391,7 +1391,7 @@ word mux_new
             MuxOpt.count MuxOption.size * dup halloc dup rot memzero m.options!
             m __mux_defaults 64 strbuf_new m.told! 4 da_new m.parts!
             "" str_copy m.socket! "" str_copy m.find! "" str_copy m.config! "" str_copy m.config_said! 8 da_new m.jobs!
-            "/proc/sys/kernel/hostname" file_read let s:str ok in ok if s trim else "?" end str_copy m.host! s str_free end
+            "/proc/sys/kernel/hostname" file_read let s:str err in err if "?" else s trim end str_copy m.host! s str_free end
             0xd0d0d0 m.host_fg!
             monotonic_ns m.now!
             m
@@ -2016,11 +2016,11 @@ word __job_start
             "l2mux" drop 1 syscall.memfd_create let out in
                 out 0 < if ret end
                 m j.line@ "" __shell_cmd let cmd in
-                    "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file let null in
-                        cmd null out as Fd null cmd_spawn_fds let pid in
-                            pid 0 > if
+                    "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file if drop -1 as Fd end let null in
+                        cmd null out as Fd null cmd_spawn_fds let pid err in
+                            err 0 == if
                                 pid j.pid! out as Fd j.out!
-                                m.loop@ pid q( j | drop j as MuxJob __job_done ) ev_child j.watch!
+                                m.loop@ pid q( j | drop j as MuxJob __job_done ) ev_child ignore j.watch!
                             else out as Fd close ignore end
                         end
                         null 0 >= if null close ignore end
@@ -2068,12 +2068,12 @@ word mux_shell
         m.loop@ 0 == if 1 ret end
         m line dir __shell_cmd let cmd in
             input.len if cmd input cmd_stdin cmd! end
-            "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file let null in
-                cmd input.len if -1 as Fd else null end null null cmd_spawn_fds let pid in
-                    pid 0 > if m.loop@ pid q( drop ) ev_child drop end
+            "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file if drop -1 as Fd end let null in
+                cmd input.len if -1 as Fd else null end null null cmd_spawn_fds let pid err in
+                    err 0 == if m.loop@ pid q( drop ) ev_child ignore drop end
                     null 0 >= if null close ignore end
                     cmd cmd_free
-                    pid 0 >
+                    err 0 ==
                 end
             end
         end

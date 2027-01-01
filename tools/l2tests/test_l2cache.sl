@@ -62,7 +62,7 @@ word hello "h.sl" "import stdlib.sl\nword main \"hi\" puts 0 end\n" write-scratc
 # The id of a process that has ended.
 [*] -> [* | pid:Pid]
 word gone-pid
-    fork let pid in
+    fork 0 assert= let pid in
         pid 0 == if 0 syscall.exit drop end
         pid wait_code ignore pid
     end
@@ -121,17 +121,16 @@ test "what somebody uses stays: held, run from, used just now"
     hello
     8 for i in i "l2/run/000000000000000%d" sprintf 50 i + entry end
     "home/.cache/l2/run/0000000000000007" scratch-path let held:str in
-        held cache_use let fd in
-            fd 0 >= assert-true
+        held cache_use 0 assert= let fd in
             # (as if it was long ago: the lock counts)
             "touch -d '90 hours ago' home/.cache/l2/run/0000000000000007" sh-ok
             "w.sl" "import stdlib.sl\nimport time.sl\nword main 600000 sleep_ms 0 end\n" write-scratch 2drop
             "w.sl --no-cache -o home/.cache/l2/run/0000000000000006/prog" comp ok
             "touch -d '89 hours ago' home/.cache/l2/run/0000000000000006/prog" sh-ok
-            "home/.cache/l2/run/0000000000000006/prog" scratch-path cmd_new cmd_tied cmd_spawn let pid in
-                pid 0 assert>
+            "home/.cache/l2/run/0000000000000006/prog" scratch-path cmd_new cmd_tied cmd_spawn 0 assert= let pid in
+
                 # (it runs from there once exec is done)
-                200 for pid "/proc/%d/exe" sprintf realpath drop "/prog" ends_with? if break end 10 sleep_ms end
+                200 for pid "/proc/%d/exe" sprintf realpath ignore "/prog" ends_with? if break end 10 sleep_ms end
                 "touch home/.cache/l2/run/0000000000000005" sh-ok
                 "run h.sl" l2
                 "l2/run/0000000000000007" there? assert-true
@@ -201,10 +200,10 @@ test "the sockets of --live programs that were killed, l2 live removes"
     scratch chdir 0 assert=
     gone-pid let pid in
         # one whose process is gone, one whose id is another's now, one that starts, one that lives
-        pid "rt/l2-live-%d" sprintf 1 unix_listen as Fd close ignore
-        getppid "rt/l2-live-%d" sprintf 1 unix_listen as Fd close ignore
-        1 "rt/l2-live-%d" sprintf 1 unix_listen as Fd close ignore
-        getpid "rt/l2-live-%d" sprintf 4 unix_listen let fd in
+        pid "rt/l2-live-%d" sprintf 1 unix_listen 0 assert= close ignore
+        getppid "rt/l2-live-%d" sprintf 1 unix_listen 0 assert= close ignore
+        1 "rt/l2-live-%d" sprintf 1 unix_listen 0 assert= close ignore
+        getpid "rt/l2-live-%d" sprintf 4 unix_listen 0 assert= let fd in
             "touch -d '1 hour ago' rt/* && echo x > rt/l2-live-mine && echo x > rt/l2-live-999999999" sh-ok
             "touch rt/l2-live-1" sh-ok
             "live" l2
@@ -225,7 +224,7 @@ test "l2 clean --leftovers"
     "mkdir -p tmp home/.cache/l2 && mkdir -p -m 700 rt" sh-ok
     scratch chdir 0 assert=
     gone-pid let pid in
-        pid "rt/l2-live-%d" sprintf 1 unix_listen as Fd close ignore
+        pid "rt/l2-live-%d" sprintf 1 unix_listen 0 assert= close ignore
         getpid pid pid pid "cd tmp && mkdir lev-run-%d l2-bench-%d-0123456789ab l2fuzz0123456789ab l2fuzz-mine lev-run-%d && echo 12345 > lev-run-%d/x && touch -d '3 hours ago' l2fuzz* && echo x > ../home/.cache/l2/x86-code-v1-0123456789ab.pack" sprintf sh-ok
         # (/tmp is looked through too, and may have others: only listed there)
         "clean --leftovers -n" l2

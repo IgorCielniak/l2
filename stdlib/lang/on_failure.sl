@@ -2,20 +2,18 @@
 #
 #   import on_failure.sl
 #
-# A scope fails when a throw (`?fail` is one) leaves it or a `?ret` of a
-# negative value: return an error with `ENOENT fail-ret` (core.sl's, a `?ret`
-# that always returns), for a plain `ret` is a normal way out, whatever it
-# returns, as are `end`, `break` and `continue` (a negative number there may
-# be an ordinary result).
+# A scope fails when a throw (`?fail` is one) leaves it, or an error that `?ret`
+# hands on: return one of your own with `ENOENT fail-ret` (core.sl's), for a plain
+# `ret` is a normal way out, whatever it returns, as are `end`, `break` and
+# `continue`.
 #
-#   #store_open [* | s:Store] -> [* | res:int]
-#   # Opens the data file and its index: 0, or a negative errno and
-#   # neither is open.
+#   # Opens the data file and its index, or neither.
+#   [* | s:Store] -> [* | err:Err]
 #   word store_open
 #       let s:Store in
-#           "data" O_RDWR 0 open_file ?ret s swap Store.data!
-#           defer on-failure s Store.data@ close ignore end
-#           "index" O_RDWR 0 open_file ?ret s swap Store.index!
+#           "data" O_RDWR 0 open_file ?ret s.data!
+#           defer on-failure s.data@ close ignore end
+#           "index" O_RDWR 0 open_file ?ret s.index!
 #           0
 #       end
 #   end
@@ -46,7 +44,7 @@ word on-failure
     dup nil? if
         drop "[on-failure-invalid] 'on-failure' outside a defer's body: write 'defer on-failure CODE end'" ct-parser-error
     end
-    dup "throw" string-equal? swap "?ret" string-equal? or if ret end
+    dup "throw" string-equal? swap "fail" string-equal? or if ret end
     # (past the code: its block's end follows)
     ct-parser-collect-block 2drop
     list-new ct-parser-current list-append ct-parser-inject

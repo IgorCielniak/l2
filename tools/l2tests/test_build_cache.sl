@@ -60,7 +60,7 @@ test "a shared cache directory"
     # another build directory, the same shared cache
     "--temp-dir b -v 1 -o x" "shared" build-shared hit? assert-true
     0 asm-count!
-    "shared" scratch-path q( asm-in? ) walk drop
+    "shared" scratch-path q( asm-in? ) walk ignore
     asm-count @ 0 assert>
     "b/.l2cache" scratch-path exists? assert-false
 end
@@ -82,12 +82,12 @@ test "the size limit drops the least recently used first"
     let sub subn in
         3 for i in
             sub subn "old" i int>s str_cat ".asm" str_cat path_join
-            2dup 1048576 alloc 1048576 2dup 120 memset file_write drop
+            2dup 1048576 alloc 1048576 2dup 120 memset file_write ignore
             1000000 i + set-mtime
         end
         "p.sl --temp-dir c -o x" comp-cmd
         "L2_CACHE_DIR" "lru" scratch-path cmd_env "L2_CACHE_MAX_MB" "1" cmd_env run ok
-        sub subn listdir
+        sub subn listdir ignore
         let dl in
             0 0
             dl dl_len for j in
@@ -297,7 +297,7 @@ test "compile-time code without effects: kept"
     "word probe 6 7 * drop end" twice 2 assert=
     # (memory of its own)
     "word probe 100 alloc 100 free end" twice 2 assert=
-    "word probe 0 4096 3 0x22 -1 0 mmap 4096 munmap drop end" twice 2 assert=
+    "word probe 0 4096 3 0x22 -1 0 mmap dup 0 < if drop else 4096 munmap ignore end end" twice 2 assert=
     "[*] -> [* | p:any:rax]\n:asm own {\n    mov eax, 9\n    xor edi, edi\n    mov esi, 4096\n    mov edx, 3\n    mov r10d, 0x22\n    mov r8, -1\n    xor r9d, r9d\n    syscall\n}\n;\nword probe own drop end" twice 2 assert=
 end
 
@@ -307,9 +307,9 @@ test "compile-time code that reads the outside: not kept"
     "d" mkdir-scratch 2drop
     "f.txt" "one" write-scratch 2drop
     "word probe f file_read ignore free end" twice 0 assert=
-    "word probe f file_size ignore end" twice 0 assert=
+    "word probe f file_size ignore drop end" twice 0 assert=
     "word probe f exists? drop end" twice 0 assert=
-    "word probe 0x64 text! text 1 listdir dl_free end" twice 0 assert=
+    "word probe 0x64 text! text 1 listdir ignore dl_free end" twice 0 assert=
     "word probe getcwd 2drop end" twice 0 assert=
     "word probe 0 clock_read 2drop end" twice 0 assert=
     "word probe syscall.getpid drop end" twice 0 assert=
@@ -318,7 +318,7 @@ test "compile-time code that reads the outside: not kept"
     "word probe 0x65757274 text! text 4 cmd_new cmd_run ignore end" twice 0 assert=
     "word probe envp drop end" twice 0 assert=
     # (a file in memory: the descriptor is one it was started with)
-    "word probe 0 4096 1 2 0 0 mmap drop end" twice 0 assert=
+    "word probe 0 4096 1 2 0 0 mmap ignore end" twice 0 assert=
 end
 
 test "compile-time assembly that reads the outside: not kept"
@@ -394,7 +394,7 @@ test "a source changed during the compile"
     "part.sl" "word v 1 end\n" write-scratch 2drop
     "h.h" "int nothing(void);\n" write-scratch 2drop
     "bin" mkdir-scratch 2drop
-    "bin/cc" "#!/bin/sh\ngrep -q 'v 2' part.sl || printf 'word v 2 end\\n' > part.sl\nexit 1\n" write-scratch 493 chmod drop
+    "bin/cc" "#!/bin/sh\ngrep -q 'v 2' part.sl || printf 'word v 2 end\\n' > part.sl\nexit 1\n" write-scratch 493 chmod ignore
     "bin" scratch-path ":/usr/bin:/bin" str_cat
     let p pn in
         p pn slow-build assert-false

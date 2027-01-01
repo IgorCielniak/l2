@@ -175,7 +175,7 @@ test "--macro-profile into a file"
     let p pn in
         "tests/ct/meta_rewrite_superpowers.sl" "--macro-profile " p pn str_cat compile
         out py-text "[info] wrote macro profile to " p pn str_cat assert-contains
-        p pn file_read not if 2drop "" end
+        p pn file_read if 2drop "" end
         "[macro-profile] name calls tokens total-ms avg-us max-us" assert-starts-with
     end
 end
@@ -204,6 +204,6 @@ test "previews are not cached"
         rc 0 assert=
         l2s 120000 cmd_timeout s sn cmd_arg "-o" cmd_arg "p" scratch-path cmd_arg
         "--temp-dir" cmd_arg "build" scratch-path cmd_arg "--preview" cmd_arg run
-        out py-text "2. compile-time setup" assert-contains
+        out py-text "3. compile-time setup" assert-contains
     end
 end

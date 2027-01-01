@@ -95,11 +95,10 @@ __mg_reserve
 }
 ;
 
-# The SIGBUS handler installed (again: after another took its place): 0 or
-# a negative errno.
-[*] -> [* | res:int]
+# The SIGBUS handler installed (again: after another took its place).
+[*] -> [* | err:Err]
 word map_guard
-    signal_stack ?ret drop
+    signal_stack ?ret
     32 alloc
     let act in
         7 0 act 8 syscall.rt_sigaction

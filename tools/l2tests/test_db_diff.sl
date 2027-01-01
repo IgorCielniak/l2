@@ -57,7 +57,7 @@ end
 
 test "a helper word more, and other addresses"
     "count int end\n" "count int end\n[*] -> [*]\nword room 64 alloc ignore end\n" versions
-    "new.sl" "new.sl" scratch-path file_read drop "word item Item" "word item room Item" replace write-scratch 2drop
+    "new.sl" "new.sl" scratch-path file_read ignore "word item Item" "word item room Item" replace write-scratch 2drop
     "db --diff old.sl new.sl" l2-here
     err "" assert-str=
     out "Both do the same: 7 calls, the same output\n" assert-str=

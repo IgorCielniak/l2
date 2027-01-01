@@ -408,8 +408,8 @@ word proc_text
         r path proc_path let full:str in
             defer full str_free end
             begin
-                full r.buf@ r.size@ file_read_into let n in
-                    n 0 < if r.buf@ 0 0 ret end
+                full r.buf@ r.size@ file_read_into let n err in
+                    err if r.buf@ 0 0 ret end
                     n r.size@ < if r.buf@ n 1 ret end
                 end
                 r.size@ 2 * r.size!
@@ -439,12 +439,14 @@ word proc_pids
     let r:ProcReader pids in
         r.dir@ 0 < if
             r "/proc" proc_path let full:str in
-                full O_RDONLY O_CLOEXEC bor O_DIRECTORY bor 0 open_file as int r.dir!
-                full str_free
+                full O_RDONLY O_CLOEXEC bor O_DIRECTORY bor 0 open_file let fd err in
+                    full str_free
+                    err if pids ret end
+                    fd as int r.dir!
+                end
             end
-            r.dir@ 0 < if pids ret end
         else
-            r.dir@ as Fd 0 SEEK_SET seek ignore
+            r.dir@ as Fd 0 SEEK_SET seek ignore drop
         end
         begin
             r.dir@ r.buf@ r.size@ syscall.getdents64 let n in
@@ -467,9 +469,9 @@ end
 
 # /proc/PID/stat, open, for proc_stat_again: reading it again and again is
 # half as much work as opening it each time, and it stays this process's
-# also when its number is given to another.  A negative errno when it is
-# gone, or there are too many open files (-EMFILE).
-[*, r:ProcReader | pid:Pid] -> [* | fd:Fd]
+# also when its number is given to another.  (The error is -ENOENT when it is
+# gone, -EMFILE when there are too many open files.)
+[*, r:ProcReader | pid:Pid] -> [*, fd:Fd | err:Err]
 word proc_open_stat
     let r:ProcReader pid in
         r.buf@ r.root@ r.root_len@ memcpy 2drop
@@ -480,7 +482,7 @@ word proc_open_stat
                 at 6 + digits.len + "/stat\0" memcpy 2drop
             end
         end
-        r.buf@ O_RDONLY O_CLOEXEC bor 0 syscall.open as Fd
+        r.buf@ O_RDONLY O_CLOEXEC bor 0 syscall.open checked
     end
 end
 

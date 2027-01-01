@@ -287,7 +287,7 @@ word late defer \"late\" puts end 5 end
 word size match [0] => 0 [*] when 9 > => 2 [_] => 1 end end
 word tone match [Color.red] => 1 [Color.green] => 2 end end
 word area match [Shape.circle r] => r r * 3 * [Shape.square side] => side side * end end
-word nonneg ?fail \"negative\" end
+word nonneg checked ?fail \"negative\" end
 word main
     \"700 tax\" eval drop puti cr
     \"pairs puti cr\" eval drop

@@ -1040,25 +1040,26 @@ end
 word hf-docs-later
     -1 g_hf_docs!
     g_headless @ if ret end
-    g_loop @ HF_DOCS_MS 0 q( drop 0 g_hf_docs_w! hf-docs-ask ) ev_timer g_hf_docs_w!
+    g_loop @ HF_DOCS_MS 0 q( drop 0 g_hf_docs_w! hf-docs-ask ) ev_timer ignore g_hf_docs_w!
 end
 
 # l2docs run for the word: it says how many it finds.
 [*] -> [*]
 word hf-docs-ask
-    docs-program open_pipe "/dev/null" O_WRONLY 0 open_file let da dn r w null in
+    docs-program open_pipe if 2drop str_free 0 g_hf_docs! ret end
+    "/dev/null" O_WRONLY 0 open_file if drop -1 as Fd end let da dn r w null in
         da dn cmd_new "--list" cmd_arg "--query" cmd_arg hf-docs-word cmd_arg
         "" cmd_stdin cmd_group cmd_tied
         # (only the line with the count is read: it is on stderr)
-        dup -1 null w cmd_spawn_fds swap cmd_free
+        dup -1 null w cmd_spawn_fds rot cmd_free
         da dn str_free w close ignore null close ignore
-        let pid in
-            pid 0 <= if r close ignore 0 g_hf_docs! ret end
+        let pid err in
+            err if r close ignore 0 g_hf_docs! ret end
             pid g_hf_docs_pid! r g_hf_docs_fd!
         end
     end
     g_headless @ if g_hf_docs_pid @ wait_code ignore hf-docs-read ret end
-    g_loop @ g_hf_docs_pid @ q( drop 0 g_hf_docs_w! hf-docs-read draw g_scr @ tui_render ) ev_child g_hf_docs_w!
+    g_loop @ g_hf_docs_pid @ q( drop 0 g_hf_docs_w! hf-docs-read draw g_scr @ tui_render ) ev_child ignore g_hf_docs_w!
 end
 
 # The process ended: the count it wrote.  When there is one and the list has
@@ -1067,7 +1068,7 @@ end
 [*] -> [*]
 word hf-docs-read
     256 halloc let buf in
-        g_hf_docs_fd @ buf 256 read 0 max let n in
+        g_hf_docs_fd @ buf 256 read ignore 0 max let n in
             g_hf_docs_fd @ close ignore 0 g_hf_docs_pid!
             buf n "entries: " index_of let at in
                 at 0 < if 0 else

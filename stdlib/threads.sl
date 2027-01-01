@@ -1,7 +1,7 @@
 # threads - OS threads, mutexes, condition variables, semaphores and atomics
 #
 #   word square dup * end           # [* | arg:any] -> [* | result:any]
-#   &square 7 thread_spawn          # a handle, or a negative errno
+#   &square 7 thread_spawn          # a handle, and an error when there is none
 #   dup thread_join puti cr         # 49: what the word left on its stack
 #   thread_free
 #
@@ -234,7 +234,7 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 # return stacks and runs the word.  When
 # the word returns, the child keeps its result and ends with exit(2),
 # which clears the thread id and wakes thread_join.
-[* | t:ptr] -> [* | tid:int|Errno]
+[* | t:ptr] -> [* | tid:int|Err]
 :asm __thread_clone {
     mov r15, [r12]              ; the thread block
     mov rsi, [r15 + 56]         ; its native stack top
@@ -248,7 +248,7 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
     syscall
     test rax, rax
     jz .child
-    mov [r12], rax              ; the parent: tid or a negative errno
+    mov [r12], rax              ; the parent: tid or an Err
     jmp .out
 .child:
     lea rax, [r15 + 4096]       ; its alternate signal stack (sigaltstack)
@@ -344,98 +344,86 @@ word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
 # without CLONE_FS and CLONE_FILES (0x600) for a thread that begins with
 # copies of the directory and the descriptors, its own from then on
 # (unshare(2) in the thread would do it too, but containers refuse it).
-[*, fn:ptr(... -> ...), arg:any, data_bytes:int, return_bytes:int, native_bytes:int | flags:int] -> [* | handle:ptr|Errno]
+[*, fn:ptr(... -> ...), arg:any, data_bytes:int, return_bytes:int, native_bytes:int | flags:int] -> [*, handle:ptr | err:Err]
 word _thread_spawn_flags
     >r __thread_pages rot __thread_pages rot __thread_pages rot r>
     let fn arg ds rs ns flags in
         __thread_tls_on
         ds rs + ns + 110592 + dup map_alloc
         let size t in
-            t 0 < if
-                t
-            else
-                t 102400 + ns +
-                dup 4096 + rs +
-                let ntop rtop in
-                    t 8 + fn !
-                    t 16 + arg !
-                    t 32 + size !
-                    t 40 + t size + 64 - !
-                    t 48 + rtop !
-                    t 56 + ntop !
-                    t 72 + flags !
-                    # its header (core.sl's TLS_HDR_): itself, its block,
-                    # its capture block, its data stack's top and lowest
-                    # address, its C calls' record, the thread pointer
-                    # (this thread's: clone gives it no other)
-                    t 20480 + dup !
-                    t 20488 + t 20608 + !
-                    t 20496 + t 86144 + !
-                    t 20504 + t size + 64 - !
-                    t 20512 + rtop 4096 + !
-                    t 20520 + t 20528 + !
-                    t 20544 + tls_header TLS_HDR_FS + @ !
-                    # what the crash handler knows of the stacks
-                    t 4096 + t size + 64 - !
-                    t 4104 + rtop !
-                    t 4112 + rtop !
-                    t 4120 + rtop 4096 + !
-                    t 4128 + ntop !
-                    t 4136 + ntop 4096 + !
-                    t 4144 + ntop !
-                    t 98304 + __thread_guard
-                    ntop __thread_guard
-                    rtop __thread_guard
-                    t size + 72 - arg !
-                    t __thread_clone
-                    dup 0 < if
-                        t size map_free
-                    else
-                        t 64 + swap !
-                        t
-                    end
-                end
+            t 102400 + ns +
+            dup 4096 + rs +
+            let ntop rtop in
+                t 8 + fn !
+                t 16 + arg !
+                t 32 + size !
+                t 40 + t size + 64 - !
+                t 48 + rtop !
+                t 56 + ntop !
+                t 72 + flags !
+                # its header (core.sl's TLS_HDR_): itself, its block,
+                # its capture block, its data stack's top and lowest
+                # address, its C calls' record, the thread pointer
+                # (this thread's: clone gives it no other)
+                t 20480 + dup !
+                t 20488 + t 20608 + !
+                t 20496 + t 86144 + !
+                t 20504 + t size + 64 - !
+                t 20512 + rtop 4096 + !
+                t 20520 + t 20528 + !
+                t 20544 + tls_header TLS_HDR_FS + @ !
+                # what the crash handler knows of the stacks
+                t 4096 + t size + 64 - !
+                t 4104 + rtop !
+                t 4112 + rtop !
+                t 4120 + rtop 4096 + !
+                t 4128 + ntop !
+                t 4136 + ntop 4096 + !
+                t 4144 + ntop !
+                t 98304 + __thread_guard
+                ntop __thread_guard
+                rtop __thread_guard
+                t size + 72 - arg !
+                t __thread_clone
+                dup 0 < if t size map_free fail-ret end
+                t 64 + swap !
+                t 0
             end
         end
     end
 end
-must-use
 
 # thread_spawn with stacks of the given sizes (rounded up to whole pages).  max_stack.sl's
 # stack-need gives those a word takes.
-[*, fn:ptr(... -> ...), arg:any, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | own handle:ptr|Errno]
+[*, fn:ptr(... -> ...), arg:any, data_bytes:int, return_bytes:int | native_bytes:int] -> [*, own handle:ptr | err:Err]
 word thread_spawn_sized __THREAD_CLONE_FLAGS _thread_spawn_flags end
-must-use
 
 # thread_spawn_sized for a thread with a directory and descriptors of its
 # own, copies of the program's as it starts.
-[*, fn:ptr(... -> ...), arg:any, data_bytes:int, return_bytes:int | native_bytes:int] -> [* | handle:ptr|Errno]
+[*, fn:ptr(... -> ...), arg:any, data_bytes:int, return_bytes:int | native_bytes:int] -> [*, handle:ptr | err:Err]
 word _thread_spawn_own_files __THREAD_CLONE_FLAGS 0x600 bnot band _thread_spawn_flags end
-must-use
 
 # Runs the word at fn (a word pointer, &name) in a new thread, with arg on
-# its data stack.  A handle for thread_join and thread_free, or a negative
-# errno when the thread could not be made.
-[*, fn:ptr(... -> ...) | arg:any] -> [* | own handle:ptr|Errno]
+# its data stack.  It leaves a handle for thread_join and thread_free.
+[*, fn:ptr(... -> ...) | arg:any] -> [*, own handle:ptr | err:Err]
 word thread_spawn
     THREAD_DATA_STACK THREAD_RETURN_STACK THREAD_NATIVE_STACK thread_spawn_sized
 end
-must-use
 
 # Waits for the thread to end: the cell its word left on top of its stack
-# (0 when it left none).  It may be called again (the same value).  Of a thread that
-# could not be made, thread_spawn's negative errno, it is that errno.
-[* | handle:ptr|Errno] -> [* | value:any]
-word thread_join dup 0 < if ret end dup __thread_wait 24 + @ end
+# (0 when it left none).  It may be called again (the same value).  0 for the handle 0, a
+# thread that could not be made.
+[* | handle:ptr|0] -> [* | value:any]
+word thread_join dup if dup __thread_wait 24 + @ end end
 
 # 1 when the thread has ended, or could not be made (thread_join will not wait).
-[* | handle:ptr|Errno] -> [* | bool]
-word thread_done? dup 0 < if drop 1 ret end atomic_load 0 == end
+[* | handle:ptr|0] -> [* | bool]
+word thread_done? dup if atomic_load end 0 == end
 
 # Waits for the thread to end and unmaps its stacks (nothing for a thread that could not
 # be made).
-[* | handle:ptr|Errno] -> [*]
-word thread_free dup 0 < if drop ret end dup __thread_wait dup 32 + @ map_free end
+[* | handle:ptr|0] -> [*]
+word thread_free dup 0 == if drop ret end dup __thread_wait dup 32 + @ map_free end
 
 # The thread's id (as gettid returns it in the thread).
 [* | handle:ptr] -> [* | tid:int]

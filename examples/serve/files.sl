@@ -73,7 +73,7 @@ const READ_ONLY 0x80900                 # O_CLOEXEC, O_NONBLOCK, O_NOCTTY
 
 # Opens a path under the root.  (Call it in an arena-scope: the system call
 # wants the path with a NUL after it, and the copy is made there.)
-[*, root:File, path:str | flags:int] -> [* | file:File|Errno]
+[*, root:File, path:str | flags:int] -> [*, file:File | err:Err]
 word open_beneath
     let root path:str flags in
         arena_current path arena_strdup drop
@@ -82,14 +82,13 @@ word open_beneath
             flags how.flags!
             0 how.mode!
             RESOLVE_BENEATH RESOLVE_NO_MAGICLINKS bor how.resolve!
-            root name how OpenHow.size 4 SYS_openat2 syscall
+            root name how OpenHow.size 4 SYS_openat2 syscall checked
         end
     end
 end
-must-use
 
 # What a client is told when a file cannot be opened.
-[* | neg_errno:int] -> [* | s:Status]
+[* | err:Err] -> [* | s:Status]
 word open_error_status
     neg match
         [ENOENT | ENOTDIR | ENAMETOOLONG | ELOOP] => Status.not_found
@@ -140,7 +139,7 @@ word look
                     '/' strbuf_append_char name strbuf_append
                     let path in l.root@ path strbuf_str O_PATH O_CLOEXEC bor open_beneath end
                 end
-                dup 0 < if drop 0 ret end
+                if drop 0 ret end
                 let target in
                     target l.info.addr syscall.fstat 0 ==
                     target close ignore

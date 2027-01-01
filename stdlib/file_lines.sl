@@ -2,7 +2,7 @@
 # memory.
 #
 #   "huge.log" fl_open                        # at once: nothing is read yet
-#   let f res in                              # (res < 0, f 0: no such file, ...)
+#   let f err in                              # (err, f 0: no such file, ...)
 #       f f fl_len 1 - fl_line_of             # the last line's number: its block read
 #       f over fl_start putu                  # where it starts
 #       f 1000000 fl_true_start putu          # line 1000001: what is before it counted
@@ -150,26 +150,25 @@ word __fl_island
     end
 end
 
-# The file mapped, nothing of it read: its lines and 0, or 0 and a negative
-# errno (-22 for a file that is not a plain one, or empty).
-[*, path:ptr | path_len:int] -> [*, own f:FileLines|0 | res:int]
+# The file mapped, nothing of it read: its lines.  (The error is -EINVAL for a
+# file that is not a plain one, or empty.)
+[*, path:ptr | path_len:int] -> [*, own f:FileLines|0 | err:Err]
 word fl_open
     # (a fifo is not opened: that would wait for a writer)
-    2dup is_file? not if exists? if 0 -22 else 0 -2 end ret end
-    O_RDONLY O_CLOEXEC bor 0 open_file
-    dup 0 < if as int 0 swap ret end
+    2dup is_file? not if exists? if -22 else -2 end fail-ret end
+    O_RDONLY O_CLOEXEC bor 0 open_file ?ret
     let fd in
-        fd _fs_stat_buf syscall.fstat dup 0 < if fd close ignore 0 swap ret end drop
+        fd _fs_stat_buf syscall.fstat as Err dup if fd close ignore fail-ret end drop
         _fs_stat_buf 48 + @
         let n in
-            n 0 <= if fd close ignore 0 -22 ret end
-            0 n PROT_READ MAP_PRIVATE fd 0 mmap as int
-            dup 0 < if fd close ignore 0 swap ret end as ptr
+            n 0 <= if fd close ignore -22 fail-ret end
+            0 n PROT_READ MAP_PRIVATE fd 0 mmap checked
+            dup if fd close ignore fail-ret end drop
             let at in
                 n FL_BLOCK 1 - + FL_BLOCK / dup 1 + 12 *
                 let nb idx in
-                    0 idx PROT_READ PROT_WRITE bor MAP_PRIVATE MAP_ANONYMOUS bor -1 0 mmap as int
-                    dup 0 < if at n munmap drop fd close ignore 0 swap ret end as ptr
+                    0 idx PROT_READ PROT_WRITE bor MAP_PRIVATE MAP_ANONYMOUS bor -1 0 mmap checked
+                    dup if at n munmap ignore fd close ignore fail-ret end drop
                     FileLines.size halloc
                     let ix f:FileLines in
                         at f.addr! n f.len! fd f.fd! nb f.blocks!

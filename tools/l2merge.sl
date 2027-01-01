@@ -704,11 +704,11 @@ word tmp-file
     let n nn t tn in
         g_tmp @ 0 == if
             "TMPDIR" getenv not if 2drop "/tmp" end "l2merge-" path_join mkdtemp
-            0 < if "l2merge: cannot make a temporary directory" eputs 129 exit end
+            if "l2merge: cannot make a temporary directory" eputs 129 exit end
             g_tmp_len! g_tmp!
         end
         g_tmp @ g_tmp_len @ n nn path_join
-        2dup t tn file_write 0 < if "l2merge: cannot write in " g_tmp @ g_tmp_len @ str_cat eputs 129 exit end
+        2dup t tn file_write if "l2merge: cannot write in " g_tmp @ g_tmp_len @ str_cat eputs 129 exit end
     end
 end
 
@@ -1472,7 +1472,7 @@ word install
         labels? if " -L %X -L %S -L %Y" str_cat end " %A %O %B; fi" str_cat set-config
         and not if 129 ret end
         top topn "/.gitattributes" str_cat let f fn in
-            f fn file_read not if 2drop "" end
+            f fn file_read if 2drop "" end
             let a n in
                 a n lines let l in
                     l strlist_len for i in
@@ -1485,7 +1485,7 @@ word install
                     end
                 end
                 f fn a n n if a n + 1 - u8@ '\n' != if "\n" str_cat end end "*.sl merge=l2\n" str_cat
-                file_write 0 < if "cannot write " f fn str_cat fail ret end
+                file_write if "cannot write " f fn str_cat fail ret end
                 f fn ":" str_cat puts "  *.sl merge=l2" puts
             end
         end
@@ -1521,13 +1521,13 @@ word run
             files strlist_len 3 != if usage eputs 129 ret end
             o_path_len @ 0 == if files 1 strlist_get o_path_len! o_path! end
             3 for k in
-                files k strlist_get file_read not if 2drop "cannot read " files k strlist_get str_cat fail ret end
+                files k strlist_get file_read if 2drop "cannot read " files k strlist_get str_cat fail ret end
             end
             merge
             let a n conflicts in
                 g_tmp @ if g_tmp @ g_tmp_len @ rm_tree ignore end
                 print if a n write_buf else
-                    files 1 strlist_get a n file_write 0 < if "cannot write " files 1 strlist_get str_cat fail ret end
+                    files 1 strlist_get a n file_write if "cannot write " files 1 strlist_get str_cat fail ret end
                 end
                 conflicts 0 !=
             end

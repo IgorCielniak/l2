@@ -361,7 +361,8 @@ end
 1. The object is the array with other brackets, and with
    `node i json_key_at bw_json_string ": " bw_write` before each value.
 2. All kinds have a line now, and `[_]` can go.
-3. `read_stdin drop` leaves all of the standard input. `doc 0 pp` begins without any spaces, and
+3. `read_stdin` leaves all of the standard input, and an error on top: `die` when it is not 0.
+   `doc 0 pp` begins without any spaces, and
    `bw_cr bw_flush drop` ends it.
 
 </details>
@@ -401,7 +402,7 @@ word pp
 end
 
 word main
-    read_stdin drop
+    read_stdin if "cannot read the input" die end
     let text:str in
         text parse_or_die text str_free
         let doc in
@@ -629,7 +630,7 @@ word query
 end
 
 word main
-    read_stdin drop
+    read_stdin if "cannot read the input" die end
     let text:str in
         text parse_or_die text str_free
         let doc in

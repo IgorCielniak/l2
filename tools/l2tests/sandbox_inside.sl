@@ -24,8 +24,8 @@ end
 # Whether process 1 is a sandbox's.
 [*] -> [* | bool]
 word in-sandbox?
-    "/proc/1/comm" file_read let text:str ok in
-        ok text "sandbox\n" streq and
+    "/proc/1/comm" file_read ignore let text:str in
+        text "sandbox\n" streq
         text str_free
     end
 end
@@ -126,9 +126,9 @@ end
 word forks
     0 let n made in
         n for i in
-            fork let pid in
+            fork let pid err in
+                err if err "refused" said break end
                 pid as int 0 == if 5000 sleep_ms 0 exit end
-                pid as int 0 < if pid "refused" said break end
                 1 made+!
             end
         end
@@ -155,7 +155,7 @@ word main
         elif what "fds" streq if fds
         elif what "pid1" streq if pid1
         elif what "int80" streq if call-32 "int80" said
-        elif what "tcp" streq if 2130706433 arg parse_int drop tcp_connect as int 0 min "tcp" said
+        elif what "tcp" streq if 2130706433 arg parse_int drop tcp_connect nip "tcp" said
         elif what "abstract" streq if arg abstract "abstract" said
         elif what "forks" streq if arg parse_int drop forks
         elif what "memory" streq if arg parse_int drop memory

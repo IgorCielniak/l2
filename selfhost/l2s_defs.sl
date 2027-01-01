@@ -654,7 +654,7 @@ word helper-init
         # (kept from an earlier run when its source is the same)
         helper-text 2dup helper-cache-path helper-bin swap !
         # (and held, so that no other l2s cleans it away while it runs)
-        helper-bin @ dup if dup strlen cache_use_file 0 >= else drop 0 end if
+        helper-bin @ dup if dup strlen cache_use_file nip not else drop 0 end if
             2drop break
         end
         # (written by l2s itself, with its own assembler)

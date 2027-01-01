@@ -87,13 +87,13 @@ test "what is only in the WAL file, up to its last transaction"
         path "-wal" str_cat unlink 0 assert=
         path 0 db-text "1\n1|1|first\n" assert-str=
         # one that ends in the middle of a page, one with a changed byte
-        "wal.db-wal" recorded file_read assert-true let w:str in
-            path "-wal" str_cat w.ptr 400 file_write 0 assert>=
+        "wal.db-wal" recorded file_read 0 assert= let w:str in
+            path "-wal" str_cat w.ptr 400 file_write 0 assert=
             path 0 db-text "1\n1|1|first\n" assert-str=
-            path "-wal" str_cat w.ptr 32 536 + 100 + file_write 0 assert>=
+            path "-wal" str_cat w.ptr 32 536 + 100 + file_write 0 assert=
             path 0 db-text "2\n1|1|first\n2|2|second\n" assert-str=
             w.ptr 100 + 7 u8!
-            path "-wal" str_cat w file_write 0 assert>=
+            path "-wal" str_cat w file_write 0 assert=
             path 0 db-text "1\n1|1|first\n" assert-str=
         end
     end
@@ -105,7 +105,7 @@ test "a change that was not finished is no state to read"
         caught-msg "hot.db: a program was stopped while it wrote to it: open it for writing once" assert-contains
         # a journal that says it is empty, and one of a program that is at work
         "hot.db" copied ".at-work" str_cat drop drop
-        path O_RDWR 0 open_file as Fd let fd:Fd in
+        path O_RDWR 0 open_file 0 assert= let fd:Fd in
             fd path _sq_new let other:Sqlite in
                 other fd 1 0x40000001 1 _sq_lock 0 assert=
                 path sq_open let db:Sqlite in db "t" sq_rows dup sq_count 300 assert= sq_rows_free db sq_close end
@@ -113,9 +113,9 @@ test "a change that was not finished is no state to read"
             end
         end
         path "-journal" str_cat let j:str in
-            j "" file_write drop
+            j "" file_write ignore
             path sq_open sq_close
-            j "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0" file_write drop
+            j "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0" file_write ignore
             path sq_open sq_close
         end
     end
@@ -123,7 +123,7 @@ end
 
 test "the read lock: from the first walk to the last"
     "kinds.db" copied let path:str in
-        path O_RDWR 0 open_file as Fd path _sq_new let other:Sqlite in
+        path O_RDWR 0 open_file 0 assert= path _sq_new let other:Sqlite in
             path sq_open let db:Sqlite in
                 50 db.wait!  20 other.wait!
                 # (what a writer needs at its commit)
@@ -474,7 +474,7 @@ with recursive n(i) as (select 1 union all select i+1 from n where i<100) insert
                     "; update t set v=v+7 where id=" strbuf_append i 29 * 100 % 1 + strbuf_append_int
                     "; update g set n=n+1; commit;\n" strbuf_append drop
                 end
-                "sqlite3" cmd_new "-batch" cmd_arg path cmd_arg ".read " "changes.sql" sb strbuf_str write-scratch str_cat cmd_arg cmd_spawn let pid in
+                "sqlite3" cmd_new "-batch" cmd_arg path cmd_arg ".read " "changes.sql" sb strbuf_str write-scratch str_cat cmd_arg cmd_spawn 0 assert= let pid in
                     path sq_open 0 let db:Sqlite state in
                         monotonic_ns 60000000000 + let until in
                             while state 400 < state 0 >= and monotonic_ns until < and do db state consistent state! end

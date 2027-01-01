@@ -1485,7 +1485,7 @@ word past-read
         1 app.saves!
         past-file let path:str in
             defer path str_free end
-            path file_read not if 2drop ret end let text:str in
+            path file_read if 2drop ret end let text:str in
                 defer text str_free end
                 text '\n' split_char let lines in
                     lines strlist_len let n in
@@ -1518,15 +1518,15 @@ word past-add
                 app.saves@ if
                     past-file let path:str in
                         defer path str_free end
-                        path path_dir mkdir_p drop
+                        path path_dir mkdir_p ignore
                         # (nobody else reads what one asked for)
-                        path O_WRONLY O_CREAT bor O_APPEND bor O_CLOEXEC bor 384 open_file let fd in
-                            fd 0 >= if
+                        path O_WRONLY O_CREAT bor O_APPEND bor O_CLOEXEC bor 384 open_file let fd err in
+                            err 0 == if
                                 text.len 1 + strbuf_new text strbuf_append '\n' strbuf_append_char let sb in
-                                    fd as Fd sb strbuf_str write_all ignore
+                                    fd sb strbuf_str write_all ignore
                                     sb strbuf_free
                                 end
-                                fd as Fd syscall.close drop
+                                fd close ignore
                             end
                         end
                     end
@@ -3059,7 +3059,7 @@ word print-answer
                     defer q sq_select_free end
                     1 q.hold!
                     q 1 as Fd form sq_select_write let err in
-                        err 0 < if "l2 dbview: the answer cannot be written: " ewrite_buf err neg errno_name eputs 1 ret end
+                        err if "l2 dbview: the answer cannot be written: " ewrite_buf err errno_name eputs 1 ret end
                     end
                 end
             end
@@ -3079,7 +3079,7 @@ word print-asked
         ap "query" ap_get let sql:str query in
             query if
                 n 2 == if "a table or --query, not both" wrong end
-                sql "-" streq if read_stdin 0 < if "the input cannot be read" wrong end sql! else sql str_copy sql! end
+                sql "-" streq if read_stdin if "the input cannot be read" wrong end sql! else sql str_copy sql! end
             elif n 2 == if
                 64 strbuf_new "SELECT * FROM " strbuf_append ap 1 ap_pos sq_select_sql_name let sb in sb strbuf_str str_copy sql! sb strbuf_free end
             else "SELECT type, name, tbl_name AS \"table\" FROM sqlite_schema WHERE name NOT LIKE 'sqlite~_%' ESCAPE '~'" str_copy sql! end

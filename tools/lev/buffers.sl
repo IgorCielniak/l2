@@ -336,11 +336,11 @@ word buf-find
             drop
         end
         # (the same file by another path)
-        a n realpath 0 != if 2drop 0 ret end
+        a n realpath if 2drop 0 ret end
         let ra rn in
             g_bufs @ da_len for j in
                 j g_bufs @ swap da_get
-                dup Buf.tb@ tb_path dup if realpath 0 == else 2drop 0 0 0 end
+                dup Buf.tb@ tb_path dup if realpath not else 2drop 0 0 0 end
                 if
                     let pa pn in pa pn ra rn streq pa pn str_free end
                     if ra rn str_free ret end
@@ -364,8 +364,8 @@ word dir? dup if Buf.dir@ 0 != end end
 [*, addr:ptr | len:int] -> [*, addr:ptr|0, len:int | ok:bool]
 word dir-listing
     let a n in
-        a n listdir
-        dup 0 < if drop 0 0 0 ret end
+        a n listdir ignore
+        dup 0 == if drop 0 0 0 ret end
         256 strbuf_new "../\n" strbuf_append
         256 strbuf_new
         let dl ds fs in
@@ -443,10 +443,10 @@ word buf-open
     2dup buf-find dup if nip nip ret end
     drop
     2dup text-open
-    let a n tb res in
-        res -2 == if "\"" a n str_cat "\" [New]" str_cat say-str end
-        res 0 < res -2 != and if
-            "cannot read " a n str_cat ": " str_cat res strerror str_cat say-str
+    let a n tb err in
+        err -2 == if "\"" a n str_cat "\" [New]" str_cat say-str end
+        err 0 < err -2 != and if
+            "cannot read " a n str_cat ": " str_cat err strerror str_cat say-str
             1 g_msg_err!
         end
         tb buf-new

@@ -64,7 +64,7 @@ word vecs
         v 2 Ints.truncate ints-show
         v 100 Ints.reserve v!
         v foreach i in i puti ":" write_buf puti sp end cr
-        0 v q( + ) Ints.each puti cr
+        0 v foreach + end puti cr
         v Ints.clear Ints.len puti cr
         v Ints.free
     end
@@ -80,7 +80,7 @@ word queues
         l Line.len puti sp l Line.front puti sp l Line.back puti sp l 1 Line.get puti sp
         l 1 9 Line.set_at
         l Line.pop puti sp Line.pop puti sp Line.pop_back puti cr drop
-        l q( puti sp ) Line.each l Line.empty? puti sp l Line.clear Line.empty? puti cr
+        l foreach puti sp end l Line.empty? puti sp l Line.clear Line.empty? puti cr
         l Line.free
     end
 end
@@ -91,7 +91,7 @@ word maps
         m Ages.len puti sp m 1 Ages.find puti puti sp m 5 Ages.find puti puti sp
         m 2 -1 Ages.get_or puti sp m 3 -1 Ages.get_or puti sp
         m 2 Ages.contains? puti m 2 Ages.remove puti drop m 2 Ages.contains? puti m 2 Ages.remove puti drop sp
-        m q( swap puti ":" write_buf puti sp ) Ages.each
+        m foreach swap puti ":" write_buf puti sp end
         m Ages.clear Ages.empty? puti cr
         m Ages.free
     end
@@ -127,7 +127,7 @@ word maps
         end
         300 for i in g ps i Points.get i Grid.set g! end
         "len after" g Grid.len 800 == bad
-        0 g q( nip 0 * 1 + + ) Grid.each puti sp
+        0 g foreach nip drop 1 + end puti sp
         1000 for i in "has" g ps i Points.get Grid.contains? i 300 < i 500 >= or == bad end
         g Grid.len puti cr
         ps foreach point-free end
@@ -136,7 +136,7 @@ word maps
     4 Names.new "one" 1 Names.set "two" 2 Names.set "one" 11 Names.set let m in
         m Names.len puti sp m "one" Names.find puti puti sp m "six" -1 Names.get_or puti sp m "two" -1 Names.get_or puti sp
         m "two" Names.remove puti "two" Names.contains? puti cr
-        m q( puti sp write_buf cr ) Names.each
+        m foreach puti sp write_buf cr end
         m Names.clear Names.empty? puti cr
         m Names.free
     end
@@ -146,13 +146,13 @@ end
 word sets
     8 Nums.new let s in
         s 5 Nums.add puti 5 Nums.add puti 6 Nums.add puti dup 5 Nums.contains? puti 7 Nums.contains? puti sp
-        s 6 Nums.remove puti 6 Nums.remove puti drop sp s Nums.len puti sp s q( puti ) Nums.each s Nums.clear Nums.empty? puti cr
+        s 6 Nums.remove puti 6 Nums.remove puti drop sp s Nums.len puti sp s foreach puti end s Nums.clear Nums.empty? puti cr
         s Nums.free
     end
     8 Seen.new 1 2 point 1 2 point 1 3 point let s a b c in
         s a Seen.add puti b Seen.add puti dup c Seen.contains? puti c Seen.add puti c Seen.contains? puti sp
         s Seen.len puti s b Seen.remove puti a Seen.contains? puti sp
-        s q( Point.y@ puti ) Seen.each cr
+        s foreach Point.y@ puti end cr
         s Seen.free a point-free b point-free c point-free
     end
 end
@@ -165,7 +165,7 @@ word priorities
     end
     Jobs.new let jobs in
         200 for i in jobs i 7919 * 200 % i point Jobs.push drop end
-        "all" 0 jobs q( drop 1 + ) Jobs.each 200 == bad
+        "all" 0 jobs foreach drop 1 + end 200 == bad
         "peek" jobs Jobs.peek Point.x@ 0 == bad
         -1 200 for
             jobs Jobs.pop nip let last p:Point in "order" last p.x@ <= bad p.x@ p point-free end

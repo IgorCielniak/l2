@@ -477,14 +477,4 @@ end
 [* | gen:Gen(a)] -> [*, value:a | any] || [* | any]
 word gen_pull gen_next dup 0 == if nip end end
 
-# Calls the quotation fn_ptr with each value the
-# generator yields, then frees the generator.
-[*, gen:Gen(a) | fn_ptr:(... value:any -> ...)] -> [*]
-word gen_each
-    let fn in
-        while dup gen_pull do fn qcall end
-    end
-    gen_free
-end
-
 each-with Gen gen_pull

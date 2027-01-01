@@ -71,10 +71,10 @@ const E_TRY 10          # x the error's variable; body, handler
 const E_QUOT 11         # x how it is called, y its parameter, z its first
                         # captured copy; argument, body, the variables captured
 const E_RS 12           # a kept on the return stack while b runs, added
-const E_QRET 13         # a ?ret
+const E_QRET 13         # a, or the word left with it when it is negative: a checked ?ret
 const E_LET 14          # x the variable, value, body
 const E_ARENA 15        # whether an arena scope is open
-const E_FAIL 16         # a ?fail, a brought near 0
+const E_FAIL 16         # a checked ?fail, a brought near 0
 const E_ENUM 17         # x the name's number (0 1 2: Hue's, 3 4 5: Perm's)
 const E_ASM 19          # x which :asm word, y 1: through a pointer; its arguments
 const E_EMBED 20        # x what is read of the embedded files; a
@@ -280,6 +280,8 @@ word ctx-save 88 halloc dup ff-ctx 88 memcpy 2drop end
 
 [* | saved:ptr] -> [*]
 word ctx-back dup ff-ctx swap 88 memcpy 2drop hfree end
+
+global ff-known         # whether a ?ret can be written in the word
 
 # At a definition's start.
 [*] -> [*]
@@ -553,14 +555,18 @@ word o-expr
                 ctx-save ctx-shut n 1 kid o-expr ctx-back
                 " r> +" o
             [E_QRET] =>
-                c-ret @ c-d @ 0 == and c-gen @ not and need
-                n 0 kid o-expr " ?ret" o
+                c-ret @ c-gen @ not and need
+                n 0 kid o-expr
+                # (what lies under the error goes, whatever it is; but how much that
+                # is has to be known)
+                ff-known @ if " checked ?ret" o
+                else " dup 0 < if >r " o c-d @ o-drops "r> ret end" o end
             [E_LET] =>
                 n 0 kid o-expr " let " o n nx o-bind " in " o
                 ctx-save n nx see n 1 kid o-expr ctx-back
                 " end" o
             [E_ARENA] => c-pure @ if bad end "arena_current 0 !=" o
-            [E_FAIL] => c-pure @ c-def @ or if bad end n 0 kid o-expr " 1023 band 500 - ?fail \"m\"" o
+            [E_FAIL] => c-pure @ c-def @ or if bad end n 0 kid o-expr " 1023 band 500 - checked ?fail \"m\"" o
             [E_ENUM] => n nx ff-member o
             [E_VARIANT] => n o-variant
             [E_ASM] =>
@@ -1195,10 +1201,23 @@ word o-set
     end
 end
 
+# Nothing in the tree is called in a way that hides what it does to the stack: through a
+# pointer, as a quotation, by a generator.
+[* | n:ptr] -> [* | bool]
+word all-known?
+    let n in
+        n nk is? [E_QUOT | S_GEN] if 0 ret end
+        n nk is? [E_CALL | E_ASM] and-if n ny end if 0 ret end
+        n nlen for i in n i kid all-known? not if 0 ret end end
+        1
+    end
+end
+
 # A word's definition.
 [* | w:int] -> [*]
 word o-def
     let w in
+        w ff-wbody t@ all-known? ff-known!
         c-sn 0 ! c-ln 0 ! c-def 0 ! ctx-word
         c-pure w W_PURE w-flag? !
         c-gen w W_GEN w-flag? !
@@ -2132,7 +2151,7 @@ word m-expr
             elif r 90 < if
                 E_RS 0 0 nd f 1 - m-expr n+
                 ctx-save ctx-shut f 1 - m-expr swap ctx-back n+
-            elif r 92 < c-ret @ c-d @ 0 == and c-gen @ not and and if
+            elif r 92 < c-ret @ c-gen @ not and and if
                 E_QRET 0 0 nd f 1 - m-expr n+
             elif r 93 < c-pure @ not and if E_ARENA 0 0 nd
             elif r 95 < c-pure @ c-def @ or not and if E_FAIL 0 0 nd f 1 - m-expr n+

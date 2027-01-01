@@ -114,7 +114,7 @@ test "a sample, and the machine it was"
         # the charts end with it; before it nothing is known
         t.past_cpu@ ring_len 120 assert= t.past_cpu@ ring_newest 400 assert= t.past_cpu@ 118 ring_get TOP_UNKNOWN assert=
     end ) with-past
-    file-here file_mode 0x1ff band 0x180 assert=
+    file-here file_mode 0 assert= 0x1ff band 0x180 assert=
 end
 
 test "of many programs those that matter"
@@ -137,7 +137,7 @@ end
 
 test "arguments only when they are asked for"
     a-machine let t:Top in t T0 1 5 recorded t top_free end
-    file-here file_read assert-true let text:str in text "hunter2" assert-not-contains text str_free end
+    file-here file_read 0 assert= let text:str in text "hunter2" assert-not-contains text str_free end
     a-machine let t:Top in
         file-here 1 hist_open let h:Hist in
             1 h.commands! 100100 t.uptime! h t T0 100 + hist_begin h T0 100 + 5 hist_sample h T0 105 + hist_write 0 assert= h hist_close
@@ -248,7 +248,7 @@ test "the file stays below its limit"
         end
         t top_free
     end
-    file-here file_size HIST_LEAST <= assert-true
+    file-here file_size 0 assert= HIST_LEAST <= assert-true
     file-here 0 hist_open let h:Hist in
         # the newest is there, the oldest is not
         h hist_ends 1 assert= T0 299 600 * + 55 + assert= T0 >= assert-true
@@ -342,7 +342,7 @@ test "a recorder that is killed at any moment"
     file-here T0 let path:str before in
         path 1 hist_open hist_close
         12 for round in
-            fork let child in
+            fork 0 assert= let child in
                 child 0 == if path record-until-killed 0 exit end
                 # (once it has written something, and a moment)
                 400 for
@@ -401,7 +401,7 @@ end
 # The directory of a machine that has nothing but a processor.
 [*] -> [*]
 word no-machine
-    "m/proc" scratch-path mkdir_p drop
+    "m/proc" scratch-path mkdir_p ignore
     "m/proc/stat" "cpu  1 0 1 8 0 0 0 0 0 0\ncpu0 1 0 1 8 0 0 0 0 0 0\n" write-scratch 2drop
 end
 
@@ -513,8 +513,8 @@ word record-some
         8 for round in
             __top_tool "l2top" _sup_tool dup strlen cmd_new "--record" cmd_arg "--interval" cmd_arg "1" cmd_arg "--history" cmd_arg file-here cmd_arg a an args
             cmd_tied let cmd in
-                "/dev/null" O_WRONLY O_CLOEXEC bor 0 open_file let nowhere:Fd in
-                cmd 0 as Fd 1 as Fd nowhere cmd_spawn_fds let child in
+                "/dev/null" O_WRONLY O_CLOEXEC bor 0 open_file 0 assert= let nowhere:Fd in
+                cmd 0 as Fd 1 as Fd nowhere cmd_spawn_fds 0 assert= let child in
                     round 1 + 1100 * 1000 + sleep_ms
                     child SIGTERM kill 0 assert=
                     child wait_code 0 assert=
@@ -548,10 +548,10 @@ end
 
 test "who stops `l2 top --record` stops the one that writes"
     "l2" root-path cmd_new "top" cmd_arg "--record" cmd_arg "--history" cmd_arg file-here cmd_arg cmd_tied let cmd in
-        "/dev/null" O_WRONLY O_CLOEXEC bor 0 open_file let nowhere:Fd in
-            cmd 0 as Fd nowhere nowhere cmd_spawn_fds let child in
+        "/dev/null" O_WRONLY O_CLOEXEC bor 0 open_file 0 assert= let nowhere:Fd in
+            cmd 0 as Fd nowhere nowhere cmd_spawn_fds 0 assert= let child in
                 # (the file is made when the signals are waited for already)
-                1000 for file-here file_size 0 > if break end 20 sleep_ms end
+                1000 for file-here file_size ignore if break end 20 sleep_ms end
                 child SIGTERM kill 0 assert=
                 # l2 itself would have died of it: 143
                 child wait_code 0 assert=
@@ -569,7 +569,7 @@ test "other programs read it, while it is written too"
     a-machine let t:Top in
         file-here 1 hist_open let h:Hist in
             100200 t.uptime! h t T0 200 + hist_begin
-            "/usr/bin/sqlite3" file_mode 0 >= if
+            "/usr/bin/sqlite3" exists? if
                 h.path@ "sqlite3 -csv '%s' \"select name, sum(u.cpu * s.span) / 1000 from used u join samples s on s.time = u.time join programs p on p.id = u.program group by name order by 2 desc limit 2; pragma integrity_check\"" sprintf sh-ok
                 out "big,54\nworker,42\nok\n" assert-str=
             end

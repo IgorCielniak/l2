@@ -169,7 +169,7 @@ end
 # Reads which file uses which, in the repository at `root`.
 [* | root:str] -> [*]
 word affected_read
-    realpath 0 < if "affected: no such folder" eputs 2 exit end __af_root_n! __af_root!
+    realpath if "affected: no such folder" eputs 2 exit end __af_root_n! __af_root!
     "ls-files --cached --others --exclude-standard -- *.sl *.md *.json *.h *.c *.js *.css *.sh" split_ws __af_git __af_files!
     strlist_new __af_folders!  0 __af_all!
     4096 smap_new __af_index!  4096 smap_new __af_named!
@@ -186,7 +186,7 @@ word affected_read
         n for i in
             i __af_path let path:str in
                 path ".sl" ends_with? or-if path ".md" ends_with? end or-if path ".meta.json" ends_with? end if
-                    __af_root @ __af_root_n @ path path_join file_read if
+                    __af_root @ __af_root_n @ path path_join file_read 0 == if
                         let text:str in
                             path __af_names? let names in
                                 text.ptr text.len let rest:str in

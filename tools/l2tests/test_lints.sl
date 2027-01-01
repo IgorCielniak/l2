@@ -214,7 +214,7 @@ end
 # or a \n escape, the code up to the next \n).
 [*] -> [* | sl:List(str)]
 word explain-codes
-    "selfhost/l2s_base.sl" root-path file_read not if 2drop strlist_new ret end
+    "selfhost/l2s_base.sl" root-path file_read if 2drop strlist_new ret end
     let src srcn in
         src srcn "BEGIN DIAGNOSTIC EXPLAIN" index_of
         src srcn "END DIAGNOSTIC EXPLAIN" index_of
@@ -277,18 +277,18 @@ end
 # name it, and both limits are checked in one test)
 test "--error-limit"
     "tools/l2tests/data/lints/errors.sl" root-path
-    2dup "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n" file_write drop
+    2dup "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n" file_write ignore
     let p pn in
         p pn " --no-artifact --no-cache --error-limit 1" str_cat lint
-        p pn unlink drop
+        p pn unlink ignore
         "--error-limit 1" recorded
         err "error[parser-nested-definition]" count_of 1 assert=
     end
     "tools/l2tests/data/lints/errors.sl" root-path
-    2dup "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n" file_write drop
+    2dup "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n" file_write ignore
     let p pn in
         p pn " --no-artifact --no-cache --error-limit 2" str_cat lint
-        p pn unlink drop
+        p pn unlink ignore
         "--error-limit 2" recorded
         err "error[parser-nested-definition]" count_of 2 assert=
     end
@@ -505,7 +505,7 @@ test "a build with --diagnostics-format sarif"
 end
 
 test "must-use: on by default, an error under --check, -W no-must-use"
-    "mu.sl" "import stdlib.sl\nword main open_pipe close drop close ignore 0 end\n" write-scratch 2drop
+    "mu.sl" "import stdlib.sl\nword main open_pipe ignore close drop close ignore 0 end\n" write-scratch 2drop
     scratch "mu.sl --no-cache -o mu" lint-in
     code 0 assert=
     err "warning[warning-must-use]: the result of 'close' is dropped: handle it, or drop it with `ignore`" assert-contains
@@ -586,7 +586,7 @@ end
 # A lint of the program's directory: plugins/lint/lone-cr.sl.
 [*] -> [*]
 word own-lint
-    "plugins/lint" scratch-path mkdir_p drop
+    "plugins/lint" scratch-path mkdir_p ignore
     "plugins/lint/lone-cr.sl" "import core/core.sl
 word run let defs in
     defs list-length for i in
@@ -640,7 +640,7 @@ end
 
 # The places ct-lint-warn takes, and what ct-source-token reads at them.
 test "the places of a lint's warnings"
-    "plugins/lint" scratch-path mkdir_p drop
+    "plugins/lint" scratch-path mkdir_p ignore
     "plugins/lint/places.sl" "import core/core.sl
 word tell let p in \"places\" \"at \" p ct-source-token string-append p ct-lint-warn end end compile-only
 word run
@@ -692,11 +692,11 @@ word main 1 2 3 f 4 5 g drop 2drop 0 end
     err "1 warning(s) emitted" assert-contains
 end
 
-# `?ret` in a compile-time word goes on when the value is not negative: the
-# code after it runs.  After fail-ret none does.
+# `?ret` in a compile-time word goes on when there is no error: the code after it
+# runs.  After fail-ret none does.
 test "-W unreachable: ?ret and fail-ret in compile-time words"
     "q.sl" "import stdlib.sl
-word goes-on dup 2 % if ?ret drop 0 end 2 / end
+word goes-on dup 2 % if dup as Err ?ret drop 0 end 2 / end
 compile-only
 word stops dup 2 % if fail-ret 1 drop end 2 / end
 compile-only
@@ -858,7 +858,7 @@ end
 # A lint is read as `lint-NAME`: its consts and its structs' fields keep their
 # names, a dash in NAME or a word with a field's name.
 test "a lint with consts and structs"
-    "plugins/lint" scratch-path mkdir_p drop
+    "plugins/lint" scratch-path mkdir_p ignore
     "plugins/lint/two-words.sl" "import core/core.sl
 const LIMIT 3
 struct Seen field run int end

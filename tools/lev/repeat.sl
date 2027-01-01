@@ -61,18 +61,19 @@ global g_sm_textn
 [*, cmd:ptr, ms:int | what:int] -> [* | ok:bool]
 word rj-spawn
     open_pipe
-    let cmd ms what r w in
+    let cmd ms what r w none in
+        none if cmd cmd_free 0 ret end
         g_rj_out @ 0 == if 1024 strbuf_new g_rj_out! else g_rj_out @ strbuf_reset drop end
         cmd "" cmd_stdin cmd_group cmd_tied -1 w w cmd_spawn_fds cmd cmd_free w close ignore
-        let pid in
-            pid 0 <= if r close ignore 0 ret end
+        let pid err in
+            err if r close ignore 0 ret end
             pid g_rj_pid! r g_rj_fd! what g_rj!
         end
         g_headless @ if r rj-read-all g_rj_pid @ wait_code rj-ended 1 ret end
         r fd-nonblock
-        g_loop @ r EPOLLIN q( drop rj-read ) ev_on_fd g_rj_w!
-        g_loop @ g_rj_pid @ q( 0 g_rj_cw! rj-ended draw g_scr @ tui_render ) ev_child g_rj_cw!
-        g_loop @ ms 0 q( drop 0 g_rj_tw! g_rj_pid @ SIGKILL kill_tree ignore ) ev_timer g_rj_tw!
+        g_loop @ r EPOLLIN q( drop rj-read ) ev_on_fd ignore g_rj_w!
+        g_loop @ g_rj_pid @ q( 0 g_rj_cw! rj-ended draw g_scr @ tui_render ) ev_child ignore g_rj_cw!
+        g_loop @ ms 0 q( drop 0 g_rj_tw! g_rj_pid @ SIGKILL kill_tree ignore ) ev_timer ignore g_rj_tw!
         1
     end
 end
@@ -84,9 +85,9 @@ word rj-read
     let buf in
         begin
             g_rj_fd @ buf 4096 read
-            let n in
-                n 0 == g_rj_w @ 0 != and if g_rj_w @ ev_cancel 0 g_rj_w! end
-                n 0 <= if break end
+            let n err in
+                err 0 == n 0 == and g_rj_w @ 0 != and if g_rj_w @ ev_cancel 0 g_rj_w! end
+                err n 0 == or if break end
                 g_rj_out @ buf n strbuf_append g_rj_out!
             end
         again
@@ -100,7 +101,7 @@ word rj-read-all
     4096 halloc
     let fd buf in
         begin
-            fd buf 4096 read
+            fd buf 4096 read ignore
             let n in n 0 <= if break end g_rj_out @ buf n strbuf_append g_rj_out! end
         again
         buf hfree
@@ -162,7 +163,7 @@ word rf-lint
         pa pn rf-copy-name g_rj_copyn! g_rj_copy!
         ctb tb_text
         let ta tn in g_rj_copy @ g_rj_copyn @ ta tn file_write ta tn str_free end
-        0 < if
+        if
             g_rj_copy @ g_rj_copyn @ str_free 0 g_rj_copy!
             pa pn str_free "repeated: the file's directory cannot be written to" say-err ret
         end
@@ -387,8 +388,8 @@ end
 word sm-start
     rj-stop find-compiler
     "lev-same" mkdtemp
-    let da dn res in
-        res 0 < if da dn str_free "same: cannot make a temporary directory" say-err ret end
+    let da dn err in
+        err if da dn str_free "same: cannot make a temporary directory" say-err ret end
         da g_rj_copy! dn g_rj_copyn!
         da dn "old.sl" path_join da dn "new.sl" path_join "l2" root-file
         let oa on na nn la ln in

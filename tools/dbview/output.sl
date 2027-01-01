@@ -2,7 +2,7 @@
 # (tools/dbview/main.sl)
 #
 #   f.db@ "SELECT * FROM users" sq_select let q:SqSelect in
-#       q 1 as Fd SqSelectForm.csv sq_select_write        # 0, or a negative errno
+#       q 1 as Fd SqSelectForm.csv sq_select_write        # 0, or what went wrong
 #       q sq_select_free
 #   end
 #
@@ -230,10 +230,10 @@ word __dbo_head
     end
 end
 
-# Works on the query until its end and writes the rows: 0, or the negative
-# errno of a write that failed.  Errors of the query are thrown; what was
+# Works on the query until its end and writes the rows; the error is that of a
+# write that failed.  Errors of the query are thrown; what was
 # found before is written then.
-[*, q:SqSelect, fd:Fd | form:SqSelectForm] -> [* | err:int]
+[*, q:SqSelect, fd:Fd | form:SqSelectForm] -> [* | err:Err]
 word sq_select_write
     let q:SqSelect fd:Fd form:SqSelectForm in
         65536 strbuf_new q.width@ 8 * 8 + halloc q.width@ 8 * 8 + halloc 0 0 let sb widths right begun wrote in
@@ -251,7 +251,7 @@ word sq_select_write
                             q sb form row wrote not widths right __dbo_row sb!
                             1 wrote!
                             sb strbuf_len 60000 > if
-                                fd sb strbuf_str write_all let n in n 0 < if n ret end end
+                                fd sb strbuf_str write_all ?ret
                                 sb strbuf_reset sb!
                             end
                         end
@@ -261,7 +261,7 @@ word sq_select_write
                 end
             again
             form SqSelectForm.json == if sb wrote if "]\n" else "[]\n" end strbuf_append sb! end
-            fd sb strbuf_str write_all 0 min
+            fd sb strbuf_str write_all
         end
     end
 end

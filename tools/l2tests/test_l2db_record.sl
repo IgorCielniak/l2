@@ -490,7 +490,7 @@ import lang/gvars.sl
 global n
 word main
     7 n!
-    \"/bin/echo\" cmd_new \"replaced\" cmd_arg cmd_exec drop
+    \"/bin/echo\" cmd_new \"replaced\" cmd_arg cmd_exec ignore
     0
 end
 " "--debug" build
@@ -563,7 +563,7 @@ test "nothing outlives the debugger, also when it is killed"
     TOUCHES "--debug" build
     db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
     let c in
-        c cmd_spawn_pipes
+        c cmd_spawn_pipes 0 assert=
         let pid to from in
             to "break touch\nrun\nrecord\ndelete\ncontinue\n" write_all ignore
             # (it records: the program and its copies)
@@ -601,7 +601,7 @@ word signalled
     let c cn sig in
         db_tool "l2db" _sup_tool dup strlen cmd_new "p" cmd_arg scratch cmd_cwd
         let cmd in
-            cmd cmd_spawn_pipes
+            cmd cmd_spawn_pipes 0 assert=
             let pid to from in
                 to c cn write_all ignore
                 # (until it runs: what the last command before says has come)
@@ -625,7 +625,7 @@ word read-until
     64 alloc
     let fd t tn b in
         begin
-            fd b 1 read 0 <= if break end
+            fd b 1 read ignore not if break end
             g_said @ b u8@ strbuf_append_char g_said!
             tn if g_said @ strbuf_str t tn ends_with? if break end end
         again

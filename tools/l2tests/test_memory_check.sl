@@ -154,8 +154,8 @@ test "own in a comment says it where the code does not"
     "memory=all" "[*] -> [* | own p:ptr]\n:asm mk { sub r12, 8\n mov qword [r12], 0 } ;\n[* | own p:ptr] -> [*]\n:asm eat { add r12, 8 } ;\nword a mk eat end\nword b mk drop end" told
     "8 the memory `mk` makes is never freed\n" assert-str=
     # (with an error, or as one: only when it is none)
-    "memory=all" "type Errno int\n[*] -> [*, own p:ptr | e:Errno]\n:asm mk { sub r12, 16\n mov qword [r12], 0\n mov qword [r12 + 8], 0 } ;\n[*] -> [* | own p:ptr]\n:asm one { sub r12, 8\n mov qword [r12], 0 } ;\nword a mk 0 < if drop ret end hfree end\nword b one dup as int 0 < if drop ret end hfree end\nword c one dup as int 0 < if drop ret end drop end" told
-    "12 the memory `one` makes is never freed\n" assert-str=
+    "memory=all" "[*] -> [*, own p:ptr | e:Err]\n:asm mk { sub r12, 16\n mov qword [r12], 0\n mov qword [r12 + 8], 0 } ;\n[*] -> [* | own p:ptr]\n:asm one { sub r12, 8\n mov qword [r12], 0 } ;\nword a mk 0 < if drop ret end hfree end\nword b one dup as int 0 < if drop ret end hfree end\nword c one dup as int 0 < if drop ret end drop end" told
+    "11 the memory `one` makes is never freed\n" assert-str=
     # (with a flag: only when it says so)
     "memory=all" "[*] -> [*, own p:ptr | ok:bool]\n:asm mk { sub r12, 16\n mov qword [r12], 0\n mov qword [r12 + 8], 0 } ;\nword a mk not if drop ret end hfree end" told "" assert-str=
 end
@@ -335,7 +335,7 @@ end
 [*, list:ptr | dir:str] -> [* | list:ptr]
 word programs-in
     let l dir:str in
-        dir root-path listdir let dl in
+        dir root-path listdir ignore let dl in
             dl dl_len for i in
                 dl i dl_name ".sl" ends_with? if l dir dl i dl_name path_join strlist_push l! end
             end

@@ -229,7 +229,7 @@ test "wrapping is a suffix modifier"
     code 1 assert=
     err "error[definition-modifier-invalid]: 'wrapping' must follow a definition in this file" assert-contains
     # (modifier_forms.sl's: the flag set through the compile-time words)
-    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read drop write-scratch 2drop
+    "modifier_forms.sl" "tools/l2tests/modifier_forms.sl" root-path file_read ignore write-scratch 2drop
     "flag" "import stdlib.sl\nimport modifier_forms.sl\nword f 9223372036854775807 * end noinline wrapping\nword main 3 f puti cr 0 end\n" "--check-overflow -o flag" build
     code 0 assert=
     "flag" "" exe

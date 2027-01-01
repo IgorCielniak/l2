@@ -10,7 +10,7 @@ import debug.sl
 word roll  3 for rand drop yield end "rolled" puts end
 
 word fine  1 drop end
-word checked
+word checks
     3 for &fine try_call gen_yield end
 end
 
@@ -21,7 +21,7 @@ word main
     sched_run
     sched_free
 
-    &checked gen_new
+    &checks gen_new
     dup gen_next puti puti cr
     dup gen_next puti puti cr
     dup gen_next puti puti cr

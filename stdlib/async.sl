@@ -1545,17 +1545,16 @@ word await_writable POLLOUT await_fd end
 
 # A timer descriptor that is readable once, ms milliseconds from now (1 or
 # more).  async_test.sl puts one of its clock's in its place.
-[* | ms:int] -> [* | fd:Fd|Errno]
+[* | ms:int] -> [*, fd:Fd | err:Err]
 word _async_timer
-    CLOCK_MONOTONIC 526336 syscall.timerfd_create
-    dup 0 < if nip ret end
+    CLOCK_MONOTONIC 526336 syscall.timerfd_create checked ?ret
     let ms fd in
         # an itimerspec: no interval, then the first expiry
         tls TLS_SLEEP +
         dup 0 ! dup 8 + 0 !
         dup 16 + ms 1000 / ! dup 24 + ms 1000 % 1000000 * !
         fd 0 rot 0 syscall.timerfd_settime drop
-        fd
+        fd 0
     end
 end
 
@@ -1565,8 +1564,7 @@ end
 [* | ms:int] -> [*]
 word async_sleep_ms
     dup 0 <= if drop yield ret end
-    _async_timer
-    dup 0 < if drop yield ret end
+    _async_timer if drop yield ret end
     let fd in
         defer fd close ignore end
         fd await_readable
@@ -1576,15 +1574,15 @@ end
 # ── Non-blocking I/O for tasks ───────────────────────────────
 
 # Makes reads, writes and accepts on fd return -EAGAIN instead of blocking.
-[* | fd:Fd] -> [* | result:int]
+[* | fd:Fd] -> [* | err:Err]
 word set_nonblocking
-    dup F_GETFL 0 syscall.fcntl
-    dup 0 < if nip else O_NONBLOCK bor F_SETFL swap syscall.fcntl end
+    dup F_GETFL 0 syscall.fcntl checked ?ret
+    O_NONBLOCK bor F_SETFL swap syscall.fcntl
 end
 
 # One read, waiting (and letting other tasks run) until data is there.
 # 0 at the end of the input.
-[*, fd:Fd, buf:ptr | len:int] -> [* | n:int|Errno]
+[*, fd:Fd, buf:ptr | len:int] -> [*, n:int | err:Err]
 word async_read
     begin
         2 pick 2 pick 2 pick syscall.read
@@ -1593,14 +1591,13 @@ word async_read
         elif dup EINTR neg == if
             drop
         else
-            nip nip nip break
+            nip nip nip checked break
         end
     again
 end
 
-# Writes all len bytes, waiting while fd cannot take more; an error is
-# returned only when nothing was written.
-[*, fd:Fd, buf:ptr | len:int] -> [* | written:int|Errno]
+# Writes all len bytes, waiting while fd cannot take more.
+[*, fd:Fd, buf:ptr | len:int] -> [* | err:Err]
 word async_write_all
     0
     while 2dup > do
@@ -1610,19 +1607,17 @@ word async_write_all
         elif dup EINTR neg == if
             drop
         elif dup 0 < if
-            over 0 == if nip else drop end
-            nip nip nip ret
+            fail-ret
         else
             +
         end
     end
-    nip nip nip
+    2drop 2drop 0
 end
-must-use
 
 # Waits for a connection on a non-blocking listening socket; the new socket
 # is non-blocking too.
-[* | fd:Fd] -> [* | client_fd:Fd|Errno]
+[* | fd:Fd] -> [*, client_fd:Fd | err:Err]
 word async_accept
     begin
         dup 0 0 O_NONBLOCK O_CLOEXEC bor syscall.accept4
@@ -1631,16 +1626,14 @@ word async_accept
         elif dup EINTR neg == if
             drop
         else
-            nip dup async_fd_new break
+            nip dup async_fd_new checked break
         end
     again
 end
-must-use
 
 # Connects a non-blocking socket to the address (net.sl's sockaddr_ip! and
-# sockaddr_len), waiting without holding up the other tasks: 0, or a negative
-# errno.
-[*, fd:Fd, sa:ptr | sa_len:int] -> [* | res:int]
+# sockaddr_len), waiting without holding up the other tasks.
+[*, fd:Fd, sa:ptr | sa_len:int] -> [* | err:Err]
 word async_connect
     let fd sa n in
         fd sa n syscall.connect
@@ -1654,4 +1647,3 @@ word async_connect
         end
     end
 end
-must-use

@@ -129,7 +129,7 @@ test-each "a --debug module: its source lines in the program" ( "nasm" ) ( "nati
     "gdb" have? not if "gdb is not installed" skip-test end
     "dbg_" 2swap str_cat
     let d dn in
-        d dn scratch-path mkdir_p drop
+        d dn scratch-path mkdir_p ignore
         d dn "geom.sl" path_join module-source write-scratch
         d dn "app.sl" path_join program-source write-scratch
         d dn "app" path_join scratch-path

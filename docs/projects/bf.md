@@ -215,7 +215,8 @@ HIH
    `match` on `code.kinds@ pc da_get`.
 3. `[Op.add] => cell cell u8@ arg + 255 band u8!`
 4. `[Op.move] => at arg + TAPE_SIZE floormod at!`
-5. `[Op.in] => cell getc 0 max u8!` makes a 0 of the -1.
+5. `[Op.in] => cell getc ignore 0 max u8!` makes a 0 of the -1. `getc` also leaves an error, for a
+   read that failed; `ignore` drops it, and the cell is 0 then too.
 6. In `main`: `",+.>,+.<." compile`, then `code run cr "%d steps\n" printf`.
 
 </details>
@@ -239,7 +240,7 @@ word run
                     [Op.add] => cell cell u8@ arg + 255 band u8!
                     [Op.move] => at arg + TAPE_SIZE floormod at!
                     [Op.out] => cell u8@ putc
-                    [Op.in] => cell getc 0 max u8!      # (-1 is the end of the input)
+                    [Op.in] => cell getc ignore 0 max u8!      # (-1 is the end of the input)
                     [_] =>
                 end
             end
@@ -387,7 +388,7 @@ word run
                     [Op.add] => cell cell u8@ arg + 255 band u8!
                     [Op.move] => at arg + TAPE_SIZE floormod at!
                     [Op.out] => cell u8@ putc
-                    [Op.in] => cell getc 0 max u8!      # (-1 is the end of the input)
+                    [Op.in] => cell getc ignore 0 max u8!      # (-1 is the end of the input)
                     [Op.jz] => cell u8@ 0 == if arg pc! end
                     [Op.jnz] => cell u8@ if arg pc! end
                     [_] =>
@@ -741,7 +742,7 @@ word run
                     [Op.add] => cell cell u8@ arg + 255 band u8!
                     [Op.move] => at arg + TAPE_SIZE floormod at!
                     [Op.out] => cell u8@ putc
-                    [Op.in] => cell getc 0 max u8!      # (-1 is the end of the input)
+                    [Op.in] => cell getc ignore 0 max u8!      # (-1 is the end of the input)
                     [Op.clear] => cell 0 u8!
                     [Op.jz] => cell u8@ 0 == if arg pc! end
                     [Op.jnz] => cell u8@ if arg pc! end
@@ -764,7 +765,7 @@ Worth keeping: a compiler gets better by knowing the patterns people really writ
 
 What is left is around it. `bf` runs a text and reports: how many commands it had, how many
 operations became of them, and how many steps they took. `main` runs the program in a file, when
-one is named: `file_read` leaves the text and whether that worked. Without a name it runs two that
+one is named: `file_read` leaves the text and an error, 0 when it worked. Without a name it runs two that
 it brings along.
 
 ### To do
@@ -776,7 +777,7 @@ Write `count_commands` and `bf`. This is `main`; put it in place of yours:
 ```
 word main
     argc 1 > if
-        1 arg file_read not if "cannot read the program" die end
+        1 arg file_read if "cannot read the program" die end
         let src:str in src bf src str_free end
         0 ret
     end
@@ -852,7 +853,7 @@ end
 
 word main
     argc 1 > if
-        1 arg file_read not if "cannot read the program" die end
+        1 arg file_read if "cannot read the program" die end
         let src:str in src bf src str_free end
         0 ret
     end

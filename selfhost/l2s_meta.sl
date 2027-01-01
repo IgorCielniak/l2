@@ -946,10 +946,11 @@ word pm-put-const
     let m k kn v ok in m k kn ok if 0 v else 7 0 end map-sput end
 end
 
-# A struct's field {name offset size count type array? open? signed? holds kind},
+# A struct's field {name offset size count type array? open? signed? holds kind value?},
 # count 1 when it is no array (array? 0), 0 when its length is open (size: one element's); holds what it, or an element, is:
 # "value" (it is read and written, signed? or not), "struct" or "bytes"; kind the
-# value's kind or the struct's name (nil: none).
+# value's kind or the struct's name (nil: none), value what it is when none is given,
+# as it is written (not there: nothing).
 [* | field:FieldRec] -> [* | map:CtMap]
 word pm-field
     map-make
@@ -971,6 +972,7 @@ word pm-field
         m "size" 0 f.open@ if f.bytes@ else f sf-size end map-sput
         m "count" 0 f.count@ dup 0 < if drop 1 end map-sput
         m "type" 1 f.type@ f.type_len@ ct-str map-sput
+        f.value_len@ if m "value" 1 f.value@ f.value_len@ ct-str map-sput end
         m
     end
 end
@@ -1977,9 +1979,12 @@ word bn-names
         while bn-i @ bn-l @ @ < and-if 0 "in" bn-is? not end do
             0 bn-peek
             let a n in
-                # (NAME:KIND)
-                n for a n r@ - + u8@ ':' == n r@ != and if n r@ - n! break end end
-                bn-sc @ 1 a n ct-str list-push
+                # (not the braces and the type of `{ x: across }:Point`, nor a field's name there)
+                a u8@ is? ['{' | '}' | ':'] a n + 1 - u8@ ':' == or not if
+                    # (NAME:KIND)
+                    n for a n r@ - + u8@ ':' == n r@ != and if n r@ - n! break end end
+                    bn-sc @ 1 a n ct-str list-push
+                end
             end
             l 3 bn-next list-push
         end
@@ -2888,7 +2893,7 @@ word op-kind-is?
         ["int"] => 2 ["str"] => 4 ["literal"] => 0x10006 ["word"] => 0x800000 ["branch_zero"] => 16
         ["jump"] => 32 ["label"] => 64 ["for_begin"] => 128 ["for_end"] => 256 ["ret"] => 512
         ["match_select"] => 1024 ["match_leave"] => 2048 ["word_ptr"] => 4096 ["list_begin"] => 0x2000
-        ["list_end"] => 0x4000 ["for_drop"] => 0x8000
+        ["list_end"] => 0x4000 ["for_drop"] => 0x8000 ["err_ret"] => 0x20000
         ["any"] => 0x100000 ["end"] => 0x200000 ["exit"] => 0x400200
         [_] => -1
     end

@@ -30,6 +30,7 @@
 #  17 D K     the address of cell K of the let frame D frames out
 #  18 N       a let frame of N cells entered
 #  19         a let frame left
+#  32 I       the start of a return with an error (err-exits I)
 #
 # (an op 3's fourth value is 2 for a float's bits)
 #
@@ -2961,7 +2962,7 @@ word sc-emit-op
         k 24 == if ret end
         sc-settle
         o rc-emit-plain
-        k 5 == if sc-forget end
+        k is? [5 | 32] if sc-forget end
     end
 end
 
@@ -3480,6 +3481,7 @@ word rc-emit-plain
             push-rax
             ret
         end
+        k 32 == if err-exits o.x@ ErrorExit.[] put-err-exit ret end
         k 29 == if o.y@ if "    add r13, " put o.y@ 8 * put-dec nl end ret end
         k 30 == if
             o.x@ li-marked? if

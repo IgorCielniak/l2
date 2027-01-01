@@ -93,7 +93,7 @@ end
 | `inline word NAME ... end` | every call gets a copy of the body; the word itself is emitted only when its address is taken (`&NAME`) or it is `main` (a recursive inline word is an error). A `ret` or `?ret` in it leaves the inline word only, as when it is called: the frames and loops it opened are left, its defers run, and the caller goes on after the use |
 | `preserve word ...`, `inline preserve word ...`, `preserve :asm ...` | the word is emitted even when nothing calls it (for `&NAME`, `--word-table`, C callers) |
 | `word ... end noinline` | the word is never inlined automatically (see [Optimization levels](../compiler.md#optimization-levels)) |
-| `word ... end must-use`, `:asm ... ; must-use` | its result must be used: a drop (`drop`, `2drop`) right after a call throws it away, which is a warning (`-W no-must-use` turns it off) and an error under `--check`; `ignore` drops it on purpose. The same goes for a word whose effect says that the result may be an error, `[* \| path:str] -> [* \| Fd\|Errno]`, without the mark (marked so in the stdlib: the I/O, file, network, process, descriptor and thread words that return a negative errno, and those that allocate what they return: `alloc`, `halloc`, `strbuf_new`, `da_new`, `gen_new`, ...) |
+| `word ... end must-use`, `:asm ... ; must-use` | its result must be used: a drop (`drop`, `2drop`) right after a call throws it away, which is a warning (`-W no-must-use` turns it off) and an error under `--check`; `ignore` drops it on purpose. A word whose last result is an error, `[*, n:int \| err:Err]` or `[* \| Fd\|Err]`, needs no mark: a dropped error is told by itself. The mark is for other results (in the stdlib: of the words that allocate what they return: `alloc`, `halloc`, `strbuf_new`, `da_new`, `gen_new`, ...) |
 | `word ... end pure`, `:asm ... ; pure` | checked (`definition-pure-error` names the op): it reads and writes only its locals' cells, makes no list and calls only pure words (the stdlib's integer, comparison and stack words are; an `:asm` word's `pure` is taken as written); with folding on (not -O0 or --debug), a call whose arguments are integer literals runs at compile time and its results replace it (`10 fib` is `55`), when the word has an effect and the run ends in a million ops; at `-O3` its calls with the same arguments are made once, and out of a loop that is sure to make them |
 | `word ... end wrapping` | its arithmetic may wrap around on purpose (a hash, a random number, unsigned values): `--check-overflow` does not check the `+`, `-`, `*`, ... written in it and in its `q( ... )` quotations (the words it calls are checked unless marked too); without that option it says nothing |
 | `word ... end takes-format` | its last input is a printf format, the arguments before it (`...` in its effect): a `%v` in a literal format right before its call is printed by its value's kind (see `%v` under [Strings](core_words.md#strings)) |
@@ -236,7 +236,9 @@ back by its name when the body changes its register).
 
 A macro runs at compile time where its name is used: it takes one token or one
 backtick quotation per parameter from the input that follows, and the Syntax it
-`emit`s takes the macro's place. `const NAME VALUE` is a macro of one token. See
+`emit`s takes the macro's place. `const NAME VALUE` is a macro of one token;
+`const NAME T{ ... }` and `const NAME [ ... ]` are [fixed
+data](types.md#fixed-data-const-name-t---and-const-name---). See
 [Quotations and macros](macros.md) and [tutorials/macros.md](../tutorials/macros.md).
 
 ## Stack effects
@@ -274,7 +276,8 @@ end
 | `[*]` | nothing: `[*] -> [*]` takes nothing and leaves nothing |
 | `(int int -> int)` | code with that effect, a quotation; `ptr(int int -> int)` a word's address with it. A name stands before it: `cmp:(int int -> int)`. In these brackets are only types, a blank between them |
 | `own ptr`, `tmp ptr` | memory the word's caller has to free, or must not keep |
-| `Fd\|Errno`, `ptr\|0` | the value or an error, the value or nothing, in one cell; no blanks around this `\|`. `T\|Errno` is for errnos only (`-2`): another error code is an `int` or a type of its own beside the value |
+| `err:Err` | the error of a word that can fail, always its last output: 0 when all went well, else a negative number (`-2` for ENOENT). The values under an error mean nothing. See [Errors](#errors-ret-fail-ret-and-fail) |
+| `ptr\|0`, `Fd\|Err` | the value or nothing, the value or an error, in one cell; no blanks around this `\|`. `T\|Err` is what a raw system call leaves (a negative number is the error): `checked` makes a value and an error of it. A word of your own leaves the two in two cells |
 | `[* \| int] -> [*, ptr \| int] \|\| [* \| int]` | leaves different numbers of cells |
 | `[*, ...]`, `[*, xs ... \| n:int]` | any number of cells; with the name of an input, as many as it says: `[*, n ... \| n:int]`. `xs:float ...` says what they are to the reader, it is not checked. `[* \| n]` without the dots is no number of cells and no name: `n` is one cell of any type, as each letter is (a longer name without a type is an error) |
 | `R: [* \| int] -> [*]` | behind the effect: what the word does to its caller's return stack (below); `R: ?` not known |
@@ -315,7 +318,10 @@ that has no effect above its words declares one with
 of a quotation the checker sees made (a `q( ... )` literal, or `&W quot`), moved since
 only by literals and stack words (`dup`, `drop`, `swap`, `over`, `nip`, `tuck`,
 `rot`, `-rot`), has the effect of the quotation's word, after the quotation is
-taken; any other `qcall` has an unknown effect, which ends the check of that path.
+taken. So has a `qcall` or a `call` of a value whose type says what the code does: an input
+`q:(int -> )` or `what:ptr(int -> int)`, a struct's field or a word's result with such a type,
+also through a `let` local. Any other `qcall` or `call` has an unknown effect, which ends the
+check of that path.
 
 A word that takes a quotation or a word's address says in its effect what it calls the code
 with, `cmp:(int int -> int)`, and what is given to it is checked against that: see
@@ -337,7 +343,7 @@ int>str [* | n:int] -> [*, tmp addr:ptr | len:int]
 trim [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]                (a part of the input)
 strbuf_str [* | sb:ptr] -> [*, addr:ptr | len:int]                     (a part of the buffer)
 strbuf_detach [* | own sb:ptr] -> [*, own addr:ptr | len:int]          (the buffer is gone then)
-file_read [*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | ok:bool]
+file_read [*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | err:Err]
 da_push [*, own arr:ptr | any] -> [* | own arr:ptr]                      (the array may move)
 json_push [*, array:ptr | own value:ptr] -> [* | array:ptr]
 split_ws [*, addr:ptr | len:int] -> [* | own sl:ptr]                   (its strings are parts of the text)
@@ -395,9 +401,9 @@ effects too.
 | `call` | `[*, args ... \| ptr] -> [*, results ...]`: call the word at the address |
 | `jmp` | `[*, args ... \| ptr] -> [*, results ...]`: jump to the address (see below) |
 | `ret` | return from the current word now (dropping its `let` frames) |
-| `?ret` | `[* \| r] -> [* \| r]`: when r is negative, return it from the current word now (see below) |
-| `fail-ret` | `[* \| err:any] -> [*]`: return the error, an errno like `ENOENT` or a negative number, from the current word (see below) |
-| `?fail "MSG"` | `[* \| r] -> [* \| r]`: when r is negative, throw an error record with code r and the message (see below) |
+| `?ret` | `[* \| err:Err] -> [*]`: when err is not 0, leave the current word with it ([below](#errors-ret-fail-ret-and-fail)) |
+| `fail-ret` | `[* \| err:any] -> [*]`: leave the current word with the error, an errno like `ENOENT` or an `Err` |
+| `?fail "MSG"` | `[* \| err:Err] -> [*]`: when err is not 0, throw an error record with that code and the message |
 | `exit` | `[* \| code:int] -> [*]`: end the process with the status code |
 
 `jmp` is always inlined, whatever the optimization level (`--fast-build` and
@@ -430,40 +436,94 @@ end
 81
 ```
 
-`?ret` and `?fail` pass on a negative result, the convention of the
-stdlib's words that return -errno or another negative code. `?ret` returns the
-value on top from the current word when it is negative, as `ret` would, and
-goes on with it when it is not. At it the stack must hold what the word returns
-at its other returns, the value on top: the stack-effect check reports a `?ret`
-where the depth differs (`emission-early-return-depth`). As `ret` does, it
-leaves the word's `let` frames and drops the counters of the `for` loops it is
-in; cells moved to the return stack with `>r` it leaves, and so is a `?ret`
-inside a `try` body: it leaves the try's handler in place.
+### Errors: `?ret`, `fail-ret` and `?fail`
 
-`ENOENT fail-ret` always returns, with the error -ENOENT: a `?ret` of the number negated
-(`res fail-ret` returns a negative `res` as it is). No code after it runs, and the stack
-check knows that: `n 0 < if EINVAL fail-ret end`. With `EINVAL neg ret` a `defer
-on-failure` ([locals](locals.md#only-when-the-scope-fails-defer-on-failure)) would not run.
+A word that can fail leaves its results and, on top of them, an error: an `Err`, which is 0
+when all went well and else a negative number. Its effect says so, and the word ends with a
+0 for it:
 
-`?fail "MSG"` throws, when the value on top is negative, an error record of
-except.sl's (`err_new`) with that value as its code and the message, and goes
-on with the value when it is not. It needs except.sl imported.
+```l2
+import stdlib.sl
+import str.sl
+import fs.sl
+
+# How many bytes the file's text has without the white space around it.
+[* | path:str] -> [*, n:int | err:Err]
+word text-length
+  file_read ?ret                 # [*, text:str]: an error has left the word
+  let text:str in
+    defer text str_free end
+    text trim nip
+  end
+  0
+end
+
+word main
+  "/nowhere/x" text-length let n err in
+    err as int puti cr
+    n puti cr
+  end
+  0
+end
+```
+
+```output
+-2
+0
+```
+
+`err ?ret` takes the error off the stack. When it is 0, the word goes on. Any other error
+ends the word: the caller finds that error on top and a 0 for each other result of the
+effect, whatever lay on the stack at the `?ret`. As `ret` does, it leaves the word's `let`
+frames, runs its defers and drops the counters of the `for` loops it is in. In an
+`inline word` it leaves the inline word only.
+
+`ENOENT fail-ret` always leaves the word, with the error -ENOENT. It makes a positive number
+negative, and takes an `Err` as it is (of 0, which is no error, it makes -EINVAL). No code
+after it runs, and the stack check knows that: `n 0 < if EINVAL fail-ret end`. Both make the
+word fail, so a `defer on-failure`
+([locals](locals.md#only-when-the-scope-fails-defer-on-failure)) runs, which a plain `ret`
+with an error does not do.
+
+To put the zeros there, the compiler has to know the word's results and how deep the stack is
+at the `?ret` or `fail-ret`. Else it is an error, `emission-early-return-depth`:
+
+- The word's effect has to end with the error: `-> [* | err:Err]`, `-> [*, n:int | err:Err]`. So
+  `main`, whose last result is an exit status, has none: look at the error there, or use `?fail`.
+- After a `call` or a `qcall` the depth is known when a type says what the code does: an input
+  `what:ptr(int -> int)` or `q:(int -> )`, or a field or a result with such a type. After a
+  plain `ptr` or `Quot` it is not.
+- In a word without an effect the stack has to be as deep as at the word's other returns.
+
+Neither puts back what `>r` moved to the return stack, and neither ends a `try`: do not leave
+a `try` body with them.
+
+`?fail "MSG"` ([except.sl](../tutorials/errors.md#throwing)) takes the error too, and throws one that is not 0: an
+error record (`err_new`) with that code and the message. It works in any word, whatever its
+effect.
+
+A raw system call (`syscall.NAME`) leaves one number, which is the value or a negative error:
+`X|Err`. `checked` takes it apart into the value and the error:
+`path cstr O_RDONLY 0 syscall.open checked ?ret`.
 
 ```l2
 import stdlib.sl
 import except.sl
 
-word check dup 3 == if drop -22 end end
+[* | n:int] -> [* | err:Err]
+word check 3 == if -22 fail-ret end 0 end
 
-word first-bad
-  for i in i check ?ret drop end
+# Checks 0 to n-1, and leaves n.
+[* | n:int] -> [*, n:int | err:Err]
+word check-all
+  dup for i in i check ?ret end
   0
 end
 
 word main
-  2 first-bad puti cr                      # 0: no i was 3
-  6 first-bad puti cr                      # -22, from i = 3
-  try 5 ?fail "fine" puti -7 ?fail "too far" drop catch
+  2 check-all as int puti 32 putc puti cr   # 0 2: no i was 3
+  6 check-all as int puti 32 putc puti cr   # -22 0, from i = 3
+  try 2 check ?fail "fine" 3 check ?fail "3 is not allowed" catch
     dup err_code puti 32 putc err_msg puts
   end
   0
@@ -471,9 +531,9 @@ end
 ```
 
 ```output
-0
--22
-5-7 too far
+0 2
+-22 0
+-22 3 is not allowed
 ```
 
 ## `here` and `CT`

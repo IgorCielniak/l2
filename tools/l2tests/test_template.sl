@@ -200,7 +200,6 @@ Ints.clone|da_clone
 Ints.slice|da_slice
 Ints.sort_by|da_sort_by
 Ints.filter|da_filter
-Ints.each|da_each
 as Ints foreach puti end|as List foreach puti end
 Jobs.new|dq_new
 Jobs.free|dq_free
@@ -215,7 +214,6 @@ Jobs.back|dq_back
 Jobs.get|dq_get
 Jobs.set_at|dq_set_at
 Jobs.clear|dq_clear
-Jobs.each|dq_each
 Ages.new|hm_new
 Ages.free|hm_free
 Ages.len|hm_len
@@ -225,7 +223,6 @@ Ages.find|hm_find
 Ages.contains?|hm_contains?
 Ages.remove|hm_remove
 Ages.clear|hm_clear
-Ages.each|hm_each
 Names.new|smap_new
 Names.free|smap_free
 Names.len|smap_len
@@ -235,7 +232,6 @@ Names.find|smap_find
 Names.contains?|smap_contains?
 Names.remove|smap_remove
 Names.clear|smap_clear
-Names.each|smap_each
 Nums.new|iset_new
 Nums.free|iset_free
 Nums.len|iset_len
@@ -244,7 +240,6 @@ Nums.add|iset_add
 Nums.contains?|iset_contains?
 Nums.remove|iset_remove
 Nums.clear|iset_clear
-Nums.each|iset_each
 Least.new|pq_new
 Least.free|pq_free
 Least.len|pq_len
@@ -333,7 +328,7 @@ test-each "a container's word is the code of the word it stands on"
             side pairs-src
             scratch l2s-in "pairs.sl" cmd_arg o on cmd_arg "--no-cache --emit-asm -o -" args run
             code 0 assert=
-            out "w_t74:" assert-contains
+            out "w_t69:" assert-contains
             out labels-numbered
         end
         assert-str=

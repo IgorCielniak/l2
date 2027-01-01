@@ -1435,7 +1435,7 @@ word compile-cstruct
                     end
                 end
                 fa fn off size sf-acc @ sf-counted @ if count else -1 end sf-st @ sf-ta @ sf-tn @ sf-add
-                sf-counted @ 2 == if sf-n @ 1 - sf-ent 1 FieldRec.open! end
+                sf-counted @ 2 == if sf-n @ 1 - sf-ent 1 FieldRec.open! else field-value end
                 size count * size!
                 sf-counted @ 2 != if fa fn ".size" size gen-value end
                 fa fn ".offset" off gen-value

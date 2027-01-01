@@ -141,8 +141,8 @@ end
 #  Changing the disk
 # ---------------------------------------------------------------------------
 
-# All that is written goes through these six words: each gives 0 or a
-# negative errno.  (The tests put their own in the place of them.)
+# All that is written goes through these six words: each gives 0 or an
+# error's number.  (The tests put their own in the place of them.)
 
 [*, fd:Fd, buf:ptr, n:int | off:int] -> [* | err:int]
 word _sq_put
@@ -2407,12 +2407,12 @@ end
 wrapping
 
 # Waits until nobody reads the file, and keeps others from it.
-[* | db:Sqlite] -> [* | err:int]
+[* | db:Sqlite] -> [* | err:Err]
 word __sq_lock_all
     let db:Sqlite in
-        db db.fd@ 1 _SQ_PENDING 1 _sq_lock_wait ?ret drop
+        db db.fd@ 1 _SQ_PENDING 1 _sq_lock_wait ?ret
         db db.fd@ 1 _SQ_SHARED 510 _sq_lock_wait let r in
-            r 0 < if db db.fd@ 2 _SQ_PENDING 1 _sq_lock drop end
+            r if db db.fd@ 2 _SQ_PENDING 1 _sq_lock ignore end
             r
         end
     end
@@ -2436,7 +2436,7 @@ word __sq_play_back
             db j "it has a journal that cannot be opened" __sq_must
             j as Fd 512 halloc let fd:Fd head in
                 defer head hfree fd close ignore end
-                fd 0 2 seek 0 -1 0 let size off pages page_size in
+                fd 0 2 seek ignore 0 -1 0 let size off pages page_size in
                     begin
                         fd head 28 off _sq_pread 28 < if break end
                         head be64@ _SQ_JOURNAL_MAGIC != if break end
@@ -2464,7 +2464,7 @@ word __sq_play_back
                         end
                     again
                     pages 0 >= page_size 0 != and if
-                        db.fd@ 0 2 seek pages page_size * > if
+                        db.fd@ 0 2 seek ignore pages page_size * > if
                             db db.fd@ pages page_size * _sq_cut "cannot undo a half change" __sq_must
                         end
                     end
@@ -2521,7 +2521,7 @@ word __sq_pages_write
                     end
                 end
             end
-            w __sq_out_end ?ret drop
+            w __sq_out_end dup 0 < if ret end drop
             w.unsynced@ 1 == if 0 else db.fd@ _sq_sync end
         end
     end
@@ -3557,7 +3557,7 @@ end
 word __sq_open
     let path:str make in
         path O_RDWR O_CLOEXEC bor make if O_CREAT bor end 0x1a4 _sq_open_file let fd in
-            fd 0 < if path fd fd strerror "cannot open it for writing: %s" sprintf _sq_fail end
+            fd 0 < if path fd fd as Err strerror "cannot open it for writing: %s" sprintf _sq_fail end
             fd as Fd path _sq_new _SqWriter.size halloc as _SqWriter let db:Sqlite w:_SqWriter in
                 w _SqWriter.size memzero
                 db w.db!  w db.writer!

@@ -228,7 +228,7 @@ word main
                 "tools/bench/runtime" br_root @ br_root_n @ 2swap path_join
                 let da dn in
                     da dn listdir
-                    dup 0 < if "bench_runtime: no tools/bench/runtime" fail-run end
+                    if "bench_runtime: no tools/bench/runtime" fail-run end
                     strlist_new
                     let dl names_ in
                         dl dl_len for j in

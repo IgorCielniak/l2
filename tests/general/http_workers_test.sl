@@ -48,12 +48,12 @@ word beside up q( begin 10 async_sleep_ms rounds @ 1 + rounds! again ) task_star
 
 # A worker is there: a byte more in a file beside that of what it says.
 [*] -> [*]
-word up 3 arg ".up" str_cat let name:str in name "x" file_append drop name str_free end end
+word up 3 arg ".up" str_cat let name:str in name "x" file_append ignore name str_free end end
 
 # serve PORT FILE WORKERS
 [*] -> [* | exit_code:int]
 word serve
-    3 arg file_read not if 2drop 3 ret end told_len! told!
+    3 arg file_read if 2drop 3 ret end told_len! told!
     told @ as ptr told_len @ "bad" starts_with? if 4 ret end
     http_server_new let s:HttpServer in
         s "127.0.0.1" 2 arg parse_int drop &answer http_listen
@@ -74,12 +74,12 @@ global the_pid
 word file the_file @ as ptr the_file_len @ end
 
 [* | text:str] -> [*]
-word file_says file 2swap file_write 0 >= assert-true end
+word file_says file 2swap file_write 0 assert= end
 
 # One request, by itself: the body, "" when there is no answer.
 [* | path:str] -> [* | body:str]
 word ask
-    INADDR_LOOPBACK the_port @ tcp_connect dup 0 < if drop 2drop "" ret end as Fd
+    INADDR_LOOPBACK the_port @ tcp_connect if drop 2drop "" ret end
     65536 strbuf_new let path:str fd:Fd sb in
         defer fd sock_close end
         sb "GET " strbuf_append path strbuf_append " HTTP/1.0\r\n\r\n" strbuf_append strbuf_str let q:str in
@@ -130,7 +130,7 @@ word begin_server
         20000 free_port the_port!
         "/proc/self/exe" cmd_new "serve" cmd_arg the_port @ int>str cmd_arg file cmd_arg workers cmd_arg
         cmd_tied
-        fork let cmd pid in
+        fork if "no fork" die end let cmd pid in
             pid 0 == if
                 # (what it says is looked at by nobody)
                 "/dev/null\0" drop 1 0 syscall.open 2 syscall.dup2 drop
@@ -154,7 +154,7 @@ end
 word are_up
     file ".up" str_cat let n name:str in
         500 for
-            name file_read if let text:str in text.len text str_free end else 2drop 0 end n >= if break end
+            name file_read ignore let text:str in text.len text str_free end n >= if break end
             20 sleep_ms
         end
         name str_free
@@ -178,7 +178,7 @@ end
 [* | n:int] -> [* | least:int]
 word fewest
     dup 8 * alloc 16 hm_new 4096 alloc let n fds seen buf in
-        n for i in fds i 8 * + INADDR_LOOPBACK the_port @ tcp_connect ! end
+        n for i in fds i 8 * + INADDR_LOOPBACK the_port @ tcp_connect ignore ! end
         n for i in
             fds i 8 * + @ as Fd "GET /pid HTTP/1.1\r\nHost: a\r\n\r\n" sock_send_all ignore
         end
@@ -196,7 +196,7 @@ word fewest
         end
         fds n 8 * free buf 4096 free
         # (one that has none is not in it)
-        seen hm_len 3 < if 0 else n seen q( nip as int min ) hm_each end
+        seen hm_len 3 < if 0 else n seen as Map(int int) foreach nip min end end
         seen hm_free
     end
 end
@@ -263,7 +263,7 @@ test "SIGHUP starts new ones, and the old ones finish first"
     "2" begin_server
     "/" "one" comes_to assert-true
     "two" file_says
-    fork let pid in
+    fork if "no fork" die end let pid in
         pid 0 == if "/slow" ask "slow" streq not exit end
         100 sleep_ms
         SIGHUP send

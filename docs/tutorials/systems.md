@@ -18,6 +18,7 @@ which `stdlib.sl` imports:
 
 ```l2
 import stdlib.sl
+import errno.sl
 
 word main
     1 "written\n" syscall.write puti cr       # write(1, buf, len): the bytes written
@@ -30,6 +31,10 @@ word main
 
     "/no/such/file" drop O_RDONLY 0 syscall.open puti cr
     -1 0 SEEK_SET syscall.lseek puti cr
+
+    "/no/such/file" drop O_RDONLY 0 syscall.open checked let fd err in
+        err if "not opened: " write_buf err errno_name puts else fd close ignore end
+    end
     0
 end
 ```
@@ -40,12 +45,15 @@ written
 Linux
 -2
 -9
+not opened: ENOENT
 ```
 
 Three things to know:
 
-- A call that fails gives a negative number, `-errno`: -2 is `ENOENT`, -9 `EBADF`. Test
-  with `0 <`. `errno_name` and `strerror` make text of it.
+- The kernel gives one number, and says with it both what you wanted and what went wrong. When it
+  is negative, the call failed: -2 is `ENOENT`, -9 `EBADF`. `checked` takes it apart into a
+  value and an error, as the words of the library leave them. Then all you know from
+  [errors.md](errors.md) works: `syscall.open checked ?ret`. Only raw calls need this.
 - The kernel wants a C string, an address with a 0 byte at the end. String literals and
   the strings of `strbuf.sl` have that byte, so `drop` the length and pass the address. A
   part of another string (a line of `br_line`, the result of `trim`) has none. The words of
@@ -61,7 +69,7 @@ use `syscall`: `1 "hi\n" 3 1 syscall` is `write` too.
 
 `open-error` shall leave the name of the error that opening a file gives, such as "ENOENT",
 and "" when it can be opened. A file that is open has to be closed again. (`errno_name`
-takes the number, below or above 0, and leaves the name.)
+takes the error and leaves its name.)
 
 ```l2 start
 import stdlib.sl
@@ -70,7 +78,7 @@ import str.sl
 
 [* | path:str] -> [* | name:str]
 word open-error
-  drop O_RDONLY 0 syscall.open
+  drop O_RDONLY 0 syscall.open checked
   # your code goes here
 end
 ```
@@ -103,8 +111,9 @@ end
 <details>
 <summary>Hints</summary>
 
-1. The call leaves one cell: a descriptor, or a number below 0. `dup 0 <` asks which.
-2. Below 0, `errno_name` is all that is left to do. Else `syscall.close ignore ""`.
+1. `checked` has left two cells, a descriptor and an error. Name both: `let fd err in`.
+2. When there is an error, `err errno_name` is all that is left to do. Else
+   `fd close ignore ""`.
 
 </details>
 
@@ -118,15 +127,17 @@ import str.sl
 
 [* | path:str] -> [* | name:str]
 word open-error
-  drop O_RDONLY 0 syscall.open
-  dup 0 < if errno_name
-  else syscall.close ignore ""
+  drop O_RDONLY 0 syscall.open checked
+  let fd err in
+    err if err errno_name
+    else fd close ignore ""
+    end
   end
 end
 ```
 
-Worth keeping: one cell for the result and the error: below 0 it is an errno, else it is what you
-wanted.
+Worth keeping: a raw call leaves one number for the result and the error. `checked` makes two cells of
+it.
 
 </details>
 
@@ -355,15 +366,14 @@ import stdlib.sl
 import process.sl
 
 # Runs the text through sort; the output goes into buf, 4096 bytes at most.
-[*, buf:ptr | text:str] -> [* | n:int]
+[*, buf:ptr | text:str] -> [*, n:int | err:Err]
 word sort-text
     "sort" cmd_new let buf text:str cmd in
         defer cmd cmd_free end
-        cmd cmd_spawn_pipes let pid to from in
-            pid 0 < if pid ret end
+        cmd cmd_spawn_pipes ?ret let pid to from in
             to text write_all ignore
             to close ignore                   # the end of sort's input
-            from buf 4096 read_all
+            from buf 4096 read_all            # [*, n | err], what the word leaves
             from close ignore
             pid wait_code ignore
         end
@@ -372,7 +382,9 @@ end
 
 word main
     4096 alloc let buf in
-        buf buf "pear\napple\nfig\n" sort-text write_buf
+        buf "pear\napple\nfig\n" sort-text let n err in
+            err if "cannot sort" eputs else buf n write_buf end
+        end
         buf 4096 free
     end
     0
@@ -405,7 +417,8 @@ import pty.sl
 word main
     "sh" cmd_new "-c" cmd_arg "stty size; [ -t 1 ] && echo on a terminal" cmd_arg
     let cmd in
-        cmd 24 80 pty_spawn let pid fd in
+        cmd 24 80 pty_spawn if "no terminal to be had" die end
+        let pid fd in
             fd -1 pty_read_all let text:str in
                 text "\r" "" replace 2dup write_buf str_free
                 text str_free
@@ -450,8 +463,10 @@ word main
     "got signal " write_buf got @ puti cr
 
     # a child without a handler is ended by the signal
-    fork dup 0 == if drop SIGTERM raise ignore 0 exit end
-    0 waitpid nip exit_code puti cr           # 128 + 15
+    fork ?fail "cannot start a process" let pid in
+        pid 0 == if SIGTERM raise ignore 0 exit end         # the child
+        pid 0 waitpid ignore nip exit_code puti cr          # 128 + 15
+    end
     0
 end
 ```
@@ -461,6 +476,9 @@ got signal 10
 143
 ```
 
+`fork` leaves the child's number in the program and 0 in the child. It leaves 0 after a failure
+too, so look at the error first: `?fail` does.
+
 The handler runs between any two instructions of the program. So it must not use what the
 program may be in the middle of changing: the heap, a string buffer, a map. Do what
 `on-signal` does: store the number in a global, and let the main loop look at it. An event
@@ -469,7 +487,7 @@ loop ([below](#an-event-loop)) gets signals without a handler at all.
 - A system call that a handled signal interrupts goes on afterwards.
 - `SIGNAL signal_ignore` ignores a signal, and `SIGNAL signal_default` undoes both.
 - Writing to a pipe that nobody reads any more ends the program with `SIGPIPE`. After
-  `SIGPIPE signal_ignore ignore` the write gives -32 (`EPIPE`) instead. The words of
+  `SIGPIPE signal_ignore ignore` the write leaves the error `-EPIPE` instead. The words of
   `net.sl` that send do that on their own.
 
 ### Try it: count the signals
@@ -516,8 +534,8 @@ end
 <summary>Hints</summary>
 
 1. `1 seen+!` adds to the global. That is safe in a handler, because it is one instruction.
-2. `signal_handle` takes the signal and `on-usr.cb`, the word as C sees it. It leaves a
-   result, which here you can `ignore`.
+2. `signal_handle` takes the signal and `on-usr.cb`, the word as C sees it. It leaves an
+   error, which here you can `ignore`.
 
 </details>
 
@@ -747,7 +765,7 @@ import async_uring.sl
 word main
     "greeting.txt" "good morning" file_write ignore
     task-group
-        q( "greeting.txt" async_file_read if 2dup puts str_free else 2drop end ) task_start
+        q( "greeting.txt" async_file_read if 2drop else 2dup puts str_free end ) task_start
         "meanwhile" puts
     end
     "greeting.txt" unlink ignore
@@ -814,8 +832,8 @@ end
 <summary>Hints</summary>
 
 1. `q( name | ... ) task_start` starts a task with its own copy of the name.
-2. `async_file_read` leaves `addr len ok`. When `ok` is 1, add the length to `total` and free the
-   string. When it is 0, drop the two others.
+2. `async_file_read` leaves `addr len err`. When the file is not there the two others are 0, an
+   empty text. So `ignore` the error, add the length to `total` and free the string.
 
 </details>
 
@@ -837,12 +855,9 @@ word all-bytes
     task-group
       names foreach let name:str in
         q( name |
-          name async_file_read if
-            dup total+!
-            str_free
-          else
-            2drop
-          end
+          name async_file_read ignore
+          dup total+!
+          str_free
         ) task_start
       end end
     end
@@ -972,14 +987,14 @@ import process.sl
 import evloop.sl
 
 word main
-    ev_new 0 box_new let loop n in
+    ev_new if "no event loop" die end 0 box_new let loop n in
         # every 50 ms; the third time stops the loop
         loop 50 50 q( loop n |
             drop
             n dup box@ 1 + box!
             "tick " write_buf n box@ puti cr
-            n box@ 3 == if loop ev_stop end ) ev_timer drop
-        loop SIGUSR1 q( "got signal " write_buf puti cr ) ev_signal drop
+            n box@ 3 == if loop ev_stop end ) ev_timer ignore drop
+        loop SIGUSR1 q( "got signal " write_buf puti cr ) ev_signal ignore drop
         SIGUSR1 raise ignore
         loop ev_run
         n box_free
@@ -997,7 +1012,8 @@ tick 3
 ```
 
 `ev_timer` takes the first delay and the time between two calls, in milliseconds (0: call
-only once). The names before the `|` are copied into the quotation, so a number that
+only once). It leaves the timer, which `ev_cancel` ends, and an error; the example needs neither.
+The names before the `|` are copied into the quotation, so a number that
 changes has to be in a box. `ev_run` returns at `ev_stop`, or when nothing is left to wait
 for. `ev_free` frees the loop and the quotations.
 

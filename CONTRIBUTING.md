@@ -381,9 +381,12 @@ build/l2migrate --report r1 --report r2 FILE... # reports collected with other f
 Its rule `gvars` writes a global's stores and increments with the words
 `lang/gvars.sl` gives it (`NAME swap !` and `NAME CODE !` as `NAME!`, `NAME NAME @ N
 + !` as `N NAME+!`), where the file declares the global and nothing else in it
-binds the name; it needs no compiler (`--rule gvars`). Its rule `qret` writes
-`dup 0 < if ret end` as `?ret` where that is the same: in a word's body, with no
-`for` or `elif` before it there (`--rule qret`).
+binds the name; it needs no compiler (`--rule gvars`). Its rule `errors` writes what
+follows a call of a library word that can fail for the error such a word leaves on top of
+its values (`open_file dup 0 < if ret end` as `open_file ?ret`, `close drop` as
+`close ignore`, `file_read if` as `file_read 0 == if`), and lists the calls it cannot
+decide. It runs once on a program: it cannot see whether the code after a `file_read` is
+already of the new form (`--rule errors`).
 
 What it cannot decide (an `else` no report covers, reports that disagree, an
 else-if in a string literal's text) it lists, and leaves for a person; the exit

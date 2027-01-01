@@ -112,7 +112,7 @@ import process.sl
 
 @timeout 10000
 test "a program that is right"
-  "l2-learn" mkdtemp ignore let dir:str in
+  "l2-learn" mkdtemp 0 assert= let dir:str in
     dir "a" path_join let exe:str in
       "import stdlib.sl\nword main 7 end\n" exe compiled 0 assert=
       exe cmd_new let c in c cmd_run 7 assert= c cmd_free end
@@ -124,7 +124,7 @@ end
 
 @timeout 10000
 test "one that is wrong"
-  "l2-learn" mkdtemp ignore let dir:str in
+  "l2-learn" mkdtemp 0 assert= let dir:str in
     dir "a" path_join let exe:str in
       "import stdlib.sl\nword main nosuch end\n" exe compiled 1 assert=
       exe str_free
@@ -200,7 +200,7 @@ word main
     "label" "label" program target-compile "src/prices.sl" target-input
     "total" "total" program target-compile "src/prices.sl" target-input
     "test" q( run-tests ) target-add "total" target-dep
-    "clean" q( "build" rm_tree ) target-add
+    "clean" q( "build" rm_tree as int ) target-add
     targets-main
 end
 ```
@@ -334,7 +334,7 @@ import str.sl
 import time.sl
 
 test "old, new and not there"
-  "l2-learn" mkdtemp ignore let dir:str in
+  "l2-learn" mkdtemp 0 assert= let dir:str in
     dir "a" path_join dir "b" path_join dir "none" path_join let a:str b:str none:str in
       a "1" file_write ignore
       20 sleep_ms

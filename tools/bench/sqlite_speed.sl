@@ -75,7 +75,7 @@ end
 [* | name:str] -> [* | db:Sqlite]
 word copy-of
     in-dir "l2_w.db" in-dir let from_:str to_:str in
-        from_ to_ copy_file 0 < if "cannot copy" eputs 1 exit end
+        from_ to_ copy_file if "cannot copy" eputs 1 exit end
         to_ sq_open_write from_ str_free to_ str_free
     end
     dup 67108864 Sqlite.cache!
@@ -120,11 +120,11 @@ end
 [* | sql:str] -> [*]
 word ask
     "query.db" in-dir let sql:str path:str in
-        path dbv_open let f:DbvFile in
-            f.db@ 67108864 Sqlite.cache!
+        path sq_open let db:Sqlite in
+            db 67108864 Sqlite.cache!
             begin-time
-            f.db@ sql sq_select let q:SqSelect in
-                q DBV_ALL sq_select_step drop
+            db sql sq_select let q:SqSelect in
+                q -1 1 shr sq_select_step drop
                 q sq_select_rows for i in
                     q.width@ for k in
                         q i k sq_select_value let v:SqValue in
@@ -140,7 +140,7 @@ word ask
                 q sq_select_free
             end
             end-time
-            f dbv_close path str_free
+            db sq_close path str_free
         end
     end
 end

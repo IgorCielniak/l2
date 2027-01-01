@@ -180,7 +180,7 @@ import test.sl
 # string).
 [*, s:Server | request:str] -> [* | reply:str]
 word ask
-    SOCK_STREAM socketpair
+    SOCK_STREAM socketpair 0 assert=
     let s:Server request:str here there in
         here request sock_send_all ignore here SHUT_WR sock_shutdown ignore
         s there handle there sock_close
@@ -287,7 +287,7 @@ import test.sl
 
 [*, s:Server | request:str] -> [* | reply:str]
 word ask
-    SOCK_STREAM socketpair
+    SOCK_STREAM socketpair 0 assert=
     let s:Server request:str here there in
         here request sock_send_all ignore here SHUT_WR sock_shutdown ignore
         s there handle there sock_close
@@ -410,7 +410,7 @@ import test.sl
 
 [*, s:Server | request:str] -> [* | reply:str]
 word ask
-    SOCK_STREAM socketpair
+    SOCK_STREAM socketpair 0 assert=
     let s:Server request:str here there in
         here request sock_send_all ignore here SHUT_WR sock_shutdown ignore
         s there handle there sock_close
@@ -539,7 +539,7 @@ Worth keeping: say who owns a text, and how long it is good. Here it is the serv
 
 Now the server gets a door. `tcp_listen` opens a port and leaves a descriptor, the *listener*.
 `tcp_accept` waits until a client comes, and leaves another descriptor, the connection to that one.
-Answer, close it, and take the next one.
+Answer, close it, and take the next one. Both can fail, and leave an error on top of the descriptor.
 
 A client can connect and then say nothing. The server would wait for it for ever, and all others
 with it. `sock_set_timeout` sets how many milliseconds a connection may be silent.
@@ -570,8 +570,8 @@ import process.sl
 [*, port:int, path:str | body:str] -> [*]
 word get
     let port path:str body:str in
-        "http://127.0.0.1:" port int>str str_cat path str_cat http_get let reply in
-            reply 0 > assert-true
+        "http://127.0.0.1:" port int>str str_cat path str_cat http_get let reply err in
+            err 0 assert= err if ret end
             reply http_resp_status 200 assert= reply http_resp_body body assert-str=
             reply http_resp_free
         end
@@ -579,11 +579,10 @@ word get
 end
 
 test "clients one after the other"
-    INADDR_LOOPBACK 0 4096 tcp_listen
+    INADDR_LOOPBACK 0 4096 tcp_listen 0 assert=
     let listener in
-        listener 0 >= assert-true
-        listener sock_local_port
-        fork
+        listener sock_local_port 0 assert=
+        fork 0 assert=
         let port pid in
             pid 0 == if server_new let s:Server in s listener serve s.served@ exit end end
             listener sock_close
@@ -600,8 +599,8 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `while s.running@ do`, and in it `listener tcp_accept let fd in`.
-2. Below 0 there was no connection: `fd 0 < if continue end`.
+1. `while s.running@ do`, and in it `listener tcp_accept`.
+2. With an error there is no connection: `if drop continue end`, and after it `let fd in`.
 3. Then `fd SILENCE_MS sock_set_timeout ignore`, `s fd handle`, and `fd sock_close`.
 
 </details>
@@ -615,9 +614,8 @@ end
 word serve
     let s:Server listener in
         while s.running@ do
-            listener tcp_accept
+            listener tcp_accept if drop continue end
             let fd in
-                fd 0 < if continue end
                 fd SILENCE_MS sock_set_timeout ignore
                 s fd handle
                 fd sock_close
@@ -682,8 +680,8 @@ end
 
 1. `parse_int` leaves the number and whether it is one.
 2. `argc 1 > if 1 arg port_number else DEFAULT_PORT end`.
-3. `INADDR_LOOPBACK port BACKLOG tcp_listen let listener in`, and below 0:
-   `"could not listen (port already in use?)" die`.
+3. `INADDR_LOOPBACK port BACKLOG tcp_listen`, and then
+   `if "could not listen (port already in use?)" die end`. What stays is the listener.
 
 </details>
 
@@ -705,8 +703,8 @@ word main
     let port in
         port 0 == if "invalid port (expected 1-65535)" die end
         INADDR_LOOPBACK port BACKLOG tcp_listen
+        if "could not listen (port already in use?)" die end
         let listener in
-            listener 0 < if "could not listen (port already in use?)" die end
             "listening on http://127.0.0.1:" write_buf port puti cr
             server_new
             let s:Server in

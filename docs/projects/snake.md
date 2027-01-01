@@ -615,7 +615,7 @@ that reading waits, and `term_enter` takes a fresh screen. All three have to be 
 or the terminal is not usable afterwards. Ctrl-C would end the program without that. So
 `SIGINT signalfd_new` makes a descriptor that has something to read once Ctrl-C was pressed, and
 the pause waits for that: `stop POLLIN frame_ms wait_fd` leaves 0 when the time is over and nothing
-came.
+came, and an error on top of it, which is 0 when the waiting worked.
 
 ### To do
 
@@ -639,7 +639,8 @@ const FRAME_MS 350          # the time of a step
 # The game in the terminal until it ends, a step each FRAME_MS milliseconds.
 [*, g:Game | frame_ms:int] -> [*]
 word play
-    SIGINT signalfd_new 64 halloc 64 halloc 8 halloc
+    SIGINT signalfd_new if "cannot wait for Ctrl-C" die end
+    64 halloc 64 halloc 8 halloc
     let g:Game frame_ms stop before work flags in
         before work term_raw_on flags stdin_nonblock_on term_enter
         # (here)
@@ -676,7 +677,7 @@ end
 
 1. `g rand place_food` first.
 2. The loop: `term_clear_home g draw`, then the pause, then `g read_key key`, then a step.
-3. The pause: `stop POLLIN frame_ms wait_fd if State.quit g.state! end`.
+3. The pause: `stop POLLIN frame_ms wait_fd ignore if State.quit g.state! end`.
 4. After `q` or Ctrl-C there is no step: ask for `State.playing` again before it.
 5. `main`: `g FRAME_MS play`, and `g.state@ State.quit != if g draw end`.
 
@@ -689,14 +690,15 @@ end
 # The game in the terminal until it ends, a step each FRAME_MS milliseconds.
 [*, g:Game | frame_ms:int] -> [*]
 word play
-    SIGINT signalfd_new 64 halloc 64 halloc 8 halloc
+    SIGINT signalfd_new if "cannot wait for Ctrl-C" die end
+    64 halloc 64 halloc 8 halloc
     let g:Game frame_ms stop before work flags in
         before work term_raw_on flags stdin_nonblock_on term_enter
         g rand place_food
         while g.state@ State.playing == do
             term_clear_home g draw
             # (the pause between two steps, and Ctrl-C ends it)
-            stop POLLIN frame_ms wait_fd if State.quit g.state! end
+            stop POLLIN frame_ms wait_fd ignore if State.quit g.state! end
             g read_key key
             g.state@ State.playing == if g rand step end
         end

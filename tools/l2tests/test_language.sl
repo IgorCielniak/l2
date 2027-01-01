@@ -536,7 +536,8 @@ word leave
         acc puti cr
     end
 end
-word qret let a in a ?ret drop a 1 + end end
+[* | a:int] -> [* | any]
+word qret let a in a checked ?ret 1 + end end
 word main
     3 4 arith store kinds strs nest loops
     2 early puti 9 early show cr
@@ -942,7 +943,7 @@ test "defer on-failure's errors"
     "word w defer q( on-failure 1 drop ) drop end end" "error[on-failure-invalid]" failure-error
     "inline word i on-failure 1 drop end word w defer i end end" "error[on-failure-invalid]" failure-error
     # (at the first way out where the code is compiled)
-    "word w defer on-failure 5 end -1 ?ret end" "error[parser-defer-effect]: a defer's body must leave the stack as it found it" failure-error
+    "word w defer on-failure 5 end -1 as Err ?ret end" "error[parser-defer-effect]: a defer's body must leave the stack as it found it" failure-error
 end
 
 test "defer on-failure costs nothing at the normal ways out"
@@ -951,7 +952,7 @@ test "defer on-failure costs nothing at the normal ways out"
     code 0 assert=
     "no-f" "import stdlib.sl\nword w 1 let x in x puti end end\nword main w 0 end\n" "--emit-asm -o no.asm" build
     code 0 assert=
-    "on.asm" scratch-path file_read drop "no.asm" scratch-path file_read drop assert-str=
+    "on.asm" scratch-path file_read ignore "no.asm" scratch-path file_read ignore assert-str=
 end
 
 test "defer's errors"
@@ -1328,8 +1329,8 @@ test ":asm words that declare their operands: a segment's address and an unknown
     # extern does is not known, so it is called as any word, no wr_ written)
     "gs.sl" "import stdlib.sl\n[*] -> [* | p:any:rax]\n:asm block {\n    xor eax, eax\n    cmp qword [rel l2_tls_on], 0\n    je .off\n    mov rax, [gs:8]\n.off:\n} ;\n[*] -> [* | n:int:rax]\n:asm ext {\n    extern sys_argc\n    mov rax, [rel sys_argc]\n    cmp rax, 9\n    jl .ok\n    mov eax, 9\n.ok:\n} ;\nword main block block + ext + puti cr 0 end\n" write-scratch
     let s sn in
-        "gs" s sn file_read drop "1\n" "-O3" run-at
-        "gs" s sn file_read drop "-O3 --emit-asm -o gs.asm" build
+        "gs" s sn file_read ignore "1\n" "-O3" run-at
+        "gs" s sn file_read ignore "-O3 --emit-asm -o gs.asm" build
     end
     code 0 assert=
     "gs.asm" read-scratch
@@ -1392,7 +1393,7 @@ end
 # The assembly NAME.asm of the scratch directory (a new string).
 [*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word asm-of
-    ".asm" str_cat scratch-path file_read not if "no assembly" fail-test end
+    ".asm" str_cat scratch-path file_read if "no assembly" fail-test end
 end
 
 test "static-assert at the top level checks and adds nothing"
@@ -1469,10 +1470,10 @@ test "tables that grow: 300 names after an import's only, a REPL input of 1.2 MB
 end
 
 test "tables that grow: the ?rets of a word, open blocks before a defer, the ops of a word"
-    "rets" "import stdlib.sl\nimport lang/gvars.sl\nglobal G\n[*] -> [* | y:any]\nword f\n" "    G @ ?ret drop\n" 100 lines-of str_cat
-    "    7 G @ ?ret drop drop\n    1\nend\nword main f puti cr 0 end\n" str_cat "-o rets" build
+    "rets" "import stdlib.sl\nimport lang/gvars.sl\nglobal G\nword f\n" "    G @ as Err ?ret\n" 100 lines-of str_cat
+    "    7 G @ as Err ?ret drop\n    1\nend\nword main f puti cr 0 end\n" str_cat "-o rets" build
     code 1 assert=
-    err "'?ret' in 'f' returns with the stack at +2" assert-contains
+    err "the return with an error in 'f' returns with the stack at +2" assert-contains
     "deep" "import stdlib.sl\nword main\n    1 let x in\n" "1 if\n" 4500 lines-of str_cat
     "defer \"bye\" puts end\n" str_cat "end\n" 4500 lines-of str_cat
     "    \"mid\" puts\n    end\n    \"out\" puts 0\nend\n" str_cat "-o deep" build

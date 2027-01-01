@@ -150,9 +150,8 @@ end
 word serve
     let s:Server listener in
         while s.running@ do
-            listener tcp_accept
+            listener tcp_accept if drop continue end
             let fd in
-                fd 0 < if continue end
                 fd SILENCE_MS sock_set_timeout ignore
                 s fd handle
                 fd sock_close
@@ -175,8 +174,8 @@ word main
     let port in
         port 0 == if "invalid port (expected 1-65535)" die end
         INADDR_LOOPBACK port BACKLOG tcp_listen
+        if "could not listen (port already in use?)" die end
         let listener in
-            listener 0 < if "could not listen (port already in use?)" die end
             "listening on http://127.0.0.1:" write_buf port puti cr
             server_new
             let s:Server in

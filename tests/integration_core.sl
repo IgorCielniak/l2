@@ -84,12 +84,12 @@ word test-mmap
     34     # flags (MAP_PRIVATE | MAP_ANON)
     -1     # fd (ignored for MAP_ANON)
     0      # offset
-    mmap
+    mmap checked ignore
     dup
     1337 !
     dup
     @ puti cr
-    4096 munmap drop
+    4096 munmap ignore
 end
 
 word test-macro

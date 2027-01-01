@@ -244,8 +244,8 @@ with one where it does not. When you know the machine, write `trust clock_read n
 word and what to write to vouch for it:
 
 - a call of an address (`call`, `qcall`). An address counts as a call where it is taken:
-  `&f call`, `&f da_each` and `q( ... )` are looked into, so `trust da_each no-alloc` does not
-  hide what `da_each` is given there. An address that comes from elsewhere is yours to know.
+  `&f call`, `&f quot da_map` and `q( ... )` are looked into, so `trust da_map no-alloc` does not
+  hide what `da_map` is given there. An address that comes from elsewhere is yours to know.
 - a C function;
 - an `:asm` body that calls or jumps to an address. Its calls of words, by name or as
   `w_NAME`, are followed;
@@ -292,7 +292,7 @@ word fib dup 2 < if ret end dup 1 - fib swap 2 - fib + end
 word work fib end max-stack 4096
 
 word main
-  &work 25 stack-need work thread_spawn_sized
+  &work 25 stack-need work thread_spawn_sized if "no thread" die end
   dup thread_join puti cr thread_free
   0
 end
@@ -392,7 +392,7 @@ end
 word main
   Queue.size halloc as Queue let q:Queue in
     0 q.lock! 0 q.sum! 0 q.count!          # no other thread knows it yet
-    &worker q thread_spawn &worker q thread_spawn
+    2 for &worker q thread_spawn if "no thread" die end end
     2 for thread_free end
     q.sum@ puti 32 putc jobs_done@ puti cr   # none is left
     q hfree

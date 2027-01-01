@@ -13,10 +13,10 @@
 2
 > errs
 < errs
--5
+-51
 > errs
 < errs
-15
+015
 > loops
 < loops
 3

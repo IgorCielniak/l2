@@ -100,8 +100,8 @@ end
 # one of the kinds.
 [*] -> [* | sl:List(str)]
 word rule-names
-    "selfhost/l2s_opt.sl" root-path file_read not if "cannot read selfhost/l2s_opt.sl" fail-test end
-    "selfhost/l2s_peep.sl" root-path file_read not if "cannot read selfhost/l2s_peep.sl" fail-test end
+    "selfhost/l2s_opt.sl" root-path file_read if "cannot read selfhost/l2s_opt.sl" fail-test end
+    "selfhost/l2s_peep.sl" root-path file_read if "cannot read selfhost/l2s_peep.sl" fail-test end
     str_cat
     let t tn in
         strlist_new t tn "\"([^\"]+)\" \"([^\"]+)\" (?:\"[^\"]+\" rw|0) -?\\d+ [01] rc-wrule" 32 pairs
@@ -170,7 +170,7 @@ end
 # The program's compile_args (NAME.meta.json), without --no-cache.
 [*, source:ptr | source_len:int] -> [* | sl:List(str)]
 word compile-flags
-    ".meta.json" with-ext file_read not if 2drop strlist_new ret end
+    ".meta.json" with-ext file_read if 2drop strlist_new ret end
     json_parse strlist_new
     let meta sl in
         meta if meta "compile_args" json_get else 0 end
@@ -324,7 +324,7 @@ word word-asm
             rn if "L2_OPT_DISABLE" r rn cmd_env end
             run
             code 0 != if "" 0 ret end
-            dir dirn ".asm" str_cat file_read not if 2drop "" 0 ret end
+            dir dirn ".asm" str_cat file_read if 2drop "" 0 ret end
             s sn file_read ignore golden-asm 1
         end
     end
@@ -332,7 +332,7 @@ end
 
 # The program's .asm.golden file.
 [*, source:ptr | source_len:int] -> [*, addr:ptr | len:int]
-word golden-text ".asm.golden" with-ext file_read not if 2drop "" end end
+word golden-text ".asm.golden" with-ext file_read if 2drop "" end end
 
 # The programs whose asm, with no rule turned off, matches their golden
 # file, and a line for each other one.
@@ -413,12 +413,12 @@ global __mut_ir_found
 # The text of the files selfhost/l2s_ssa*.sl.
 [*] -> [*, text:ptr | len:int]
 word ssa-sources
-    65536 strbuf_new "selfhost" root-path listdir
+    65536 strbuf_new "selfhost" root-path listdir ignore
     let sb dl in
         dl dl_len for j in
             j dl swap dl_name
             2dup "l2s_ssa" starts_with? if
-                "selfhost/" 2swap str_cat root-path file_read assert-true sb -rot strbuf_append drop
+                "selfhost/" 2swap str_cat root-path file_read 0 assert= sb -rot strbuf_append drop
             else 2drop end
         end
         dl dl_free sb strbuf_str
@@ -543,7 +543,7 @@ word profile-record
             8 for
                 dir dirn "/exe" str_cat cmd_new "x" cmd_arg dir dirn cmd_cwd 60000 cmd_timeout run
                 code 0 assert=
-                dir dirn "/l2prof.out" str_cat file_read 1 assert=
+                dir dirn "/l2prof.out" str_cat file_read 0 assert=
                 let raw n in
                     chains strlist_len 0 == if
                         raw 24 + @ for j in
@@ -566,7 +566,7 @@ word profile-record
                 nip
             end
             drop
-            recorded-path text strbuf_str file_write 0 assert>
+            recorded-path text strbuf_str file_write 0 assert=
         end
     end
 end
@@ -579,7 +579,7 @@ word cell+ 8 strbuf_append_le end
 # bytes of code each, and each chain as often as it was found.
 [*] -> [*]
 word profile-write
-    recorded-path file_read not if "no recorded profile (record it: L2_UPDATE_GOLDENS=1)" fail-test end
+    recorded-path file_read if "no recorded profile (record it: L2_UPDATE_GOLDENS=1)" fail-test end
     "\n" split
     let rows in
         rows 0 strlist_get split_ws
@@ -611,7 +611,7 @@ word profile-write
             "profile/l2prof.out" scratch-path 2dup __mut_profile_n! __mut_profile!
             let sb p pn in
                 p pn path_dir mkdir_p ignore
-                p pn sb strbuf_str file_write 0 assert>
+                p pn sb strbuf_str file_write 0 assert=
             end
         end
     end
@@ -635,8 +635,8 @@ word ir-build
             s sn path_stem PROFILED streq if "--profile-layout" cmd_arg "--profile-use" cmd_arg __mut_profile @ __mut_profile_n @ cmd_arg end
             run
             code 0 != if "" "" "build failed:\n" out+err str_cat 0 ret end
-            dir dirn "/" str_cat s sn path_stem str_cat ".asm" str_cat file_read not if 2drop "" end
-            dir dirn "/exe" str_cat file_read not if 2drop "" end
+            dir dirn "/" str_cat s sn path_stem str_cat ".asm" str_cat file_read if 2drop "" end
+            dir dirn "/exe" str_cat file_read if 2drop "" end
             let e en in
                 k 0 >= and-if e en __mut_base_exe @ k strlist_get streq end en 0 > and if
                     e en __mut_base_out @ k strlist_get 1 ret
@@ -688,7 +688,7 @@ test-each "every SSA pass is covered and keeps the programs' output" ( 0 ) ( 1 )
                                     ok not if
                                         bad_ p pn " off: " str_cat s sn path_stem str_cat ": " str_cat o on 300 min str_cat strlist_push bad_!
                                     else
-                                        o on s sn ".expected" with-ext file_read not if 2drop "" end streq not if
+                                        o on s sn ".expected" with-ext file_read if 2drop "" end streq not if
                                             bad_ p pn " off: " str_cat s sn path_stem str_cat " does not print what it expects" str_cat strlist_push bad_!
                                         end
                                         a an __mut_base_asm @ k strlist_get streq not or

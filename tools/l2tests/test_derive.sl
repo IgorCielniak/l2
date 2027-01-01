@@ -227,7 +227,7 @@ end
 test "the model tells what made them"
     "mo" "struct P field x i32 end derive show\nword main 0 end\n" "--check --emit-model m.json" compile-src
     code 0 assert=
-    "m.json" scratch-path file_read 1 assert= let a n in
+    "m.json" scratch-path file_read 0 assert= let a n in
         a n "\"name\":\"P.show\",\"out\":1" contains? 1 assert=
         a n "\"array?\":0" contains? 1 assert=
     end

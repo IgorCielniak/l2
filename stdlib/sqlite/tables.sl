@@ -26,7 +26,7 @@
 #   "site.db" sq_create let db:Sqlite in
 #       db tables_ready                         # makes what the file does not have yet
 #       arena-scope
-#           db me repos-of foreach r:Repo in r.name@ puts end
+#           db me repos-of foreach let r:Repo in r.name@ puts end end
 #       end
 #   end
 #

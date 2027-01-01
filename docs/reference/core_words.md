@@ -21,7 +21,7 @@ These are the words of `stdlib/core/core.sl`, `core/mem.sl` and `core/io.sl`, wh
 |---|---|
 | `dup` | `[* \| a] -> [*, a \| a]` |
 | `drop` | `[* \| any] -> [*]` |
-| `ignore` | `[* \| any] -> [*]`: `drop`, for a must-use result dropped on purpose |
+| `ignore` | `[* \| any] -> [*]`: `drop`, for an error (or another must-use result) dropped on purpose: one cell, the values under it stay |
 | `swap` | `[*, a \| b] -> [*, b \| a]` |
 | `over` | `[*, a \| b] -> [*, a, b \| a]` |
 | `rot` | `[*, a, b \| c] -> [*, b, c \| a]` |
@@ -103,8 +103,8 @@ caught outside a generator puts back the ones of the `try`.
 | `memeq` | `[*, a:ptr, b:ptr \| len:int] -> [* \| bool]` |
 | `memset` | `[*, addr:ptr, len:int \| byte:int] -> [*]`: the low byte of `byte`, nothing for a `len` of 0 or less; unlike C's, it returns nothing (also `memset_bytes`) |
 | `memzero` | `[*, addr:ptr \| len:int] -> [*]` |
-| `mmap` | `[*, addr:ptr, len:int, prot:int, flags:int, fd:any \| offset:int] -> [* \| result:any]` |
-| `munmap` | `[*, addr:ptr \| len:int] -> [* \| result:int]` |
+| `mmap` | `[*, addr:ptr, len:int, prot:int, flags:int, fd:any \| offset:int] -> [* \| addr:ptr\|Err]`: the system call, `checked` takes the error apart |
+| `munmap` | `[*, addr:ptr \| len:int] -> [* \| err:Err]` |
 
 A length of 0 or less copies or sets nothing, and `memcmp` and `memeq` take two
 regions of that length as equal. `uint>buf [*, buf:ptr, n:int, base:int | width:int] -> [* | end:ptr]`
@@ -114,8 +114,7 @@ and `hex_char` and `hex_digit_value` convert one digit. `u8@` and `u8!` were cal
 endian: `u16@ i16@ u32@ i32@ i8@` load and zero- or sign-extend, `u16! u32!`
 store the low bytes, `f32@` and `f32!` load and store a 32-bit float (a double
 on the stack), and `sext8 sext16 sext32 zext32` extend a value already on
-the stack. `mmap` and `munmap` give a negative errno on
-failure.
+the stack.
 
 ## System and control
 
@@ -160,11 +159,11 @@ hi
 | `cr` | `[*] -> [*]`: a newline |
 | `ewrite_buf`, `eputs`, `ecr` | the same on stderr |
 | `die` | `[*, addr:ptr \| len:int] -> [*]`: `error: ` and the message on stderr, exit status 1 (fmt.sl's `dief` formats the message as `printf` does) |
-| `read` | `[*, fd:Fd, buf:ptr \| len:int] -> [* \| n:int]`: bytes read (0 at the end), or a negative errno |
-| `input` | `[*, buf:ptr \| len:int] -> [* \| n:int]`: `read` from stdin |
-| `open_pipe` | `[*] -> [*, read_fd:Fd \| write_fd:Fd]`: a new pipe, both ends closed on exec; the negative errno twice on failure |
-| `close` | `[* \| fd:Fd] -> [* \| res:int]`: 0, or a negative errno |
-| `seek` | `[*, fd:Fd, offset:int \| whence:int] -> [* \| pos:int]`: `SEEK_SET`, `SEEK_CUR` or `SEEK_END`; the new offset, or a negative errno |
+| `read` | `[*, fd:Fd, buf:ptr \| len:int] -> [*, n:int \| err:Err]`: how many bytes one system call read, 0 at the end |
+| `input` | `[*, buf:ptr \| len:int] -> [*, n:int \| err:Err]`: `read` from stdin |
+| `open_pipe` | `[*] -> [*, read_fd:Fd, write_fd:Fd \| err:Err]`: a new pipe, both ends closed on exec |
+| `close` | `[* \| fd:Fd] -> [* \| err:Err]` |
+| `seek` | `[*, fd:Fd, offset:int \| whence:int] -> [*, pos:int \| err:Err]`: `SEEK_SET`, `SEEK_CUR` or `SEEK_END`; the new offset |
 | `space`, `spaces` | `[*] -> [*]`, `[* \| n:int] -> [*]`: one space, n spaces |
 | `putiln`, `putuln` | `[* \| n:int] -> [*]`: `puti cr`, `putu cr` |
 | `put_cells` | `[*, addr:ptr \| n:int] -> [*]`: n cells in decimal, spaces between, then a newline (`arr_put` for a list) |
@@ -173,8 +172,9 @@ hi
 | `arg_commented?` | `[*, addr:ptr \| len:int] -> [* \| bool]`: the argument is commented out: a `/` after its dashes (`-/...`, `--/...`) |
 | `arg_comments_out?` | `[*, addr:ptr, len:int, opt:ptr \| optn:int] -> [* \| bool]`: the argument is the option opt commented out with no `=value` in it (`--/jobs` of `--jobs`, `-/j` of `-j`), so its value is dropped too |
 | `getenv` | `[*, name_addr:ptr \| name_len:int] -> [*, addr:ptr, len:int \| found:bool]`: an environment variable (`env_lookup` for another environment) |
-| `read_all`, `write_all` | `[*, fd:Fd, buf:ptr \| len:int] -> [* \| n:int]`: read or write until all `len` bytes are done (or the input ends) |
-| `getc` | `[*] -> [* \| char:int]`: a byte from stdin, -1 at the end, -errno on an error (a read interrupted by a signal is retried) |
+| `read_all` | `[*, fd:Fd, buf:ptr \| len:int] -> [*, n:int \| err:Err]`: reads until `len` bytes are there or the input ends; how many, also when there is an error |
+| `write_all` | `[*, fd:Fd, buf:ptr \| len:int] -> [* \| err:Err]`: writes until all `len` bytes are out |
+| `getc` | `[*] -> [*, char:int \| err:Err]`: a byte from stdin, -1 at the end (a read interrupted by a signal is retried) |
 | `geti` | `[*] -> [* \| n:int]`: a decimal integer read from stdin: spaces and tabs before it skipped, an optional `-`, the digits up to the end of the line or input (other characters skipped) |
 | `uint>str` | `[* \| n:int] -> [*, addr:ptr \| len:int]`: the digits, valid until the next `puti`, `putu` or `uint>str` |
 

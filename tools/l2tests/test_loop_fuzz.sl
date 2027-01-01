@@ -251,7 +251,7 @@ test-each "loops over arrays do what they do at -O0" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4
                     "-O3" at-level
                     out want streq not if
                         "seed " seed int>str str_cat " differs at -O3: " str_cat
-                        want out first-other str_cat "\n" str_cat "p.sl" scratch-path file_read drop str_cat fail-test
+                        want out first-other str_cat "\n" str_cat "p.sl" scratch-path file_read ignore str_cat fail-test
                     end
                 end
                 seed SHARDS + seed!

@@ -3,7 +3,7 @@ import gen.sl
 import debug.sl
 
 # Generators (stdlib/gen.sl): a word on stacks of its own that yields values
-# one at a time; gen_next, gen_pull, dup foreach and gen_each drive it.
+# one at a time; gen_next, gen_pull and foreach drive it.
 
 word count_to 1 swap for dup gen_yield 1 + end drop end
 
@@ -36,7 +36,7 @@ word main
     dup gen_done? puti cr
     gen_free
     &squares gen_new dup foreach show end gen_free
-    &count_to 2 gen_new_arg q( show ) gen_each
+    &count_to 2 gen_new_arg dup foreach show end gen_free
     &fib gen_new dup foreach show end gen_free
     # freed before it finished
     &count_to 100 gen_new_arg dup gen_next drop show gen_free

@@ -57,7 +57,7 @@ private
         end
     end
 
-    [*, path:str | err:int] -> [*]
+    [*, path:str | err:Err] -> [*]
     word say-failed
         let path:str err in
             "[error] failed to remove " ewrite_buf path ewrite_buf ": " ewrite_buf err strerror eputs
@@ -74,20 +74,20 @@ word clean_temp
         dir exists? not if
             "[info] " write_buf dir write_buf " does not exist: nothing to remove\n" write_buf 0 ret
         end
-        dir listdir let dl in
-            dl 0 < if dir dl say-failed 1 ret end
+        dir listdir let dl err in
+            err if dir err say-failed 1 ret end
             # (looked at before any goes: STEM.o asks for STEM.asm)
             dl dl_len halloc 0 0 let own removed cache in
                 dl dl_len for i in own i + dir stem dl i dl_name written? u8! end
                 dl dl_len for i in
                     own i + u8@ if
                         dir dl i dl_name path_join let p pn in
-                            0 let res in
+                            0 as Err let res in
                                 # (a directory only when it is the build cache)
                                 p pn is_symlink? not and-if p pn is_dir? end if
                                     dl i dl_name ".l2cache" streq if p pn rm_tree res! 1 cache! end
                                 else p pn unlink res! 1 removed+! end
-                                res 0 < if p pn res say-failed p pn str_free own hfree dl dl_free 1 ret end
+                                res if p pn res say-failed p pn str_free own hfree dl dl_free 1 ret end
                             end
                             p pn str_free
                         end

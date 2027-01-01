@@ -2,100 +2,64 @@
 
 import linux.sl
 
-# The read system call: bytes read (0 at the end of the input), or a negative errno.
-[*, fd:Fd, buf:ptr | len:int] -> [* | bytes_read:int|Errno]
-word read
-    syscall.read
-end
-must-use
+# Reads up to len bytes into buf (one read system call): how many, 0 at the end of the input.
+[*, fd:Fd, buf:ptr | len:int] -> [*, n:int | err:Err]
+word read syscall.read checked end
 
 # A new pipe: bytes written to write_fd are read from read_fd.  Both ends
-# are closed on exec.  On failure both are the negative errno.
-[*] -> [*, read_fd:Fd | write_fd:Fd]
+# are closed on exec.
+[*] -> [*, read_fd:Fd, write_fd:Fd | err:Err]
 word open_pipe
     0 let fds in
-        &fds 524288 syscall.pipe2
-        dup 0 < if dup ret end
-        drop &fds u32@ as Fd &fds 4 + u32@ as Fd
+        &fds O_CLOEXEC syscall.pipe2 as Err ?ret
+        &fds u32@ as Fd &fds 4 + u32@ as Fd 0
     end
 end
-must-use
 
-# Reads up to len bytes of standard input into buf: bytes read, or a negative errno.
-[*, buf:ptr | len:int] -> [* | bytes_read:int|Errno]
+# Reads up to len bytes of standard input into buf: how many, 0 at its end.
+[*, buf:ptr | len:int] -> [*, n:int | err:Err]
 word input
-    let buf len in
-        FD_STDIN buf len read
-    end
-end
-must-use
-
-# One step of read_all / write_all: the new (total, go) pair for a
-# syscall result n.  EINTR retries; 0 or an error ends the loop, and an
-# error is kept only when nothing was transferred.
-[*, total:int | n:int] -> [*, total:int | go:bool]
-word io-transfer-step
-    let total n in
-        n 0 > if
-            total n + 1
-        else
-            n -4 == if
-                total 1
-            else
-                n 0 < total 0 == and if n else total end 0
-            end
-        end
-    end
+    FD_STDIN -rot read
 end
 
-# Reads until len bytes arrived or the input ended (one read() can return
-# less, e.g. from a pipe or terminal).
-[*, fd:Fd, buf:ptr | len:int] -> [* | bytes_read:int|Errno]
+# Reads until len bytes arrived or the input ended (one read() can return less, e.g. from a
+# pipe or terminal): how many, also when there is an error.
+[*, fd:Fd, buf:ptr | len:int] -> [*, n:int | err:Err]
 word read_all
-    let fd buf len in
-        0 1
-        while do
-            let total in
-                total len >= if
-                    total 0
-                else
-                    total fd buf total + len total - syscall.read io-transfer-step
-                end
-            end
+    0 let fd buf len got in
+        while got len < do
+            fd buf got + len got - syscall.read
+            dup -4 == if drop continue end
+            dup 0 <= if got swap as Err ret end
+            got+!
         end
+        got 0
     end
 end
-must-use
 
-# Writes all len bytes, retrying partial writes.
-[*, fd:Fd, buf:ptr | len:int] -> [* | bytes_written:int|Errno]
+# Writes all len bytes, as many writes as it takes.
+[*, fd:Fd, buf:ptr | len:int] -> [* | err:Err]
 word write_all
-    let fd buf len in
-        0 1
-        while do
-            let total in
-                total len >= if
-                    total 0
-                else
-                    total fd buf total + len total - syscall.write io-transfer-step
-                end
-            end
+    0 let fd buf len done in
+        while done len < do
+            fd buf done + len done - syscall.write
+            dup -4 == if drop continue end
+            dup 0 < if as Err ret end
+            dup 0 == if drop -5 as Err ret end    # (EIO)
+            done+!
         end
+        0
     end
 end
-must-use
 
-# Closes the descriptor: 0, or a negative errno.
-[* | fd:Fd] -> [* | res:int]
-word close syscall.close end
-must-use
+# Closes the descriptor.
+[* | fd:Fd] -> [* | err:Err]
+word close syscall.close as Err end
 
 # Moves the descriptor's file offset (whence SEEK_SET, SEEK_CUR or
-# SEEK_END, from linux.sl): the new offset from the start, or a negative
-# errno.
-[*, fd:Fd, offset:int | whence:int] -> [* | pos:int]
-word seek syscall.lseek end
-must-use
+# SEEK_END, from linux.sl): the new offset from the start.
+[*, fd:Fd, offset:int | whence:int] -> [*, pos:int | err:Err]
+word seek syscall.lseek checked end
 
 # The one-byte buffer getc reads into (a cell of the thread's block).
 [*] -> [* | addr:ptr:rax]
@@ -109,38 +73,34 @@ must-use
 }
 ;
 
-# The next byte of standard input; -1 at the end of the input, and -errno (below -1) on an
-# error (a read interrupted by a signal is tried again).
-[*] -> [* | char:int|Errno]
+# The next byte of standard input, -1 at its end.
+[*] -> [*, char:int | err:Err]
 word getc
-    while
-        getc_buffer 1 input
-        dup -4 ==
-    do drop end
-    dup 1 == if
-        drop getc_buffer u8@
-    elif dup 0 == if
-        drop -1
-    end
+    begin
+        FD_STDIN getc_buffer 1 syscall.read
+        dup -4 == if drop continue end
+        dup 0 < if -1 swap as Err ret end
+        if getc_buffer u8@ else -1 end
+        0 ret
+    again
 end
-must-use
 
 # Reads a decimal integer from standard input: spaces and tabs first are
 # skipped, then an optional -, then the digits up to the end of the line or
 # input (other characters are skipped).
 [*] -> [* | integer:int]
 word geti
-    getc
-    while dup 32 == over 9 == or do drop getc end
+    getc ignore
+    while dup 32 == over 9 == or do drop getc ignore end
     1 swap
-    dup 45 == if drop drop -1 getc end
+    dup 45 == if drop drop -1 getc ignore end
     0 swap
     while dup 0 >= do
         dup 10 == if
             drop -1
         else
             dup 48 >= over 57 <= and if 48 - swap 10 * + else drop end
-            getc
+            getc ignore
         end
     end
     drop *

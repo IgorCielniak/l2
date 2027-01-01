@@ -16,8 +16,8 @@ import ../../../stdlib/tui/vt.sl
 [*, path:ptr, path_len:int, want:ptr | want_len:int] -> [*]
 word file-is
   let path:str want:str in
-    path file_read if let text:str in text want assert-str= text str_free end
-    else 2drop "no file" fail-test end
+    path file_read if 2drop "no file" fail-test ret end
+    let text:str in text want assert-str= text str_free end
   end
 end
 
@@ -41,7 +41,7 @@ suite "keys"
 
 # Each test gets the App of a file of its own, with two items.
 before-each
-  "/tmp/todo-" temp_file close ignore let path:str in
+  "/tmp/todo-" temp_file 0 assert= close ignore let path:str in
     path "[ ] milk\n[x] bread\n" file_write ignore
     path App.new
   end
@@ -150,10 +150,10 @@ end
 test "in a terminal"
   "TODO" getenv not if 2drop "TODO does not name the program" skip-test ret end
   let program:str in
-    "/tmp/todo-" temp_file close ignore let path:str in
+    "/tmp/todo-" temp_file 0 assert= close ignore let path:str in
       program cmd_new path cmd_arg let cmd in
         8 50 vt_new let vt in
-          cmd 8 50 pty_spawn let pid master:Fd in
+          cmd 8 50 pty_spawn 0 assert= let pid master:Fd in
             vt master "Nothing to do." wait-for assert-true
             master "aread a book\r" write_all ignore
             vt master "0 of 1 done" wait-for assert-true

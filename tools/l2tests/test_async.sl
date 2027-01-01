@@ -127,7 +127,7 @@ word echo-conn
     16 alloc let fd:Fd buf in
         defer buf 16 free fd close ignore ended 1 +! end
         started 1 +!
-        while fd buf 16 async_read dup 0 > do fd buf rot async_write_all 0 assert> end drop
+        while fd buf 16 async_read ignore dup 0 > do fd buf rot async_write_all 0 assert= end drop
     end
 end
 
@@ -136,7 +136,7 @@ word echo-server
     let fd:Fd in
         defer fd close ignore end
         task-group
-            begin fd async_accept let c:Fd in q( c | c as Fd echo-conn ) task_start end again
+            begin fd async_accept 0 assert= let c:Fd in q( c | c as Fd echo-conn ) task_start end again
         end
     end
 end
@@ -148,8 +148,8 @@ word echo-client
     100 alloc let l:Fd buf in
         l mem_connect let fd:Fd in
             defer buf 100 free fd close ignore end
-            fd HELLO async_write_all 37 assert=
-            0 while dup 37 < do fd over buf + 100 3 pick - async_read dup 0 assert> + end drop
+            fd HELLO async_write_all 0 assert=
+            0 while dup 37 < do fd over buf + 100 3 pick - async_read 0 assert= dup 0 assert> + end drop
             buf 37 HELLO assert-str=
         end
     end
@@ -187,7 +187,7 @@ word http-serve
             req http_path "/hello" streq not if bad 1 +! ret end
             req http_query "a=1" assert-str=
             req "X-Long" http_header 1 assert= nip 300 assert=
-            fd "200 OK" "text/plain" page @ 1000000 1 http_respond_async 0 assert>
+            fd "200 OK" "text/plain" page @ 1000000 1 http_respond_async 0 assert=
             answered 1 +!
         end
     end
@@ -209,12 +209,12 @@ word client-ok
             sb "GET /hello?a=1 HTTP/1.1\r\nHost: x\r\nX-Long: " strbuf_append
             300 for 'x' strbuf_append_char end
             "\r\n\r\n" strbuf_append drop
-            fd sb strbuf_str async_write_all sb strbuf_len assert=
+            fd sb strbuf_str async_write_all 0 assert=
             sb strbuf_free
         end
         65536 alloc let buf in
             defer buf 65536 free end
-            while fd buf 65536 async_read dup 0 > do n+! end 0 assert=
+            while fd buf 65536 async_read 0 assert= dup 0 > do n+! end drop
             n 1000000 assert>
         end
     end
@@ -273,7 +273,7 @@ word http-keep
             defer req http_request_free fd close ignore end
             req fd http_read_async
             while do
-                fd "200 OK" "text/plain" req http_path 1 http_respond_async 0 <= if break end
+                fd "200 OK" "text/plain" req http_path 1 http_respond_async if break end
                 started 1 +!
                 # (what comes behind a body is known once the body is read)
                 req fd 100 http_read_body_async let body:str ok in
@@ -291,7 +291,7 @@ end
 word http-until
     let fd:Fd buf text len in
         0 while dup buf swap text len contains? not do
-            fd over buf + 4096 3 pick - async_read dup 0 assert> +
+            fd over buf + 4096 3 pick - async_read 0 assert= dup 0 assert> +
         end drop
     end
 end
@@ -328,7 +328,7 @@ test-async "HTTP requests sent before the first is answered"
                 # (where the next one starts is not known: the end)
                 b "POST /fifth HTTP/1.1\r\nContent-Length: x\r\n\r\n" async_write_all ignore
                 b buf "/fifth" http-until
-                0 while b buf 4096 async_read dup 0 > do + end drop 0 assert=
+                0 while b buf 4096 async_read 0 assert= dup 0 > do + end drop 0 assert=
             end
         end
         started @ 5 assert=
@@ -342,12 +342,12 @@ global the-loop
 
 test-async "a loop's timers"
     0 started! 0 ended!
-    monotonic_ns ev_new let t0 loop in
-        loop 10 10 q( t0 | drop started 1 +! t0 elapsed_ms started @ 10 * assert= ) ev_timer let w in
-            loop 35 0 q( t0 | drop t0 elapsed_ms 35 assert= ended 1 +! ) ev_timer drop
-            loop 36 0 q( w | drop w ev_cancel ) ev_timer drop
+    monotonic_ns ev_new 0 assert= let t0 loop in
+        loop 10 10 q( t0 | drop started 1 +! t0 elapsed_ms started @ 10 * assert= ) ev_timer 0 assert= let w in
+            loop 35 0 q( t0 | drop t0 elapsed_ms 35 assert= ended 1 +! ) ev_timer 0 assert= drop
+            loop 36 0 q( w | drop w ev_cancel ) ev_timer 0 assert= drop
         end
-        loop 1000 0 q( t0 | drop t0 elapsed_ms 1000 assert= ended 1 +! ) ev_timer drop
+        loop 1000 0 q( t0 | drop t0 elapsed_ms 1000 assert= ended 1 +! ) ev_timer 0 assert= drop
         loop ev_run
         started @ 3 assert= ended @ 2 assert=
         loop ev_free
@@ -356,9 +356,9 @@ end
 
 test-async "a timer that throws has ended"
     0 started!
-    ev_new let loop in
-        loop 5 0 q( drop 7 throw ) ev_timer drop
-        loop 9 0 q( drop started 1 +! ) ev_timer drop
+    ev_new 0 assert= let loop in
+        loop 5 0 q( drop 7 throw ) ev_timer 0 assert= drop
+        loop 9 0 q( drop started 1 +! ) ev_timer 0 assert= drop
         try loop ev_run 1 0 assert= catch 7 assert= end
         loop ev_run
         started @ 1 assert=
@@ -376,16 +376,16 @@ word take
 end
 
 [* | fd:Fd] -> [*]
-word give let fd:Fd in 5 for i in i async_sleep_ms fd "abc" async_write_all 3 assert= yield end end end
+word give let fd:Fd in 5 for i in i async_sleep_ms fd "abc" async_write_all 0 assert= yield end end end
 
 test-async "tasks write, a watcher reads"
     0 started! 0 ended!
-    ev_new mem_pair let loop a:Fd b:Fd in
-        loop 5 5 q( drop started 1 +! ) ev_timer
-        loop a EPOLLIN q( a | drop a as Fd take ) ev_on_fd
+    ev_new 0 assert= mem_pair let loop a:Fd b:Fd in
+        loop 5 5 q( drop started 1 +! ) ev_timer 0 assert=
+        loop a EPOLLIN q( a | drop a as Fd take ) ev_on_fd 0 assert=
         let ticks reads in
             loop 8 sched_new &give b sched_spawn_arg &give b sched_spawn_arg ev_sched_run sched_free
-            while ended @ 30 < do loop -1 ev_run_once drop end
+            while ended @ 30 < do loop -1 ev_run_once ignore drop end
             ticks ev_cancel reads ev_cancel
         end
         ended @ 30 assert=
@@ -396,15 +396,15 @@ test-async "tasks write, a watcher reads"
 end
 
 test "ev_events: what a watcher waits for, changed"
-    ev_new mem_pair let loop a:Fd b:Fd in
+    ev_new 0 assert= mem_pair let loop a:Fd b:Fd in
         0 started! 0 ended!
-        loop a EPOLLIN q( EPOLLOUT band if 1 started! else 1 ended! end ) ev_on_fd let w in
-            loop 0 ev_run_once 0 assert=
+        loop a EPOLLIN q( EPOLLOUT band if 1 started! else 1 ended! end ) ev_on_fd 0 assert= let w in
+            loop 0 ev_run_once 0 assert= 0 assert=
             w EPOLLIN EPOLLOUT bor ev_events
-            loop 0 ev_run_once drop started @ 1 assert= ended @ 0 assert=
+            loop 0 ev_run_once ignore drop started @ 1 assert= ended @ 0 assert=
             0 started! w EPOLLIN ev_events
-            b "x" write_all 1 assert=
-            loop 0 ev_run_once drop started @ 0 assert= ended @ 1 assert=
+            b "x" write_all 0 assert=
+            loop 0 ev_run_once ignore drop started @ 0 assert= ended @ 1 assert=
             w ev_cancel
         end
         loop ev_free a close ignore b close ignore
@@ -437,13 +437,13 @@ end
 
 test-async "timers run once, or until cancelled"
     0 order!
-    monotonic_ns ev_new 0 let t0 loop ticks in
-        loop 2000 0 q( drop 2 in-order ) ev_timer drop
-        loop 1000 0 q( drop 1 in-order ) ev_timer drop
-        loop 3000 0 q( drop 3 in-order ) ev_timer drop
+    monotonic_ns ev_new 0 assert= 0 let t0 loop ticks in
+        loop 2000 0 q( drop 2 in-order ) ev_timer 0 assert= drop
+        loop 1000 0 q( drop 1 in-order ) ev_timer 0 assert= drop
+        loop 3000 0 q( drop 3 in-order ) ev_timer 0 assert= drop
         0 box_new let n in
-            loop 600 600 q( n | n dup box@ rot + box! ) ev_timer
-            let w in loop 4000 0 q( w | drop w ev_cancel 4 in-order ) ev_timer drop end
+            loop 600 600 q( n | n dup box@ rot + box! ) ev_timer 0 assert=
+            let w in loop 4000 0 q( w | drop w ev_cancel 4 in-order ) ev_timer 0 assert= drop end
             loop ev_run
             n box@ 6 assert=
             n box_free
@@ -465,7 +465,7 @@ word step-sleeper 40000 async_sleep_ms 5 in-order end
 [*] -> [*]
 word step-reader
     64 alloc let buf in
-        pipe-r @ as Fd buf 64 async_read buf swap "hi" assert-str=
+        pipe-r @ as Fd buf 64 async_read 0 assert= buf swap "hi" assert-str=
         buf 64 free
     end
     4 in-order
@@ -475,27 +475,27 @@ end
 [*] -> [*]
 word step-spawned
     2 in-order
-    the-loop @ 15000 0 q( drop 3 in-order pipe-w @ as Fd "hi" syscall.write drop ) ev_timer drop
+    the-loop @ 15000 0 q( drop 3 in-order pipe-w @ as Fd "hi" syscall.write drop ) ev_timer 0 assert= drop
 end
 
 [*] -> [*]
 word step-file
     # (a file never waits)
-    "/proc/self/stat" O_RDONLY 0 open_file let fd:Fd in
+    "/proc/self/stat" O_RDONLY 0 open_file 0 assert= let fd:Fd in
         fd await_readable
         fd close ignore
     end
     1 in-order
-    the-loop @ 5000 0 q( drop the-sched @ &step-spawned sched_spawn drop ) ev_timer drop
+    the-loop @ 5000 0 q( drop the-sched @ &step-spawned sched_spawn drop ) ev_timer 0 assert= drop
 end
 
 test-async "tasks, watchers and a pipe on one loop"
     0 order!
-    open_pipe pipe-w! pipe-r!
-    pipe-r @ as Fd set_nonblocking drop
-    monotonic_ns ev_new 8 sched_new 0 box_new let t0 loop sched ticks in
+    open_pipe 0 assert= pipe-w! pipe-r!
+    pipe-r @ as Fd set_nonblocking ignore
+    monotonic_ns ev_new 0 assert= 8 sched_new 0 box_new let t0 loop sched ticks in
         loop the-loop! sched the-sched!
-        loop 1000 1000 q( ticks | ticks dup box@ rot + box! ) ev_timer let w in
+        loop 1000 1000 q( ticks | ticks dup box@ rot + box! ) ev_timer 0 assert= let w in
             sched &step-reader sched_spawn &step-file sched_spawn
             loop swap ev_sched_run sched_free
             w ev_cancel
@@ -518,7 +518,7 @@ global to-cancel    # the group a timer of the loop will cancel (0: none)
 word fed-by-timer
     mem_pair let a:Fd b:Fd in
         defer a close ignore b close ignore end
-        the-loop @ rand 10 % 0 q( b | drop b as Fd "x" syscall.write drop ) ev_timer drop
+        the-loop @ rand 10 % 0 q( b | drop b as Fd "x" syscall.write drop ) ev_timer 0 assert= drop
         rand 2 % if a await_readable else rand 5 % async_sleep_ms end
         15 async_sleep_ms
     end
@@ -530,7 +530,7 @@ word cut-by-timer
     task_group_current let g in
         g to-cancel!
         defer to-cancel @ g == if 0 to-cancel! end end
-        the-loop @ rand 5 % 0 q( drop to-cancel @ dup if task_group_cancel else drop end ) ev_timer drop
+        the-loop @ rand 5 % 0 q( drop to-cancel @ dup if task_group_cancel else drop end ) ev_timer 0 assert= drop
         10 async_sleep_ms
     end
 end
@@ -563,7 +563,7 @@ word loop-top try task-group rand 10 % for q( 3 loop-busy ) task_start end end c
 @runs 60 test-async "groups on an event loop"
     halloc_count let blocks in
         0 started! 0 ended!
-        ev_new the-loop!
+        ev_new 0 assert= the-loop!
         3 for
             the-loop @ 4 sched_new &loop-top sched_spawn &loop-top sched_spawn &loop-top sched_spawn
             ev_sched_run sched_free
@@ -594,15 +594,15 @@ end
 end
 
 test-async "a quotation of a loop runs a round of it"
-    halloc_count ev_new let blocks loop in
+    halloc_count ev_new 0 assert= let blocks loop in
         0 order!
         # (both are due at once; the first waits for the others itself)
         loop 5 0 q( loop |
             drop 1 in-order
-            while order @ 100 < do loop -1 ev_run_once drop end
-            4 in-order ) ev_timer drop
-        loop 5 0 q( drop 2 in-order ) ev_timer drop
-        loop 7 0 q( loop | drop 3 in-order loop 0 ev_run_once 0 assert= ) ev_timer drop
+            while order @ 100 < do loop -1 ev_run_once ignore drop end
+            4 in-order ) ev_timer 0 assert= drop
+        loop 5 0 q( drop 2 in-order ) ev_timer 0 assert= drop
+        loop 7 0 q( loop | drop 3 in-order loop 0 ev_run_once 0 assert= 0 assert= ) ev_timer 0 assert= drop
         loop ev_run
         order @ 1234 == order @ 2134 == or 1 assert=
         loop ev_free

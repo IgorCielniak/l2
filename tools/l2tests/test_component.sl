@@ -265,10 +265,10 @@ global the_server_pid
 word begin-server
     http_server_new let key:str s:HttpServer in
         s "127.0.0.1" the_port @ &site http_listen_new let l:HttpListener in
-            l http_listener_open 0 >= assert-true
+            l http_listener_open 0 assert=
             l http_listener_port the_port!
         end
-        fork let pid in
+        fork 0 assert= let pid in
             pid 0 == if
                 1 SIGKILL 0 0 0 syscall.prctl drop
                 key live_key!

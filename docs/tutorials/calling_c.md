@@ -394,8 +394,9 @@ end
 No such file or directory
 ```
 
-Read it at once: the next call may change it. The system calls of L2 (`syscall.open`) do not
-use it. They return the negative number.
+Read it at once: the next call may change it. In C the number is above 0, and an `Err` of L2 is
+below it: `__errno_location i32@ neg as Err` makes one of it, which a word can leave for its caller
+([errors.md](errors.md)). `strerror` takes both. L2's own words and system calls do not use `errno`.
 
 ## A library
 

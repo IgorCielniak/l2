@@ -68,7 +68,7 @@ word load! as int g_load swap atomic_store g_load 1000000 futex_wake drop end
 word load-start
     0 g_load!
     16 da_new cpu_count LOAD_PER_CPU * for
-        &load-thread 0 thread_spawn dup 0 < if drop break end da_push
+        &load-thread 0 thread_spawn if drop break end da_push
     end g_loaders!
 end
 
@@ -138,7 +138,7 @@ end
 [*, program:str | test:str] -> [* | failed:bool]
 word stress
     let program:str test:str in
-        test 3 - ".expected" str_cat file_read let want:str wanted in
+        test 3 - ".expected" str_cat file_read 0 == let want:str wanted in
             0 0 0 60000 let bad first one_ns limit in
                 "" "" "" let why:str out:str err:str in
                     g_runs @ for run in

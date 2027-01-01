@@ -25,16 +25,16 @@ word replaces
 end
 
 word main
-    open_pipe
+    open_pipe ignore
     let r w in
-        ev_new
+        ev_new ignore
         let loop in
             4 sched_new &waits r sched_spawn_arg &replaces sched_spawn
             loop swap ev_sched_run sched_free
             "watchers" write_buf " " write_buf loop ev_count puti cr
             4 sched_new &waits r sched_spawn_arg
             let sched in
-                loop 30 0 q( drop 7 throw ) ev_timer ignore
+                loop 30 0 q( drop 7 throw ) ev_timer ignore drop
                 try loop sched ev_sched_run drop catch puti cr end
                 loop ev_free
                 0 _async_set_sched_ptr

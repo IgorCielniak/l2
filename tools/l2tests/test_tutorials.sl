@@ -39,7 +39,7 @@ import lang/short_circuit.sl
 # The text of docs/tutorials/NAME (the test fails when it cannot be read).
 [*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
 word doc
-    "docs/tutorials/" 2swap str_cat root-path file_read not if
+    "docs/tutorials/" 2swap str_cat root-path file_read if
         2drop "cannot read a tutorial" fail-test "" ret
     end
 end
@@ -235,7 +235,7 @@ word check-parts
                 text "# docs:skip-check (a part of " starts_with? not if continue end
                 text 10 str_cut drop
                 let first:str rest:str in
-                    first drop 29 + first.len 30 - root-path file_read not if first fail-test end
+                    first drop 29 + first.len 30 - root-path file_read if first fail-test end
                     rest rtrim assert-contains
                 end
             end
@@ -271,7 +271,7 @@ test-each "projects"
     let name:str in
         name verify-page
         "../projects/" name str_cat ".md" str_cat run-transcripts
-        "examples/" name str_cat ".sl" str_cat root-path file_read assert-true
+        "examples/" name str_cat ".sl" str_cat root-path file_read 0 assert=
         let example:str in example "docs/projects/" name str_cat ".md builds" str_cat assert-contains end
     end
 end

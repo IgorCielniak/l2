@@ -91,7 +91,7 @@ word twice 2 * end
 
 # twice run by a thread spawned at compile time.
 [*] -> [*]
-word THREAD &twice 21 thread_spawn thread_join literal end
+word THREAD &twice 21 thread_spawn ignore thread_join literal end
 immediate compile-only
 
 [*] -> [* | n:int]

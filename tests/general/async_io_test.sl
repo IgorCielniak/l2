@@ -7,6 +7,10 @@ import lang/gvars.sl
 # tasks run) and async_write_all (writes everything, waiting while the pipe
 # is full). The writer sends more than a pipe holds; the reader drains it.
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 global pipe_fds
 global received
 
@@ -20,7 +24,7 @@ word reader
     4096 alloc
     begin
         read_end await_readable
-        dup read_end swap 4096 async_read
+        dup read_end swap 4096 async_read either
         dup 0 <= if drop 4096 free ret end
         received+!
     again
@@ -30,7 +34,7 @@ word writer
     write_end await_writable
     TOTAL alloc
     dup TOTAL 120 memset_bytes
-    write_end over TOTAL async_write_all puti cr
+    write_end over TOTAL async_write_all as int puti cr
     TOTAL free
     write_end close ignore
 end
@@ -38,8 +42,8 @@ end
 word main
     16 alloc pipe_fds!
     pipe_fds @ syscall.pipe drop
-    read_end set_nonblocking drop
-    write_end set_nonblocking drop
+    read_end set_nonblocking ignore
+    write_end set_nonblocking ignore
     4 sched_new
     &reader sched_spawn
     &writer sched_spawn

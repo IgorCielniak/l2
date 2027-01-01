@@ -1,21 +1,64 @@
 # When things fail: errors
 
-Files are missing, numbers are not numbers, disks are full. This tutorial shows
-the two ways L2 programs deal with that: a negative number as a result, and an
-error that is thrown and caught. It builds `settings`, which reads files of
-`key = value` lines, follows their `include` lines, and says exactly where a bad
+Files are missing, numbers are not numbers, disks are full. This tutorial shows how L2
+programs deal with that: a word that can fail leaves an error on top of its results, and
+where the way out is long an error is thrown and caught. It builds `settings`, which reads
+files of `key = value` lines, follows their `include` lines, and says exactly where a bad
 line is.
 
 The whole program is
 [examples/tutorials/settings.sl](../../examples/tutorials/settings.sl). You should
 know `let`, `ret` and `defer` from [control_flow.md](control_flow.md).
 
-## A negative result
+## An error on top
 
-Most stdlib words that can fail return a number. When it is negative, it is minus
-an *errno*, the kernel's error number. `errno.sl` names them: `ENOENT` is 2, so a
-missing file gives -2. `errno_name` and `strerror` turn the number into text, with
-either sign:
+A word that can fail leaves one cell more than its results: the error, on top of them. It
+is 0 when all went well. The effect says so with `err:Err` at its end:
+
+```text
+open_file   [*, path:str, flags:int | mode:int] -> [*, fd:Fd | err:Err]
+file_read   [* | path:str] -> [*, text:str | err:Err]
+file_write  [*, path:str | text:str] -> [* | err:Err]
+```
+
+So name both and look at the error first. 0 is false, so `err if` is the part for a
+failure:
+
+```l2
+import stdlib.sl
+import fs.sl
+import errno.sl
+
+[* | path:str] -> [*]
+word show-size
+  let path:str in
+    path file_size let size err in
+      err if
+        path write_buf ": " write_buf err strerror puts
+      else
+        size 0 > if "it has something in it" else "it is empty" end puts
+      end
+    end
+  end
+end
+
+word main
+  "/etc/passwd" show-size
+  "/nowhere/x" show-size
+  0
+end
+```
+
+```output
+it has something in it
+/nowhere/x: No such file or directory
+```
+
+The values under an error mean nothing. Do not use them.
+
+Any other error than 0 is a negative number, for the system's errors minus an *errno*,
+the kernel's number for what went wrong. `errno.sl` names them: `ENOENT` is 2, so a missing
+file gives -2. `errno_name` and `strerror` make text of an error:
 
 ```l2
 import stdlib.sl
@@ -23,9 +66,8 @@ import fs.sl
 import errno.sl
 
 word main
-  "/nowhere/x" O_RDONLY 0 open_file
-  as int let err in         # not an Fd now: a number
-    err puti cr
+  "/nowhere/x" "hello" file_write let err in
+    err as int puti cr        # (an Err is a type of its own, puti takes an int)
     err ENOENT neg == puti cr
     err errno_name puts
     err strerror puts
@@ -41,47 +83,46 @@ ENOENT
 No such file or directory
 ```
 
-Words that return more than one cell have their own way to say it. `file_read` is
-`[*, path:ptr | path_len:int] -> [*, addr:ptr, len:int | ok:bool]`. When it fails, `ok` is 0 and `len` is the
-negative errno. The comment above a word says what it does on failure:
-`l2 docs file_read` prints it.
+`l2 docs file_read` prints a word's effect and its comment, which says what else there is to
+know when it fails.
 
 ### Try it: say what went wrong
 
 <!-- exercise: explain -->
 
-`explain` gets the result of a word such as `open_file`. It shall leave "ok" for a result
-that is not negative, and the text of the error for one that is. There is only the effect yet. Write
+`explain` gets the error a word such as `file_write` leaves. It shall leave "ok" when there
+is none, and the text of the error when there is one. There is only the effect yet. Write
 the whole word.
 
 ```l2 start
 import stdlib.sl
 import errno.sl
 
-[* | res:int] -> [* | s:str]
+[* | err:Err] -> [* | s:str]
 ```
 
 ```l2 tests
 import test.sl
 
-test "3 is ok"
-  3 explain "ok" assert-str=
-end
-
-test "0 is ok too"
+test "0 is no error"
   0 explain "ok" assert-str=
 end
 
 test "-2 is a missing file"
   -2 explain "No such file or directory" assert-str=
 end
+
+test "-13 is a file one may not open"
+  -13 explain "Permission denied" assert-str=
+end
 ```
 
 <details>
 <summary>Hints</summary>
 
-1. Failure is a number below 0. Test a copy of it, and make two branches.
-2. `strerror` takes the number and leaves the text. The other branch drops the number and
+1. An error is true and 0 is false, so `if` can ask. Test a copy of it, and make two
+   branches.
+2. `strerror` takes the error and leaves the text. The other branch drops the 0 and
    leaves "ok".
 
 </details>
@@ -93,24 +134,24 @@ end
 import stdlib.sl
 import errno.sl
 
-[* | res:int] -> [* | s:str]
+[* | err:Err] -> [* | s:str]
 word explain
-  dup 0 < if strerror
+  dup if strerror
   else drop "ok"
   end
 end
 ```
 
-Worth keeping: A negative result is an errno, and `strerror` has its text.
+Worth keeping: 0 is no error, `if` after one is the part for a failure, and `strerror` has
+its text.
 
 </details>
 
-## Results you must not forget
+## Errors you must not forget
 
-It is easy to write to a file and never look at the result. The stdlib marks its
-file, network and process words `must-use`. The compiler warns where such a result is
-dropped right after the call (`-W no-must-use` turns that off). With `--check` it is
-an error:
+It is easy to write to a file and never look whether it worked. The compiler warns where an
+error is dropped right after the call (`-W no-must-use` turns that off). With `--check` it
+is an error:
 
 <!-- file: save.sl -->
 
@@ -139,16 +180,35 @@ error[warning-must-use]: the result of 'file_write' is dropped: handle it, or dr
 1 error(s) emitted
 ```
 
-When you do not care, say so with `ignore`. It is `drop` that means it.
+When you do not care, say so with `ignore`. It is `drop` that means it. It takes the error
+and leaves the values under it. After a failure these are 0, so a text is empty:
 
-Your own words can have this too. Say in the effect that the result may be an error, with
-`|Errno` after its type: `[* | path:str] -> [* | fd:Fd|Errno]`. A `drop` right after such a word is told
-in the same way. (`word save ... end must-use` does it for a result that is no error number.)
+```l2
+import stdlib.sl
+import fs.sl
+
+word main
+  "/nowhere/notes" file_read ignore let text:str in
+    text.len puti " bytes of notes" puts
+  end
+  0
+end
+```
+
+```output
+0 bytes of notes
+```
+
+Your own words have all of this too: it is enough that their effect ends with `err:Err`.
+
+The compiler does not see an error that you gave a name and never looked at. So write the
+`err if`, the `?ret` or the `ignore` at once, before the code for the good case.
 
 ## A result that may be missing
 
-A search that finds nothing has no error to tell. It leaves 0, and its effect says so with `|0`.
-The compiler then shows you where a program goes on as if there were always something:
+A search that finds nothing has no error to tell. It leaves 0 in the place of an address, and
+its effect says so with `|0`. The compiler then shows you where a program goes on as if there
+were always something:
 
 <!-- file: value.sl -->
 
@@ -218,14 +278,16 @@ r
 no value
 ```
 
-It looks at `|Errno` in the same way: a descriptor that was never tested is told where it is
-used. `-W no-maybe` turns this off.
+`-W no-maybe` turns this off. Where 0 may be a right answer, a flag on top says whether
+there is one: `"12" parse_int` leaves `12 1`, `"twelve" parse_int` leaves `0 0`. A flag is
+true when there is something, an error is true when something went wrong. The effect says
+which it is: `found:bool` or `err:Err`.
 
-## Passing a failure on: `?ret`
+## Handing an error on: `?ret`
 
-A word that calls three words that can fail has three checks to make. `?ret` is that
-check. When the value on top is negative, the word returns it at once. When it is
-not, the word goes on with it:
+A word that calls three words that can fail has three errors to look at. Most often it can
+do nothing about them but tell its caller. `?ret` does that. It takes the error off the
+stack. When it is 0, the word goes on. When it is not, the word ends there with this error:
 
 ```l2
 import stdlib.sl
@@ -233,19 +295,20 @@ import fs.sl
 import errno.sl
 
 # Writes the text to two files.
-[* | text:str] -> [* | res:int|Errno]
+[* | text:str] -> [* | err:Err]
 word save-twice
   let text:str in
-    "/tmp/l2-errors-1" text file_write ?ret drop
-    "/nowhere/copy" text file_write ?ret drop
+    "/tmp/l2-errors-1" text file_write ?ret
+    "/nowhere/copy" text file_write ?ret
     "saved both" puts
   end
   0
 end
 
 word main
-  "hello" save-twice
-  dup 0 < if "not saved: " write_buf strerror puts else drop end
+  "hello" save-twice let err in
+    err if "not saved: " write_buf err strerror puts end
+  end
   "/tmp/l2-errors-1" unlink ignore
   0
 end
@@ -255,27 +318,74 @@ end
 not saved: No such file or directory
 ```
 
-This is the usual style for small words: return the number, and let the caller
+The word itself can fail now, so its effect ends with `err:Err`. Its last line is the 0 that
+says that all went well. This is the usual style: leave the error, and let the caller
 decide. The defers of the word run at a `?ret` as at any other way out.
 
-### Try it: pass it on
+`main` leaves an exit status and no error, so `?ret` is refused there. Look at the error, or
+use `?fail`, which comes [further down](#throwing).
+
+### Making an error: `fail-ret`
+
+When the word itself finds the mistake, it has no error yet. `ENOENT fail-ret` ends the
+word with the error -ENOENT. The name's number is positive, and `fail-ret` makes it negative:
+
+```l2
+import stdlib.sl
+import str.sl
+import errno.sl
+
+# The port number in the text.
+[* | text:str] -> [*, port:int | err:Err]
+word port
+  parse_int not if EINVAL fail-ret end
+  dup 1 < over 65535 > or if ERANGE fail-ret end
+  0
+end
+
+[* | text:str] -> [*]
+word show-port
+  let text:str in
+    text port let n err in
+      err if text write_buf ": " write_buf err strerror puts ret end
+      "port " write_buf n puti cr
+    end
+  end
+end
+
+word main
+  "8080" show-port
+  "http" show-port
+  "99999" show-port
+  0
+end
+```
+
+```output
+port 8080
+http: Invalid argument
+99999: Numerical result out of range
+```
+
+`?ret` and `fail-ret` tidy up the stack: what the word had on it is gone, and the caller
+finds a 0 for each other result and the error on top. So you can leave from anywhere.
+
+### Try it: hand it on
 
 <!-- exercise: after -->
 
-`number` leaves the number in a text, or `EINVAL neg` when there is none. `after` shall
-leave the number that comes after it. When the text is no number, it shall leave the
-negative result as it is, and not add to it.
+`number` leaves the number in a text and an error. `after` shall leave the number that comes
+after it. When the text is no number, it shall fail with the same error.
 
 ```l2 start
 import stdlib.sl
 import str.sl
 import errno.sl
 
-# The number (not below 0), or a negative errno.
-[* | s:str] -> [* | n:int]
-word number parse_int not if drop EINVAL neg end end
+[* | s:str] -> [*, n:int | err:Err]
+word number parse_int not if EINVAL fail-ret end 0 end
 
-[* | s:str] -> [* | n:int]
+[* | s:str] -> [*, n:int | err:Err]
 word after
   # your code goes here
 end
@@ -285,21 +395,21 @@ end
 import test.sl
 
 test "after 41 comes 42"
-  "41" after 42 assert=
+  "41" after 0 assert= 42 assert=
 end
 
-test "no number: the error is passed on"
-  "forty" after EINVAL neg assert=
+test "no number: the error is handed on"
+  "forty" after EINVAL neg assert= drop
 end
 ```
 
 <details>
 <summary>Hints</summary>
 
-1. A call that can fail needs a check right after it, before its result is used. There is
-   one word for it.
-2. `?ret` leaves the word when the number on top is negative. Else it does nothing, and the
-   `1 +` is next.
+1. The error is on top of the number, and has to be looked at before the number is used.
+   There is one word for it.
+2. After `number ?ret` the number is on top, and the `1 +` is next. At its end the word
+   says that all went well.
 
 </details>
 
@@ -311,18 +421,19 @@ import stdlib.sl
 import str.sl
 import errno.sl
 
-# The number (not below 0), or a negative errno.
-[* | s:str] -> [* | n:int]
-word number parse_int not if drop EINVAL neg end end
+[* | s:str] -> [*, n:int | err:Err]
+word number parse_int not if EINVAL fail-ret end 0 end
 
-[* | s:str] -> [* | n:int]
+[* | s:str] -> [*, n:int | err:Err]
 word after
   number ?ret
   1 +
+  0
 end
 ```
 
-Worth keeping: `?ret` leaves the word with a negative result, and goes on with any other.
+Worth keeping: `?ret` right after the call hands an error on, and a 0 at the end of the word
+says that there was none.
 
 </details>
 
@@ -330,9 +441,10 @@ Worth keeping: `?ret` leaves the word with a negative result, and goes on with a
 
 `settings` is several words deep when it finds a bad line: `main` calls `load`, which
 calls `load-line`, which calls `load` again for an `include`. None of them can do
-anything about the error except pass it on. For this there are exceptions, in
-`except.sl`. `throw` (`[* | err:any] -> [*]`) leaves all the words up to the innermost
-`try`. Its `catch` part runs with the error on the stack:
+anything about the error except hand it on, and nearly every line of them can fail. For
+this there are exceptions, in `except.sl`. `throw` (`[* | err:any] -> [*]`) leaves all the
+words up to the innermost `try`. Its `catch` part runs with the error on the stack. Here
+is `port` once more, with an error that is thrown:
 
 ```l2
 import stdlib.sl
@@ -382,7 +494,7 @@ error record with a code and a message:
 | `throw` | `[* \| err:any] -> [*]`: throw a number or a record |
 | `throw_msg` | `[*, addr:ptr \| len:int] -> [*]`: throw a new record with this message and the code 1 |
 | `err_new` | `[*, code:int, addr:ptr \| len:int] -> [* \| err:ptr]`: a record, not thrown yet |
-| `err_code`, `err_msg` | read either kind; the message of a number is its `strerror` |
+| `err_code`, `err_msg` | read either kind; the message of a number is what `strerror` says of it |
 | `err_free` | `[* \| err:ptr] -> [*]`: frees a record, does nothing for a number |
 | `rethrow` | `[* \| err:any] -> [*]`: throw it again, to the `try` around this one |
 
@@ -391,8 +503,10 @@ When an error is thrown, the stacks go back to where they were at the `try`. So 
 top. The part after `try` and the part after `catch` must leave the stack at the same
 depth. Above, both leave nothing.
 
-`?fail "MESSAGE"` joins the two styles. When the value on top is negative, it throws a
-record with that code and the message:
+### From an error on top to a throw: `?fail`
+
+`?fail "MESSAGE"` joins the two styles. Like `?ret` it takes the error off the stack and
+goes on when it is 0. Any other error it throws, in a record with that code and the message:
 
 ```l2
 import stdlib.sl
@@ -401,7 +515,7 @@ import except.sl
 
 word main
   try
-    "/nowhere/x" "hello" file_write ?fail "cannot save the settings" drop
+    "/nowhere/x" "hello" file_write ?fail "cannot save the settings"
     "saved" puts
   catch
     dup err_msg puts dup err_code puti cr err_free
@@ -414,6 +528,9 @@ end
 cannot save the settings
 -2
 ```
+
+It is also the short way to end a small program: in `main`, without a `try`, `?fail` prints
+the message and ends the program ([When nobody catches it](#when-nobody-catches-it)).
 
 ### Try it: throw it
 
@@ -561,20 +678,21 @@ are done with it.
 
 <!-- exercise: save -->
 
-`save` calls `store`, which leaves a negative number when it fails. Let `save` print
-"saved" when it went well, and else throw an error with the message "cannot save".
+`save` calls `store`, which leaves an error. Let `save` print "saved" when it went well,
+and else throw an error with the message "cannot save".
 
 ```l2 start
 import stdlib.sl
+import errno.sl
 import except.sl
 
 # Only numbers below 100 have room.
-[* | n:int] -> [* | res:int]
-word store 100 < if 0 else -28 end end
+[* | n:int] -> [* | err:Err]
+word store 100 >= if ENOSPC fail-ret end 0 end
 
 [* | n:int] -> [*]
 word save
-  store drop
+  store ignore
   # your code goes here
 end
 
@@ -594,10 +712,10 @@ cannot save
 <details>
 <summary>Hints</summary>
 
-1. `?fail` joins the two styles, as the last example shows. It looks at the result on top of
+1. `?fail` joins the two styles, as the last example shows. It looks at the error on top of
    the stack, so it stands right after `store`.
-2. `store ?fail "cannot save"` throws when the result is negative. Else the result is still
-   there, to be dropped.
+2. `store ?fail "cannot save"` throws when there is an error. Else the 0 is gone, and there
+   is nothing to drop.
 
 </details>
 
@@ -606,15 +724,16 @@ cannot save
 
 ```l2 solution
 import stdlib.sl
+import errno.sl
 import except.sl
 
 # Only numbers below 100 have room.
-[* | n:int] -> [* | res:int]
-word store 100 < if 0 else -28 end end
+[* | n:int] -> [* | err:Err]
+word store 100 >= if ENOSPC fail-ret end 0 end
 
 [* | n:int] -> [*]
 word save
-  store ?fail "cannot save" drop
+  store ?fail "cannot save"
   "saved" puts
 end
 
@@ -624,8 +743,8 @@ word main
 end
 ```
 
-Worth keeping: `throw` when the caller cannot go on, a negative result when it is an
-answer like any other.
+Worth keeping: `?ret` hands an error to the caller, `?fail` throws it to the `try` that may
+be far away.
 
 </details>
 
@@ -777,8 +896,8 @@ import errno.sl
 import hma.sl
 import lang/on_failure.sl
 
-# A new block with 0 to n-1, or a negative number.
-[* | n:int] -> [* | block-or-err:ptr]
+# A new block with 0 to n-1.
+[* | n:int] -> [*, own block:ptr | err:Err]
 word numbers
   let n in
     64 halloc
@@ -786,14 +905,14 @@ word numbers
       defer on-failure "free it again" puts block hfree end
       n 8 > if ENOBUFS fail-ret end
       n for i in i block i 8 * + swap ! end
-      block
+      block 0
     end
   end
 end
 
 word main
-  4 numbers dup 8 + @ puti cr hfree
-  9 numbers as int strerror puts
+  4 numbers ignore let block in block 8 + @ puti cr block hfree end
+  9 numbers nip strerror puts
   0
 end
 ```
@@ -804,10 +923,9 @@ free it again
 No buffer space available
 ```
 
-A word fails when something is thrown out of it, or when `?ret` returns a negative value.
-A plain `ret` is no failure, whatever it returns. So give an error back with
-`ENOBUFS fail-ret`: it leaves the word with the error -ENOBUFS, as a `?ret` that always
-returns.
+A word fails when something is thrown out of it, or when it ends with `fail-ret` or with a
+`?ret` that had an error. A plain `ret` is no failure, whatever it leaves. So give an error
+back with `ENOBUFS fail-ret`, not with `0 ENOBUFS neg ret`.
 
 ### Try it: keep it or take it back
 
@@ -822,21 +940,21 @@ import errno.sl
 import hma.sl
 import lang/on_failure.sl
 
-[* | n:int] -> [* | box-or-err:any]
+[* | n:int] -> [*, own box:ptr | err:Err]
 word box
   let n in
     8 halloc
     let b in
-      n 0 < if EINVAL neg ret end
+      n 0 < if 0 EINVAL neg ret end
       b n !
-      b
+      b 0
     end
   end
 end
 
 word main
-  7 box dup @ puti cr hfree
-  -1 box as int puti cr
+  7 box ignore let b in b @ puti cr b hfree end
+  -1 box nip strerror puts
   halloc_count puti " left" puts
   0
 end
@@ -846,7 +964,7 @@ It shall print:
 
 ```output
 7
--22
+Invalid argument
 0 left
 ```
 
@@ -854,7 +972,7 @@ It shall print:
 <summary>Hints</summary>
 
 1. The `defer` stands right after the box was made: `defer on-failure b hfree end`.
-2. It still leaks? A plain `ret` is no failure. Which word returns an error?
+2. It still leaks? A plain `ret` is no failure. Which word ends the word with an error?
 
 </details>
 
@@ -867,7 +985,7 @@ import errno.sl
 import hma.sl
 import lang/on_failure.sl
 
-[* | n:int] -> [* | box-or-err:ptr]
+[* | n:int] -> [*, own box:ptr | err:Err]
 word box
   let n in
     8 halloc
@@ -875,14 +993,14 @@ word box
       defer on-failure b hfree end
       n 0 < if EINVAL fail-ret end
       b n !
-      b
+      b 0
     end
   end
 end
 
 word main
-  7 box dup @ puti cr hfree
-  -1 box as int puti cr
+  7 box ignore let b in b @ puti cr b hfree end
+  -1 box nip strerror puts
   halloc_count puti " left" puts
   0
 end
@@ -1024,8 +1142,8 @@ import fs.sl
 
 word main
   "list.txt" O_WRONLY O_CREAT bor O_TRUNC bor 420 open_file
-  dup 0 < if "cannot open list.txt" eputs drop 1 ret end
-  let fd:Fd in
+  let fd err in
+    err if "cannot open list.txt" eputs 1 ret end
     fd "bread\n" syscall.write ignore
     fd close ignore
   end
@@ -1054,23 +1172,23 @@ l2 db --fail list.sl < /dev/null
 
 A file that cannot be opened is handled, a full disk is not: `ignore` was the wrong word there. The
 program says `saved` and the bread is forgotten. `write_all` goes on after half a write, and its
-result says whether all went out:
+error says whether all went out:
 
 ```l2
 import stdlib.sl
 import fs.sl
 
-[* | path:str] -> [* | res:int|Errno]
+[* | path:str] -> [* | err:Err]
 word save
   O_WRONLY O_CREAT bor O_TRUNC bor 420 open_file ?ret
-  let fd:Fd in
+  let fd in
     defer fd close ignore end
     fd "bread\n" write_all
   end
 end
 
 word main
-  "/tmp/l2-list.txt" save 0 < if "cannot save the list" eputs 1 ret end
+  "/tmp/l2-list.txt" save if "cannot save the list" eputs 1 ret end
   "saved" puts
   "/tmp/l2-list.txt" unlink ignore
   0
@@ -1085,15 +1203,19 @@ saved
 
 ## Which one to use
 
-- Return a negative number from a word whose caller will look at it at once: "is there
-  such a file?" is a question, not a disaster.
-- Throw when the word that can do something about it is several calls away.
+- An error on top is the normal way. All of the library's files, programs and sockets have
+  it. The caller sees in the effect that the word can fail, and decides.
+- A flag, or 0 for an address, only says found or not. Take it when there is no reason to
+  tell: a name that is not in a map, a text that is no number.
+- Throw where nearly every word can fail, or where the word that can do something about it is
+  several calls away. `sqlite/sqlite.sl` throws: each read of a value may find a broken page.
 - Use `die` when nothing can be done.
 
 ## Exercises
 
-1. Write `retry` (`[* | n:int] -> [* | res:any]`) that calls a word `attempt` (`[*] -> [* | res:any]`) up to
-   n times, until its result is not negative, and returns the last result.
+1. Write `retry` (`[* | n:int] -> [*, value:int | err:Err]`) that calls a word `attempt`
+   (`[*] -> [*, value:int | err:Err]`) up to n times, until it does not fail, and leaves what the
+   last call left.
 2. Write `sum-file` (`[*, path:ptr | path_len:int] -> [* | sum:any]`): the sum of the numbers in a file, one in
    each line. Throw a message when the file cannot be read or a line is no number. Leak
    nothing in either case.
@@ -1111,21 +1233,23 @@ import lang/gvars.sl
 global tries
 
 # Fails twice, then works.
-[*] -> [* | res:int]
-word attempt 1 tries+! tries @ 3 < if EAGAIN neg else 7 end end
+[*] -> [*, value:int | err:Err]
+word attempt 1 tries+! tries @ 3 < if EAGAIN fail-ret end 7 0 end
 
-[* | n:int] -> [* | res:int]
+[* | n:int] -> [*, value:int | err:Err]
 word retry
-  0 swap
-  for
-    drop attempt
-    dup 0 >= if ret end
+  0 EAGAIN neg as Err let n value err in
+    n for
+      attempt err! value!
+      err 0 == if break end
+    end
+    value err
   end
 end
 
 [*, path:ptr | path_len:int] -> [* | sum:any]
 word sum-file
-  file_read not if nip throw end
+  file_read ?fail "cannot read the file"
   let text:str in
     defer text str_free end
     0 text lines
@@ -1146,8 +1270,8 @@ word show-sum
 end
 
 word main
-  5 retry puti cr
-  "/tmp/errors-" temp_file close ignore let path:str in
+  5 retry ?fail "no attempt worked" puti cr
+  "/tmp/errors-" temp_file ?fail "cannot make a file" close ignore let path:str in
     path "1\n2\n39\n" file_write ignore
     path show-sum
     path "1\ntwo\n" file_write ignore
@@ -1167,12 +1291,13 @@ end
 42
 a line is not a number
 0 blocks leaked
-No such file or directory
+cannot read the file
 ```
 
 ## Next steps
 
 - [files.md](files.md): files, directories and other programs.
 - [debugging.md](debugging.md): when the program does not fail but is wrong.
-- [The reference](../reference/locals.md#defer) has the exact rules of `defer`, `?ret` and
-  `?fail`.
+- The reference has the exact rules of [`?ret`, `fail-ret` and
+  `?fail`](../reference/definitions.md#labels-word-pointers-and-returns) and of
+  [`defer`](../reference/locals.md#defer).

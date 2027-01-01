@@ -367,7 +367,7 @@ end
 word heap_open
     Heap.size halloc dup Heap.size memzero
     let pa pn fa fn h:Heap in
-        fa fn file_read not if
+        fa fn file_read if
             2drop h hfree "no heap profile " fa fn str_cat " (run a program built with --heap-profile first)" str_cat __heap_fail ret
         end
         h.len! h.data!
@@ -411,7 +411,7 @@ end
 [* | pid:int] -> [*, path:ptr, len:int | ok:bool]
 word heap_file_of
     let pid in
-        "/proc/" pid int>str str_cat "/maps" str_cat file_read not if
+        "/proc/" pid int>str str_cat "/maps" str_cat file_read if
             2drop "no process " pid int>str str_cat " that can be read" str_cat 0 ret
         end
         lines
@@ -442,8 +442,8 @@ end
 [*, heap:Heap, file:ptr | file_len:int] -> [* | ok:bool]
 word heap_since
     file_read
-    let h:Heap a n ok in
-        ok and-if n 256 >= end and-if
+    let h:Heap a n err in
+        err 0 == and-if n 256 >= end and-if
             a @ __HEAP_MAGIC == a 24 + @ h heap_pid == and a 32 + @ h heap_started == and
         end
         and-if
@@ -469,7 +469,7 @@ word heap_since
             h __heap_sum
             1
         end
-        ok if a n str_free end
+        err 0 == if a n str_free end
     end
 end
 
@@ -754,13 +754,13 @@ word __heap_grown_look
                         ub heap_size __heap_say_free " in " __heap_say un __heap_blocks __heap_say_free " in use; " __heap_say
                     end
                     since if
-                        realtime_ns 1000000000 / la ln file_mtime - 0 max
+                        realtime_ns 1000000000 / la ln file_mtime ignore - 0 max
                         "grown in the " __heap_say int>str __heap_say " s since the last look:\n" __heap_say
                     else "the first look: what is in use (look again to see what grows)\n" __heap_say end
                     h top __heap_lines_say
                     paths if h top "" __heap_paths_say end
                 end
-                la ln h.data@ h.len@ file_write 0 < if
+                la ln h.data@ h.len@ file_write if
                     "l2prof: cannot write " la ln str_cat ": the next look will not know this one" str_cat eputs
                 end
                 h heap_free
@@ -824,7 +824,7 @@ word l2heap_run
         pa pn fa fn heap_open
         let h in
             h not if "l2prof: " heap_error str_cat eputs 1 ret end
-            pa pn file_mtime_ns h heap_started > if
+            pa pn file_mtime_ns ignore h heap_started > if
                 "l2prof: " pa pn str_cat " was built after the program of the profile ran: the lines may be others" str_cat eputs
             end
             h leaks paths top wa wn __heap_look

@@ -23,7 +23,7 @@ word df-words
     let path:str words:List(str) seen:List(str) in
         seen path strlist_contains? if words seen ret end
         seen path strlist_push seen!
-        path file_read not if 2drop words seen ret end
+        path file_read if 2drop words seen ret end
         lines let ls:List(str) in
             ls strlist_len for i in
                 ls i strlist_get trim 2dup "#" starts_with? if 2drop continue end
@@ -192,7 +192,7 @@ word df-run
             args strlist_len for i in args i strlist_get cmd_arg end
             input.len if input cmd_stdin end
             cmd_output let out:str code in
-                log file_read not if 2drop "" end df-items out code
+                log file_read if 2drop "" end df-items out code
             end
         end
     end
@@ -252,7 +252,7 @@ word df-main
             let words:List(str) in
                 words strlist_len 0 == if "l2 db --diff: the two define no word of the same name" eputs 2 ret end
                 strlist_new rest strlist_len 2 - for i in rest i 2 + strlist_get strlist_push end
-                "/tmp/l2diff-" mkdtemp 0 != if 2drop drop "l2 db --diff: cannot make a directory in /tmp" eputs 2 ret end
+                "/tmp/l2diff-" mkdtemp if 2drop drop "l2 db --diff: cannot make a directory in /tmp" eputs 2 ret end
                 let args:List(str) dir:str in
                     # (input that is no terminal's goes to both)
                     ""

@@ -409,7 +409,7 @@ word ir_flatten
             sw_2
             dup 0 == if drop 0 else
             dup 14 == if drop 1 else
-            dup 4 == over 3 == or over 2 == or over 5 == or over 6 == or over 7 == or over 11 == or over 17 == or if drop 2 else
+            dup 4 == over 3 == or over 2 == or over 5 == or over 6 == or over 7 == or over 11 == or over 17 == or over 18 == or if drop 2 else
             dup 16 == if drop 3 else
             dup 15 == if drop 4 else
             dup 1 == if drop 5 else

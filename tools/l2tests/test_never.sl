@@ -196,7 +196,7 @@ end
 [*, module:ptr | module_len:int] -> [*, text:ptr | text_len:int]
 word words-of
     "" let m mn t tn in
-        "stdlib/" m mn str_cat ".sl" str_cat file_read assert-true "\n" split let ls in
+        "stdlib/" m mn str_cat ".sl" str_cat file_read 0 assert= "\n" split let ls in
             ls strlist_len for i in
                 ls i strlist_get let l ln in
                     l ln "word " starts_with? l ln ":asm " starts_with? or i 0 > and and-if ls i 1 - strlist_get " -> " contains? end if
@@ -243,7 +243,7 @@ test "a promise leaves the program as it is"
             code 0 assert=
             "p" "\ntrust puti no-alloc\nword sq dup * end no-alloc never puts\nword main 7 sq puti cr 0 end no-alloc\n" "-o two " o on str_cat compile-src
             code 0 assert=
-            "one" scratch-path file_read assert-true "two" scratch-path file_read assert-true assert-str=
+            "one" scratch-path file_read 0 assert= "two" scratch-path file_read 0 assert= assert-str=
         end
     end
 end

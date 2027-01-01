@@ -379,7 +379,7 @@ word __top_dev
                 "/sys/block/" v.name@ v.name_len@ str_cat let p:str in
                     t.r@ p proc_path let full:str in
                         full "/device" str_cat let device:str in
-                            device file_mode 0 >= v.whole!
+                            device file_mode nip 0 == v.whole!
                             device str_free
                         end
                         full str_free
@@ -704,8 +704,8 @@ end
 word __top_proc_stat
     let t:Top p:TopProc s:ProcStat in
         p.fd@ 0 >= if t.r@ p.fd@ as Fd s proc_stat_again ret end
-        t.r@ p.pid@ proc_open_stat let fd:Fd in
-            fd 0 < if 0 ret end
+        t.r@ p.pid@ proc_open_stat let fd:Fd err in
+            err if 0 ret end
             t.r@ fd s proc_stat_again
             t.open_files@ t.open_most@ < over and if
                 fd as int p.fd!  1 t.open_files+!
@@ -867,16 +867,15 @@ word top_free
     end
 end
 
-# top_new and the first read: the machine, or a negative errno when there is
-# no /proc to read.
-[*, root:str | now:int] -> [* | t:Top]
+# top_new and the first read.  The error: there is no /proc to read.
+[*, root:str | now:int] -> [*, t:Top|0 | err:Err]
 word top_open
     let root:str now in
         root top_new let t:Top in
             defer on-failure t top_free end
             t.r@ "/proc/stat" proc_text nip nip not if ENOENT fail-ret end
             t now top_read
-            t
+            t 0
         end
     end
 end
@@ -1079,25 +1078,25 @@ end
 #  One process
 # ---------------------------------------------------------------------------
 
-# Sends the process a signal: 0, or a negative errno (-ESRCH when it is
-# gone, also when another process has its number now).
-[*, t:Top, p:TopProc | sig:int] -> [* | res:int]
+# Sends the process a signal.  (The error is -ESRCH when it is
+# gone, also when another process has its number now.)
+[*, t:Top, p:TopProc | sig:int] -> [* | err:Err]
 word top_signal
     let t:Top p:TopProc sig in
-        t.real@ not if ESRCH neg ret end
-        p.pid@ pidfd_open as int let fd in
-            defer fd 0 >= if fd as Fd close ignore end end
-            fd ESRCH neg == if fd ret end
+        t.real@ not if ESRCH fail-ret end
+        p.pid@ pidfd_open let fd err in
+            defer err 0 == if fd close ignore end end
+            err ESRCH neg == if err ret end
             # what fd means does not change any more: is it the same process?
             ProcStat.size halloc as ProcStat let s:ProcStat in
-                t.r@ p.pid@ proc_open_stat let stat:Fd in
-                    stat 0 < if 0 else t.r@ stat s proc_stat_again s.start@ p.start@ == and stat close ignore end
+                t.r@ p.pid@ proc_open_stat let stat:Fd why in
+                    why if 0 else t.r@ stat s proc_stat_again s.start@ p.start@ == and stat close ignore end
                 end
                 s hfree
             end
-            not if ESRCH neg ret end
+            not if ESRCH fail-ret end
             # (a kernel before 5.3 has no pidfd)
-            fd 0 < if p.pid@ sig kill else fd sig 0 0 syscall.pidfd_send_signal end
+            err if p.pid@ sig kill else fd sig 0 0 syscall.pidfd_send_signal as Err end
         end
     end
 end
@@ -1152,8 +1151,8 @@ word top_details
         end
         t.real@ if
             p "fd" top_proc_path let path:str in
-                path listdir let dl in
-                    dl 0 >= if sb "files" dl dl_len int>str __top_row sb! dl dl_free end
+                path listdir ignore let dl in
+                    dl if sb "files" dl dl_len int>str __top_row sb! dl dl_free end
                 end
                 path str_free
             end

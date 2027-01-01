@@ -1606,10 +1606,10 @@ word x86_disp8n
         end end end end end end end end end end end
         sw!
         sw 0 == if
-            x86_disp8n__fv_n w 6 * + b 3 * + vl + u8@ ret
+            x86_disp8n__fv_n w 6 * b 3 * + vl + cell@ ret
         end
         sw 1 == if
-            x86_disp8n__hv_n b 3 * + vl + u8@ ret
+            x86_disp8n__hv_n b 3 * vl + cell@ ret
         end
         sw 2 == if
             1 vl 4 + shl ret
@@ -1636,7 +1636,7 @@ word x86_disp8n
             16 ret
         end
         sw 10 == if
-            x86_disp8n__dup_n vl + u8@ ret
+            x86_disp8n__dup_n vl cell@ ret
         end
         0 ret
     end

@@ -32,7 +32,7 @@ word put-file
     let name:str text:str in
         "m/" name str_cat scratch-path let path:str in
             path path_dir mkdir_p 0 assert=
-            path text file_write text.len assert=
+            path text file_write 0 assert=
             path str_free
         end
     end
@@ -164,7 +164,7 @@ end
 # ---- The model ------------------------------------------------------------------
 
 test "two reads of a machine: rates, shares, users"
-    machine 1 TICK * top_open let t:Top in
+    machine 1 TICK * top_open 0 assert= let t:Top in
         t.host@ t.host_len@ "box" assert-str= t.container_len@ 0 assert= t.uptime@ 93784 assert=
         t 0 Top.loads@[] 50 assert= t 2 Top.loads@[] 200 assert=
         t.cpu@ 0 assert= t.net_in@ 0 assert= t.disk_read@ 0 assert=
@@ -197,7 +197,7 @@ test "two reads of a machine: rates, shares, users"
 end
 
 test "what each process has the disks do"
-    machine 1 TICK * top_open let t:Top in
+    machine 1 TICK * top_open 0 assert= let t:Top in
         # (nobody asked for it yet)
         t 30 top_find TopProc.read_rate@ -1 assert=
         1 t.io!
@@ -220,7 +220,7 @@ test "what each process has the disks do"
 end
 
 test "processes that end, and numbers used again"
-    machine 1 TICK * top_open let t:Top in
+    machine 1 TICK * top_open 0 assert= let t:Top in
         "m/proc/30" scratch-path rm_tree 0 assert=
         # (one that is there still, but not to be read any more)
         "m/proc/31/stat" scratch-path unlink 0 assert=
@@ -235,7 +235,7 @@ test "processes that end, and numbers used again"
 end
 
 test "nothing leaks over many reads"
-    machine 1 TICK * top_open let t:Top in
+    machine 1 TICK * top_open 0 assert= let t:Top in
         t 2 TICK * top_read
         0 let blocks in
             30 for i in
@@ -255,27 +255,27 @@ test "a container: its limit, and what is the host's"
     "sys/fs/cgroup/memory.max" "1073741824\n" put-file
     "sys/fs/cgroup/memory.current" "536870912\n" put-file
     "sys/fs/cgroup/memory.stat" "anon 5\ninactive_file 134217728\n" put-file
-    "m" scratch-path TICK top_open let t:Top in
+    "m" scratch-path TICK top_open 0 assert= let t:Top in
         t.memory@ 1073741824 assert= t.memory_used@ 402653184 assert= t.host_memory@ 0 assert= t.host_cpu@ 1 assert=
         64 strbuf_new t top_title let sb in sb strbuf_str "box (docker, processor of the host)" assert-str= sb strbuf_free end
         t top_free
     end
     "sys/fs/cgroup/memory.max" "max\n" put-file
-    "m" scratch-path TICK top_open let t:Top in
+    "m" scratch-path TICK top_open 0 assert= let t:Top in
         t.memory@ 8589934592 assert= t.host_memory@ 1 assert=
         t top_free
     end
 end
 
 test "files that are missing"
-    "nowhere" scratch-path TICK top_open ENOENT neg assert=
+    "nowhere" scratch-path TICK top_open ENOENT neg assert= drop
     halloc_count let before in
-        "nowhere" scratch-path let p:str in p TICK top_open drop p str_free end
+        "nowhere" scratch-path let p:str in p TICK top_open ignore drop p str_free end
         halloc_count before assert=
     end
     # (only that one)
     "proc/stat" "cpu  1 0 1 8 0 0 0 0 0 0\n" put-file
-    "m" scratch-path TICK top_open let t:Top in
+    "m" scratch-path TICK top_open 0 assert= let t:Top in
         t 2 TICK * top_read
         t.procs@ ProcList.len 0 assert= t.memory@ 0 assert= t.mounts@ TopMounts.len 0 assert=
         t top_tree
@@ -286,10 +286,10 @@ test "files that are missing"
 end
 
 test "a process of the running machine that ends"
-    "" monotonic_ns top_open let t:Top in
+    "" monotonic_ns top_open 0 assert= let t:Top in
         t getpid top_find let me:TopProc in me.threads@ 1 assert= me.memory@ 0 assert> end
         "sleep" cmd_new "987.5" cmd_arg let cmd in
-            cmd cmd_spawn let child in
+            cmd cmd_spawn 0 assert= let child in
                 t monotonic_ns top_read
                 t child top_find let p:TopProc in p assert-true p.parent@ getpid assert= end
                 child SIGKILL kill 0 assert= child wait_code 137 assert=
@@ -314,7 +314,7 @@ word order
 end
 
 test "sorting, and the tree"
-    machine TICK top_open let t:Top in
+    machine TICK top_open 0 assert= let t:Top in
         t TopBy.memory -1 top_sort t order "30 20 1 31 " assert-str=
         t TopBy.command 1 top_sort t order "1 31 20 30 " assert-str=
         t TopBy.user 1 top_sort t order "20 30 31 1 " assert-str=
@@ -470,7 +470,7 @@ end
 
 test "what each program sends and receives: the numbers"
     # (counting itself needs a kernel that lets us: test_bpf.sl tries it in one)
-    machine TICK top_open let t:Top in
+    machine TICK top_open 0 assert= let t:Top in
         t.net_known@ 0 assert= t 20 top_find TopProc.send_rate@ -1 assert=
         # a copy of files: nothing is asked of this machine
         t top_net_open t.net_known@ 0 assert= t.net_why_len@ 0 assert=
@@ -531,7 +531,7 @@ word on-terminal
     let filter:str q in
         __top_tool "l2top" _sup_tool dup strlen cmd_new "--filter" cmd_arg filter cmd_arg "TERM" "xterm" cmd_env let cmd in
             30 100 vt_new let vt in
-                cmd 30 100 pty_spawn let pid master:Fd in
+                cmd 30 100 pty_spawn 0 assert= let pid master:Fd in
                     vt master filter wait-for assert-true
                     vt vt_alt? 1 assert=
                     vt master pid q qcall
@@ -562,7 +562,7 @@ test "on a terminal: a signal to a process, another size, the end"
     # (a process of this test's own; what it sleeps is in the filter, so no
     # other can be selected)
     "sleep" cmd_new "987.654321" cmd_arg let sleeper in
-        sleeper cmd_spawn let child in
+        sleeper cmd_spawn 0 assert= let child in
             "sleep 987.654321" q( child | let vt master:Fd pid in
                 # (the monitor has the filter among its arguments and is
                 # listed too: the one with this number is taken)

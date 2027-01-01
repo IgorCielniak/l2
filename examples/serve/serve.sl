@@ -126,7 +126,7 @@ word conn_new
         let address in
             defer address hfree end
             address SOCKADDR_SIZE memzero
-            s address sock_peer 0 >= if
+            s address sock_peer 0 == if
                 address c.peer.addr sockaddr_format nip c.peer_len!
                 address loopback? c.here!
             end
@@ -205,7 +205,7 @@ word send_text
         while text.len 0 > do
             text.len TEXT_PIECE min
             let n in
-                c.socket@ text.ptr n async_write_all n != if 0 ret end
+                c.socket@ text.ptr n async_write_all if 0 ret end
                 c n count_sent
                 text n - swap n + swap text!
             end
@@ -297,7 +297,7 @@ word send_head
         c.method@ Method.head == c.status@ Status.not_modified == or if 0 c.size! end
         sb "\r\n" strbuf_append strbuf_str
         let text:str in
-            c.socket@ text async_write_all text.len == c.size@ 0 > and
+            c.socket@ text async_write_all 0 == c.size@ 0 > and
         end
     end
 end
@@ -456,7 +456,7 @@ word reply_index
         arena_current Stat.size arena_alloc
         let name:str st:Stat in
             server Server.root@ name READ_ONLY open_beneath
-            dup 0 < if drop 0 0 ret end
+            if drop 0 0 ret end
             let index in
                 index st syscall.fstat 0 == and-if st regular? end
                 not if index close ignore 0 0 ret end
@@ -476,7 +476,7 @@ word reply_listing
         # its old name by now)
         64 mem strbuf_new_in "/proc/self/fd/" strbuf_append c.file@ as int strbuf_append_int strbuf_str
         listdir
-        dup 0 < if open_error_status refuse ret end
+        dup if nip open_error_status refuse ret end drop
         arena_current Listing.size arena_alloc
         let names l:Listing in
             defer names dl_free end
@@ -497,7 +497,7 @@ word reply_path
     arena_current Stat.size arena_alloc
     let c:Conn mem path:str st:Stat in
         server Server.root@ path READ_ONLY open_beneath
-        dup 0 < if open_error_status refuse ret end
+        dup if nip open_error_status refuse ret end drop
         # (from here on it is closed with the connection)
         as File c.file!
         c.file@ st syscall.fstat 0 < if Status.broken refuse ret end
@@ -695,7 +695,7 @@ word drain
         Phase.closing c.phase!
         c.socket@ SHUT_WR sock_shutdown ignore
         c 1000 allow
-        while c.socket@ c.request@ http_buf HEAD_LIMIT async_read 0 > do end
+        while c.socket@ c.request@ http_buf HEAD_LIMIT async_read ignore 0 > do end
     end
 end
 
@@ -733,9 +733,9 @@ end
 word acceptor
     begin
         server Server.listener@ async_accept
-        server Server.stopping@ if dup 0 >= if close ignore else drop end ret end
+        server Server.stopping@ if if drop else close ignore end ret end
         # (out of descriptors: some will be back soon)
-        dup 0 < if drop 100 async_sleep_ms continue end
+        if drop 100 async_sleep_ms continue end
         as Socket
         server Server.open@ server Server.limits.connections@ >= if turn_away continue end
         conn_new sched_current &client rot sched_spawn_arg drop
@@ -778,7 +778,7 @@ const TICK_MS 200
 [*] -> [*]
 word keeper
     while server Server.stopping@ server Server.open@ 0 == and not do
-        server Server.interrupt@ signalfd_read 0 > server Server.terminate@ signalfd_read 0 > or if
+        server Server.interrupt@ signalfd_read ignore server Server.terminate@ signalfd_read ignore or if
             server Server.stopping@ if q( cut ) each_conn else stop end
         end
         q( cut_late ) each_conn
@@ -800,13 +800,10 @@ word fail
 end
 noreturn
 
-# The result of a call that must not fail.
-[*, res:any | what:str] -> [* | res:any]
-word checked
-    let res what:str in
-        res 0 < if what res strerror fail end
-        res
-    end
+# After a call that must not fail: ends the program when it did.
+[*, err:Err | what:str] -> [*]
+word or_fail
+    let err what:str in err if what err strerror fail end end
 end
 
 [*, ap:ptr, name:str, default:int, low:int | high:int] -> [* | n:int]
@@ -828,9 +825,9 @@ word listen_on
         let address in
             defer address hfree end
             address host port sockaddr_ip! not if host "not an address (such as 0.0.0.0 or ::1)" fail end
-            address 4096 tcp_listen_sa host checked as Socket
+            address 4096 tcp_listen_sa host or_fail as Socket
         end
-        dup set_nonblocking "the socket" checked drop
+        dup set_nonblocking "the socket" or_fail
     end
 end
 
@@ -871,7 +868,7 @@ word announce
         256 strbuf_new "serving " strbuf_append folder strbuf_append " at http://" strbuf_append
         host ":" contains? if '[' strbuf_append_char host strbuf_append ']' strbuf_append_char else host strbuf_append end
         ':' strbuf_append_char
-        server Server.listener@ sock_local_port strbuf_append_int "/ (Ctrl-C ends)" strbuf_append
+        server Server.listener@ sock_local_port ignore strbuf_append_int "/ (Ctrl-C ends)" strbuf_append
         let sb in sb strbuf_str puts sb strbuf_free end
     end
 end
@@ -905,15 +902,15 @@ word main
         defer server hfree end
         ap options
         let folder:str host:str in
-            server folder O_PATH O_DIRECTORY bor O_CLOEXEC bor 0 open_file folder checked as File Server.root!
+            server folder O_PATH O_DIRECTORY bor O_CLOEXEC bor 0 open_file folder or_fail as File Server.root!
             arena-scope
-                server Server.root@ "." READ_ONLY open_beneath "openat2 (Linux 5.6 has it)" checked close ignore
+                server Server.root@ "." READ_ONLY open_beneath "openat2 (Linux 5.6 has it)" or_fail close ignore
             end
             server host ap "port" 8000 0 65535 number_option listen_on Server.listener!
-            server SIGINT signalfd_new "SIGINT" checked as File Server.interrupt!
-            server SIGTERM signalfd_new "SIGTERM" checked as File Server.terminate!
+            server SIGINT signalfd_new "SIGINT" or_fail as File Server.interrupt!
+            server SIGTERM signalfd_new "SIGTERM" or_fail as File Server.terminate!
             # (a client that is gone is an error of a write, not the end of us)
-            SIGPIPE sig_block "SIGPIPE" checked drop
+            SIGPIPE sig_block "SIGPIPE" or_fail
             server monotonic_ns Server.began!
             make_metrics
             defer metrics_free end

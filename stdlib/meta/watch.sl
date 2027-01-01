@@ -26,8 +26,8 @@ import time.sl
 word watch_line
     let sb p pn in
         sb p pn strbuf_append ' ' strbuf_append_char
-        p pn file_mtime_ns let t in
-            t 0 < if "-" strbuf_append else t int>str strbuf_append end
+        p pn file_mtime_ns let t err in
+            err if "-" strbuf_append else t int>str strbuf_append end
         end
         '\n' strbuf_append_char
     end
@@ -38,8 +38,7 @@ private
     [*, sb:ptr | dir:str] -> [* | sb:ptr]
     word add-dir
         let sb d dn in
-            d dn listdir let dl in
-                dl 0 < if sb ret end
+            d dn listdir ignore let dl in
                 dl dl_len for i in
                     dl i dl_name dl i dl_type let a n type in
                         a u8@ '.' == or-if type DT_DIR == and-if a n "build" streq end end not if

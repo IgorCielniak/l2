@@ -482,13 +482,13 @@ callback void __tui_on_fatal(int sig)
 word __tui_on_stop
     drop
     __tui_raw @ __tui_leave
-    20 signal_default drop
+    20 signal_default ignore
     # (blocked while its handler runs)
     1 19 shl let mask in 1 &mask 0 8 syscall.rt_sigprocmask drop end
-    20 raise drop
+    20 raise ignore
     if __tui_enter drop end
     20 __tui_on_stop.cb signal_handle ignore
-    28 raise drop
+    28 raise ignore
 end
 callback void __tui_on_stop(int sig)
 
@@ -509,7 +509,7 @@ word __tui_on_crash
         0 __tui_crashed!
     end
     __tui_leave
-    dup signal_default drop raise drop
+    dup signal_default ignore raise ignore
 end
 callback void __tui_on_crash(int sig)
 
@@ -524,8 +524,8 @@ word __tui_crash_signals
         8 __tui_on_crash.cb signal_handle_fault ignore      # SIGFPE
         4 __tui_on_crash.cb signal_handle_fault ignore      # SIGILL
     else
-        11 signal_default drop 7 signal_default drop
-        8 signal_default drop 4 signal_default drop
+        11 signal_default ignore 7 signal_default ignore
+        8 signal_default ignore 4 signal_default ignore
     end
 end
 
@@ -559,12 +559,12 @@ word __tui_signals
         1 __tui_crash_signals
     else
         0 __tui_crash_signals
-        28 signal_default drop      # SIGWINCH
-        SIGTERM signal_default drop
-        SIGHUP signal_default drop
-        SIGINT signal_default drop
-        SIGQUIT signal_default drop
-        20 signal_default drop
+        28 signal_default ignore      # SIGWINCH
+        SIGTERM signal_default ignore
+        SIGHUP signal_default ignore
+        SIGINT signal_default ignore
+        SIGQUIT signal_default ignore
+        20 signal_default ignore
     end
 end
 
@@ -618,7 +618,7 @@ word __tui_guard_wait
     SIGINT signal_ignore ignore SIGQUIT signal_ignore ignore 20 signal_ignore ignore
     SIGHUP signal_ignore ignore SIGTERM signal_ignore ignore 28 signal_ignore ignore
     0 let r b in
-        while r &b 1 read dup -4 == do drop end
+        begin r &b 1 read -4 == if drop else break end again
         1 != if
             "\e[<u\e[0m\e[0 q\e[?1000l\e[?1002l\e[?1006l\e[?2004l\e[?1004l\e[?7h\e[?25h\e[?1049l" __tui_write
             0 21506 __tui_saved syscall.ioctl drop
@@ -636,18 +636,18 @@ end
 word tui_guard
     __tui_raw @ not __tui_guard_fd @ 0 != or if ret end
     open_pipe
-    let r w in
-        r 0 < if ret end
-        fork
-        dup 0 == if
-            drop
+    let r w err in
+        err if ret end
+        fork let pid err in
+        pid 0 == err 0 == and if
             # (only the terminal and the pipe kept)
             1024 for i in i as Fd let fd in fd 3 >= fd r != and fd __tui_fd @ != and if fd close ignore end end end
             r __tui_guard_wait
         end
         r close ignore
-        0 < if w close ignore ret end
+        err if w close ignore ret end
         __tui_guard_fd w !
+        end
     end
 end
 
@@ -662,8 +662,8 @@ word tui_active? __tui_raw @ end
 word tui_suspend
     __tui_raw @ not if ret end
     __tui_leave
-    20 signal_default drop      # SIGTSTP
-    20 raise drop
+    20 signal_default ignore      # SIGTSTP
+    20 raise ignore
     __tui_enter drop
     20 __tui_on_stop.cb signal_handle ignore
 end
@@ -785,7 +785,7 @@ word tui_take_interrupt
     __tui_raw @ not if 0 ret end
     __tui_qn @ 0 0
     let old w found in
-        0 __tui_poll 0 > if _tui_read_more drop end
+        0 __tui_poll 0 > if _tui_read_more ignore end
         old w!
         __tui_qn @ old - for j in
             j old + __tui_q + u8@
@@ -797,16 +797,16 @@ word tui_take_interrupt
 end
 
 # poll(2) on stdin: 1 when it can be read, 0 at the timeout (-1 waits for
-# ever), a negative errno (-4 for a signal).
-[* | timeout_ms:int] -> [* | res:any]
+# ever), or an error (-4 for a signal).
+[* | timeout_ms:int] -> [* | res:int|Err]
 word __tui_poll
     __tui_pfd 0 u32! __tui_pfd 4 + 1 u16!
     __tui_pfd 1 rot syscall.poll
 end
 
-# Reads what stdin has into the queue: the bytes read (0 at its end, a
-# negative errno).
-[*] -> [* | n:int]
+# Reads what stdin has into the queue: the bytes read (0 at its end), or an
+# error.
+[*] -> [* | n:int|Err]
 word _tui_read_more
     1024 __tui_qn @ - dup 0 <= if drop 0 ret end
     0 __tui_q __tui_qn @ + rot syscall.read

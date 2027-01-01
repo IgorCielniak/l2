@@ -319,9 +319,24 @@ global bw-first             # the locals, the slot and let-nst before the names 
 global bw-slot0
 global bw-nst
 global bw-cells             # and their cells
+global let-names             # those names' tokens, an address and a length each (let-names-cap)
+global let-names-cap
+
+# The token noted as name i.
+[* | i:int] -> [*]
+word bw-note-name
+    let i in
+        i let-names-cap @ >= if
+            let-names-cap @ 2 * 64 max let-names-cap!
+            let-names @ dup if let-names-cap @ 16 * hrealloc else drop let-names-cap @ 16 * halloc end let-names!
+        end
+        let-names @ i 16 * + let at in at tok @ ! at 8 + tok-len @ ! end
+    end
+end
 
 # The names after the word, to `in`: locals for the values on top, in a frame entered here.
-[* | word:BlockWord] -> [*]
+# (0: a struct's fields were among them, and the library put the block's text anew.)
+[* | word:BlockWord] -> [* | bound:bool]
 word bw-bind
     let-nst @ bw-nst! cg-slot @ bw-slot0!
     ct-target @ if cg-nloc @ else "swap" call-add "!" call-add "@" call-add nlocals @ end bw-first!
@@ -330,12 +345,20 @@ word bw-bind
             token
             tok-len @ 0 == if d "' without 'in': write '" bw-bind-error fail end
             "in" tok= if break end
+            "{" tok= if
+                ct-target @ if cg-nloc bw-first @ ! cg-slot bw-slot0 @ ! else nlocals bw-first @ ! end
+                bw-nst @ let-nst!
+                d.name@ n type-let
+                0 ret
+            end
+            n bw-note-name
             cells bw-first @ ct-target @ if ct-let-name else let-name end cells+!
             1 n+!
         again
         n 0 == if d "' without names: write '" bw-bind-error fail-tok end
         cells bw-cells!
         ct-target @ if bw-first @ bw-slot0 @ cells ct-let-enter else cells frame-enter bw-first @ let-kind-notes end
+        1
     end
 end
 
@@ -435,7 +458,7 @@ word block-word?
             w if w bw-take end
             d w bw-labels
         end
-        d.binds@ if d bw-bind end
+        d.binds@ if d bw-bind not if 1 ret end end
         d.leave@ if d bw-push d 0 d.nstart@ bw-ops d.leave@ dfr-leave-add 1 ret end
         d 0 d.nstart@ bw-ops
         d.opens@ if d bw-push end

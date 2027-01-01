@@ -60,9 +60,7 @@ const LARGE 100000
 [*, sl:List(str), dir:ptr | dir_len:int] -> [* | sl:List(str)]
 word add-sl-into
     let sl d dn in
-        d dn root-path listdir
-        dup 0 < if drop sl ret end
-        let dl in
+        d dn root-path listdir ignore let dl in
             dl dl_len for j in
                 j dl swap dl_name
                 2dup ".sl" ends_with? 2 pick u8@ '.' != and if
@@ -89,17 +87,15 @@ end
 word programs
     strlist_new "tests" add-sl
     strlist_new
-    "tests" root-path listdir
+    "tests" root-path listdir ignore
     let sl subs dl in
-        dl 0 >= if
-            dl dl_len for j in
-                j dl swap dl_name
-                over u8@ '.' != if
-                    "tests/" 2swap str_cat subs -rot add-sl-into subs!
-                else 2drop end
-            end
-            dl dl_free
+        dl dl_len for j in
+            j dl swap dl_name
+            over u8@ '.' != if
+                "tests/" 2swap str_cat subs -rot add-sl-into subs!
+            else 2drop end
         end
+        dl dl_free
         sl subs strlist_sort strlist_extend
     end
     "examples" add-sl "tools/bench/runtime" add-sl
@@ -370,7 +366,7 @@ word emit-asm
         l2s target-env unplaced s sn cmd_arg "--no-cache" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg
         t tn "p.asm" path_join cmd_arg run
         code 0 != if "" ret end
-        t tn "p.asm" path_join file_read not if 2drop "" end
+        t tn "p.asm" path_join file_read if 2drop "" end
     end
 end
 
@@ -488,7 +484,7 @@ word check-programs
             sl strlist_len for j in
                 j dup sl swap strlist_get shard-of shard == if
                     1 total_+!
-                    dup int>s scratch-path 2dup mkdir_p drop
+                    dup int>s scratch-path 2dup mkdir_p ignore
                     let i t tn in
                         sl i strlist_get 2dup t tn fn call
                         match
@@ -936,15 +932,15 @@ end
 test "strings, alignments, relocations, $: objects as nasm's"
     compiler-path "the compiler under test" require
     need-nasm require-nasm-reference
-    "data.sl" data-program write-scratch "data" scratch-path 2dup mkdir_p drop compare-object
+    "data.sl" data-program write-scratch "data" scratch-path 2dup mkdir_p ignore compare-object
     CMP_OK assert= "" assert-str=
-    "text.sl" text-program write-scratch "text" scratch-path 2dup mkdir_p drop compare-object
+    "text.sl" text-program write-scratch "text" scratch-path 2dup mkdir_p ignore compare-object
     CMP_OK assert= "" assert-str=
-    "reloc.sl" reloc-program write-scratch "reloc" scratch-path 2dup mkdir_p drop compare-object
+    "reloc.sl" reloc-program write-scratch "reloc" scratch-path 2dup mkdir_p ignore compare-object
     CMP_OK assert= "" assert-str=
-    "dollar.sl" dollar-program write-scratch "dollar" scratch-path 2dup mkdir_p drop compare-object
+    "dollar.sl" dollar-program write-scratch "dollar" scratch-path 2dup mkdir_p ignore compare-object
     CMP_OK assert= "" assert-str=
-    "rodata.sl" rodata-program write-scratch "rodata" scratch-path 2dup mkdir_p drop compare-object
+    "rodata.sl" rodata-program write-scratch "rodata" scratch-path 2dup mkdir_p ignore compare-object
     CMP_OK assert= "" assert-str=
 end
 

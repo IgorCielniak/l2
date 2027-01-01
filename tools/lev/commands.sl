@@ -270,7 +270,7 @@ end
 word count-arg ex-arg dup 0 == if 2drop 1 ret end parse_int not if drop 1 end end
 
 # "cannot write PATH: the error's text", said as an error.
-[*, path:ptr, path_len:int | errno:int] -> [*]
+[*, path:ptr, path_len:int | err:Err] -> [*]
 word write-err
     let a n e in
         64 strbuf_new "cannot write " strbuf_append a n strbuf_append ": " strbuf_append
@@ -293,7 +293,7 @@ word view? let b:Buf in b.name@ if b.name@ b.namen@ "[stdin]" streq not else b t
 
 # What file the path leads to; -1 -1 for none.
 [*, path:ptr | path_len:int] -> [*, device:any | inode:any]
-word file-id file_mode 0 < if -1 -1 else _fs_stat_buf @ _fs_stat_buf 8 + @ end end
+word file-id file_mode nip if -1 -1 else _fs_stat_buf @ _fs_stat_buf 8 + @ end end
 
 # Whether a buffer, or the bytes :hex shows, are of that file, by any name.
 [*, path:ptr | path_len:int] -> [* | bool]
@@ -340,7 +340,7 @@ word buf-write
         end
         tb text-ended
         tb tb_cut? if tb tb_path "not written: the file was cut shorter, a part of the text is gone: " 2swap str_cat say-err-str 0 ret end
-        b text-save dup 0 < if tb tb_path rot write-err 0 ret end
+        b text-save dup if tb tb_path rot write-err 0 ret end
         drop
         # (git asked again: its index may have changed meanwhile)
         g_bufs @ da_len for j in j g_bufs @ swap da_get dup Buf.tb@ tb == if git-forget else drop end end
@@ -364,13 +364,13 @@ word lines-written
 end
 
 # The text to a file that is not the buffer's, which keeps its permissions (a
-# new one: 0644): 0 or a negative errno.
-[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | res:int]
+# new one: 0644).
+[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | err:Err]
 word other-write
     let pa pn ta tn in
-        pa pn file_mode let mode in
-            pa pn ta tn file_write_atomic ?ret drop
-            pa pn mode 0 < if 420 else mode 4095 band end chmod ignore
+        pa pn file_mode let mode none in
+            pa pn ta tn file_write_atomic ?ret
+            pa pn none if 420 else mode 4095 band end chmod ignore
         end
         0
     end
@@ -401,7 +401,7 @@ word ex-write
                         ctb tb_text
                         let ta tn in pa pn ta tn other-write ta tn str_free end
                     end
-                    dup 0 < if pa pn rot write-err pa pn str_free 0 ret end
+                    dup if pa pn rot write-err pa pn str_free 0 ret end
                     drop
                     64 strbuf_new 34 strbuf_append_char pa pn strbuf_append "\" " strbuf_append
                     lines-written tlen strbuf_append_int "B written" strbuf_append
@@ -632,7 +632,7 @@ end
 # string).
 [*, addr:ptr | len:int] -> [*, pid:Pid, text:ptr|0, text_len:int | ok:bool]
 word rec-read
-    file_read not if 2drop 0 0 0 0 ret end
+    file_read if 2drop 0 0 0 0 ret end
     let fa fn in
         fa fn "lev-recover " starts_with? not if fa fn str_free 0 0 0 0 ret end
         fa fn 10 index_of_byte
@@ -663,12 +663,11 @@ word rec-other? dup rec-pid != over 0 > and if 0 kill 0 == else drop 0 end end
 [*, addr:ptr | len:int] -> [* | bool]
 word rec-taken? rec-read if str_free rec-other? else drop 2drop 0 end end
 
-# The buffer's text written as a recovery copy at the path: 0 or a
-# negative errno.
-[*, buf:Buf, addr:ptr | len:int] -> [* | res:int]
+# The buffer's text written as a recovery copy at the path.
+[*, buf:Buf, addr:ptr | len:int] -> [* | err:Err]
 word rec-put
     let b:Buf pa pn in
-        pa pn path_dir mkdir_p drop
+        pa pn path_dir mkdir_p ignore
         b.tb@ tb_text
         let ta tn in
             tn 256 + strbuf_new "lev-recover " strbuf_append rec-pid strbuf_append_int 10 strbuf_append_char
@@ -686,7 +685,7 @@ end
 word rec-write
     let b:Buf in
         b.tb@ tb_modified? not if
-            b.rec_on@ if b rec-path 2dup unlink drop str_free 0 b.rec_on! -1 b.rec_seq! end
+            b.rec_on@ if b rec-path 2dup unlink ignore str_free 0 b.rec_on! -1 b.rec_seq! end
             ret
         end
         b buf-seq b.rec_seq@ == if ret end
@@ -715,7 +714,7 @@ end
 word rec-drop-all
     g_bufs @ da_len for j in
         j g_bufs @ swap da_get
-        dup Buf.rec_on@ if rec-path 2dup unlink drop str_free else drop end
+        dup Buf.rec_on@ if rec-path 2dup unlink ignore str_free else drop end
     end
 end
 
@@ -748,7 +747,7 @@ end
 # From lev-tick: the running script stopped with the message as its error.
 [*, addr:ptr | len:int] -> [*]
 word script-stop
-    SIGALRM sig_unblock drop
+    SIGALRM sig_unblock ignore
     -1 g_script_depth+!
     g_script_depth @ 0 == if 0 script-timer end
     throw_msg
@@ -771,7 +770,7 @@ callback void lev-tick(int sig)
 # doing then.
 [* | ms:int] -> [*]
 word crash-limit
-    SIGALRM signal_default drop SIGALRM sig_unblock drop
+    SIGALRM signal_default ignore SIGALRM sig_unblock ignore
     let ms in
         0 g_itimer! g_itimer 8 + 0 ! g_itimer 16 + ms 1000 / ! g_itimer 24 + ms 1000 % 1000 * !
         0 g_itimer 0 syscall.setitimer drop
@@ -823,13 +822,13 @@ word crash-write
             # (a large file's text is not copied)
             b large? if "\n  " crash-say b buf-name crash-say ": its changes are lost (a large file has no recovery copy)" crash-say CRASH_LOST ret end
             # (first written, then said)
-            pn if b pa pn rec-put else 0 end
+            pn if b pa pn rec-put else 0 as Err end
             "\n  " crash-say b buf-name crash-say
-            let res in
+            let err in
                 pn 0 == if ": its changes are lost (no state directory: HOME is not set)" crash-say CRASH_LOST ret end
-                res 0 < if
+                err if
                     ": its changes are lost, cannot write " crash-say pa pn crash-say
-                    ": " crash-say res strerror crash-say CRASH_LOST ret
+                    ": " crash-say err strerror crash-say CRASH_LOST ret
                 end
             end
             b.name@ 0 == b.tb@ tb_path nip 0 == and if " (it has no file)" crash-say end
@@ -848,8 +847,8 @@ word crash-save
     getpid
     let b i pid in
         fork
-        let child in
-            child 0 > if
+        let child err in
+            err 0 == child 0 > and if
                 child wait_code
                 dup CRASH_LOST > over 0 < or if
                     drop "\n  a buffer could not be written" crash-say CRASH_LOST
@@ -858,7 +857,7 @@ word crash-save
             end
             # (no process to be had: here)
             pid g_rec_pid! heap_abandon
-            child 0 < if b i crash-write ret end
+            err if b i crash-write ret end
             CRASH_BUF_MS crash-limit
             b i crash-write exit
         end
@@ -887,12 +886,12 @@ end
 word crash-end
     let sig in
         # (SIGSEGV SIGBUS SIGFPE SIGILL)
-        11 signal_default drop 7 signal_default drop 8 signal_default drop 4 signal_default drop
+        11 signal_default ignore 7 signal_default ignore 8 signal_default ignore 4 signal_default ignore
         CRASH_MS crash-limit
         # (a closed stderr does not end lev before the changes are written)
         SIGPIPE signal_ignore ignore
         capture-abandon
-        tui_active? and-if 1 POLLOUT 0 wait_fd 0 == end 2 POLLOUT 0 wait_fd 0 == or g_crash_mute!
+        tui_active? and-if 1 POLLOUT 0 wait_fd ignore 0 == end 2 POLLOUT 0 wait_fd ignore 0 == or g_crash_mute!
         g_crash_mute @ not if tui_restore end
         "lev: crashed (" crash-say sig fault-name crash-say ")" crash-say
         0
@@ -905,7 +904,7 @@ word crash-end
             any not if "; there were no unsaved changes" crash-say end
         end
         "\n" crash-say
-        g_crash_mute @ if sig signal_default drop sig sig_unblock drop sig raise drop end
+        g_crash_mute @ if sig signal_default ignore sig sig_unblock ignore sig raise ignore end
     end
 end
 
@@ -914,7 +913,7 @@ end
 [* | sig:int] -> [* | sig:int]
 word rec-crash
     g_script_depth @ 0 > if
-        dup sig_unblock drop
+        dup sig_unblock ignore
         # (a fault in the heap's own code left it locked)
         hlock_reset
         # (the hook set again: one that throws does not return to tui)
@@ -934,7 +933,7 @@ end
 word arm-recover
     g_headless @ if ret end
     g_rec_timer @ if g_rec_timer @ ev_cancel end
-    g_rec_timer g_loop @ 2000 0 q( drop 0 g_rec_timer! rec-all ) ev_timer !
+    g_rec_timer g_loop @ 2000 0 q( drop 0 g_rec_timer! rec-all ) ev_timer ignore !
 end
 
 # A file opened that has a recovery copy: said (another lev's that runs,
@@ -951,7 +950,7 @@ word rec-notice
                             b buf-name "another lev (pid " pid as int int>str str_cat ") has " str_cat 2swap str_cat " open too" str_cat say-err-str
                         else
                             b.tb@ tb_text 2dup ta tn streq -rot str_free
-                            if pa pn unlink drop
+                            if pa pn unlink ignore
                             else b buf-name " has a recovery copy (:recover takes it, :recover! drops it)" str_cat say-err-str end
                         end
                         ta tn str_free
@@ -971,7 +970,7 @@ word ex-recover
     let pa pn in
         pn 0 == if pa pn str_free "recover: not a file's buffer" say-err ret end
         g_bang @ if
-            pa pn unlink 0 < if "no recovery copy" say-err else "the recovery copy dropped" say end
+            pa pn unlink if "no recovery copy" say-err else "the recovery copy dropped" say end
             pa pn str_free ret
         end
         pa pn rec-read not if drop 2drop pa pn str_free "no recovery copy" say-err ret end
@@ -995,7 +994,7 @@ word buf-reload
             # (in a large file whose lines before it were not counted the cursor
             # stays at its byte)
             b large? if b.tb@ pos tb_true_line l! end
-            b a n text-open drop buf-retext
+            b a n text-open ignore buf-retext
             0 b.big_said!
             a n str_free
             b cbuf == if
@@ -1559,16 +1558,16 @@ word ex-read
                 dup cmd_output
                 let c oa on code in
                     c cmd_free
-                    code 0 < on 0 == and if oa on str_free "the command failed: " code strerror str_cat say-err-str ret end
+                    code 0 < on 0 == and if oa on str_free "the command failed: " code as Err strerror str_cat say-err-str ret end
                     l oa on put-lines-after
                     oa on str_free
                 end
                 ret
             end
-            a n file_size read-max > if "too large to be read into a text: " a n str_cat say-err-str ret end
-            a n file_read not if
-                strerror "cannot read " a n str_cat ": " str_cat 2swap str_cat say-err-str drop ret
-            end
+            a n file_size ignore read-max > if "too large to be read into a text: " a n str_cat say-err-str ret end
+            a n file_read dup if nip nip
+                strerror "cannot read " a n str_cat ": " str_cat 2swap str_cat say-err-str ret
+            end drop
             let fa fn in
                 l fa fn put-lines-after
                 fa fn str_free
@@ -1599,7 +1598,7 @@ word ex-bang
                 c cmd_free
                 code 0 < if
                     oa on str_free ea en str_free
-                    code -110 == if "the command took too long" else "the command failed: " code strerror str_cat end
+                    code -110 == if "the command took too long" else "the command failed: " code as Err strerror str_cat end
                     say-err-str ret
                 end
                 # (a command that failed and wrote nothing: the lines kept)

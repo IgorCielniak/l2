@@ -14,6 +14,10 @@ import net.sl
 import dns.sl
 import process.sl
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 # The bytes the hex digits stand for, written to buf.
 [*, hex_addr:ptr, hex_len:int | buf:ptr] -> [*, buf:ptr | n:int]
 word msg hex_decode drop end
@@ -23,7 +27,7 @@ word msg hex_decode drop end
 word skip
     64 alloc
     let ha hl off buf in
-        ha hl buf msg off dns_name_skip puti cr
+        ha hl buf msg off dns_name_skip either puti cr
         buf 64 free
     end
 end
@@ -72,12 +76,12 @@ word same_as_hosts
     let na nl qt a b in
         "/etc/hosts" file_read
         if
+            2drop 0
+        else
             let text tlen in
                 text tlen na nl qt a 8 dns_hosts_find
                 text tlen str_free
             end
-        else
-            2drop 0
         end
         na nl qt b 8 dns_hosts_lookup
         let n m in
@@ -99,7 +103,7 @@ word hosts
     let a b in
         "localhost" DNS_A a 4 dns_hosts_lookup
         dup 0 > if
-            "localhost" DNS_A b 4 dns_resolve
+            "localhost" DNS_A b 4 dns_resolve ignore
             over == a b 3 pick 4 * memeq and puti cr
         else
             # (no localhost line: nothing asked of a server)
@@ -107,7 +111,7 @@ word hosts
         end
         drop
         # a name that cannot be queried: no server is asked
-        "a..b" DNS_A b 4 dns_resolve puti cr
+        "a..b" DNS_A b 4 dns_resolve either puti cr
         a 256 free b 256 free
     end
 end
@@ -128,12 +132,12 @@ word server
         sa dns_default_server
         "/etc/resolv.conf" file_read
         if
+            2drop 0
+        else
             let text tlen in
                 text tlen sb dns_server_parse
                 text tlen str_free
             end
-        else
-            2drop 0
         end
         # found the same way, and the same address (127.0.0.1:53 when none)
         2dup == puti cr
@@ -151,10 +155,10 @@ end
 word answer
     DNS_MSG_SIZE 2 + alloc
     let sfd rcode buf in
-        sfd buf 2 -1 sock_recv_exact ignore
+        sfd buf 2 -1 sock_recv_exact ignore drop
         buf be16@
         let qlen in
-            sfd buf 2 + qlen -1 sock_recv_exact ignore
+            sfd buf 2 + qlen -1 sock_recv_exact ignore drop
             buf 2 +
             let m in
                 m 2 + 129 u8! m 3 + 128 rcode bor u8!
@@ -164,7 +168,7 @@ word answer
                     16 qlen+!
                 end
                 buf qlen be16!
-                sfd buf qlen 2 + sock_send ignore
+                sfd buf qlen 2 + sock_send ignore drop
             end
         end
         buf DNS_MSG_SIZE 2 + free
@@ -177,13 +181,13 @@ end
 word serve
     8 alloc
     let lfd buf in
-        lfd tcp_accept dup 0 answer sock_close
-        lfd tcp_accept dup 3 answer sock_close
-        lfd tcp_accept
+        lfd tcp_accept either dup 0 answer sock_close
+        lfd tcp_accept either dup 3 answer sock_close
+        lfd tcp_accept ignore
         let sfd in
-            sfd buf 2 -1 sock_recv_exact ignore
+            sfd buf 2 -1 sock_recv_exact ignore drop
             # until the client closes
-            while sfd buf 1 sock_recv 0 > do end
+            while sfd buf 1 sock_recv either 0 > do end
             sfd sock_close
         end
         buf 8 free
@@ -194,20 +198,20 @@ word tcp
     SOCKADDR_SIZE alloc 64 alloc
     let sa out in
         sa "127.0.0.1" 0 sockaddr_ip! drop
-        sa 4 tcp_listen_sa
+        sa 4 tcp_listen_sa ignore
         let lfd in
-            sa lfd sock_local_port sockaddr_set_port
-            fork
+            sa lfd sock_local_port ignore sockaddr_set_port
+            fork if "no fork" die end
             dup 0 == if drop lfd serve lfd sock_close 0 exit end
             let pid in
                 lfd sock_close
-                "host.test" DNS_A sa out 4 3000 dns_resolve_tcp out swap v4s
-                "host.test" DNS_A sa out 4 3000 dns_resolve_tcp puti cr
-                "host.test" DNS_A sa out 4 100 dns_resolve_tcp puti cr
-                pid 0 waitpid nip exit_code puti cr
+                "host.test" DNS_A sa out 4 3000 dns_resolve_tcp ignore out swap v4s
+                "host.test" DNS_A sa out 4 3000 dns_resolve_tcp either puti cr
+                "host.test" DNS_A sa out 4 100 dns_resolve_tcp either puti cr
+                pid 0 waitpid ignore nip exit_code puti cr
             end
             # nobody listens on the port now: ECONNREFUSED
-            "host.test" DNS_A sa out 4 100 dns_resolve_tcp puti cr
+            "host.test" DNS_A sa out 4 100 dns_resolve_tcp either puti cr
         end
         sa SOCKADDR_SIZE free out 64 free
     end

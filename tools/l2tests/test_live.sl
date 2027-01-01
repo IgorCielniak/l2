@@ -87,10 +87,10 @@ word socket "rt/l2-live-" g_pid @ int>s str_cat scratch-path end
 [*, args:ptr | args_len:int] -> [*]
 word start
     let a an in
-        open_pipe
+        open_pipe 0 assert=
         let r w in
             "app" prog a an args "XDG_RUNTIME_DIR" runtime-dir cmd_env cmd_tied -1 w 2 _cmd_fork3
-            dup 0 assert> g_pid! w close ignore r g_out!
+            0 assert= g_pid! w close ignore r g_out!
         end
     end
     # (the socket is made before main)
@@ -114,8 +114,8 @@ word next-line
     64 strbuf_new 8 alloc
     let sb b in
         begin
-            g_out @ POLLIN 10000 wait_fd 0 <= if break end
-            g_out @ b 1 read 1 != if break end
+            g_out @ POLLIN 10000 wait_fd ignore not if break end
+            g_out @ b 1 read ignore not if break end
             b u8@ 10 == if break end
             sb b u8@ strbuf_append_char drop
         again
@@ -246,7 +246,7 @@ test "--live in a flags line, of a file imported too"
     stop
     # without it the program is one as any other
     "app.sl --no-cache -o plain" comp ok
-    "plain" scratch-path file_size "app" scratch-path file_size < assert-true
+    "plain" scratch-path file_size 0 assert= "app" scratch-path file_size 0 assert= < assert-true
 end
 
 test "a file with a table, given again; one that fails leaves the structs as they were"
@@ -335,10 +335,10 @@ end
 " write-scratch 2drop
     "refuse.sl --no-cache -o refuse" comp ok
     "" build-app
-    open_pipe
+    open_pipe 0 assert=
     let r w in
         "refuse" prog "app" scratch-path cmd_arg "XDG_RUNTIME_DIR" runtime-dir cmd_env cmd_tied -1 w 2 _cmd_fork3
-        g_pid! w close ignore r g_out!
+        0 assert= g_pid! w close ignore r g_out!
     end
     "tick 101" wait-line
     13 "word step 5 + end\n" sent
@@ -447,11 +447,11 @@ test "another user's process, a real one (run as root)"
     "" build-app
     # (the program is nobody's, the client root's, which the mode lets in)
     "chmod 755 . app && mkdir -p rt && chmod 700 rt && chown 65534 rt" sh-ok
-    open_pipe
+    open_pipe 0 assert=
     let r w in
         "setpriv" cmd_new "--reuid=65534 --clear-groups" args "app" scratch-path cmd_arg
         scratch cmd_cwd "XDG_RUNTIME_DIR" "/proc/self/cwd/rt" cmd_env cmd_tied -1 w 2 _cmd_fork3
-        g_pid! w close ignore r g_out!
+        0 assert= g_pid! w close ignore r g_out!
     end
     "tick 101" wait-line
     13 "word step 5 + end\n" "live: refused: another user's process" refused

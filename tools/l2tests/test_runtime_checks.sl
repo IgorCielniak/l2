@@ -191,7 +191,7 @@ word main
     argv 8 + @ u8@
     match
         ['m'] => go
-        ['t'] => &th 0 thread_spawn thread_join drop
+        ['t'] => &th 0 thread_spawn ignore thread_join drop
         ['g'] => &body gen_new gen_next 2drop
         ['a'] => 16 sched_new dup &go sched_spawn drop dup sched_run sched_free
         ['c'] => 8 alloc let t in t 0 th.cb 0 pthread_create drop t @ 0 pthread_join drop end
@@ -235,7 +235,7 @@ word worker
     dup 3 == if rgrow end
     dup 4 == if ngrow end
 end
-word main argc 1 - &worker swap thread_spawn thread_join drop 0 end
+word main argc 1 - &worker swap thread_spawn ignore thread_join drop 0 end
 " write-scratch
     let s sn in
         "t" scratch-path

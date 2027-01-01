@@ -370,7 +370,7 @@ word rt-exit
             PT_SYSCALL 0 rc-resume
             begin
                 t.tid@ WAIT_ALL WNOHANG bor waitpid
-                let p s in p if break end end
+                let p s err in p err or if break end end
                 # (the main thread says nothing until the others have ended)
                 t.tid@ g_rt_lead @ == if t.tid@ rt-zombie? if break end end
                 20000 sleep_ns
@@ -401,8 +401,8 @@ word rt-state
         id "stat" proc-path
         let pa pn in
             pa pn 0 0 open_file pa pn str_free
-            let fd in
-                fd 0 < if 0 ret end
+            let fd err in
+                err if 0 ret end
                 fd g_rc_buf @ 64 syscall.read fd close ignore
                 let n in
                     n 0 <= if 0 ret end
@@ -440,7 +440,7 @@ word rt-poll
         g_rt @ i da_get
         let t:Rt in
             t.st@ RT_CALL == if
-                t.tid@ WAIT_ALL WNOHANG bor waitpid
+                t.tid@ WAIT_ALL WNOHANG bor waitpid ignore
                 let p s in p 0 > if p s rt-stash end end
             end
         end
@@ -458,7 +458,7 @@ word rt-settle
             let t:Rt in
                 while t.st@ RT_CALL == do
                     t.tid@ rt-state
-                    t.tid@ WAIT_ALL WNOHANG bor waitpid
+                    t.tid@ WAIT_ALL WNOHANG bor waitpid ignore
                     let state p s in
                         p 0 > if p s rt-stash
                         elif state 'S' == if break end
@@ -850,7 +850,7 @@ end
 [* | names:ptr] -> [*]
 word rt-places-lib
     let names in
-        maps-of not if 2drop ret end
+        maps-of if 2drop ret end
         let a n in
             a n lines
             let l in

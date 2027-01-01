@@ -85,9 +85,8 @@ word serve
   MAX_HEAD http_request_new
   let server req in
     begin
-      server tcp_accept
+      server tcp_accept if drop continue end
       let fd in
-        fd 0 < if continue end
         fd 5000 sock_set_timeout ignore       # a client that says nothing
         req fd handle
         fd sock_close
@@ -104,9 +103,9 @@ word main
     SIGPIPE signal_ignore ignore              # a client that went away
     strlist_new entries!
     INADDR_LOOPBACK port 4096 tcp_listen
-    let server in
-      server 0 < if server strerror "cannot listen: %s\n" dief end
-      server sock_local_port "http://127.0.0.1:%d/\n" printf
+    let server err in
+      err if err strerror "cannot listen: %s\n" dief end
+      server sock_local_port ignore "http://127.0.0.1:%d/\n" printf
       server serve
     end
   end

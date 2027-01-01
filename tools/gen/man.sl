@@ -329,7 +329,7 @@ end
 word write
     let da dn na nn ta tn in
         da dn na nn path_join ta tn file_write
-        0 < if "gen_man: cannot write " na nn str_cat fail-run end
+        if "gen_man: cannot write " na nn str_cat fail-run end
     end
 end
 
@@ -338,7 +338,7 @@ word main
     argc 1 > if 1 arg else "build/man" root-path end
     "man1" path_join str_copy
     let da dn in
-        da dn mkdir_p 0 < if "gen_man: cannot create " da dn str_cat fail-run end
+        da dn mkdir_p if "gen_man: cannot create " da dn str_cat fail-run end
         version
         let va vn in
             da dn "l2s.1" va vn l2s-page write

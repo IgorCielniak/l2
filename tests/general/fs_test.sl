@@ -7,6 +7,10 @@ import fmt.sl
 # files and directories in a fresh directory under /tmp: create, write,
 # append, read back, stat, rename, list, remove, and the errors of each.
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 [*, addr:ptr | len:int] -> [*]
 word show 91 putc write_buf 93 putc cr end
 
@@ -26,7 +30,7 @@ word joined path_join 2dup show str_free end
 # Prints a directory's entries and their types.
 [*, addr:ptr | len:int] -> [*]
 word listing
-    listdir
+    listdir either
     dup 0 < if "listdir failed: %d\n" printf ret end
     dup dl_len "%d entries:" printf
     dup dl_len for
@@ -60,7 +64,7 @@ end
 word __make "" file_write ignore end
 
 [*, addr:ptr | len:int] -> [*]
-word __remove unlink drop end
+word __remove unlink ignore end
 
 [*, dir_addr:ptr, dir_len:int, names_addr:ptr | names_len:int] -> [*]
 word makefiles &__make each_name end
@@ -97,26 +101,26 @@ word main
         d dn "b.txt" path_join
         let deep deepn a an b bn in
             d dn exists? puti cr
-            d dn mkdir puti cr
-            d dn mkdir puti cr
+            d dn mkdir as int puti cr
+            d dn mkdir as int puti cr
             d dn exists? d dn is_dir? d dn is_file? "exists=%d dir=%d file=%d\n" printf
 
-            a an "hello\n" file_write puti cr
-            a an " world\n" file_append puti cr
-            a an file_size puti cr
-            a an file_mtime 1600000000 > puti cr
-            a an file_mode S_IFMT band S_IFREG == puti cr
+            a an "hello\n" file_write as int puti cr
+            a an " world\n" file_append as int puti cr
+            a an file_size either puti cr
+            a an file_mtime ignore 1600000000 > puti cr
+            a an file_mode ignore S_IFMT band S_IFREG == puti cr
             a an exists? a an is_dir? a an is_file? "exists=%d dir=%d file=%d\n" printf
-            a an file_read "ok=%d " printf dup "len=%d " printf 2dup write_buf str_free
+            a an file_read "err=%d " printf dup "len=%d " printf 2dup write_buf str_free
 
-            deep deepn mkdir puti cr
-            deep deepn mkdir_p puti cr
-            deep deepn mkdir_p puti cr
+            deep deepn mkdir as int puti cr
+            deep deepn mkdir_p as int puti cr
+            deep deepn mkdir_p as int puti cr
             deep deepn is_dir? puti cr
-            a an mkdir_p puti cr
+            a an mkdir_p as int puti cr
 
-            a an b bn rename puti cr
-            a an b bn rename puti cr
+            a an b bn rename as int puti cr
+            a an b bn rename as int puti cr
             a an exists? b bn exists? "a=%d b=%d\n" printf
             d dn listing
             # more entries, created out of order
@@ -126,25 +130,25 @@ word main
             b bn listing
             "/nonexistent-dir-l2" listing
 
-            "/nonexistent-dir-l2/f" file_read "addr=%x len=%d ok=%d\n" printf
-            "/nonexistent-dir-l2/f" "x" file_write puti cr
-            "/nonexistent-dir-l2" file_size puti cr
+            "/nonexistent-dir-l2/f" file_read "addr=%x len=%d err=%d\n" printf
+            "/nonexistent-dir-l2/f" "x" file_write as int puti cr
+            "/nonexistent-dir-l2" file_size either puti cr
 
             # a path holding a NUL byte is refused (not cut there, which
             # would remove b)
             bn 2 + alloc let z in
                 z b bn memcpy 2drop
                 z bn + 0 u8! z bn + 1 + 'x' u8!
-                z bn 2 + unlink puti cr
+                z bn 2 + unlink as int puti cr
                 z bn 2 + free
             end
-            b bn unlink puti cr
-            b bn unlink puti cr
-            deep deepn rmdir puti cr
-            deep deepn path_dir rmdir puti cr
-            deep deepn path_dir path_dir rmdir puti cr
-            d dn rmdir puti cr
-            d dn rmdir puti cr
+            b bn unlink as int puti cr
+            b bn unlink as int puti cr
+            deep deepn rmdir as int puti cr
+            deep deepn path_dir rmdir as int puti cr
+            deep deepn path_dir path_dir rmdir as int puti cr
+            d dn rmdir as int puti cr
+            d dn rmdir as int puti cr
             d dn exists? puti cr
 
             deep deepn str_free
@@ -157,7 +161,7 @@ word main
     # a path too long for the static buffer
     5000 alloc dup 5000 47 memset_bytes
     dup 5000 exists? puti cr
-    dup 5000 mkdir puti cr
+    dup 5000 mkdir as int puti cr
     5000 free
     0
 end

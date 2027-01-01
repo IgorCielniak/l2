@@ -1,11 +1,11 @@
 # uring - Linux's io_uring: system calls put in a queue and carried out while
 # the program goes on
 #
-#   256 uring_new                              # ring (or a negative errno)
+#   256 uring_new                              # ring, and an error when there is none
 #   dup uring_sqe                              # an empty entry of its queue
 #   dup IORING_OP_READ fd buf len 0 uring_op!  # what the kernel is to do
 #   7 uring_data!                              # what tells its completion apart
-#   dup 1 -1 uring_wait drop                   # hand over, wait for one completion
+#   dup 1 -1 uring_wait ignore                 # hand over, wait for one completion
 #   dup uring_cqe                              # it (0: none is there)
 #   dup uring_res puti cr                      # read's result
 #   drop dup uring_seen                        # its place may be used again
@@ -17,7 +17,7 @@
 #
 # The kernel may refuse: it is older than 5.11, the administrator has turned
 # io_uring off (/proc/sys/kernel/io_uring_disabled), or a container's seccomp
-# filter forbids it.  uring_new then gives a negative errno (-ENOSYS, -EPERM):
+# filter forbids it.  uring_new then leaves an error (-ENOSYS, -EPERM):
 # do the same with ordinary calls.  uring_supports? says whether the kernel
 # that runs knows an operation.
 #
@@ -29,7 +29,7 @@
 # not have the ring (uring_live? is 0 there, and no other word may be used but
 # uring_free); what the parent had under way stays the parent's.
 #
-# Errors are negative errnos, also those of an operation (uring_res).
+# What an operation failed with is in its completion (uring_res).
 
 import stdlib.sl
 import core/linux.sl
@@ -186,19 +186,19 @@ end
 [* | r:Uring] -> [*]
 word uring_free
     let r:Uring in
-        r.map@ if r.map@ r.map_len@ munmap drop end
-        r.sqes@ if r.sqes@ r.sqes_len@ munmap drop end
+        r.map@ if r.map@ r.map_len@ munmap ignore end
+        r.sqes@ if r.sqes@ r.sqes_len@ munmap ignore end
         r.fd@ if r.fd@ close ignore end
-        r __UR_PAGE munmap drop
+        r __UR_PAGE munmap ignore
     end
 end
 
 # A ring with room for that many operations to hand over at once (rounded up
-# to a power of 2; 4 times as many can be under way), or a negative errno where
-# the kernel refuses it.
-[* | entries:int] -> [* | own r:Uring|Errno]
+# to a power of 2; 4 times as many can be under way).  (Where the kernel refuses
+# it, the error says why.)
+[* | entries:int] -> [*, own r:Uring | err:Err]
 word uring_new
-    0 __UR_PAGE 3 0x22 -1 0 mmap dup 0 < if nip ret end
+    0 __UR_PAGE 3 0x22 -1 0 mmap checked ?ret
     dup __UR_PAGE 18 syscall.madvise drop       # MADV_WIPEONFORK
     let entries r:Uring in
         120 map_alloc let p in
@@ -208,13 +208,12 @@ word uring_new
             dup 0 >= if drop r p __ur_map end
             p 120 map_free
         end
-        dup 0 < if r uring_free ret end
+        dup 0 < if r uring_free fail-ret end
         drop
         r __ur_known
-        r
+        r 0
     end
 end
-must-use
 
 # 0 in a child of fork: the ring is its parent's.
 [* | r:Uring] -> [* | bool]
@@ -233,19 +232,19 @@ end
 word uring_pending let r:Uring in r.tail@ r.sent@ - end end
 
 # io_uring_enter, with all that was filled in.
-[*, r:Uring, least:int, flags:int, arg:ptr | arg_len:int] -> [* | res:int]
+[*, r:Uring, least:int, flags:int, arg:ptr | arg_len:int] -> [* | err:Err]
 word __ur_enter
     let r:Uring least flags arg arg_len in
         r.sq_tail@ r.tail@ u32!
-        r.fd@ r uring_pending least flags arg arg_len syscall.io_uring_enter
+        r.fd@ r uring_pending least flags arg arg_len syscall.io_uring_enter 0 min
         # (what it has taken is what its head says, with an error too)
         r.tail@ r.tail@ r.sq_head@ u32@ - 4294967295 band - r.sent!
     end
 end
 
-# Hands the filled entries over without waiting: 0 or more, or a negative
-# errno (-EBUSY: completions have to be taken first).
-[* | r:Uring] -> [* | res:int]
+# Hands the filled entries over without waiting (-EBUSY: completions have to be
+# taken first).
+[* | r:Uring] -> [* | err:Err]
 word uring_submit
     let r:Uring in r uring_pending if r 0 0 0 0 __ur_enter else 0 end end
 end
@@ -257,7 +256,7 @@ end
 word uring_sqe
     let r:Uring in
         r uring_pending r.sq_room@ >= if
-            r uring_submit drop
+            r uring_submit ignore
             r uring_pending r.sq_room@ >= if 0 ret end
         end
         r.tail@ let t in
@@ -317,8 +316,8 @@ word uring_seen let r:Uring in r.cq_head@ dup u32@ 1 + u32! end end
 [* | cqe:ptr] -> [* | data:any]
 word uring_data @ end
 
-# The operation's result, as the system call's: a negative errno for an error.
-[* | cqe:ptr] -> [* | res:int]
+# The operation's result, as the system call's (`checked` tells an error from it).
+[* | cqe:ptr] -> [* | res:int|Err]
 word uring_res 8 + i32@ end
 
 # IORING_CQE_F_MORE and the like.
@@ -330,10 +329,10 @@ word uring_cqe_flags 12 + u32@ end
 word uring_ready let r:Uring in r.cq_tail@ u32@ r.cq_head@ u32@ - 4294967295 band end end
 
 # Hands over what is filled in and waits until `least` completions are there,
-# for timeout_ms at most (-1: no limit).  0 or more, or a negative errno:
+# for timeout_ms at most (-1: no limit).  The error is
 # -ETIME when the time ran out, -EINTR for a signal, -EBUSY when completions
 # have to be taken first.  With `least` 0 it brings those that are ready.
-[*, r:Uring, least:int | timeout_ms:int] -> [* | res:int]
+[*, r:Uring, least:int | timeout_ms:int] -> [* | err:Err]
 word uring_wait
     let r:Uring least ms in
         ms 0 < least 0 == or if r least 1 0 0 __ur_enter ret end

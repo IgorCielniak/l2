@@ -76,8 +76,14 @@ end
 
 [* | w:Fd] -> [*]
 word put let w:Fd in w "x" syscall.write 1 assert= end end
+# (the count, or the error)
 [* | Fd] -> [* | int]
-word get 8 alloc let r:Fd b in defer b 8 free end r b 8 async_read as int end end
+word get
+    8 alloc let r:Fd b in
+        defer b 8 free end
+        r b 8 async_read let n err in err if err as int else n end end
+    end
+end
 
 # ---- What is the same ----
 
@@ -459,7 +465,7 @@ test "a child of fork and its parent go on, each with its own"
             150 for yield end epoll? assert-true
             q( r | r as Fd get done! ) task_start
             5 for yield end
-            epoll-fd fork let shared pid in
+            epoll-fd fork 0 assert= let shared pid in
                 pid 0 == if
                     # (the child: its own wakes, and what it reads is not lost to it)
                     1 9 0 0 0 syscall.prctl drop
@@ -511,7 +517,7 @@ end
 [* | pid:int] -> [* | n:int]
 word sleeps-of
     "/proc/%d/status" sprintf let path:str in
-        path file_read assert-true let text:str in
+        path file_read 0 assert= let text:str in
             text "voluntary_ctxt_switches:\t" index_of 25 + let at in text.ptr at + text.len at - '\n' cut_char 2drop parse_int drop end
             text str_free
         end
@@ -522,17 +528,17 @@ end
 # How often all of them slept for 60 connections that came one after the other.
 [* | shared:bool] -> [* | n:int]
 word wakes
-    INADDR_LOOPBACK 0 64 tcp_listen as Fd 0 as ptr 4096 3 MAP_SHARED 32 bor -1 0 syscall.mmap TAKERS 8 * alloc
+    INADDR_LOOPBACK 0 64 tcp_listen 0 assert= 0 as ptr 4096 3 MAP_SHARED 32 bor -1 0 syscall.mmap TAKERS 8 * alloc
     let shared listener:Fd counts pids in
         listener set_nonblocking ignore
         TAKERS for i in
-            fork let pid in
+            fork 0 assert= let pid in
                 pid 0 == if 1 9 0 0 0 syscall.prctl drop listener counts i 8 * + shared takes 0 syscall.exit_group drop end
                 pids i 8 * + pid !
             end
         end
         50 sleep_ms
-        60 for INADDR_LOOPBACK listener sock_local_port as int tcp_connect as Fd close ignore 2 sleep_ms end
+        60 for INADDR_LOOPBACK listener sock_local_port 0 assert= tcp_connect 0 assert= close ignore 2 sleep_ms end
         50 sleep_ms
         0 TAKERS for i in pids i 8 * + @ sleeps-of + end
         0 TAKERS for i in counts i 8 * + @ + end
@@ -817,9 +823,9 @@ global loop_now
 [*] -> [*]
 word on-the-loop
     0 done! 0 ticks!
-    ev_new let loop in
+    ev_new 0 assert= let loop in
         loop loop_now!
-        loop 1 1 q( drop ticks 1 +! ) ev_timer ignore
+        loop 1 1 q( drop ticks 1 +! ) ev_timer 0 assert= drop
         loop 8 sched_new &loop-tasks sched_spawn ev_sched_run sched_free
         loop ev_count 1 assert=
         loop ev_free
@@ -836,7 +842,7 @@ word loop-work
         # (the timer's turn too, by its descriptor alone)
         3 for 2 async_sleep_ms end
         # (and alone, when all have been looked at: that is 12 ms after a task ran)
-        loop_now @ 100 0 q( drop sleeper @ task_wake ) ev_timer ignore
+        loop_now @ 100 0 q( drop sleeper @ task_wake ) ev_timer 0 assert= drop
         current_task sleeper! task_park
         r close ignore w close ignore
     end
@@ -848,8 +854,8 @@ test "on an event loop: its timer and the tasks, with epoll beside many that wai
 
 [*] -> [*]
 word loop-only-parked
-    ev_new let loop in
-        loop 5 0 q( drop sleeper @ task_wake ) ev_timer ignore
+    ev_new 0 assert= let loop in
+        loop 5 0 q( drop sleeper @ task_wake ) ev_timer 0 assert= drop
         loop 8 sched_new &parks sched_spawn ev_sched_run sched_free
         loop ev_free
     end
@@ -860,14 +866,14 @@ test "on an event loop: a watcher wakes the only task, which is parked"
     0 done! loop-only-parked done @ 1 assert=
 end
 test "on an event loop: tasks that all wait for each other, and no watcher"
-    assert-raises ( ev_new 8 sched_new &parks sched_spawn ev_sched_run drop )
+    assert-raises ( ev_new 0 assert= 8 sched_new &parks sched_spawn ev_sched_run drop )
 end
 
 test "on an event loop: a task waits for a descriptor that a watcher has too, and for a file"
     new_pipe let r w in
         0 done! 0 ticks!
-        ev_new let loop in
-            loop r EPOLLIN q( drop ticks 1 +! ) ev_on_fd let watcher in
+        ev_new 0 assert= let loop in
+            loop r EPOLLIN q( drop ticks 1 +! ) ev_on_fd 0 assert= let watcher in
                 loop 8 sched_new
                 q( r w watcher |
                     task-group

@@ -10,7 +10,7 @@
 # that were made for it needs a loop to free them.  Here the list does that:
 # strs_free, strs_reset, strs_remove_at and the strs_set words free the strings that
 # go.  It is a string list with other rules for who frees: whatever reads one
-# reads this (strlist_len, strlist_get, foreach, strlist_each,
+# reads this (strlist_len, strlist_get, foreach,
 # strlist_contains?, strlist_index_of, strlist_sort, join).  Adding is for the words
 # here, which say what becomes of the string: _copy copies it, _own takes it
 # over.

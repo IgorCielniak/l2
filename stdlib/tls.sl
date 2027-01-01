@@ -26,10 +26,9 @@
 # TLS_WANT_READ or TLS_WANT_WRITE, once the socket is ready (sock_wait).
 # Strings passed to OpenSSL are copied with a terminating NUL.
 #
-# Results: tls_handshake, tls_read and tls_write return a count (1 for a
-# finished handshake) or a negative code (TLS_WANT_READ, TLS_WANT_WRITE,
-# TLS_ERROR_SSL, TLS_ERROR_SYSCALL, TLS_ERROR: -2001 to -2005, no errno); tls_read returns 0 when the
-# peer closed the connection.  tls_verify_result tells why a certificate
+# The errors of tls_handshake, tls_read and tls_write are TLS_WANT_READ,
+# TLS_WANT_WRITE, TLS_ERROR_SSL, TLS_ERROR_SYSCALL and TLS_ERROR (-2001 to
+# -2005).  tls_verify_result tells why a certificate
 # was refused (an X509_V_ERR_ code: 18 self-signed, 19 self-signed in the
 # chain, 20 unknown issuer, 10 expired, 62 host name mismatch) and
 # tls_error_string gives OpenSSL's last error as text.
@@ -273,8 +272,8 @@ word tls_new_server
 end
 must-use
 
-# ret when positive, 0 for a closed connection, else the negative code.
-[*, ssl:ptr | ret:int] -> [* | res:int]
+# ret when positive, 0 for a closed connection, or the error.
+[*, ssl:ptr | ret:int] -> [*, n:int | err:Err]
 word __tls_result
     dup 0 > if nip else
         SSL_get_error
@@ -285,82 +284,78 @@ word __tls_result
         5 == if TLS_ERROR_SYSCALL else TLS_ERROR end
         end end end end
     end
+    checked
 end
 
-# Runs (or goes on with) the handshake: 1 when it is done, else a negative
-# code (TLS_WANT_READ / TLS_WANT_WRITE: call again when the socket is
-# ready).
-[* | ssl:ptr] -> [* | res:int]
+# Runs (or goes on with) the handshake: it is done when there is no error
+# (TLS_WANT_READ / TLS_WANT_WRITE: call again when the socket is ready).
+[* | ssl:ptr] -> [* | err:Err]
 word tls_handshake
     # (SSL_get_error reads the error queue: nothing old in it)
     ERR_clear_error
     dup SSL_do_handshake
-    dup 1 == if nip elif __tls_result dup 0 == if drop TLS_ERROR end
+    dup 1 == if 2drop 0 ret end
+    __tls_result nip dup 0 == if drop TLS_ERROR end
 end
 
-# tls_new_client and its handshake on a blocking socket: the connection
-# and 1, or the connection (0 if none was made) and a negative code;
-# tls_verify_result and tls_error_string tell what failed, tls_free frees
-# it.
-[*, ctx:ptr, fd:Fd, host_addr:ptr | host_len:int] -> [*, own ssl:ptr | res:int]
+# tls_new_client and its handshake on a blocking socket.  The connection is
+# there also with an error (0 if none was made): tls_verify_result and
+# tls_error_string tell what failed, tls_free frees it.
+[*, ctx:ptr, fd:Fd, host_addr:ptr | host_len:int] -> [*, own ssl:ptr | err:Err]
 word tls_connect
     tls_new_client
     dup 0 == if TLS_ERROR else dup tls_handshake end
 end
 
 # tls_new_server and its handshake on a blocking socket, as tls_connect.
-[*, ctx:ptr | fd:Fd] -> [*, own ssl:ptr | res:int]
+[*, ctx:ptr | fd:Fd] -> [*, own ssl:ptr | err:Err]
 word tls_accept
     tls_new_server
     dup 0 == if TLS_ERROR else dup tls_handshake end
 end
 
 # Reads up to len bytes (2^31 - 1 at most at a time): how many, 0 when the
-# peer closed the connection, or a negative code.
-[*, ssl:ptr, buf:ptr | len:int] -> [* | n:int]
+# peer closed the connection.
+[*, ssl:ptr, buf:ptr | len:int] -> [*, n:int | err:Err]
 word tls_read
     ERR_clear_error
     2147483647 min
     2 pick -rot SSL_read __tls_result
 end
 
-# Writes the bytes (all of them on a blocking socket): how many, or a
-# negative code.
-[*, ssl:ptr, buf:ptr | len:int] -> [* | n:int]
+# Writes the bytes (all of them on a blocking socket): how many.
+[*, ssl:ptr, buf:ptr | len:int] -> [*, n:int | err:Err]
 word tls_write
-    dup 0 == if nip nip else
+    dup 0 == if nip nip 0 else
         ERR_clear_error
         2147483647 min
         2 pick -rot SSL_write
-        dup 0 == if drop drop TLS_ERROR else __tls_result end
+        dup 0 == if TLS_ERROR fail-ret end __tls_result
     end
 end
 
-# Waits until the connection's socket has one of the events: 0 (also when
-# a signal interrupts it), or the negative errno of a wait that failed.
-[*, ssl:ptr | events:int] -> [* | res:int]
+# Waits until the connection's socket has one of the events (a signal ends
+# it too).
+[*, ssl:ptr | events:int] -> [* | err:Err]
 word __tls_wait
-    swap SSL_get_fd as Fd swap -1 sock_wait
-    dup -4 == if drop 0 end 0 min
+    swap SSL_get_fd as Fd swap -1 sock_wait nip
+    dup -4 == if drop 0 end
 end
 
 # tls_write until every byte is written, waiting on the socket while it
-# would block: len, or a negative code (a failed wait's errno).
-[*, ssl:ptr, buf:ptr | len:int] -> [* | n:int]
+# would block.
+[*, ssl:ptr, buf:ptr | len:int] -> [* | err:Err]
 word tls_write_all
     0
     let ssl buf len done in
-        0
-        while dup 0 == done len < and do
-            drop
+        while done len < do
             ssl buf done + len done - tls_write
-            dup 0 > if &done done 2 pick + ! drop 0 else
-                dup TLS_WANT_READ == if drop ssl 1 __tls_wait else
-                dup TLS_WANT_WRITE == if drop ssl 4 __tls_wait end
-                end
-            end
+            dup TLS_WANT_READ == if 2drop ssl 1 __tls_wait ?ret continue end
+            dup TLS_WANT_WRITE == if 2drop ssl 4 __tls_wait ?ret continue end
+            ?ret
+            done+!
         end
-        dup 0 == if drop done end
+        0
     end
 end
 

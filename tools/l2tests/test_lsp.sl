@@ -44,7 +44,7 @@ end
 # The workspace (lib.sl and main.sl) in the scratch directory: its path.
 [*] -> [*, addr:ptr | len:int]
 word workspace
-    "ws" scratch-path 2dup mkdir_p drop
+    "ws" scratch-path 2dup mkdir_p ignore
     "ws/lib.sl" lib-text write-scratch 2drop
     "ws/main.sl" main-text write-scratch 2drop
 end
@@ -273,6 +273,28 @@ word main 1 total! 2 total-! total@ total @ + puti &total@ drop theirs@ 1 theirs
     2dup "\"label\":\"total+!\"" assert-contains
     2dup "\"label\":\"total-!\"" assert-contains
     "\"label\":\"theirs@\"" count_of 1 assert=
+end
+
+test "a local made of a struct's field keeps the field's name when it is renamed"
+    begin-session
+    "ws/take.sl" "import stdlib.sl
+import lang/fill.sl
+struct P field x int field y int end
+[* | p:P] -> [*]
+word f let { x y: h }:P in x h + puti end end
+word main 0 end
+" write-scratch 2drop
+    "take.sl" open-doc
+    2 "textDocument/rename" "take.sl" 4 27 at 1 - ",\"newName\":\"w\"}" str_cat request
+    3 "textDocument/rename" "take.sl" 4 29 at 1 - ",\"newName\":\"w\"}" str_cat request
+    4 "textDocument/hover" "take.sl" 4 29 at request
+    end-session
+    4 result "`h`: let local (its value), kind int" assert-contains
+    2 result let a n in
+        a n "\"newText\":\"x: w\"" count_of 1 assert=
+        a n "\"newText\":\"w\"" count_of 1 assert=
+    end
+    3 result "\"newText\":\"w\"" count_of 2 assert=
 end
 
 test "a local's NAME, NAME! and NAME+!: hover, references and rename in its block alone"
@@ -649,7 +671,8 @@ test "semantic tokens: q( where a local is called q"
     "qq.sl" open-doc
     2 "textDocument/semanticTokens/full" "{\"textDocument\":" "qq.sl" doc str_cat "}" str_cat request
     end-session
-    2 result ",0,2,1,11,0," assert-contains
+    # (the third q is the local, then the fifth)
+    2 result ",0,3,1,11,0,0,5,1,11,0," assert-contains
 end
 
 test "diagnostics and their quick fixes"
@@ -939,7 +962,7 @@ end
 word hear
     let fd sb pa pn in
         while sb strbuf_str pa pn contains? not do
-            fd POLLIN 10000 wait_fd 0 <= if "the server did not send " pa pn str_cat fail-test sb ret end
+            fd POLLIN 10000 wait_fd ignore not if "the server did not send " pa pn str_cat fail-test sb ret end
             sb 65536 strbuf_reserve sb!
             fd sb strbuf_data sb strbuf_len + 65536 syscall.read
             dup 0 <= if drop "the server ended" fail-test sb ret end
@@ -952,7 +975,7 @@ end
 # The messages made so far sent.
 [* | fd:Fd] -> [*]
 word say-all
-    __lt_in @ strbuf_str write_all __lt_in @ strbuf_len assert=
+    __lt_in @ strbuf_str write_all 0 assert=
     1024 strbuf_new __lt_in!
 end
 
@@ -965,12 +988,12 @@ grep -q slow \"$1\" && exec sleep 20
 echo done >> \"$PWD/log\"
 echo '{\"severity\":\"warning\",\"code\":\"\",\"message\":\"checked\",\"path\":\"'\"$1\"'\",\"line\":1,\"column\":1,\"length\":1,\"notes\":[],\"helps\":[],\"fixes\":[]}'
 " write-scratch
-    2dup 0x1ed chmod drop
+    2dup 0x1ed chmod ignore
     begin-session
     "ws/busy.sl" "# slow\nword main 0 end\n" write-scratch 2drop
-    "ws/log" scratch-path unlink drop
+    "ws/log" scratch-path unlink ignore
     "busy.sl" open-doc
-    l2lsp-cmd "--compiler" cmd_arg -rot cmd_arg cmd_spawn_pipes
+    l2lsp-cmd "--compiler" cmd_arg -rot cmd_arg cmd_spawn_pipes 0 assert=
     1024 strbuf_new monotonic_ns
     let pid to from heard t0 in
         pid 0 assert>
@@ -999,7 +1022,7 @@ echo '{\"severity\":\"warning\",\"code\":\"\",\"message\":\"checked\",\"path\":\
         monotonic_ns t0 - 10000000000 assert<
         "ws/log" read-scratch "start\nstart\ndone\n" assert-str=
         # (the copies are gone)
-        "ws" scratch-path listdir
+        "ws" scratch-path listdir ignore
         let dl in
             dl dl_len for dl r@ 1 - dl_name ".l2lsp-" assert-not-contains end
             dl dl_free

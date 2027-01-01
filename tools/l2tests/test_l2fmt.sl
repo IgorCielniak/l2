@@ -171,6 +171,11 @@ test "let blocks"
     "word main\n    1 2 let a n:int in\n        a n+!\n    end\n    0\nend\n" assert-str=
 end
 
+test "structs and lists written as a whole, a let of a struct's fields"
+    "const O P{ x: 1 y: 2 }\nconst L [\n1 2\nP{\nx: 3\n}\n]\nword main\n8 alloc P{\nx: 1\nat: Q{\nz: 2 }\n} drop\np let { x\ny: h }:P in\nx h\nend\n[ 1 2 ] drop\n0\nend\n" format
+    "const O P{ x: 1 y: 2 }\nconst L [\n    1 2\n    P{\n        x: 3\n    }\n]\nword main\n    8 alloc P{\n        x: 1\n        at: Q{\n            z: 2 }\n    } drop\n    p let { x\n        y: h }:P in\n        x h\n    end\n    [ 1 2 ] drop\n    0\nend\n" assert-str=
+end
+
 test "an :asm word's declaration of its operands over several lines, its body kept"
     "[*, a:any:rax,\nb:any:rbx | c:any:rcx\n] -> [* | d:any:rax]\n:asm f\n  {\n  add   rax, rbx ; x\n.l:\n} ;\nword main\n1 2 3 f\nend\n" format
     "[*, a:any:rax,\n b:any:rbx | c:any:rcx\n ] -> [* | d:any:rax]\n:asm f\n{\n  add   rax, rbx ; x\n.l:\n} ;\nword main\n    1 2 3 f\nend\n" assert-str=
@@ -328,9 +333,7 @@ end
 word sl-files
     root-path
     let d dn in
-        d dn listdir
-        dup 0 < if drop ret end
-        let dl in
+        d dn listdir ignore let dl in
             dl dl_len for j in
                 j dl swap dl_name
                 2dup ".sl" ends_with? if
@@ -380,18 +383,18 @@ test "the repository's tokens are kept"
     repository-files
     let files in
         files strlist_len 100 assert>
-        "before" scratch-path mkdir_p drop
-        "after" scratch-path mkdir_p drop
+        "before" scratch-path mkdir_p ignore
+        "after" scratch-path mkdir_p ignore
         # Copies of each file, a/N.sl as it is and b/N.sl to format: the
         # formatter formats every b/N.sl in place, at once.
         l2fmt
         files strlist_len for j in
             j let cmd i in
-                files i strlist_get file_read drop
+                files i strlist_get file_read ignore
                 let t tn in
-                    "before/" i int>s str_cat ".sl" str_cat scratch-path t tn file_write drop
+                    "before/" i int>s str_cat ".sl" str_cat scratch-path t tn file_write ignore
                     "after/" i int>s str_cat ".sl" str_cat scratch-path
-                    2dup t tn file_write drop
+                    2dup t tn file_write ignore
                     cmd -rot cmd_arg
                 end
             end
@@ -607,7 +610,7 @@ test "--check, --diff and l2 fmt"
         "l2" root-path cmd_new "fmt" cmd_arg m mn cmd_arg 120000 cmd_timeout run
         code 0 assert=
         code 0 != if err fail-test end
-        m mn file_read drop tidy assert-str=
+        m mn file_read ignore tidy assert-str=
         l2fmt "--check" cmd_arg m mn cmd_arg run
         code 0 assert=
         out "" assert-str=

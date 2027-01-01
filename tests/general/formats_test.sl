@@ -9,6 +9,10 @@ import encoding.sl
 import format.sl
 import formats.sl
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 const GZIP "1f8b080800f1536502ff68656c6c6f2e74787400cb48cdc9c957c840905c003b7c8adf12000000"
 const ZIP "504b03041400000008000539a658847a02e6050000001800000005000000612e7478744b4cc40e00504b03041400000000000539a65867ba8eeb0300000003000000050000006469722f6278797a504b010214031400000008000539a658847a02e60500000018000000050000000000000000000000800100000000612e747874504b010214031400000000000539a65867ba8eeb03000000030000000500000000000000000000008001280000006469722f62504b05060000000002000200660000004e00000009006120636f6d6d656e74"
 const PNG "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000f49444154789c63f8cfc0c0f09f010007ff01ff017f89a70000000049454e44ae426082"
@@ -105,7 +109,7 @@ end
 [*] -> [*]
 word dnses
     512 halloc 8 halloc 1 cells halloc let q out t in
-        q 7 "l2.example" DNS_A dns_query_build let n in
+        q 7 "l2.example" DNS_A dns_query_build ignore let n in
             q n DnsMessage.parse let m:DnsMessage in
                 m 0 == if format_error puts q hfree out hfree t hfree ret end
                 256 strbuf_new m DnsMessage.show dup strbuf_str puts strbuf_free
@@ -117,7 +121,7 @@ word dnses
                     DnsType.a a.type! 1 a.class! 60 a.ttl! "\n\0\0\t" a.data!
                     t a ! t 1 r.answers!
                     sb r DnsMessage.write puti cr drop
-                    sb strbuf_str 7 DNS_A out 1 dns_answers puti cr
+                    sb strbuf_str 7 DNS_A out 1 dns_answers either puti cr
                     out 4 for i in dup i + u8@ puti " " write_buf end drop cr
                     sb strbuf_str DnsMessage.parse let g:DnsMessage in
                         256 strbuf_new g DnsMessage.show dup strbuf_str puts strbuf_free g DnsMessage.free

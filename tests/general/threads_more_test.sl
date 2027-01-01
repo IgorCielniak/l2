@@ -34,7 +34,7 @@ word futexes
     # the value is not the one expected: at once
     futex-cell @ 5 futex_wait puti 32 putc
     futex-cell @ 1 futex_wake puti cr
-    &sleeper 0 thread_spawn
+    &sleeper 0 thread_spawn ignore
     let t in
         # wake it (again and again, until it was sleeping when woken)
         begin futex-cell @ 1 futex_wake 0 > t thread_done? or if break end thread_yield again
@@ -53,7 +53,7 @@ end
 word yielding
     8 alloc flag!
     flag @ 0 atomic_store
-    &spinner 41 thread_spawn
+    &spinner 41 thread_spawn ignore
     let t in
         thread_yield
         flag @ 1 atomic_store
@@ -83,7 +83,7 @@ word conditions
     8 alloc flag!
     flag @ 0 !
     0 waiting!
-    &waiter 0 thread_spawn &waiter 0 thread_spawn &waiter 0 thread_spawn
+    &waiter 0 thread_spawn ignore &waiter 0 thread_spawn ignore &waiter 0 thread_spawn ignore
     let a b c in
         # all three waiting (each counted itself, under the lock)
         begin waiting atomic_load 3 == if break end thread_yield again
@@ -125,7 +125,7 @@ word readwrite
     flag @ 0 atomic_store
     rw @ rw_read_lock
     # a second reader gets in while main reads
-    &reader 0 thread_spawn
+    &reader 0 thread_spawn ignore
     let t in
         t thread_join puti 32 putc
         flag @ atomic_load puti cr
@@ -133,7 +133,7 @@ word readwrite
     end
     # a writer waits while main reads
     flag @ 0 atomic_store
-    &writer 0 thread_spawn
+    &writer 0 thread_spawn ignore
     let t in
         10 for thread_yield end
         flag @ atomic_load puti 32 putc
@@ -163,7 +163,7 @@ word printer
 end
 
 word printing
-    &printer 0 thread_spawn
+    &printer 0 thread_spawn ignore
     let t in
         t thread_join puti cr
         t thread_free
@@ -175,14 +175,14 @@ end
 word ender exit_process 0 end
 
 word ending
-    fork
+    fork if "no fork" die end
     dup 0 == if
         drop
-        &ender 7 thread_spawn
+        &ender 7 thread_spawn ignore
         # only the thread's exit_process ends this
         thread_join 100 exit
     end
-    0 waitpid nip exit_code puti cr
+    0 waitpid ignore nip exit_code puti cr
 end
 
 # The CPU time the calling thread used.
@@ -213,10 +213,10 @@ word odd-lock
         block 1 +
         let cell in
             # (the lock is one once a thread runs)
-            &spinner 0 flag @ 1 atomic_store thread_spawn dup thread_join drop thread_free
+            &spinner 0 flag @ 1 atomic_store thread_spawn ignore dup thread_join drop thread_free
             flag @ 0 atomic_store
             cell _tls_lock
-            &locker cell thread_spawn
+            &locker cell thread_spawn ignore
             let t in
                 begin flag @ atomic_load if break end thread_yield again
                 400 sleep_ms

@@ -3,11 +3,11 @@
 import stdlib.sl
 import except.sl
 
-word checked dup 0 < if throw end end
+word refused dup 0 < if throw end end
 compile-only
 
 word config
-    try 3 checked drop catch drop end
+    try 3 refused drop catch drop end
     "no such setting" throw_msg
 end
 compile-only

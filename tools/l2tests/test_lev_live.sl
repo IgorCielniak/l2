@@ -115,7 +115,7 @@ test "nothing runs unmarked, nothing is left, a session keeps no marks, another 
     "import stdlib.sl
 import fs.sl
 import ./lib.sl
-word touch \"ran\" \"x\" file_write drop end
+word touch \"ran\" \"x\" file_write ignore end
 word lib two end
 " 30 100 opened
     "lib.sl" "word two 2 end\n" write-scratch 2drop
@@ -142,7 +142,7 @@ import fs.sl
 
 word seven 3 4 + end
 
-word asks read_stdin drop nip end
+word asks read_stdin ignore nip end
 
 word main 0 end
 " 24 80 opened

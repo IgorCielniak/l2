@@ -470,9 +470,9 @@ test "a key whose column is not there has no value to go to"
     books
     # (a file that is damaged so that its statement says something else)
     "books.db" scratch-path let path:str in
-        path file_read assert-true let text:str in
+        path file_read 0 assert= let text:str in
             text "KEY(tag" index_of let at in at 0 > assert-true text.ptr at + 4 + 'x' u8! end
-            path text file_write 0 > assert-true
+            path text file_write 0 assert=
         end
     end
     "books.db tag" "g" "g cannot go to a value in this order" shows
@@ -588,7 +588,7 @@ end
 
 test "changes are collected and shown, not written"
     books
-    "books.db" scratch-path file_read drop let before:str in
+    "books.db" scratch-path file_read ignore let before:str in
         "books.db author" "le^UStan\rje\x15=NULL\r" "name TEXT  Tokarczuk  will be NULL" shows
         "books.db author" "le^UStan\r" "1 change not written" shows
         # its line begins with the value
@@ -620,7 +620,7 @@ test "changes are collected and shown, not written"
         # it is only tried before the y
         "books.db author" "dW" "y writes 1 change to books.db, any other key does not" shows
         "books.db author" "dWn" "nothing is written" shows
-        "books.db" scratch-path file_read drop before assert-str=
+        "books.db" scratch-path file_read ignore before assert-str=
     end
 end
 
@@ -715,7 +715,7 @@ test-each "damaged files: a message, no crash" ( 1 ) ( 2 ) ( 3 ) ( 4 )
         24 halloc let rng in
             defer rng hfree end
             rng seed xs64_init drop
-            "shop.db" scratch-path file_read assert-true HURT '|' split_char let file:str keys in
+            "shop.db" scratch-path file_read 0 assert= HURT '|' split_char let file:str keys in
                 25 for
                     file str_copy let hurt:str in
                         1 rng 5 rng_below shl for
@@ -723,7 +723,7 @@ test-each "damaged files: a message, no crash" ( 1 ) ( 2 ) ( 3 ) ( 4 )
                             rng 2 rng_below if rng hurt.len rng_below else rng hurt.len 4096 / rng_below 4096 * rng 100 rng_below + end
                             hurt.ptr + rng 4 rng_below match [0] => 0 [1] => 255 [2] => 128 [_] => rng 256 rng_below end u8!
                         end
-                        "hurt.db" scratch-path hurt.ptr rng 10 rng_below if hurt.len else rng hurt.len rng_below end file_write 0 >= assert-true
+                        "hurt.db" scratch-path hurt.ptr rng 10 rng_below if hurt.len else rng hurt.len rng_below end file_write 0 assert=
                         hurt str_free
                     end
                     __dbv_tool "l2dbview" _sup_tool dup strlen cmd_new "hurt.db" cmd_arg "--screen" cmd_arg "20x90" cmd_arg
@@ -848,8 +848,8 @@ test "a query is told that the file changed, and the queries are kept"
     "r" keys
     "there is no table user" wait-screen
     quit
-    "state/l2/dbview_history" scratch-path file_read assert-true "select count(*) from user\n" assert-str=
-    "state/l2/dbview_history" scratch-path file_mode 511 band 384 assert=
+    "state/l2/dbview_history" scratch-path file_read 0 assert= "select count(*) from user\n" assert-str=
+    "state/l2/dbview_history" scratch-path file_mode 0 assert= 511 band 384 assert=
     # the next time
     "shop.db" "city" on-screen
     "3" keys "Enter run" wait-screen
@@ -908,7 +908,7 @@ end
 
 test "the table goes while its card or a question is there"
     books
-    "books.db" scratch-path file_read drop let before:str in
+    "books.db" scratch-path file_read ignore let before:str in
         "books.db author" "Tokarczuk" on-screen
         "\r" keys "] next" wait-screen
         "books.db" "drop table author;" made

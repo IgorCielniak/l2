@@ -214,8 +214,8 @@ word asm-path let ea en in g_asm_base @ strbuf_str ea en str_cat end end
 word asm-read
     asm-path
     let pa pn in
-        pa pn file_read not if 2drop "" str_copy end
-        pa pn unlink drop pa pn str_free
+        pa pn file_read if 2drop "" str_copy end
+        pa pn unlink ignore pa pn str_free
     end
 end
 
@@ -224,8 +224,8 @@ end
 word asm-done
     let code in
         0 g_asm_pid! 0 g_asm_cw!
-        g_asm_copy @ strbuf_str unlink drop
-        ".asm" asm-read ".nm" asm-read ".err" asm-read ".o" asm-path 2dup unlink drop str_free
+        g_asm_copy @ strbuf_str unlink ignore
+        ".asm" asm-read ".nm" asm-read ".err" asm-read ".o" asm-path 2dup unlink ignore str_free
         let aa an ma mn oa on in
             aa an ma mn oa on code 1 == an 0 == or asm-text
             let ta tn in
@@ -279,13 +279,13 @@ word asm-build
             let cmd in
                 cmd -1 -1 -1 cmd_spawn_fds
                 cmd cmd_free
-                let pid in
-                    pid 0 < if "asm: cannot run sh" say-err g_asm_copy @ strbuf_str unlink drop
+                let pid err in
+                    err if "asm: cannot run sh" say-err g_asm_copy @ strbuf_str unlink ignore
                     elif g_headless @ if
                         pid wait_code asm-done
                     else
                         pid g_asm_pid!
-                        g_loop @ pid &asm-done quot ev_child g_asm_cw!
+                        g_loop @ pid &asm-done quot ev_child ignore g_asm_cw!
                         "asm: building " g_asm_word @ strbuf_str str_cat say-str
                     end
                 end
@@ -527,7 +527,7 @@ word effect-found
             pa pn path_base_of strbuf_append strbuf_detach
             2dup pa pn path_dir 2swap path_join 2swap str_free let tmp:str in
                 ctb tb_text let t:str in tmp t file_write t str_free end
-                0 < if tmp str_free "" str_copy ret end
+                if tmp str_free "" str_copy ret end
                 find-compiler
                 effect-writer "--rule" cmd_arg "effects" cmd_arg "--diff" cmd_arg "--l2s" cmd_arg g_compiler @ g_compiler_n @ cmd_arg
                 "--cwd" cmd_arg pa pn path_dir cmd_arg tmp cmd_arg 30000 cmd_timeout
@@ -676,10 +676,19 @@ end
 word rename-local
     0 cpos ll_local_places let ra rn places in
         places 0 == if 0 ret end
-        places 1 da_get 16 da_new let nn at in
-            places da_len 2 / for k in at places k 2 * da_get da_push at! end
+        cbuf Buf.tb@ places da_len 2 / places 1 da_get let tb count nn in
+            tb tb_group_begin
+            # (from the end: the places before stay where they are)
+            count for k in
+                places count 1 - k - 2 * da_get let at in
+                    # (a struct's field that is the local too, `{ x }:Point`: `x: NEW`)
+                    0 at ll_field_local? if tb at nn + 0 ": " tb_replace tb at nn + 2 + 0 else tb at nn end
+                    ra rn tb_replace
+                end
+            end
+            tb tb_group_end
             places da_free
-            cbuf at nn ra rn rename-at
+            count
         end
     end
 end

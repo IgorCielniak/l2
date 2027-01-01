@@ -35,8 +35,8 @@ end
 # tri n + tri (n + 1), each in a thread of its own.
 [* | n:int] -> [* | sum:any]
 word pair
-    &tri over thread_spawn
-    &tri rot 1 + thread_spawn
+    &tri over thread_spawn ignore
+    &tri rot 1 + thread_spawn ignore
     let a b in
         a thread_join b thread_join +
         a thread_free b thread_free
@@ -46,7 +46,7 @@ end
 word main
     # main sleeps on a semaphore until the thread posts it
     0 sem_new
-    &post_after over thread_spawn
+    &post_after over thread_spawn ignore
     over sem_wait
     dup thread_join puti cr
     thread_free
@@ -56,7 +56,7 @@ word main
     24 alloc
     let w in
         w mutex_lock
-        &set_flag w thread_spawn
+        &set_flag w thread_spawn ignore
         while w 16 + @ 0 == do w 8 + w cond_wait end
         w mutex_unlock
         thread_free
@@ -65,10 +65,10 @@ word main
     end
 
     # joins, and a thread that spawns threads
-    &tri 10 thread_spawn &tri 1000 thread_spawn
+    &tri 10 thread_spawn ignore &tri 1000 thread_spawn ignore
     swap dup thread_join puti cr thread_free
     dup thread_join puti cr thread_free
-    &pair 20 thread_spawn dup thread_join puti cr thread_free
+    &pair 20 thread_spawn ignore dup thread_join puti cr thread_free
 
     # the same words on the main thread's stack
     30 tri puti cr

@@ -163,8 +163,8 @@ end
 [*, addr:ptr | len:int] -> [*]
 word add-file
     2dup file_read
-    let pa pn ta tn ok in
-        ok if
+    let pa pn ta tn err in
+        err 0 == if
             g_paths @ pa pn str_copy strlist_push g_paths!
             g_texts @ ta tn strlist_push g_texts!
             g_fon @ 1 da_push g_fon!
@@ -188,9 +188,8 @@ word lint-dir? "/plugins/lint" ends_with? end
 # out: a link back to a directory above would never end).
 [*, addr:ptr | len:int] -> [*]
 word add-dir
-    2dup listdir
+    2dup listdir ignore
     let da dn dl in
-        dl 0 < if ret end
         dl dl_len for i in
             dl i dl_name
             let na nn in
@@ -221,9 +220,9 @@ word load-examples
     strlist_new g_expaths! strlist_new g_extexts!
     "examples" root-path
     let da dn in
-        da dn listdir
+        da dn listdir ignore
         let dl in
-            dl 0 >= if
+            dl if
                 strlist_new
                 dl dl_len for j in
                     j dl swap dl_name
@@ -237,8 +236,8 @@ word load-examples
                             da dn na nn path_join
                             let fa fn in
                                 fa fn file_read
-                                let ta tn ok in
-                                    ok if
+                                let ta tn err in
+                                    err 0 == if
                                         g_expaths g_expaths @ fa fn strlist_push !
                                         g_extexts g_extexts @ ta tn strlist_push !
                                     else
@@ -1074,7 +1073,7 @@ end
 word read-doc
     2dup root-path
     let na nn pa pn in
-        pa pn file_read if pa pn str_free ret end
+        pa pn file_read 0 == if pa pn str_free ret end
         2drop pa pn str_free
         "(" na nn str_cat " is not in " str_cat root str_cat ")" str_cat
     end
@@ -1563,7 +1562,7 @@ word block-delta
                     ta tn "elif" streq if -1 d+! end
                     ta tn is? ["if" | "word" | "while" | "for" | "let" | "defer" | "arena-scope" |
                         "task-group" | "task-group-ms" | "and-if" | "or-if" | "match" | "range" |
-                        "begin" | "struct"]
+                        "foreach" | "during" | "begin" | "struct"]
                     if 1 d+! end
                     ta tn is? ["end" | "again"] if -1 d+! end
                 end
@@ -3888,7 +3887,7 @@ word run-example
                     tui_init drop g_mouse @ tui_mouse
                     g_scr @ tui_invalidate
                 end
-                ob strbuf_str unlink drop
+                ob strbuf_str unlink ignore
                 ob strbuf_free
             end
             ca cn str_free

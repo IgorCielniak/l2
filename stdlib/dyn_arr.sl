@@ -272,15 +272,6 @@ end
 
 each-with List da_len da_get
 
-# Calls the quotation fn with each element, first to
-# last, on top of the caller's stack.
-[*, arr:List(a) | fn:(... x:any -> ...)] -> [*]
-word da_each
-    let arr fn in
-        arr da_len for j in j arr swap da_get fn qcall end
-    end
-end
-
 # Sorts the elements in place by the comparator cmp
 # (see arr.sl's sort_by; stable).
 [*, arr:List(a) | cmp:(a:any b:any -> order:int)] -> [* | arr:List(a)]

@@ -35,7 +35,7 @@ end
 word libraries
     let sl in
         let d dn in
-            "stdlib/" d dn str_cat root-path listdir let dl in
+            "stdlib/" d dn str_cat root-path listdir ignore let dl in
                 dl dl_len for i in
                     dl i dl_name 2dup ".sl" ends_with? if d dn 2swap str_cat sl -rot strlist_push sl! else 2drop end
                 end

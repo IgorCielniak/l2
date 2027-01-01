@@ -321,13 +321,15 @@ global inl-on       # an inline word's body is read in place of its call
 global inl-end      # the label past the copy its ret goes to (0: no ret read yet)
 global inl-wd       # the let frames open around the copy
 global inl-dep      # how many copies are open, one in the other
+global inl-of       # the word whose copy is read (entry)
+global exit-seq     # the error returns read in the definition, or in the copy
 const INL_MAX 10000 # the most
 
 # Nothing open (the parse starts again after an error).
 [*] -> [*]
 word li-reset
     li-n 0 ! li-floor 0 ! li-dflr 0 ! li-svn 0 ! li-nlab 0 ! li-lflr 0 ! li-rd 0 ! li-unk 0 !
-    li-dead 0 ! li-used 0 ! li-kept 0 ! 0 inl-on! 0 inl-dep! cli-n 0 ! cli-floor 0 ! cli-kept 0 !
+    li-dead 0 ! li-used 0 ! li-kept 0 ! 0 inl-on! 0 inl-dep! 0 exit-seq! cli-n 0 ! cli-floor 0 ! cli-kept 0 !
 end
 
 # A definition's body begins: its loops, labels and depth its own (the
@@ -340,11 +342,11 @@ word li-enter
     let s:LoopState in
         li-floor @ s.floor! li-rd @ s.rd! li-unk @ s.unk! li-dead @ s.dead!
         li-used @ s.used! li-lflr @ s.lflr! li-n @ s.n! li-dflr @ s.dflr!
-        li-nlab @ s.nlab! inl-on @ s.inlining!
+        li-nlab @ s.nlab! inl-on @ s.inlining! exit-seq @ s.exits!
     end
     li-svn li-svn @ 1 + !
     li-floor li-n @ ! li-dflr li-n @ ! li-lflr li-nlab @ !
-    li-used 0 ! li-dead 0 ! li-kept 0 ! li-unk 0 ! li-rd 0 ! 0 inl-on!
+    li-used 0 ! li-dead 0 ! li-kept 0 ! li-unk 0 ! li-rd 0 ! 0 inl-on! 0 exit-seq!
 end
 
 # The definition's body ends: its reads resolved (its ops still
@@ -358,7 +360,7 @@ word li-leave
     let s:LoopState in
         li-floor s.floor@ ! li-rd s.rd@ ! li-unk s.unk@ ! li-dead s.dead@ !
         li-used s.used@ ! li-lflr s.lflr@ ! li-n s.n@ ! li-dflr s.dflr@ !
-        li-nlab s.nlab@ ! s.inlining@ inl-on!
+        li-nlab s.nlab@ ! s.inlining@ inl-on! s.exits@ exit-seq!
     end
 end
 
@@ -709,7 +711,7 @@ word gen-switch? 2dup "gen_next" s= rot rot "gen_yield" s= or end
 # gen_yield (gen_free ends the generator there), async.sl's yield (task_free).
 [*] -> [* | bool]
 word dfr-throws?
-    "call" tok= "qcall" tok= or "jmp" tok= or "?fail" tok= or if 1 ret end
+    "call" tok= "qcall" tok= or "jmp" tok= or if 1 ret end
     tok @ tok-len @ find-name
     dup 0 == if drop dfr-unknown-call? ret end
     dup cur-def @ == if drop 1 ret end
@@ -1208,7 +1210,7 @@ word dfr-skip
         begin
             token
             tok-len @ 0 == if "[parser-defer-invalid] 'defer' without 'end'" fail end
-            "ret" tok= "?ret" tok= or "?fail" tok= or
+            "ret" tok= "_err_ret" tok= or "?ret" tok= or "fail-ret" tok= or
             or-if depth 0 == and-if "break" tok= "continue" tok= or end end
             or-if bw-tok dup if BlockWord.later@ end end if dfr-wrong-tok end
             depth elm blk-step elm! dup depth! 0 < if break end
@@ -1494,7 +1496,7 @@ end
 
 # A return from the word: its let frames left, and the counters of its
 # for loops outside them dropped (a for_drop each in the log; cells >r
-# moved stay); early (?ret's), its ret the checker's ?ret path.  The
+# moved stay); early (an error's), its ret the checker's own path.  The
 # defers of the scopes left run first.
 [* | early:int] -> [*]
 word compile-ret
@@ -1522,71 +1524,76 @@ word compile-ret
     end
 end
 
-# A call ?ret or ?fail is made of, logged as the word's name.
-[* | entry:Entry] -> [*]
-word qx-call
-    dup Entry.name@ over Entry.name_len@ 3 rot rot lg-op
-    call-entry
-end
-
-# ?ret's and ?fail's test, `dup 0 < if`: the label past their code.
-[*] -> [* | label:int]
-word qx-test
-    "dup" find-name "<" find-name
-    let d lt in
-        d 0 == lt 0 == or if
-            "[parser-early-return-invalid] '?ret' and '?fail' test the value on top with the stdlib's dup and <: import core/core.sl" fail-tok
+# The record of the error return being read: an inline word and its copies have the
+# same ones.
+[*] -> [* | id:int]
+word err-exit-note
+    exit-seq @ inl-on @ if inl-of @ else cur-def @ end
+    let seq e in
+        seq 1 + exit-seq!
+        err-exits-n @ 0 == if err-exits-n 1 ! end
+        e Entry.kind@ is? [2 | 3] if
+            err-exits-n @ let i in
+                while i 1 > do
+                    -1 i+!
+                    err-exits i ErrorExit.[] let x:ErrorExit in
+                        x.entry@ e == x.seq@ seq == and if i ret end
+                    end
+                end
+            end
         end
-        d qx-call
-        1 0 0 lg-op 0 push-value
-        lt qx-call
-        new-label
-        let no in
-            no 1 pv-name
-            4 no lg-lab
-            no branch
-            no
+        err-exits-n @ 1 + ErrorExit.size * 0x4000000 > if "too many returns with an error" fail-tok end
+        err-exits err-exits-n @ ErrorExit.[] let x:ErrorExit in
+            x ErrorExit.size 0 fill-bytes
+            e x.entry! seq x.seq!
         end
+        err-exits-n @ err-exits-n 1 +!
     end
 end
 
-# Past ?ret's or ?fail's code.
-[* | label:int] -> [*]
-word qx-end
-    let no in
-        6 no lg-lab
-        no def-label
-        cov-here
-    end
-end
-
-# `?ret`, [* | r] -> [* | r]: the word returns r at once when it is
-# negative (`dup 0 < if ret end`, its for loops' counters dropped).
+# `_err_ret`, [* | err] -> [*]: the word returns with the error, zeros for its
+# other results.  How many cells lie under the error, the stack check finds
+# (err-exit-found).
 [*] -> [*]
-word compile-qret
-    qx-test li-rd @ 1 compile-ret li-rd swap ! qx-end
+word compile-err-ret
+    err-exit-note let id in
+        17 id 0 lg-op
+        rc-st? if 32 id 0 rc-put
+        else
+            err-exits id ErrorExit.[] 1 ErrorExit.called!
+            "    call __err_exit_" put id put-dec nl
+        end
+    end
+    li-rd @ 1 compile-ret li-rd swap !
 end
 
-# `?fail "msg"`, [* | r] -> [* | r]: an error record of r and the
-# message thrown when r is negative (`dup 0 < if "msg" err_new throw
-# end`, except.sl's).
-[*] -> [*]
-word compile-qfail
-    token
-    tok-len @ 0 > and-if tok @ u8@ '"' == end not if
-        "[parser-early-return-invalid] '?fail' takes its message, a string literal after it: ?fail \"message\"" fail-tok
-    end
-    "err_new" find-name "throw" find-name
-    let en th in
-        en 0 == th 0 == or if
-            "[parser-early-return-invalid] '?fail' throws with except.sl's err_new and throw: import stdlib/except.sl" fail-tok
+# What an error return does to the stack.
+[* | x:ErrorExit] -> [*]
+word put-err-exit
+    let x:ErrorExit in
+        x.drop@ x.zeros@ == x.zeros@ 0 == and if ret end
+        "    mov rax, [r12]" say
+        x.drop@ x.zeros@ - let k in
+            k 0 > if "    add r12, " put k 8 * put-dec nl end
+            k 0 < if "    sub r12, " put k neg 8 * put-dec nl end
         end
-        qx-test
-        let no in
-            tok @ tok-len @ pv-string-text pv-pend-set
-            2 lg-op0 push-string
-            en qx-call th qx-call
-            no qx-end
+        x.zeros@ for i in "    mov qword [r12 + " put i 1 + 8 * put-dec "], 0" say end
+        "    mov [r12], rax" say
+    end
+end
+
+# The routines of those that code calls (each text of an eval gets its own).
+[*] -> [*]
+word put-err-exits
+    err-exits-n @ for i in
+        err-exits i ErrorExit.[] let x:ErrorExit in
+            x.called@ if
+                0 x.called!
+                "__err_exit_" put i put-dec ":" say
+                # (what is called finds its return address on the native stack, not here)
+                x put-err-exit
+                "    ret" say
+            end
         end
     end
 end
@@ -2399,8 +2406,8 @@ word expand-inline-read
         tok-count @
         # (all in the frame: a cell more on the data stack for each copy open
         # is one that a long chain of inline words has no room for)
-        li-floor @ inl-on @ inl-end @ inl-wd @ rw-snap @
-        let cix oc oe ol of ofl omf ocb orw olx oln olf otc olif oion oie oiw osn in
+        li-floor @ inl-on @ inl-end @ inl-wd @ inl-of @ exit-seq @ rw-snap @
+        let cix oc oe ol of ofl omf ocb orw olx oln olf otc olif oion oie oiw oio oes osn in
             1 inl-dep+!
             inl-dep @ INL_MAX > if
                 "[emission-inline-invalid] inline words use one another more than 10000 deep: make one of them a plain word" fail-tok
@@ -2416,10 +2423,11 @@ word expand-inline-read
             src-end e inline-end !
             floor nlocals @ !
             li-floor li-n @ !
-            1 inl-on! 0 inl-end! wdepth @ inl-wd!
+            1 inl-on! 0 inl-end! wdepth @ inl-wd! e inl-of! 0 exit-seq!
             0 block-body expect-end
             inl-end @ if inl-end @ def-label end
             oiw inl-wd! oie inl-end! oion inl-on! li-floor olif !
+            oio inl-of! oes exit-seq!
             -1 inl-dep+!
             cur oc ! src-end oe ! lineno ol ! file of ! floor ofl ! mfloor omf !
             e lab-check
@@ -3410,14 +3418,14 @@ end
 # The token is a control word (no definition takes its name).
 [*] -> [* | bool]
 word control-word?
-    tok @ u8@ is? ['i' | 'w' | 'f' | 'b' | 'm' | 'c' | 'r' | '?' | 'l' | 'd' | 'a'] not if 0 ret end
+    tok @ u8@ is? ['i' | 'w' | 'f' | 'b' | 'm' | 'c' | 'r' | 'l' | 'd' | 'a' | '_'] not if 0 ret end
     # (the language's block words that open a block)
     tok @ tok-len @ bw-language? and-if tok-role is? [ROLE_OPENS | ROLE_CHAINIF] end if 1 ret end
     "break" tok= "continue" tok= or "ret" tok= or
     # (the others: their first characters tested first, this runs for each
     # name read)
-    tok @ u8@ is? ['?' | 'l' | 'd' | 'a'] if
-        "?ret" tok= or "?fail" tok= or "loop-index" tok= or
+    tok @ u8@ is? ['l' | '_'] if
+        "_err_ret" tok= or "loop-index" tok= or
     end
 end
 
@@ -3473,8 +3481,7 @@ word compile-token
     "break" tok= if li-rd @ 1 compile-loop-exit li-rd swap ! ret end
     "continue" tok= if li-rd @ 0 compile-loop-exit li-rd swap ! ret end
     "ret" tok= if li-rd @ 0 compile-ret li-rd swap ! ret end
-    "?ret" tok= if compile-qret ret end
-    "?fail" tok= if compile-qfail ret end
+    "_err_ret" tok= if compile-err-ret ret end
     "loop-index" tok= if compile-loop-index ret end
     # (a named range's loop: see li-push)
     "__for_kept" tok= if li-kept 1 ! ret end
@@ -3543,6 +3550,7 @@ word compile-token
     end
     drop
     tok @ u8@ '&' == tok-len @ 1 > and if 12 tok @ 1 + tok-len @ 1 - lg-op word-pointer ret end
+    type-word if ret end
     tok @ u8@ '&' == tok-len @ 1 == and if
         "" "band" tok-line @ tok-column 1 hab-tell drop
         ct-tb-n @
@@ -3970,6 +3978,9 @@ word compile-bss-list
                     let s in
                         "[parser-bss-list-invalid] only int/char literals are allowed in '{}' lists; got '" tb-append
                         tok @ tok-len @ tb-append "'" tb-append
+                        count 0 == tok-len @ 1 > and and-if tok @ tok-len @ + 1 - u8@ ':' == end if
+                            " (`T{ x: 1 }` fills a struct: the name before this '{' is not one's here)" tb-append
+                        end
                         s tb-take str-text fail
                     end
                 end

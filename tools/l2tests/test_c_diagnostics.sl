@@ -28,7 +28,7 @@ word cases
         metas strlist_len for j in
             j metas swap strlist_get
             let m mn in
-                m mn file_read if json_parse else 2drop 0 end
+                m mn file_read if 2drop 0 else json_parse end
                 dup "expect_compile_error" meta? swap "compile_args" meta? not and if
                     sl m mn 10 - ".sl" str_cat strlist_push sl!
                 end
@@ -42,7 +42,7 @@ end
 # "# flags:" (none when it has no such line).
 [*, source:ptr | source_len:int] -> [* | sl:List(str)]
 word flags-of
-    file_read not if 2drop strlist_new ret end
+    file_read if 2drop strlist_new ret end
     py-lines
     0 0 let sl a n in
         sl strlist_len for j in

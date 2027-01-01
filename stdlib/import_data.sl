@@ -17,7 +17,7 @@
 #               end
 #           end
 #           8080 c.server.port!
-#           c "config.json" Config.save drop
+#           c "config.json" Config.save ignore
 #           c Config.free
 #       end
 #       0
@@ -79,7 +79,7 @@
 #                says what is wrong and where; exit_if_error prints it and ends
 #                the program
 #   NAME.free    [* | v:NAME] -> [*]        with all its strings and arrays
-#   NAME.save    [*, v:NAME, path:any | len:int] -> [* | res:any]   0 or a negative errno
+#   NAME.save    [*, v:NAME, path:any | len:int] -> [* | err:Err]
 #   NAME.text    [*, sb:ptr | v:NAME] -> [* | sb:ptr]   appended to a strbuf.sl
 #   NAME.sample  [*] -> [*, addr:ptr | len:int]     FILE's text, in the program only when
 #                it is used: values to begin with
@@ -572,7 +572,7 @@ word __id-make
                     n ".load" string-append nil "[* | path:str] -> [*, v:" n " | err:str]" __id-join __id-effect
                     n ".free" string-append nil "[* | v:" n "] -> [*]" __id-join __id-effect
                     n ".text" string-append nil "[*, sb:ptr | v:" n "] -> [* | sb:ptr]" __id-join __id-effect
-                    n ".save" string-append nil "[*, v:" n " | path:str] -> [* | res:int]" __id-join __id-effect
+                    n ".save" string-append nil "[*, v:" n " | path:str] -> [* | err:Err]" __id-join __id-effect
                     m "structs" __id-get let ss in
                         ss list-length for i in
                             ss i list-get let s in m s "" m "types" __id-get s __id-get out __id-lists end

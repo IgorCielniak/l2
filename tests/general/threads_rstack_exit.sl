@@ -13,7 +13,7 @@ word bad_then_post bad sem_post 0 end
 
 word main
     0 sem_new
-    &bad_then_post over thread_spawn ignore
+    &bad_then_post over thread_spawn ignore drop
     sem_wait
     "not reached" puts
     0

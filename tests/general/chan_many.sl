@@ -29,8 +29,8 @@ word pass
         cap chan_new ch!
         0 sum!
         64 alloc let hs in
-            np for i in &producer i 100000 * thread_spawn hs i cells + swap ! end
-            nc for i in &consumer 0 thread_spawn hs np i + cells + swap ! end
+            np for i in &producer i 100000 * thread_spawn ignore hs i cells + swap ! end
+            nc for i in &consumer 0 thread_spawn ignore hs np i + cells + swap ! end
             np for i in hs i cells + @ thread_free end
             ch @ chan_close
             nc for i in hs np i + cells + @ thread_free end
@@ -63,7 +63,7 @@ word main
     mx @ mutex_lock
     cond @ mx @ 1 cond_wait_ms puti cr
     cond @ cond_signal cond @ cond_broadcast
-    &waker 0 thread_spawn
+    &waker 0 thread_spawn ignore
     while go @ 0 == do cond @ mx @ cond_wait end
     mx @ mutex_unlock
     thread_free

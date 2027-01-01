@@ -110,13 +110,13 @@ word real dup dup f== if 0 else 0 @ end swap drop end
 word bad_text let a n in n 4 == if a n 5000 + else a n end end end
 
 [* | fd:Fd] -> [* | n:int]
-word from let fd in 64 halloc let b in fd b 64 read 0 max let n in n 3 == if b u8@ 'a' > if 0 @ drop end end n end b hfree end end end
+word from let fd in 64 halloc let b in fd b 64 read ignore let n in n 3 == if b u8@ 'a' > if 0 @ drop end end n end b hfree end end end
 
 [* | s:str] -> [* | n:int]
-word removes let a n in n 3 == if \"keep.txt\" unlink else 0 end end end
+word removes let a n in n 3 == if \"keep.txt\" unlink as int else 0 end end end
 
 [* | s:str] -> [* | n:int]
-word writes let a n in n 3 == if \"keep.txt\" \"gone\" file_write else 0 end end end
+word writes let a n in n 3 == if \"keep.txt\" \"gone\" file_write as int else 0 end end end
 
 [* | s:str] -> [* | n:int]
 word names let a n in n 3 == if 0 0 syscall.pivot_root else 0 end end end
@@ -379,7 +379,7 @@ word out1 bw_stdout \"ab\" bw_write drop end
 [* | n:int] -> [* | n:int]
 word out2 bw_stdout \"ac\" bw_write drop end
 [* | n:int] -> [* | n:int]
-word file1 \"/dev/null\" O_RDONLY 0 open_file hits! end
+word file1 \"/dev/null\" O_RDONLY 0 open_file ignore as int hits! end
 word main 0 end
 " write-scratch 2drop
     "cells.sl" "import core/core.sl\nimport lang/gvars.sl\nglobal __priv\nword bump 1 __priv+! end\n" write-scratch 2drop

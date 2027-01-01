@@ -65,7 +65,7 @@ word stack-line
     g_headless @ not g_stk_text @ 0 != and g_stk_buf @ cbuf == and g_stk_chg @ g_changes @ != and
     ctb tb_len 100000 > and monotonic_ns g_changed_at @ - 300000000 < and if
         g_stk_timer @ if g_stk_timer @ ev_cancel end
-        g_stk_timer g_loop @ 320 0 q( drop 0 g_stk_timer! draw g_scr @ tui_render ) ev_timer !
+        g_stk_timer g_loop @ 320 0 q( drop 0 g_stk_timer! draw g_scr @ tui_render ) ev_timer ignore !
         g_stk_text @ g_stk_n @ ret
     end
     g_stk_text @ if g_stk_text @ g_stk_n @ str_free end
@@ -336,9 +336,11 @@ word kinds-run
                         xa xn "let" streq if
                             blk locs strlist_len da_push blk!
                             1 i+!
-                            while i toks ll_ntoks < and-if toks i 4 ll_tok LK_WORD == and-if ta tn toks i ll_text "in" streq not end end do
-                                locs ta tn toks i ll_text local-name strlist_push locs!
-                                toks i 0 ll_tok toks i 1 ll_tok HL_LOCAL kinds-add
+                            while i toks ll_ntoks < and-if toks i 4 ll_tok is? [LK_WORD | LK_PUNCT] and-if ta tn toks i ll_text "in" streq not end end do
+                                ta tn toks i ll_text _ll_names_local? if
+                                    locs ta tn toks i ll_text local-name strlist_push locs!
+                                    toks i 0 ll_tok toks i 1 ll_tok HL_LOCAL kinds-add
+                                end
                                 1 i+!
                             end
                             1 i+!

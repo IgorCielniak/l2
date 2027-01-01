@@ -13,6 +13,10 @@ import lang/is.sl
 # host name is refused (host mismatch), one not verifying connects; the
 # close notification reads as 0.
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 # Two connected non-blocking stream sockets.
 [*] -> [*, a:Fd | b:Fd]
 word pair
@@ -27,14 +31,13 @@ end
 
 # Steps both handshakes until each is done or failed (at most 50 rounds):
 # the last results.
-[*, cssl:ptr | sssl:ptr] -> [*, cres:int | sres:int]
+[*, cssl:ptr | sssl:ptr] -> [*, cres:Err | sres:Err]
 word handshake
     TLS_WANT_READ TLS_WANT_READ 0
     let c s cr sr k in
         while
-            cr 1 != cr 0 < and cr is? [TLS_WANT_READ | TLS_WANT_WRITE] and
-            sr 1 != sr 0 < and sr is? [TLS_WANT_READ | TLS_WANT_WRITE] and
-            or k 50 < and
+            cr is? [TLS_WANT_READ | TLS_WANT_WRITE] sr is? [TLS_WANT_READ | TLS_WANT_WRITE] or
+            k 50 < and
         do
             cr is? [TLS_WANT_READ | TLS_WANT_WRITE] if c tls_handshake cr! end
             sr is? [TLS_WANT_READ | TLS_WANT_WRITE] if s tls_handshake sr! end
@@ -56,22 +59,22 @@ word session
         let c s in
             c s handshake
             let cres sres in
-                "handshake " write_buf cres puti " " write_buf sres puti
+                "handshake " write_buf cres as int puti " " write_buf sres as int puti
                 " verify " write_buf c tls_verify_result puti cr
-                cres 1 == sres 1 == and if
+                cres 0 == sres 0 == and if
                     c tls_version write_buf " " write_buf
                     c tls_cipher nip 0 > puti " " write_buf
                     c text tls_peer_subject puts
                     s text tls_peer_subject "[" write_buf write_buf "]" puts
-                    c "GET / HTTP/1.0\r\n" tls_write_all puti cr
-                    s buf 64 tls_read buf swap write_buf
-                    s "hello over TLS" tls_write puti cr
-                    c buf 64 tls_read buf swap puts
+                    c "GET / HTTP/1.0\r\n" tls_write_all as int puti cr
+                    s buf 64 tls_read ignore buf swap write_buf
+                    s "hello over TLS" tls_write either puti cr
+                    c buf 64 tls_read ignore buf swap puts
                     # nothing more to read yet
-                    c buf 64 tls_read puti cr
+                    c buf 64 tls_read either puti cr
                     # the server closes: the client reads the end
                     s tls_shutdown puti cr
-                    c buf 64 tls_read puti cr
+                    c buf 64 tls_read either puti cr
                 else
                     text tls_error_string nip 0 > puti cr
                 end

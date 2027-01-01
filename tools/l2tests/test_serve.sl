@@ -69,8 +69,8 @@ word line-of
     64 strbuf_new 8 alloc
     let fd sb b in
         begin
-            fd POLLIN 10000 wait_fd 0 <= if break end
-            fd b 1 read 1 != if break end
+            fd POLLIN 10000 wait_fd ignore not if break end
+            fd b 1 read ignore not if break end
             b u8@ 10 == if break end
             sb b u8@ strbuf_append_char drop
         again
@@ -86,10 +86,10 @@ word serving
     let e en o on in
         site
         let d dn in
-            open_pipe
+            open_pipe 0 assert=
             let r w in
                 e en cmd_new "-p" cmd_arg "0" cmd_arg o on args d dn cmd_arg -1 w 2 _cmd_fork3
-                g_pid! w close ignore r g_out!
+                0 assert= g_pid! w close ignore r g_out!
             end
             g_out @ line-of
             let l ln in
@@ -109,7 +109,7 @@ word wait-end
     1000000 * monotonic_ns +
     let dl in
         begin
-            g_pid @ WNOHANG waitpid
+            g_pid @ WNOHANG waitpid ignore
             over g_pid @ == if nip ret end
             2drop
             monotonic_ns dl >= if -1 ret end
@@ -138,8 +138,8 @@ end
 
 [*] -> [* | fd:Fd]
 word connect-to-it
-    INADDR_LOOPBACK g_port @ tcp_connect
-    dup 0 >= if dup 15000 sock_set_timeout ignore else drop "cannot connect" fail-test 0 end
+    INADDR_LOOPBACK g_port @ tcp_connect 0 assert=
+    dup 15000 sock_set_timeout ignore
 end
 
 [*, fd:Fd, text:ptr | text_len:int] -> [*]
@@ -355,10 +355,10 @@ test "--hidden, -q and the address"
         "/.env" 200 "hidden\n" gives
         "/" get ".git/</a>" assert-contains
         # (only 127.0.0.1 is listened on)
-        0x7f000002 g_port @ tcp_connect 0 assert<
+        0x7f000002 g_port @ tcp_connect 0 assert< drop
         end-server "/.env" assert-not-contains
         e en "-b 0.0.0.0" serving
-        0x7f000002 g_port @ tcp_connect dup 0 assert>= sock_close
+        0x7f000002 g_port @ tcp_connect 0 assert= sock_close
         end-server 2drop
         e en cmd_new "-p" cmd_arg "x" cmd_arg 10000 cmd_timeout run
         code 1 assert= err "serve: port: a bad number\n" assert-str=
@@ -405,7 +405,7 @@ test-each "slow, silent and too many clients" ( "-O0" ) ( "-O3" )
         let t0 a n in
             n for i in
                 drip a i + 1 say
-                drip POLLIN 100 wait_fd 0 > if break end
+                drip POLLIN 100 wait_fd ignore if break end
             end
             monotonic_ns t0 - 2500000000 assert<
         end
@@ -436,10 +436,10 @@ end
 [* | size:int] -> [*]
 word big-file
     let size in
-        "www/big.bin" "" write-scratch O_WRONLY 0 open_file
+        "www/big.bin" "" write-scratch O_WRONLY 0 open_file 0 assert=
         let fd in
             fd size 3 - 0 syscall.lseek drop
-            fd "end" write_all 3 assert=
+            fd "end" write_all 0 assert=
             fd close ignore
         end
     end
@@ -452,8 +452,8 @@ word count-bytes
     1048576 alloc 0 0
     let fd buf n ends in
         begin
-            fd buf 1048576 read
-            dup 0 <= if drop break end
+            fd buf 1048576 read ignore
+            dup 0 == if drop break end
             let got in
                 got n+!
                 got 3 >= if buf got + 3 - 3 "end" streq ends! end
@@ -490,7 +490,7 @@ test-each "a big file, and clients that stop taking it" ( "-O0" ) ( "-O3" )
     connect-to-it
     let gone in
         gone "GET /big.bin HTTP/1.1\r\n\r\n" say
-        gone 1000 alloc 1000 read 0 assert>
+        gone 1000 alloc 1000 read 0 assert= 0 assert>
         gone sock_close
     end
     "/a.txt" 200 "0123456789" gives
@@ -511,7 +511,7 @@ test "Ctrl-C lets a transfer end, and SIGTERM again cuts it"
                 g_pid @ SIGINT kill ignore
                 # (the one that has not asked is let go at once)
                 idle rest "" assert-str=
-                INADDR_LOOPBACK g_port @ tcp_connect 0 assert<
+                INADDR_LOOPBACK g_port @ tcp_connect 0 assert< drop
                 twice if
                     g_pid @ SIGTERM kill ignore
                     3000 wait-end 0 assert=
@@ -534,7 +534,7 @@ word resident "RssAnon:" status-kb end
 # How many descriptors the server has open.
 [*] -> [* | n:int]
 word descriptors
-    g_pid @ int>s "/proc/" 2swap str_cat "/fd" str_cat listdir dl_len
+    g_pid @ int>s "/proc/" 2swap str_cat "/fd" str_cat listdir ignore dl_len
 end
 
 @timeout 300000

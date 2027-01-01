@@ -695,8 +695,8 @@ end
 [*, addr:ptr | len:int] -> [* | fd:Fd]
 word __vl_pipe
     let a n in
-        open_pipe let r w in
-            r 0 < if r ret end
+        open_pipe ignore let r w in
+            w 0 == if -1 as Fd ret end
             w a n syscall.write drop w close ignore r
         end
     end

@@ -95,7 +95,7 @@ word sc-comments
 end
 
 [* | path:str] -> [*]
-word sc-scan-file file_read if 2dup sc-comments str_free else 2drop end end
+word sc-scan-file file_read 0 == if 2dup sc-comments str_free else 2drop end end
 
 [*, path:str | type:int] -> [*]
 word sc-walked

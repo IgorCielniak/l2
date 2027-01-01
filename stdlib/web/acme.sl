@@ -175,7 +175,7 @@ word __ac_path path_join __ac_kept end
 # The file's text, "" when it is not there.
 [* | path:str] -> [* | text:str]
 word __ac_file
-    file_read if __ac_kept else 2drop "" end
+    file_read if 2drop "" else __ac_kept end
 end
 
 # ---------------------------------------------------------------------------
@@ -362,8 +362,8 @@ end
 [*, r:__AcRun, method:str, url:str | body:str] -> [* | a:__AcAnswer]
 word __ac_ask
     arena_current __AcAnswer.size arena_zalloc as __AcAnswer let r:__AcRun method:str url:str body:str a:__AcAnswer in
-        method url "Content-Type: application/jose+json\r\n" body 20000 https_ask let got in
-            got 0 < if url ": " __ac+ got https_error __ac+ __ac_fail end
+        method url "Content-Type: application/jose+json\r\n" body 20000 https_ask let got err in
+            err if url ": " __ac+ err https_error __ac+ __ac_fail end
             defer got http_resp_free end
             got http_resp_status a.status!
             arena_current got http_resp_body arena_strdup a.text!
@@ -501,7 +501,7 @@ end
 [*, names:str | dir:str] -> [*]
 word __ac_get
     arena_current __AcRun.size arena_zalloc as __AcRun let names:str dir:str r:__AcRun in
-        dir 0o700 mkdir_mode drop
+        dir 0o700 mkdir_mode ignore
         dir "answers" __ac_path 0o700 mkdir_mode drop
         r "GET" __acme_server_len @ if __acme_server @ __acme_server_len @ else ACME_REAL end "" __ac_ask __AcAnswer.json@ let there in
             there "newNonce" __ac_text r.nonces!  there "newAccount" __ac_text r.accounts!  there "newOrder" __ac_text r.orders!
@@ -574,14 +574,14 @@ word __ac_waits?
     end
 end
 
-# The directory's lock (closing it gives it back), or a negative errno: how 2: waits, 6: does not.
-[*, dir:str | how:int] -> [* | fd:int]
+# The directory's lock (closing it gives it back): how 2: waits, 6: does not.
+[*, dir:str | how:int] -> [*, fd:Fd | err:Err]
 word __ac_lock
     let dir:str how in
-        dir 0o700 mkdir_mode drop
-        dir "lock" __ac_path O_RDWR O_CREAT bor O_CLOEXEC bor 0o600 open_file let fd in
-            fd 0 >= and-if fd how syscall.flock 0 < end if fd syscall.close drop EAGAIN neg ret end
-            fd as int
+        dir 0o700 mkdir_mode ignore
+        dir "lock" __ac_path O_RDWR O_CREAT bor O_CLOEXEC bor 0o600 open_file ?ret let fd in
+            fd how syscall.flock 0 < if fd close ignore EAGAIN fail-ret end
+            fd 0
         end
     end
 end
@@ -592,8 +592,8 @@ end
 word acme_get
     let names:str dir:str in
         arena-scope
-            dir 2 __ac_lock let lock in
-                defer lock 0 >= if lock syscall.close drop end end
+            dir 2 __ac_lock let lock err in
+                defer err 0 == if lock close ignore end end
                 try
                     names dir __ac_get
                     dir "failed" __ac_path unlink ignore
@@ -619,11 +619,11 @@ word __ac_child
         # (it ends with the server, and does not hang)
         1 SIGKILL 0 0 0 syscall.prctl drop
         900 syscall.alarm drop
-        arena-scope dir 6 __ac_lock let lock in
-            lock 0 < if 0 ret end
+        arena-scope dir 6 __ac_lock let lock err in
+            err if 0 ret end
             names dir __ac_due? not or-if dir __ac_waits? end if 0 ret end
             # (acme_get takes the lock itself: another descriptor would wait for this one)
-            lock syscall.close drop
+            lock close ignore
         end end
         names dir acme_get let why:str in
             why.len 0 == if 0 ret end
@@ -640,11 +640,11 @@ word acme_keep
     let names:str dir:str in
         begin
             names dir __ac_due? and-if dir __ac_waits? not end if
-                fork let pid:Pid in
-                    pid 0 == if names dir __ac_child syscall.exit_group drop end
-                    pid 0 > if
-                        pid pidfd_open let fd:Fd in
-                            fd 0 >= if fd await_readable fd pidfd_reap ignore fd close ignore end
+                fork let pid:Pid err in
+                    err 0 == pid 0 == and if names dir __ac_child syscall.exit_group drop end
+                    err 0 == if
+                        pid pidfd_open let fd:Fd err in
+                            err 0 == if fd await_readable fd pidfd_reap ignore fd close ignore end
                         end
                     end
                 end
@@ -697,7 +697,7 @@ word https_listen_acme
         dir path_abs __acme_dir_len! __acme_dir!
         dir "cert.pem" path_join tls_server_ctx let path:str ctx in
             defer path str_free end
-            path file_mtime_ns 0 max let changed in
+            path file_mtime_ns ignore let changed in
                 ctx 0 != and-if ctx path path tls_ctx_cert_files end not if
                     # (one of its own until the real one is there)
                     ctx if ctx tls_ctx_free end

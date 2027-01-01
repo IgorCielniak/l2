@@ -462,9 +462,9 @@ word read-constants
         64 smap_new gx_k! 512 smap_new gx_defs! strlist_new gx_bodies!
         128 smap_new gx_macs! 64 da_new gx_mparams! strlist_new gx_mbodies!
         16 smap_new gx_busy! strlist_new gx_dnames!
-        sa sn "include/opflags.h" path_join file_read not if "cannot read include/opflags.h" fail-run end
+        sa sn "include/opflags.h" path_join file_read if "cannot read include/opflags.h" fail-run end
         read-defines
-        sa sn "include/nasm.h" path_join file_read not if "cannot read include/nasm.h" fail-run end
+        sa sn "include/nasm.h" path_join file_read if "cannot read include/nasm.h" fail-run end
         read-defines
         # (every define, as Python's passes over them do)
         gx_dnames @ strlist_len for j in j gx_dnames @ swap strlist_get ev-define 2drop end
@@ -1087,7 +1087,7 @@ end
 # The table of SRC's x86/insns.dat, into gx_table.
 [*, src:ptr | src_len:int] -> [*]
 word read-table
-    "x86/insns.dat" path_join file_read not if "cannot read x86/insns.dat" fail-run end
+    "x86/insns.dat" path_join file_read if "cannot read x86/insns.dat" fail-run end
     lines
     let ls in
         ls strlist_len for j in
@@ -1105,7 +1105,7 @@ end
 [*, sb:ptr, src:ptr | src_len:int] -> [* | sb:ptr]
 word registers
     let sb sa sn in
-        sa sn "x86/regs.dat" path_join file_read not if "cannot read x86/regs.dat" fail-run end
+        sa sn "x86/regs.dat" path_join file_read if "cannot read x86/regs.dat" fail-run end
         lines
         let ls in
             ls strlist_len for m in
@@ -1235,12 +1235,12 @@ word main
             ap "print" ap_flag? if gx_table @ strbuf_str write_buf 0 ret end
             sa sn table-text
             let na nn in
-                TARGET file_read not if "cannot read selfhost/l2s_x86_table.sl (run it in the repository)" fail-run end
+                TARGET file_read if "cannot read selfhost/l2s_x86_table.sl (run it in the repository)" fail-run end
                 na nn streq if 0 ret end
                 ap "check" ap_flag? if
                     "selfhost/l2s_x86_table.sl is out of date: run build/gen_x86_table" eputs 1 ret
                 end
-                TARGET na nn file_write 0 < if "cannot write selfhost/l2s_x86_table.sl" fail-run end
+                TARGET na nn file_write if "cannot write selfhost/l2s_x86_table.sl" fail-run end
                 0
             end
         end

@@ -99,7 +99,7 @@ word check-done
     g_chk_code!
     g_chk_fd @ chk-read-all
     g_chk_fd @ close ignore
-    g_chk_path @ g_chk_pathn @ unlink drop
+    g_chk_path @ g_chk_pathn @ unlink ignore
     # (the paths in the records: the copy's, the file's in place)
     g_chk_buf @ g_chk_out @ strbuf_str diags-parse
     g_chk_buf @ g_chk_chg @ Buf.diag_chg!
@@ -138,7 +138,7 @@ word check-drop
     g_chk_cw @ if g_chk_cw @ ev_cancel 0 g_chk_cw! end
     g_chk_pid @ wait_code ignore
     g_chk_fd @ close ignore
-    g_chk_path @ g_chk_pathn @ 2dup unlink drop str_free
+    g_chk_path @ g_chk_pathn @ 2dup unlink ignore str_free
     0 g_chk_pid!
 end
 
@@ -148,7 +148,7 @@ word chk-read-all
     4096 alloc 1
     let fd buf go_ in
         while go_ do
-            fd buf 4096 read
+            fd buf 4096 read ignore
             dup 0 <= if drop 0 go_! else g_chk_out @ buf rot strbuf_append drop end
         end
         buf 4096 free
@@ -191,20 +191,19 @@ word check-buf
             let xa xn in
                 b.tb@ tb_text
                 let ta tn in xa xn ta tn file_write ta tn str_free end
-                0 < if xa xn str_free pa pn str_free ret end
+                if xa xn str_free pa pn str_free ret end
                 g_chk_path xa ! g_chk_pathn xn !
             end
             g_compiler @ g_compiler_n @ cmd_new g_chk_path @ g_chk_pathn @ cmd_arg "--check" cmd_arg
             "--diagnostics-format" cmd_arg "json" cmd_arg
             pa pn path_dir cmd_cwd
             open_pipe
-            let cmd r w in
-                g_headless @ not if r dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop end
-                cmd -1 w w cmd_spawn_fds
-                w close ignore
+            let cmd r w err in
+                g_headless @ err or not if r dup F_GETFL 0 syscall.fcntl O_NONBLOCK bor F_SETFL swap syscall.fcntl drop end
+                0 as Pid err err 0 == if 2drop cmd -1 w w cmd_spawn_fds w close ignore end
                 cmd cmd_free
-                let pid in
-                    pid 0 < if r close ignore g_chk_path @ g_chk_pathn @ unlink drop g_chk_path @ g_chk_pathn @ str_free
+                let pid why in
+                        why if err 0 == if r close ignore end g_chk_path @ g_chk_pathn @ unlink ignore g_chk_path @ g_chk_pathn @ str_free
                         pa pn str_free "cannot run " g_compiler @ g_compiler_n @ str_cat say-err-str ret end
                     g_chk_pid pid ! g_chk_fd r !
                     g_chk_out @ strbuf_reset drop
@@ -214,8 +213,8 @@ word check-buf
                         r chk-read-all pid wait_code
                         check-done
                     else
-                        g_chk_w g_loop @ r EPOLLIN q( drop g_chk_fd @ chk-read-all ) ev_on_fd !
-                        g_chk_cw g_loop @ pid &check-done quot ev_child !
+                        g_chk_w g_loop @ r EPOLLIN q( drop g_chk_fd @ chk-read-all ) ev_on_fd ignore !
+                        g_chk_cw g_loop @ pid &check-done quot ev_child ignore !
                     end
                 end
             end

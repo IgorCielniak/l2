@@ -24,8 +24,14 @@ of its own over `int`.
 - `type NAME BASE` declares a kind over another one, `type NAME (K1 K2 ...)` a tuple, at the
   top level, before the kind is used in a `type`, a `let` or after `as` (an effect
   may name one declared later). Declaring a name again as the same kind is accepted.
-- `type NAME BASE error` marks a kind whose values say that something failed (`type Errno int error`).
-  In an effect it stands behind the value it comes instead of: `[* | path:str] -> [* | Fd|Errno]`.
+- `type NAME BASE error` marks a kind whose values say that something failed. The library has one,
+  `type Err int error` (core/core.sl): what a word that can fail leaves on top of its results, 0 when all
+  went well, else a negative number (`[*, fd:Fd | err:Err]`; see
+  [Errors](definitions.md#errors-ret-fail-ret-and-fail)). Behind a `|` it is an error in the value's place,
+  `Fd|Err`, as a raw system call leaves it.
+- An `Err` is told where it is dropped right after the call (`warning-must-use`), and where it is
+  taken for a value: `open_file close` gives `close` the error, not the descriptor. A number literal
+  fits it (0, `ENOENT neg`); `n as Err` makes one of another number, and `err as int` a number of it.
 - `VALUE as KIND` in a word takes the top cell (the top N of a tuple of N) as of that kind.
 - In an effect an item is `KIND` or `NAME:KIND`; one of a tuple stands for its cells:
   `[* | s:str] -> [*]` takes two.
@@ -77,7 +83,7 @@ and stack words. What a word is given and cannot take is an error (`error[warnin
   Comparisons take two of a family, or a literal. `if`, `while` and `for` warn on a float.
 - After a test of a value against 0 (`dup 0 == if`, `dup 0 < if`, `dup if`, `p 0 == if` of a
   local) an address is 0 or an `int` in the branch where it is none, and a kind over `int`
-  below 0 has no kind there: `open_file dup 0 < if ret end` may return the errno as an `int`.
+  below 0 has no kind there: `syscall.open dup 0 < if ret end` may return the error as an `int`.
 - A C function's integer parameter (`int`, `long`, `size_t`, ...) takes a kind over `int` too,
   as C has no such kinds: an `Fd` goes to `extern int isatty(int fd)`. An L2 word's `n:int`
   does not take it.  Its integer result goes to an L2 word's `fd:Fd` without `as`, also
@@ -91,7 +97,7 @@ and stack words. What a word is given and cannot take is an error (`error[warnin
   text or a file is one with `as Pid`.
 - A quotation is a `Quot` (lang/quot.sl's struct), a word's address a `WordAddr`, and neither
   fits the other. `q( ... )`, `quot`, `curry` and `compose` make a `Quot`;
-  `qcall`, `task_start`, `sort_by`, `da_each` and the others that take a quotation ask for one.
+  `qcall`, `task_start`, `sort_by`, `da_map` and the others that take a quotation ask for one.
   `call`, `quot`, `thread_spawn`, `sched_spawn` and `gen_new` ask for a `WordAddr`. So
   `&fetch task_start` warns and says to write `q( fetch )` or `&fetch quot`. A word of your own says
   it the same way: `[*, list:ptr | f:(int -> )] -> [*]`, with what it calls the code with, see
@@ -163,8 +169,9 @@ end
 - A list from dyn_arr.sl has elements of one cell. A list of texts is a `List(str)`, two cells for each: it has the `strlist_`
   words, and `da_push` on it is an error (`as List(any)` for its cells).
 
-The types of the library: `List(a)` (dyn_arr.sl), `Arr(a)` (`[1 2 3]`, arr.sl), `Map(k v)` (hashmap.sl; smap.sl's is `Map(str v)`)
-and `Gen(a)` (gen.sl). [`foreach`](stdlib.md) knows from them how to go over what it is given.
+The types of the library: `List(a)` (dyn_arr.sl), `Arr(a)` (`[1 2 3]`, arr.sl), `Map(k v)` (hashmap.sl; smap.sl's is `Map(str v)`),
+`SortedMap(v)` (sortedmap.sl), `Set(a)` (set.sl), `Queue(a)` (deque.sl), `PriorityQueue(a)` (pq.sl), `BufReader` (bufio.sl)
+and `Gen(a)` (gen.sl). [`foreach`](control.md#foreach) knows from them how to go over what it is given.
 
 ## Code given to a word
 
@@ -190,7 +197,7 @@ warning[warning-stack-effect]: the quotation takes 2 cells and leaves 0, but 'so
   quotation, `field done ptr(Table -> )` a word's address. What is stored with `t.cells!` is
   checked.
 - `...` on both sides, `fn:(... int -> ...)`, is for code that may work with what
-  lies below, as with a sum (`0 xs q( + ) da_each`): only the difference in cells is checked.
+  lies below, as with one that counts what it is given: only the difference in cells is checked.
 - The kinds in it are the kinds of what the code is given: in a `q( ... )` they are known as
   a word's inputs are, and a word's own effect must fit them. An `int` there also fits the program's own enum
   or kind over `int`: a library cannot name them.

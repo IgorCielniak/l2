@@ -1216,24 +1216,34 @@ word kf-build
         dup and-if dup EffectText.cells@ FxMemo.ina@ fx-ina @ == end not if drop 0 end
         let same:EffectText in
             same and-if same.sig@ end if same.sig_kinds@ kf-ino! same.sig@ ret end
-            kf-ino 0 !
-            fx-in @ fx-out @ + sig-new
-            let s:Sig in
-                fx-in @ s.ins! fx-out @ s.outs!
-                fx-outa @ fx-outn @
-                let oa on in
-                    oa if
-                        s 0 kf-cell fx-ina @ fx-inn @ e 0 kf-side
-                        s s.ins@ kf-cell oa on e 1 kf-side
-                    else
-                        s e kf-operands
-                    end
-                end
-                s e kf-letters
-                s kf-carry
+            e fx-out @ kf-made let s:Sig in
                 same if 1 s.shared! s same.sig! kf-ino @ same.sig_kinds! end
                 s
             end
+        end
+    end
+end
+
+# The signature of the effect just read (fx-read), with so many outputs.
+[*, e:Entry | outs:int] -> [* | sig:Sig]
+word kf-made
+    let e:Entry outs in
+        kf-ino 0 !
+        fx-in @ outs + sig-new
+        let s:Sig in
+            fx-in @ s.ins! outs s.outs!
+            fx-outa @ fx-outn @
+            let oa on in
+                oa if
+                    s 0 kf-cell fx-ina @ fx-inn @ e 0 kf-side
+                    s s.ins@ kf-cell oa on e 1 kf-side
+                else
+                    s e kf-operands
+                end
+            end
+            s e kf-letters
+            s kf-carry
+            s
         end
     end
 end
@@ -3287,20 +3297,6 @@ end
 # type, `field cells (a int int -> a)`.  Nothing written: nothing is checked.  With `...` on both sides the code may use the
 # cells below too: only how many cells it takes or leaves is compared.
 
-struct CodeEffect
-    field sig Sig*          # its cells (0: the text is no effect)
-    field text ptr          # as it is written, on one line
-    field text_len int
-    field at ptr            # where that is
-    field open int          # it has `...` on both sides
-    field owner Entry*      # the word that takes the code
-    field name ptr          # the input's name there
-    field name_len int
-    field field FieldRec*   # the field that holds it (0: none), of
-    field struct int        # this struct
-    field next CodeEffect*  # of all there are
-end
-
 global kq-all
 global kw-callee        # the word whose arguments are looked at
 global cp-now           # the checkpoint whose items are read (0: none)
@@ -3722,6 +3718,10 @@ word kw-op
                 1
             [8] => pc kw-target dup if pc swap kw-jump else drop end 1
             [9] => o.a@ 1 != if o d kw-returns end 0
+            [17] =>
+                d 1 - kw@ nd 1 - kw!
+                err-exits o.a@ ErrorExit.[] ErrorExit.zeros@ for i in 0 nd 2 - i - kw! end
+                1
             [14] => nd 1 - kd-literal kw! 1
             [10] =>
                 o fx-match-empty? or-if
@@ -4179,7 +4179,7 @@ end
 
 # The op's word, in quotes.
 [* | op:LogOp] -> [*]
-word kw-tb-op '\'' tb-byte dup LogOp.a@ swap LogOp.n@ tb-append '\'' tb-byte end
+word kw-tb-op '\'' tb-byte dup LogOp.a@ swap LogOp.n@ fx-source-name tb-append '\'' tb-byte end
 
 # "(int ptr)", or "a Span" for the two cells of one.
 [*, a:int | b:int] -> [*]
@@ -4250,7 +4250,8 @@ word kw-tb-got
                 ' ' tb-byte k kd-tb-parts ", but gets " tb-append a b kw-tb-pair
             else
                 ", but gets " tb-append k a kw-tb-value
-                k kd-form 4 == if "; write `as " tb-append k kd-shown tb-append "` if it is one" tb-append end
+                k err-kind? if "; `checked` takes a value that is negative for an error apart, and `as " tb-append k kd-shown tb-append "` says that it is an error" tb-append
+                elif k kd-form 4 == if "; write `as " tb-append k kd-shown tb-append "` if it is one" tb-append end
                 a kc-word? k kd-name kd-quot? and if
                     a kc-tb-word
                     let w wn in "; write `q( " tb-append w wn tb-append " )` or `&" tb-append w wn tb-append " quot`" tb-append end
@@ -4996,6 +4997,8 @@ global ft-setc
 global ft-exp           # the macros' expansions (Expansion)
 global ft-expn
 global ft-expc
+global ft-two           # the word called last leaves that many cells only when its top one is not
+                        # 0 (`[*, value | more] || [* | more]`), and nothing came after it
 
 [*] -> [* | int]
 inline word FT-CELL 0x4000000000000000 end
@@ -5130,7 +5133,7 @@ word ft-top ft-sp @ 1 - swap - dup 0 < if drop 0 else 8 * ft-st @ + @ end end
 [*] -> [*]
 word ft-start
     ft-frn @ for i in i 1 + ft-frame FloatFrame.at@ hfree end
-    ft-made 1 ! ft-live 1 ! ft-frn 0 ! ft-fr 0 ! ft-pndn 0 ! ft-sp 0 !
+    ft-two 0 ! ft-made 1 ! ft-live 1 ! ft-frn 0 ! ft-fr 0 ! ft-pndn 0 ! ft-sp 0 !
     ft-st @ 0 == if ft-st 8192 halloc ! end
     kd-own @ dup if ft-sig else drop 1 end
     let s in
@@ -5320,6 +5323,52 @@ word ft-asm
     end
 end
 
+# A word that leaves values and a flag, or only the flag (`[*, value | more] || [* | more]`):
+# the stack is that of the first, and the branch after it takes the values off where the
+# flag is 0.
+[* | entry:Entry] -> [* | done:bool]
+word ft-two-ways
+    let e:Entry in
+        e.kind@ if 0 ret end
+        e lw-rec Def.effect@ let f:Effect in
+            f and-if f.text@ f.text_len@ "||" index_of 0 >= end not if 0 ret end
+            e fx-read
+            fx-ok @ and-if fx-in @ 0 >= fx-out @ 0 < and fx-outa @ 0 != and end not if 0 ret end
+            f.text@ f.text_len@ 2dup "||" index_of let a n at in
+                while at n < and-if a at + u8@ '[' != end do 1 at+! end
+                at 1 + at! at
+                while dup n < and-if dup a + u8@ ']' != end do 1 + end
+                let end_ in
+                    fx-outa @ fx-outn @ fx-count
+                    a at + end_ at - 0 max fx-count
+                    let most least in
+                        least 1 != most 2 < or if 0 ret end
+                        kf-quiet 1 !
+                        e most kf-made let s in s ft-call s sig-free end
+                        kf-quiet 0 !
+                        most least - ft-two!
+                    end
+                end
+            end
+        end
+        1
+    end
+end
+
+# The branch after such a word: on the way where the flag is 0 the values are not there.
+[* | op:LogOp] -> [*]
+word ft-two-branch
+    let o in
+        ft-pop drop
+        ft-sp @ let was in
+            was ft-two @ - 0 max ft-sp!
+            o ft-way
+            was ft-sp!
+        end
+        0 ft-two!
+    end
+end
+
 # A word's op.
 [* | op:LogOp] -> [*]
 word ft-word
@@ -5375,7 +5424,7 @@ word ft-word
                 e.flags@ 0x800000000 band if ft-live 0 ! ret end
                 # (a const or a global: one cell more, and those below stay)
                 e.kind@ is? [1 | 4] if e kc-get 0 max ft-push ret end
-                e ft-sig dup 1 == if drop e ft-asm else ft-call end
+                e ft-sig dup 1 == if drop e ft-two-ways not if e ft-asm end else ft-call end
             end
         end
     end
@@ -5472,6 +5521,11 @@ word ft-op
     let o:LogOp in
         o.kind@ is? [3 | 5 | 9 | 10 | 11 | 15] not if ft-left 0 ! end
         o.kind@ 3 == and-if o.a@ o.n@ "__with_leave" streq not end if ft-left 0 ! end
+        ft-two @ if
+            o.kind@ 15 == if ret end
+            o.kind@ 4 == ft-live @ and if o ft-two-branch ret end
+            0 ft-two! ft-forget
+        end
         o.kind@ 6 == if
             o ft-clause if ret end
             o 0 ft-meet
@@ -5511,19 +5565,34 @@ word ft-op
             [13] => o ft-way
             [14] => o ft-list
             [15] =>
+            [17] => ft-pop drop 0 ft-push
             [_] => ft-forget
         end
+    end
+end
+
+# The type of the list between two ops: `["a" "b"]`, of texts alone, is an Arr(str).
+[*, start:LogOp | end:LogOp] -> [* | k:int]
+word ft-list-kind
+    let o:LogOp last:LogOp in
+        LogOp.size o+!
+        o last == if kd-literal ret end
+        while o last < do
+            o.kind@ 2 == not if kd-literal ret end
+            LogOp.size o+!
+        end
+        "Arr(str)" kd-file @ kd-resolve dup 0 <= if drop kd-literal end
     end
 end
 
 # A list's end: the stack is that of its start, and the list.
 [* | op:LogOp] -> [*]
 word ft-list
-    drop
     13 ft-last
     let i in
-        i 0 < if ft-forget ret end
-        ft-live 0 ! ft-pnd @ i FloatWay.[] ft-join kd-literal ft-push
+        i 0 < if drop ft-forget ret end
+        ft-pnd @ i FloatWay.[] FloatWay.op@ swap ft-list-kind
+        ft-live 0 ! ft-pnd @ i FloatWay.[] ft-join ft-push
         ft-pndn i !
     end
 end

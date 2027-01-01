@@ -1,13 +1,13 @@
 # net - TCP and UDP sockets over IPv4 and IPv6 on raw Linux syscalls
 #
-#   INADDR_LOOPBACK 8080 4096 tcp_listen     # fd, or a negative errno
-#   dup tcp_accept                         # a client's fd
+#   INADDR_LOOPBACK 8080 4096 tcp_listen ?ret   # the socket
+#   dup tcp_accept ?ret                    # a client's
 #   ... read / write_all on it ...
 #   sock_close
 #
-#   SOCKADDR_SIZE alloc                    # a socket address (either family)
+#   SOCKADDR_SIZE halloc                   # a socket address (either family)
 #   dup "::1" 5353 sockaddr_ip! drop       # [::1]:5353 (or "127.0.0.1")
-#   dup udp_bind_sa                        # a UDP socket bound there
+#   dup udp_bind_sa ?ret                   # a UDP socket bound there
 #   ... buf len sa sock_sendto / sock_recvfrom ...
 #
 #   16 alloc "2001:db8::1" 2 pick ipv6_parse   # 16 bytes, and 1 when valid
@@ -16,12 +16,7 @@
 # `127 0 0 1 ipv4`, or INADDR_LOOPBACK); the words convert them.  An IPv6
 # address is 16 bytes in memory, in network order.  A socket address
 # (struct sockaddr_in or sockaddr_in6) takes SOCKADDR_SIZE bytes; the words
-# taking one read its family.  Errors are negative errnos, as the system
-# calls return them.
-#
-# The socket address, UDP and IPv6 words allocate (when they do) with
-# alloc, so they are thread-safe; tcp_listen and tcp_connect use hma.sl's
-# heap, which is not (see threads.sl).
+# taking one read its family.
 
 import stdlib.sl
 import core/linux.sl
@@ -87,69 +82,41 @@ word sockaddr_in!
     end
 end
 
+# The socket, or closed what went wrong with it.
+[*, fd:Fd | err:Err] -> [*, fd:Fd | err:Err]
+word __sock_kept
+    dup if swap close ignore fail-ret end
+end
+
 # A TCP socket listening on ip:port, with SO_REUSEADDR set so a restarted
 # server can bind the port again at once.  backlog: how many clients may wait to
 # be accepted (at most /proc/sys/net/core/somaxconn, 4096).  One more has to try
 # again, a second later: a server takes 4096.
-[*, ip:int, port:int | backlog:int] -> [* | fd:Fd|Errno]
+[*, ip:int, port:int | backlog:int] -> [*, fd:Fd | err:Err]
 word tcp_listen
-    let ip port backlog in
-        AF_INET SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
-        dup 0 >= if
-            24 halloc
-            let fd mem in
-                mem 1 !
-                fd SOL_SOCKET SO_REUSEADDR mem 4 syscall.setsockopt
-                dup 0 >= if
-                    drop
-                    mem 8 + ip port sockaddr_in!
-                    fd mem 8 + 16 syscall.bind
-                end
-                dup 0 >= if
-                    drop
-                    fd backlog syscall.listen
-                end
-                dup 0 >= if
-                    drop fd
-                else
-                    fd syscall.close drop
-                end
-                mem hfree
-            end
-        end
+    SOCKADDR_SIZE halloc let ip port backlog sa in
+        sa ip port sockaddr_in!
+        sa backlog tcp_listen_sa
+        sa hfree
     end
 end
-must-use
 
 # A TCP socket connected to ip:port.
-[*, ip:int | port:int] -> [* | fd:Fd|Errno]
+[*, ip:int | port:int] -> [*, fd:Fd | err:Err]
 word tcp_connect
-    let ip port in
-        AF_INET SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
-        dup 0 >= if
-            16 halloc
-            let fd mem in
-                mem ip port sockaddr_in!
-                fd mem 16 syscall.connect
-                dup 0 >= if
-                    drop fd
-                else
-                    fd syscall.close drop
-                end
-                mem hfree
-            end
-        end
+    SOCKADDR_SIZE halloc let ip port sa in
+        sa ip port sockaddr_in!
+        sa tcp_connect_sa
+        sa hfree
     end
 end
-must-use
 
 # Waits for the next connection on a listening socket (the new socket
 # closed on exec, as every socket of this file's).
-[* | fd:Fd] -> [* | client_fd:Fd|Errno]
+[* | fd:Fd] -> [*, client_fd:Fd | err:Err]
 word tcp_accept
-    0 0 SOCK_CLOEXEC syscall.accept4
+    0 0 SOCK_CLOEXEC syscall.accept4 checked
 end
-must-use
 
 # Closes the socket fd, ignoring errors.
 [* | fd:Fd] -> [*]
@@ -464,31 +431,25 @@ end
 
 # A socket: AF_INET or AF_INET6, SOCK_STREAM or SOCK_DGRAM (closed on exec:
 # a program started from this one does not inherit it).
-[*, family:int | type:int] -> [* | fd:Fd|Errno]
-word sock_open SOCK_CLOEXEC bor 0 syscall.socket end
-must-use
+[*, family:int | type:int] -> [*, fd:Fd | err:Err]
+word sock_open SOCK_CLOEXEC bor 0 syscall.socket checked end
 
-# Binds the socket to the address (port 0: one the kernel picks): 0 or a
-# negative errno.
-[*, fd:Fd | sa:ptr] -> [* | res:int]
+# Binds the socket to the address (port 0: one the kernel picks).
+[*, fd:Fd | sa:ptr] -> [* | err:Err]
 word sock_bind dup sockaddr_len syscall.bind end
-must-use
 
 # Connects the socket to the address (for UDP: sets where sock_send goes
-# and from where it receives): 0 or a negative errno.
-[*, fd:Fd | sa:ptr] -> [* | res:int]
+# and from where it receives).
+[*, fd:Fd | sa:ptr] -> [* | err:Err]
 word sock_connect dup sockaddr_len syscall.connect end
-must-use
 
-# Makes the socket accept connections, queueing up to backlog of them:
-# 0 or a negative errno.
-[*, fd:Fd | backlog:int] -> [* | res:int]
+# Makes the socket accept connections, queueing up to backlog of them.
+[*, fd:Fd | backlog:int] -> [* | err:Err]
 word sock_listen syscall.listen end
-must-use
 
 # setsockopt with an int value (SOL_SOCKET SO_REUSEADDR 1, IPPROTO_IPV6
-# IPV6_V6ONLY 1, ...): 0 or a negative errno.
-[*, fd:Fd:rdi, level:int:rsi, option:int:rdx | value:int:rax] -> [* | res:int:rax]
+# IPV6_V6ONLY 1, ...).
+[*, fd:Fd:rdi, level:int:rsi, option:int:rdx | value:int:rax] -> [* | err:Err:rax]
 :asm sock_setopt {
     sub rsp, 16
     mov [rsp], eax
@@ -499,30 +460,26 @@ must-use
     add rsp, 16
 }
 ;
-must-use
 
 # Sends a datagram to the address (sa 0: to the connected peer).  A peer
 # that closed its end gives -EPIPE (-32), not the SIGPIPE that would end
 # the program (MSG_NOSIGNAL).
-[*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [* | n:int|Errno]
+[*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [*, n:int | err:Err]
 word sock_sendto
     let fd buf len sa in
         fd buf len 16384 sa
         sa if sa sockaddr_len else 0 end
-        syscall.sendto
+        syscall.sendto checked
     end
 end
-must-use
 
-# Sends on a connected socket.
-[*, fd:Fd, buf:ptr | len:int] -> [* | n:int|Errno]
+# Sends on a connected socket: how many bytes it took.
+[*, fd:Fd, buf:ptr | len:int] -> [*, n:int | err:Err]
 word sock_send 0 sock_sendto end
-must-use
 
-# Receives a datagram (waiting for one) into buf: its length, with the
-# sender's address written to sa (SOCKADDR_SIZE bytes; 0: not wanted).
-[*, fd:Fd:rdi, buf:ptr:rsi, len:int:rdx | sa:ptr:r8] -> [* | n:int|Errno:rax]
-:asm sock_recvfrom {
+# sock_recvfrom's system call.
+[*, fd:Fd:rdi, buf:ptr:rsi, len:int:rdx | sa:ptr:r8] -> [* | n:int|Err:rax]
+:asm __sock_recvfrom {
     sub rsp, 16
     mov qword [rsp], 28         ; the room at sa
     xor r9d, r9d
@@ -538,13 +495,17 @@ must-use
 ;
 must-use
 
+# Receives a datagram (waiting for one) into buf: its length, with the
+# sender's address written to sa (SOCKADDR_SIZE bytes; 0: not wanted).
+[*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [*, n:int | err:Err]
+word sock_recvfrom __sock_recvfrom checked end
+
 # Receives from a socket, not asking for the sender.
-[*, fd:Fd, buf:ptr | len:int] -> [* | n:int|Errno]
+[*, fd:Fd, buf:ptr | len:int] -> [*, n:int | err:Err]
 word sock_recv 0 sock_recvfrom end
-must-use
 
 # getsockname (51) or getpeername (52) into sa.
-[*, fd:Fd:rdi, sa:ptr:rsi | nr:int:rax] -> [* | res:int:rax]
+[*, fd:Fd:rdi, sa:ptr:rsi | nr:int:rax] -> [* | err:Err:rax]
 :asm __sock_name {
     sub rsp, 16
     mov qword [rsp], 28
@@ -554,33 +515,27 @@ must-use
 }
 ;
 
-# The socket's own address, written to sa (SOCKADDR_SIZE bytes): 0 or a
-# negative errno.
-[*, fd:Fd | sa:ptr] -> [* | res:int]
+# The socket's own address, written to sa (SOCKADDR_SIZE bytes).
+[*, fd:Fd | sa:ptr] -> [* | err:Err]
 word sock_name 51 __sock_name end
-must-use
 
 # The address of a connected socket's peer, written to sa.
-[*, fd:Fd | sa:ptr] -> [* | res:int]
+[*, fd:Fd | sa:ptr] -> [* | err:Err]
 word sock_peer 52 __sock_name end
 
 # The port the socket is bound to (the one the kernel picked for port 0).
-[* | fd:Fd] -> [* | port:int|Errno]
+[* | fd:Fd] -> [*, port:int | err:Err]
 word sock_local_port
-    SOCKADDR_SIZE alloc
-    let fd sa in
+    SOCKADDR_SIZE halloc let fd sa in
         fd sa sock_name
-        dup 0 >= if drop sa sockaddr_port end
-        sa SOCKADDR_SIZE free
+        dup if 0 else sa sockaddr_port end swap
+        sa hfree
     end
 end
-must-use
 
-# poll() on one descriptor (events: 1 readable, 4 writable; timeout -1:
-# no limit): the events that happened (8 error, 16 hang-up), 0 when the
-# time ran out.
-[*, fd:Fd:rcx, events:int:rax | timeout_ms:int:rdx] -> [* | revents:int|Errno:rax]
-:asm sock_wait {
+# sock_wait's system call.
+[*, fd:Fd:rcx, events:int:rax | timeout_ms:int:rdx] -> [* | revents:int|Err:rax]
+:asm __sock_wait {
     sub rsp, 16
     mov [rsp], ecx
     mov [rsp + 4], ax
@@ -598,164 +553,138 @@ must-use
 ;
 must-use
 
+# poll() on one descriptor (events: 1 readable, 4 writable; timeout -1:
+# no limit): the events that happened (8 error, 16 hang-up), 0 when the
+# time ran out.
+[*, fd:Fd, events:int | timeout_ms:int] -> [*, revents:int | err:Err]
+word sock_wait __sock_wait checked end
+
 # 1 when data (or an end of input) can be read within timeout_ms.
 [*, fd:Fd | timeout_ms:int] -> [* | bool]
-word sock_readable? 1 swap sock_wait 0 > end
+word sock_readable? 1 swap __sock_wait 0 > end
 
 # Two connected Unix-domain sockets of the type (SOCK_STREAM or
 # SOCK_DGRAM, with SOCK_CLOEXEC bor to close them on exec): what is
-# written to one is read from the other.  On failure both are the
-# negative errno.
-[* | type:int] -> [*, fd1:Fd | fd2:Fd]
+# written to one is read from the other.
+[* | type:int] -> [*, fd1:Fd, fd2:Fd | err:Err]
 word socketpair
     0 let type fds in
-        AF_UNIX type 0 &fds syscall.socketpair
-        dup 0 < if dup ret end
-        drop &fds u32@ as Fd &fds 4 + u32@ as Fd
+        AF_UNIX type 0 &fds syscall.socketpair ?ret
+        &fds u32@ as Fd &fds 4 + u32@ as Fd 0
     end
 end
-must-use
 
 # Sends all len bytes on the connected socket fd, as many sends as it
-# takes: len, or a negative errno (-32, EPIPE, when nothing more could be
-# sent).
-[*, fd:Fd, buf:ptr | len:int] -> [* | res:int]
+# takes (-32, EPIPE, when nothing more could be sent).
+[*, fd:Fd, buf:ptr | len:int] -> [* | err:Err]
 word sock_send_all
-    0 0
-    let fd buf n sent_ res in
-        while sent_ n < res 0 == and do
-            fd buf sent_ + n sent_ - sock_send
-            dup 0 > if sent_+! else
-                dup 0 == if drop -32 end res!
-            end
+    0 let fd buf n sent_ in
+        while sent_ n < do
+            fd buf sent_ + n sent_ - sock_send ?ret
+            dup 0 == if drop -32 fail-ret end
+            sent_+!
         end
-        res 0 < if res else n end
+        0
     end
 end
-must-use
 
 # Reads len bytes from the socket fd into buf, waiting up to timeout_ms in
-# all (-1: no limit): len; fewer when the connection closed first; -110
-# (ETIMEDOUT) when the time ran out; or a negative errno.
-[*, fd:Fd, buf:ptr, len:int | timeout_ms:int] -> [* | res:int]
+# all (-1: no limit).  n is less than len when the connection closed first,
+# or with an error (-110, ETIMEDOUT, when the time ran out).
+[*, fd:Fd, buf:ptr, len:int | timeout_ms:int] -> [*, n:int | err:Err]
 word sock_recv_exact
-    monotonic_ns 0 0
-    let fd buf n ms t0 got_ res in
-        while got_ n < res 0 == and do
-            ms 0 < if -1 else ms t0 elapsed_ms - end
-            dup 0 < ms 0 >= and if drop 0 end
-            ms 0 >= over 0 == and if drop -110 res! else
-                fd swap sock_readable? 0 == if -110 res! else
-                    fd buf got_ + n got_ - sock_recv
-                    dup 0 > if got_+! else
-                        dup 0 == if drop 1 end res!            # 1: closed
-                    end
-                end
+    monotonic_ns 0
+    let fd buf n ms t0 got_ in
+        while got_ n < do
+            ms 0 < if -1 else ms t0 elapsed_ms - 0 max end
+            fd swap sock_readable? not if got_ -110 as Err ret end
+            fd buf got_ + n got_ - sock_recv
+            let r err in
+                err if got_ err ret end
+                r 0 == if got_ 0 ret end
+                r got_+!
             end
         end
-        res 0 < if res elif res 0 > if got_ else n end
+        got_ 0
     end
 end
-must-use
 
 # A socket of sa's family bound to sa (with SO_REUSEADDR for SOCK_STREAM),
 # listening with backlog when that is not negative.
-[*, sa:ptr, type:int | backlog:int] -> [* | fd:Fd|Errno]
+[*, sa:ptr, type:int | backlog:int] -> [*, fd:Fd | err:Err]
 word __sock_bound
     let sa type backlog in
-        sa sockaddr_family type sock_open
-        dup 0 >= if
-            let fd in
-                type SOCK_STREAM == if
-                    # (refused, the bind says whether the address is free)
-                    fd SOL_SOCKET SO_REUSEADDR 1 sock_setopt ignore
-                end
-                fd sa sock_bind
-                dup 0 >= backlog 0 >= and if
-                    drop fd backlog sock_listen
-                end
-                dup 0 >= if
-                    drop fd
-                else
-                    fd syscall.close drop
-                end
+        sa sockaddr_family type sock_open ?ret
+        let fd in
+            type SOCK_STREAM == if
+                # (refused, the bind says whether the address is free)
+                fd SOL_SOCKET SO_REUSEADDR 1 sock_setopt ignore
             end
+            fd sa sock_bind
+            dup 0 == backlog 0 >= and if drop fd backlog sock_listen end
+            fd swap __sock_kept
         end
     end
 end
 
 # A UDP socket bound to the address.
-[* | sa:ptr] -> [* | fd:Fd|Errno]
+[* | sa:ptr] -> [*, fd:Fd | err:Err]
 word udp_bind_sa SOCK_DGRAM -1 __sock_bound end
-must-use
 
 # tcp_listen for a socket address of either family.
-[*, sa:ptr | backlog:int] -> [* | fd:Fd|Errno]
+[*, sa:ptr | backlog:int] -> [*, fd:Fd | err:Err]
 word tcp_listen_sa SOCK_STREAM swap __sock_bound end
-must-use
 
 # tcp_connect for a socket address of either family.
-[* | sa:ptr] -> [* | fd:Fd|Errno]
+[* | sa:ptr] -> [*, fd:Fd | err:Err]
 word tcp_connect_sa
-    let sa in
-        sa sockaddr_family SOCK_STREAM sock_open
-        dup 0 >= if
-            let fd in
-                fd sa sock_connect
-                dup 0 >= if drop fd else fd syscall.close drop end
-            end
-        end
-    end
+    dup sockaddr_family SOCK_STREAM sock_open ?ret
+    tuck swap sock_connect __sock_kept
 end
-must-use
 
 # A UDP socket bound to ip:port (IPv4, host byte order; port 0: any).
-[*, ip:int | port:int] -> [* | fd:Fd|Errno]
+[*, ip:int | port:int] -> [*, fd:Fd | err:Err]
 word udp_bind
-    SOCKADDR_SIZE alloc
+    SOCKADDR_SIZE halloc
     let ip port sa in
         sa ip port sockaddr_in!
         sa udp_bind_sa
-        sa SOCKADDR_SIZE free
+        sa hfree
     end
 end
-must-use
 
 # A UDP socket bound to [ip6]:port (ip6: the address of 16 bytes).
-[*, ip6:ptr | port:int] -> [* | fd:Fd|Errno]
+[*, ip6:ptr | port:int] -> [*, fd:Fd | err:Err]
 word udp6_bind
-    SOCKADDR_SIZE alloc
+    SOCKADDR_SIZE halloc
     let ip6 port sa in
         sa ip6 port sockaddr_in6!
         sa udp_bind_sa
-        sa SOCKADDR_SIZE free
+        sa hfree
     end
 end
-must-use
 
 # A TCP socket listening on [ip6]:port.
-[*, ip6:ptr, port:int | backlog:int] -> [* | fd:Fd|Errno]
+[*, ip6:ptr, port:int | backlog:int] -> [*, fd:Fd | err:Err]
 word tcp6_listen
-    SOCKADDR_SIZE alloc
+    SOCKADDR_SIZE halloc
     let ip6 port backlog sa in
         sa ip6 port sockaddr_in6!
         sa backlog tcp_listen_sa
-        sa SOCKADDR_SIZE free
+        sa hfree
     end
 end
-must-use
 
 # A TCP socket connected to [ip6]:port.
-[*, ip6:ptr | port:int] -> [* | fd:Fd|Errno]
+[*, ip6:ptr | port:int] -> [*, fd:Fd | err:Err]
 word tcp6_connect
-    SOCKADDR_SIZE alloc
+    SOCKADDR_SIZE halloc
     let ip6 port sa in
         sa ip6 port sockaddr_in6!
         sa tcp_connect_sa
-        sa SOCKADDR_SIZE free
+        sa hfree
     end
 end
-must-use
 
 const SOL_TCP 6
 const TCP_NODELAY 1
@@ -779,50 +708,39 @@ word __unix_sa
 end
 
 # A Unix stream socket bound to the path (which must not exist yet) and
-# listening with backlog: its descriptor, or a negative errno (-36 for a
-# path of 108 bytes or more).
-[*, path_addr:ptr, path_len:int | backlog:int] -> [* | fd:Fd|Errno]
+# listening with backlog.  (The error is -36 for a path of 108 bytes or
+# more.)
+[*, path_addr:ptr, path_len:int | backlog:int] -> [*, fd:Fd | err:Err]
 word unix_listen
     let a n backlog in
-        a n __unix_sa dup 0 == if drop -36 ret end
-        let sa in
-            AF_UNIX SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
-            dup 0 >= if
-                let fd in
-                    fd sa n 3 + syscall.bind
-                    dup 0 >= if drop fd backlog sock_listen end
-                    dup 0 >= if drop fd else fd syscall.close drop end
-                end
-            end
+        AF_UNIX SOCK_STREAM sock_open ?ret
+        a n __unix_sa
+        let fd sa in
+            sa if fd sa n 3 + syscall.bind else -36 end
+            dup 0 == if drop fd backlog sock_listen end
             sa hfree
+            fd swap __sock_kept
         end
     end
 end
-must-use
 
-# A Unix stream socket connected to the path: its descriptor, or a
-# negative errno.
-[*, path_addr:ptr | path_len:int] -> [* | fd:Fd|Errno]
+# A Unix stream socket connected to the path.
+[*, path_addr:ptr | path_len:int] -> [*, fd:Fd | err:Err]
 word unix_connect
     let a n in
-        a n __unix_sa dup 0 == if drop -36 ret end
-        let sa in
-            AF_UNIX SOCK_STREAM SOCK_CLOEXEC bor 0 syscall.socket
-            dup 0 >= if
-                let fd in
-                    fd sa n 3 + syscall.connect
-                    dup 0 >= if drop fd else fd syscall.close drop end
-                end
-            end
+        AF_UNIX SOCK_STREAM sock_open ?ret
+        a n __unix_sa
+        let fd sa in
+            sa if fd sa n 3 + syscall.connect else -36 end
             sa hfree
+            fd swap __sock_kept
         end
     end
 end
-must-use
 
 # A time limit for each receive and send on the socket (0: none): a call
-# that waits longer fails with -11 (EAGAIN).  0 or a negative errno.
-[*, fd:Fd | ms:int] -> [* | res:int]
+# that waits longer fails with -11 (EAGAIN)..
+[*, fd:Fd | ms:int] -> [* | err:Err]
 word sock_set_timeout
     16 alloc
     let fd ms tv in
@@ -835,16 +753,14 @@ word sock_set_timeout
         tv 16 free
     end
 end
-must-use
 
 # Turns Nagle's algorithm off (flag 1: small writes go out at once) or on.
-[*, fd:Fd | bool] -> [* | res:int]
+[*, fd:Fd | bool] -> [* | err:Err]
 word tcp_nodelay
     0 != >r SOL_TCP TCP_NODELAY r> sock_setopt
 end
 
 # Ends the reading (SHUT_RD), the writing (SHUT_WR: the peer reads the
-# end) or both (SHUT_RDWR) of a connection: 0 or a negative errno.
-[*, fd:Fd | how:int] -> [* | res:int]
+# end) or both (SHUT_RDWR) of a connection.
+[*, fd:Fd | how:int] -> [* | err:Err]
 word sock_shutdown syscall.shutdown end
-must-use

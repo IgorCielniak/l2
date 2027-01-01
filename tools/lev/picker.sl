@@ -211,8 +211,7 @@ end
 [*, list:ptr, dir:ptr, dir_len:int, prefix:ptr | prefix_len:int] -> [* | list:ptr]
 word files-under
     let sl da dn pa pn in
-        da dn listdir
-        dup 0 < if drop sl ret end
+        da dn listdir ignore
         let dl in
             dl dl_len for i in
                 sl strlist_len 50000 < if

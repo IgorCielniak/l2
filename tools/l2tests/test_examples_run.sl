@@ -48,7 +48,7 @@ word wait-exit
     1000000 * monotonic_ns +
     let pid dl in
         begin
-            pid WNOHANG waitpid
+            pid WNOHANG waitpid ignore
             over pid == if nip ret end
             2drop
             monotonic_ns dl >= if -1 ret end
@@ -59,7 +59,7 @@ end
 
 # Kills the child (SIGKILL) and waits for it.
 [* | pid:Pid] -> [*]
-word stop dup 9 kill ignore 0 waitpid ignore drop end
+word stop dup 9 kill ignore 0 waitpid ignore 2drop end
 
 # Reads from fd into the string buffer until it holds the needle, the
 # input ends, or ms milliseconds pass: whether it holds the needle.
@@ -71,11 +71,10 @@ word read-until
         begin
             sb strbuf_str nd ndn contains? if 1 ret end
             dl monotonic_ns - 1000000 / dup 0 <= if drop 0 ret end
-            fd POLLIN rot wait_fd
-            dup 0 < if drop 0 ret end
+            fd POLLIN rot wait_fd if drop 0 ret end
             0 == if continue end
-            fd buf 4096 read
-            dup 0 <= if drop sb strbuf_str nd ndn contains? ret end
+            fd buf 4096 read ignore
+            dup 0 == if drop sb strbuf_str nd ndn contains? ret end
             sb buf rot strbuf_append drop
         again
     end
@@ -145,10 +144,10 @@ test "snake steers, quits and restores the terminal"
     let exe exen master slave in
         master 0 < if "cannot open a pseudo-terminal" fail-test end
         slave lflag
-        exe exen cmd_new slave slave slave _cmd_fork3
+        exe exen cmd_new slave slave slave _cmd_fork3 0 assert=
         4096 strbuf_new
         let before pid seen in
-            pid 0 > assert-true
+
             master seen "Score: 0" 10000 read-until assert-true
             # raw mode: no echo, no line buffering
             slave lflag
@@ -201,17 +200,17 @@ global __bodyn
 # A TCP port of 127.0.0.1 nothing listens on (one the kernel picks).
 [*] -> [* | port:int]
 word free-port
-    INADDR_LOOPBACK 0 1 tcp_listen
-    dup 0 < if "cannot open a socket" fail-test end as Fd
-    dup sock_local_port as int swap sock_close
+    INADDR_LOOPBACK 0 1 tcp_listen 0 assert=
+
+    dup sock_local_port 0 assert= swap sock_close
 end
 
 # A connection to 127.0.0.1:port whose reads and writes wait 10 seconds
-# at most (a negative errno when it fails).
-[* | port:int] -> [* | fd:Fd]
+# at most.
+[* | port:int] -> [*, fd:Fd | err:Err]
 word connect-to
-    INADDR_LOOPBACK swap tcp_connect
-    dup 0 >= if dup 10000 sock_set_timeout ignore end
+    INADDR_LOOPBACK swap tcp_connect ?ret
+    dup 10000 sock_set_timeout
 end
 
 # Sends the bytes.
@@ -283,8 +282,7 @@ word body __body @ __bodyn @ end
 [*, method:ptr, method_len:int, path:ptr, path_len:int | port:int] -> [*]
 word request
     let m mn p pn port in
-        port connect-to
-        dup 0 < if drop 0 __status! 0 __headn! "" __bodyn! __body! ret end
+        port connect-to if drop 0 __status! 0 __headn! "" __bodyn! __body! ret end
         dup m mn p pn port request-text send-text
         reply-of m mn "HEAD" streq parse-reply
     end
@@ -299,10 +297,10 @@ global __srv_err
 [*, exe:ptr, exe_len:int | port:int] -> [*]
 word start-server
     let e en port in
-        open_pipe
+        open_pipe 0 assert=
         "l2-stderr" drop 1 syscall.memfd_create
         let r w errfd in
-            e en cmd_new port int>s cmd_arg -1 w errfd _cmd_fork3
+            e en cmd_new port int>s cmd_arg -1 w errfd _cmd_fork3 0 assert=
             __srv_pid!
             w syscall.close drop
             r __srv_out! errfd __srv_err!
@@ -318,8 +316,8 @@ word server-line
     let sb b in
         monotonic_ns 30000000000 +
         begin
-            __srv_out @ POLLIN 1000 wait_fd 0 > if
-                __srv_out @ b 1 read 1 != if break end
+            __srv_out @ POLLIN 1000 wait_fd ignore if
+                __srv_out @ b 1 read ignore 0 == if break end
                 b u8@ 10 == if break end
                 sb b u8@ strbuf_append_char drop
             end
@@ -339,9 +337,9 @@ word finish-server
         let sb buf dl in
             begin
                 dl monotonic_ns - 1000000 / dup 0 <= if drop break end
-                fd POLLIN rot wait_fd 0 <= if break end
-                fd buf 4096 read
-                dup 0 <= if drop break end
+                fd POLLIN rot wait_fd ignore not if break end
+                fd buf 4096 read ignore
+                dup 0 == if drop break end
                 sb buf rot strbuf_append drop
             again
             sb strbuf_detach
@@ -400,11 +398,8 @@ test "the HTTP server's routes"
         status 405 assert= "Allow" header "GET, HEAD" assert-str=
 
         # a request line without spaces is a bad request
-        port connect-to
-        dup 0 >= assert-true
-        dup 0 >= if
-            dup "garbage\r\n\r\n" send-text reply-of "HTTP/1.1 400 Bad Request\r\n" assert-starts-with
-        else drop end
+        port connect-to 0 assert=
+        dup "garbage\r\n\r\n" send-text reply-of "HTTP/1.1 400 Bad Request\r\n" assert-starts-with
 
         # HEAD /shutdown changes nothing; GET stops the server.  (The bad
         # request above is not counted as served.)
@@ -427,10 +422,10 @@ end
 
 test "the HTTP server reports a port in use"
     "http_server" compile-example
-    INADDR_LOOPBACK 0 1 tcp_listen
+    INADDR_LOOPBACK 0 1 tcp_listen 0 assert=
     let exe exen busy in
-        busy 0 >= assert-true
-        exe exen cmd_new busy sock_local_port int>s cmd_arg 10000 cmd_timeout run
+
+        exe exen cmd_new busy sock_local_port 0 assert= int>s cmd_arg 10000 cmd_timeout run
         busy sock_close
         code 1 assert=
         err "error: could not listen (port already in use?)\n" assert-str=
@@ -457,9 +452,8 @@ test "the async HTTP server"
 
         # Two clients that send nothing (one half a request) do not hold up
         # anyone: requests are answered while they wait.
-        port connect-to port connect-to
+        port connect-to 0 assert= port connect-to 0 assert=
         let idle0 idle1 in
-            idle0 0 >= idle1 0 >= and assert-true
             idle0 "GET /echo HT" send-text
             monotonic_ns
             "GET" "/hello" port request status 200 assert= body "Hello from L2!\n" assert-str=
@@ -482,17 +476,15 @@ test "the async HTTP server"
             50 cells alloc
             let fds in
                 50 for j in
-                    j port connect-to
-                    dup 0 >= if dup "GET" "/hello" port request-text send-text end
+                    j port connect-to 0 assert=
+                    dup "GET" "/hello" port request-text send-text
                     fds rot rot cell!
                 end
                 0
                 50 for j in
                     j fds swap cell@
-                    dup 0 >= if
-                        reply-of 0 parse-reply
-                        status 200 == body "Hello from L2!\n" streq and if 1 + end
-                    else drop end
+                    reply-of 0 parse-reply
+                    status 200 == body "Hello from L2!\n" streq and if 1 + end
                 end
                 50 assert=
             end

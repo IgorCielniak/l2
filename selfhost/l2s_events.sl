@@ -1543,6 +1543,25 @@ word ct-str-spread
     end
 end
 
+var ct-err-ret                  # the word that returns now does it with an error
+
+# The word returned with an error, its stack at sp when it was called: what lies under the
+# error goes, zeros come for its other results.
+[*, e:Entry | sp:ptr] -> [*]
+word ct-err-left
+    ct-err-ret 0 !
+    fx-rok @ fx-rkn @ fx-rin @ fx-rout @ let e sp rok rkn rin rout in
+        e fx-decl fd-hi @ fd-ho @ and if
+            cpop let k v in
+                ct-sp sp fd-in @ Value.size * - !
+                fd-out @ 1 - 0 max for 0 cpush-int end
+                k v cpush
+            end
+        end
+        fx-rok rok ! fx-rkn rkn ! fx-rin rin ! fx-rout rout !
+    end
+end
+
 [* | Entry] -> [*]
 word ct-call-body
     kept-n kept-n @ 1 + ! ct-ran-n 1 +!
@@ -1584,10 +1603,12 @@ word ct-call-body
             e ct-code-of -rot ct-reread swap ! ct-rtstr swap !
         end
         ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
-        let cd fp rp bn sn in
+        ct-sp @
+        let cd fp rp bn sn sp in
             e cd ct-str-args
             ct-lp fp cd CgCode.cells@ Value.size * + !
             cd fp 0 ct-run
+            ct-err-ret @ if e sp ct-err-left end
             e cd ct-str-results
             # (--check-rstack, a word run at compile time returns with the
             # return stack as it found it) (what its R: effect says it leaves
@@ -2130,7 +2151,7 @@ word ct-builtin-id
         ["token-effect"] => 452
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374 ["ct-program-type"] => 459 ["ct-kind-top"] => 453 ["ct-parser-local-type"] => 457
         ["ct-def-set-kinds"] => 375 ["ct-def-kinds"] => 376 ["ct-struct-record"] => 377
-        ["ct-kind-fields"] => 378 ["ct-macro-metadata"] => 379 ["ct-macro-metadata-set"] => 458
+        ["ct-kind-fields"] => 378 ["ct-type-words"] => 460 ["ct-address-word"] => 461 ["ct-let-names"] => 462 ["ct-macro-metadata"] => 379 ["ct-macro-metadata-set"] => 458
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -4085,6 +4106,7 @@ word body-log-op
                     # (a list compile-time code emitted: its label is its own)
                 [14] => l "list_end" 1 r body-log-list op-push
                 [15] => l "for_drop" 7 0 op-push
+                [17] => l "err_ret" 7 0 op-push
                 [16] =>
                     sd and-if sd str-text drop u8@ '{' == end if
                         l "bss_list_literal" 7 0 op-push
@@ -4819,6 +4841,14 @@ word ct-output-line
             b ct-data == if 0 na @ data-piece elif b ct-bss == if 1 na @ data-piece end
             a b na @ + n copy-bytes
             b na @ + n + '\n' u8!
+            # (addresses that are only read: in the read-only data where the program's place
+            # is known when it is linked, else the loader writes them)
+            n 21 > and-if b ct-data == end and-if a 20 "section .data.rel.ro" s= end if
+                opt-pie @ art-kind @ or if ".data" else ".rodata" end let s sn in
+                    b na @ + 8 + 12 ' ' fill-bytes
+                    s b na @ + 8 + sn copy-bytes
+                end
+            end
             na na @ n + 1 + !
         end
     end
@@ -5383,7 +5413,7 @@ word ct-builtin
         [370] => b-local-kind [371] => b-collect-block [372] => b-scope-on-exit [380] => b-scope-exit
         [373] => b-kind-define [374] => b-kind-info [457] => b-local-type [453] => b-kind-top
         [375] => b-def-set-kinds [376] => b-def-kinds [377] => b-struct-record
-        [378] => b-kind-fields [379] => b-macro-metadata [458] => b-macro-metadata-set
+        [378] => b-kind-fields [460] => b-type-words [461] => b-address-word [462] => b-let-names [379] => b-macro-metadata [458] => b-macro-metadata-set
         [_] => "compile-time code: an unknown built-in" fail-tok
     end
 end

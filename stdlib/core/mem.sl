@@ -123,8 +123,9 @@ word _hp_count 0 -rot 3 _hp_tell end noinline
 [*] -> [*]
 word _hp_clear 0 0 0 4 _hp_tell end noinline
 
-# size bytes of fresh zeroed memory (an anonymous mapping), or -errno; never ends the program.
-[* | size:int] -> [* | own addr:ptr]
+# size bytes of fresh zeroed memory (an anonymous mapping), or 0 when there is none; never
+# ends the program.
+[* | size:int] -> [* | own addr:ptr|0]
 word try_alloc
     dup _try_map
     dup rot 2 _hp_new
@@ -132,11 +133,12 @@ end noinline
 must-use
 
 # try_alloc, not told of.
-[* | size:int] -> [* | addr:ptr]
+[* | size:int] -> [* | addr:ptr|0]
 word _try_map
 elsedef
-# size bytes of fresh zeroed memory (an anonymous mapping), or -errno; never ends the program.
-[* | size:int] -> [* | own addr:ptr]
+# size bytes of fresh zeroed memory (an anonymous mapping), or 0 when there is none; never
+# ends the program.
+[* | size:int] -> [* | own addr:ptr|0]
 word try_alloc
 endif
     0      # addr hint (NULL)
@@ -146,6 +148,7 @@ endif
     -1     # fd
     0      # offset
     mmap
+    dup 0 < if drop 0 as ptr end
 end
 must-use
 
@@ -156,18 +159,19 @@ word _oom_call
     oom_handler @ dup if call else drop end
 end noinline
 
+# (no bytes asked: there is no such memory, 0)
 [*, size:int | result:any] -> [* | addr:ptr]
 word __alloc_failed
-    over 0 <= if nip ret end       # no bytes asked: the error, as before
     drop
+    dup 0 <= if drop 0 as ptr ret end
     _oom_call
     dup try_alloc
-    dup 0 < if drop "alloc" _oom_die else nip end
+    dup 0 == if drop "alloc" _oom_die else nip end
 end
 
 # size bytes of fresh zeroed memory (an anonymous mapping); free them with size map_free.  When
 # none can be had the out-of-memory handler is called, if one is set, and the mapping tried
-# again; then the program ends with a message on standard error (try_alloc returns -errno
+# again; then the program ends with a message on standard error (try_alloc returns 0
 # instead).
 [* | size:int] -> [* | own addr:ptr]
 word map_alloc
@@ -183,7 +187,7 @@ elsedef
     0      # offset
     mmap
 endif
-    dup 0 < if __alloc_failed else nip end
+    dup 0 <= if __alloc_failed else nip end
 end
 must-use
 
@@ -193,7 +197,7 @@ word map_free
 ifdef __L2_HEAP_PROFILE
     2dup _hp_gone
 endif
-    munmap drop
+    munmap ignore
 end
 
 # alloc, free and realloc are map_alloc's, map_free's and map_realloc's, but in an
@@ -227,7 +231,7 @@ elsedef
     0      # offset
     mmap
 endif
-    dup 0 < if __alloc_failed else nip end
+    dup 0 <= if __alloc_failed else nip end
 end
 must-use
 
@@ -257,7 +261,7 @@ endif
 ifdef __L2_CHECK_MEMORY
     over __mc_free_hook dup if __mc_free_call else 2drop 1 end not if 2drop ret end
 endif
-    munmap drop
+    munmap ignore
 end
 
 # Copies len bytes from src to dst (none for a len of 0 or less).  The
@@ -753,7 +757,7 @@ word memdump_bytes
     end
 end
 
-# The mremap system call (no fixed address): the mapping's address, or a negative errno.
+# The mremap system call (no fixed address): the mapping's address, or an error.
 [*, addr:ptr:rdi, old_len:int:rsi, new_len:int:rdx | flags:int:r10] -> [* | new_addr:ptr:rax]
 :asm _mremap {
     xor r8, r8
@@ -860,16 +864,17 @@ must-use
 ;
 
 # The soft limit of the native stack's size (getrlimit RLIMIT_STACK): -1 for no limit
-# (RLIM_INFINITY, not an error: getrlimit has no EPERM), or a negative errno below -1.
-[*] -> [* | bytes:int|Errno:rax]
+# (RLIM_INFINITY), 0 when it cannot be read.
+[*] -> [* | bytes:int:rax]
 :asm native_stack_soft_limit_bytes {
     sub rsp, 16
     mov rax, 97             ; getrlimit
     mov rdi, 3              ; RLIMIT_STACK
     mov rsi, rsp
     syscall
-    cmp rax, 0
-    jl .rlim_fail
+    test rax, rax
+    mov eax, 0
+    jnz .rlim_fail
     mov rax, [rsp]
 .rlim_fail:
     add rsp, 16

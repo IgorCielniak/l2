@@ -321,7 +321,7 @@ word live-start
         2 __live_buf __live_buf 8 + 8 syscall.rt_sigprocmask drop
         &__live_main fd 65536 65536 16777216 _thread_spawn_own_files
         2 __live_buf 8 + 0 8 syscall.rt_sigprocmask drop
-        0 < if "no thread can be made" __live_note fd syscall.close drop ret end
+        nip if "no thread can be made" __live_note fd syscall.close drop ret end
         while __live_ready atomic_load 0 == do __live_ready 0 futex_wait drop end
         # (the program's descriptors are as they would be without it)
         fd syscall.close drop

@@ -290,8 +290,8 @@ word __h3_send_packet
     end
 end
 
-# Reads a packet into `packet` and `from`: its length, or a negative errno.
-[*, e:Http3 | socket:Fd] -> [* | n:int|Errno]
+# Reads a packet into `packet` and `from`: its length, or an error.
+[*, e:Http3 | socket:Fd] -> [* | n:int|Err]
 word __h3_read_packet
     72 __h3_zeroed let e:Http3 socket:Fd m in
         defer m hfree end
@@ -1535,7 +1535,7 @@ word __h3_hear
     http_server 8 Http3Path.size + dup __H3_PACKET + halloc let s:HttpServer head m in
         defer m hfree end
         begin
-            s.passed@ m head __H3_PACKET + async_read let n in
+            s.passed@ m head __H3_PACKET + async_read ignore let n in
                 n 0 <= if break end
                 n 1 == if s.stopping@ not if __h3_go_on end continue end
                 n 8 < if continue end
@@ -1575,18 +1575,18 @@ end
 callback int __h3_protocol(void* ssl, void* out, void* out_len, void* names, unsigned int n, void* arg)
 
 # Opens the UDP socket of the listener, at the port the one over TCP has got.
-[* | l:HttpListener] -> [* | fd:Fd|Errno]
+[* | l:HttpListener] -> [*, fd:Fd | err:Err]
 word __h3_listen
     let l:HttpListener in
         l.data@ as Http3 let e:Http3 in
             l.address.addr sockaddr_port 0 == if l.address.addr 2 + e.over@ http_listener_port be16! end
         end
-        l.address.addr sockaddr_family SOCK_DGRAM sock_open dup 0 < if ret end as Fd let fd:Fd in
+        l.address.addr sockaddr_family SOCK_DGRAM sock_open ?ret let fd:Fd in
             1 let one in
                 # (each worker has its own for the same address: SO_REUSEPORT; [::] has no IPv4)
                 fd SOL_SOCKET 15 &one 4 syscall.setsockopt drop
                 l.address.addr sockaddr_family AF_INET6 == if fd IPPROTO_IPV6 IPV6_V6ONLY &one 4 syscall.setsockopt drop end
-                fd l.address.addr sock_bind let res in res 0 < if fd close ignore res as Fd ret end end
+                fd l.address.addr sock_bind dup if fd close ignore fail-ret end drop
                 # (to know which of our addresses it came to; and packets are not to be cut up)
                 l.address.addr sockaddr_family AF_INET6 == if
                     fd 41 49 &one 4 syscall.setsockopt drop
@@ -1599,7 +1599,7 @@ word __h3_listen
                 fd 1 8 &one 4 syscall.setsockopt drop
                 fd 1 7 &one 4 syscall.setsockopt drop
             end
-            fd
+            fd 0
         end
     end
 end

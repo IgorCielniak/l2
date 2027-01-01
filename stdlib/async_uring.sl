@@ -143,7 +143,7 @@ word __au_ring_new
         end
     end
     __AU_ENTRIES uring_new
-    dup 0 < if __au_error swap ! 0 ret end
+    dup if __au_error swap ! drop 0 ret end drop
     __au_error 0 !
     __Ring.size map_alloc
     let ring r:__Ring in
@@ -232,7 +232,7 @@ word __au_sqe
         begin
             r.ring@ uring_sqe dup if ret end drop
             # (the kernel takes no more before its completions are taken)
-            r.ring@ 0 0 uring_wait drop
+            r.ring@ 0 0 uring_wait ignore
             r __au_reap
         again
     end
@@ -342,7 +342,7 @@ word __au_take_back
                 e __AU_NOBODY uring_data!
             end
             while t 152 + @ __AU_OUT == do
-                r.ring@ 1 -1 uring_wait drop
+                r.ring@ 1 -1 uring_wait ignore
                 r __au_reap
             end
         end
@@ -392,7 +392,7 @@ word _sched_poll
                 busy not if sched _au_plain__sched_poll end
                 ret
             end
-            r.ring@ busy if 0 else 1 end -1 uring_wait drop
+            r.ring@ busy if 0 else 1 end -1 uring_wait ignore
             r __au_reap
         end
     end
@@ -481,7 +481,7 @@ word __au_loop_off
                 e __AU_NOBODY uring_data!
             end
             while r.loop@ 1 == do
-                r.ring@ 1 -1 uring_wait drop
+                r.ring@ 1 -1 uring_wait ignore
                 r __au_reap
             end
         end
@@ -507,10 +507,10 @@ word ev_sched_run
                     busy not r.out@ 0 == and loop ev_count 0 == and if
                         "ev_sched_run: every task left waits for another one: none of them can go on" die
                     end
-                    r.ring@ busy if 0 else 1 end -1 uring_wait drop
+                    r.ring@ busy if 0 else 1 end -1 uring_wait ignore
                 end
                 r __au_reap
-                r.loop@ 2 == if 0 r.loop! loop 0 ev_run_once drop end
+                r.loop@ 2 == if 0 r.loop! loop 0 ev_run_once ignore drop end
                 sched _sched_round
                 # (a child of fork)
                 sched __au_of 0 == if loop sched _au_plain_ev_sched_run ret end
@@ -577,7 +577,7 @@ end
 
 # One read, waiting (and letting other tasks run) until data is there.
 # 0 at the end of the input.
-[*, fd:Fd, buf:ptr | len:int] -> [* | n:int|Errno]
+[*, fd:Fd, buf:ptr | len:int] -> [*, n:int | err:Err]
 word async_read
     let fd buf len in
         begin
@@ -593,26 +593,22 @@ word async_read
                     # (before Linux 6 a non-blocking descriptor does not wait)
                     dup EAGAIN neg == if drop fd await_readable continue end
                 end
-                dup EINTR neg != if ret end
+                dup EINTR neg != if checked ret end
                 drop
             end
         again
     end
 end
 
-# Writes all len bytes, waiting while fd cannot take more; an error is
-# returned only when nothing was written.
-[*, fd:Fd, buf:ptr | len:int] -> [* | written:int|Errno]
+# Writes all len bytes, waiting while fd cannot take more.
+[*, fd:Fd, buf:ptr | len:int] -> [* | err:Err]
 word async_write_all
     0
     let fd buf len done in
         while done len < do
             __au_here
             let r in
-                r 0 == if
-                    fd buf done + len done - _au_plain_async_write_all
-                    dup 0 < if done if drop done end else done + end ret
-                end
+                r 0 == if fd buf done + len done - _au_plain_async_write_all ret end
                 r fd __au_kind 1 == if
                     # (MSG_WAITALL: a part of it is not enough)
                     r IORING_OP_SEND fd buf done + len done - 0 0x100 __au_op
@@ -624,18 +620,17 @@ word async_write_all
                     dup EAGAIN neg == if drop fd await_writable continue end
                 end
                 dup EINTR neg == if drop continue end
-                dup 0 < if done if drop done end ret end
+                dup 0 < if fail-ret end
                 done+!
             end
         end
-        done
+        0
     end
 end
-must-use
 
 # Waits for a connection on a non-blocking listening socket; the new socket
 # is non-blocking too.
-[* | fd:Fd] -> [* | client_fd:Fd|Errno]
+[* | fd:Fd] -> [*, client_fd:Fd | err:Err]
 word async_accept
     let fd in
         begin
@@ -646,16 +641,15 @@ word async_accept
                 dup EAGAIN neg == if drop fd await_readable continue end
                 dup EINTR neg == if drop continue end
                 dup 0 >= if r over 1 __au_kind! end
-                ret
+                checked ret
             end
         again
     end
 end
-must-use
 
 # Connects a socket to the address (net.sl's sockaddr_ip! and sockaddr_len),
-# waiting without holding up the other tasks: 0, or a negative errno.
-[*, fd:Fd, sa:ptr | sa_len:int] -> [* | res:int]
+# waiting without holding up the other tasks.
+[*, fd:Fd, sa:ptr | sa_len:int] -> [* | err:Err]
 word async_connect
     __au_here
     let fd sa n r in
@@ -665,7 +659,6 @@ word async_connect
         dup EINTR neg == if drop fd sa n _au_plain_async_connect end
     end
 end
-must-use
 
 # The descriptor's operations end: the kernel keeps its file open for them.
 [*, r:__Ring | fd:Fd] -> [*]
@@ -693,14 +686,13 @@ word __au_close
 end
 
 # io.sl's: closes the descriptor.  Tasks that wait for it are told (-EBADF).
-[* | fd:Fd] -> [* | res:int]
+[* | fd:Fd] -> [* | err:Err]
 word close
     sched_current dup if
         dup 112 + @ 1 u> if __au_of dup if over __au_close else drop end else drop end
     else drop end
     _au_plain_close
 end
-must-use
 
 # ---------------------------------------------------------------------------
 #  Files
@@ -708,31 +700,30 @@ must-use
 
 # The path with a NUL, a string of its own: other tasks use fs.sl's place
 # before the kernel reads it.
-[*, path:ptr | path_len:int] -> [* | z:any]
+[*, path:ptr | path_len:int] -> [*, z:ptr | err:Err]
 word __au_zpath
-    0 _fs_cpath dup 0 < if ret end
+    0 _fs_cpath ?ret
     dup strlen 1 + dup halloc
-    let from n z in z from n memcpy 2drop z end
+    let from n z in z from n memcpy 2drop z 0 end
 end
 
 # open_file for a task (O_RDONLY, ...; mode: the permissions of a new file).
-[*, path:ptr, path_len:int, flags:int | mode:int] -> [* | fd:Fd|Errno]
+[*, path:ptr, path_len:int, flags:int | mode:int] -> [*, fd:Fd | err:Err]
 word async_open
     __au_here
     let path n flags mode r in
         r 0 == if path n flags mode open_file ret end
-        path n __au_zpath dup 0 < if ret end
+        path n __au_zpath ?ret
         let z in
             defer z hfree end
             r IORING_OP_OPENAT -100 z mode 0 flags __au_op
         end
-        dup EINTR neg == if drop path n flags mode open_file end
+        dup EINTR neg == if drop path n flags mode open_file else checked end
     end
 end
-must-use
 
 # One read or write of a file at an offset.
-[*, op:int, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int]
+[*, op:int, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int|Err]
 word __au_file_op
     __au_here
     let op fd buf len offset r in
@@ -742,39 +733,36 @@ word __au_file_op
 end
 
 # As many as it takes for all of len.
-[*, op:int, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int]
+[*, op:int, fd:Fd, buf:ptr, len:int | offset:int] -> [*, n:int | err:Err]
 word __au_file_all
     0
     let op fd buf len offset done in
         while done len < do
             op fd buf done + len done - offset done + __au_file_op
             dup EINTR neg == if drop continue end
-            dup 0 < if done if drop done end ret end
+            dup 0 < if done swap as Err ret end
             dup 0 == if drop break end
             done+!
         end
-        done
+        done 0
     end
 end
 
 # Reads len bytes of a file from offset on, fewer only where the file ends.
 # Its current place stays.
-[*, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int|Errno]
+[*, fd:Fd, buf:ptr, len:int | offset:int] -> [*, n:int | err:Err]
 word async_read_at
     let fd buf len offset in IORING_OP_READ fd buf len offset __au_file_all end
 end
-must-use
 
-# Writes all len bytes to a file from offset on: fewer only when an error came
-# after some.
-[*, fd:Fd, buf:ptr, len:int | offset:int] -> [* | n:int|Errno]
+# Writes all len bytes to a file from offset on: n is fewer only with an error.
+[*, fd:Fd, buf:ptr, len:int | offset:int] -> [*, n:int | err:Err]
 word async_write_at
     let fd buf len offset in IORING_OP_WRITE fd buf len offset __au_file_all end
 end
-must-use
 
 # Waits until what was written to the file is on the disk (fsync).
-[* | fd:Fd] -> [* | res:int]
+[* | fd:Fd] -> [* | err:Err]
 word async_fsync
     __au_here
     let fd r in
@@ -782,7 +770,6 @@ word async_fsync
         dup EINTR neg == if drop fd syscall.fsync end
     end
 end
-must-use
 
 # A struct stat from a struct statx.
 [*, st:ptr | sx:ptr] -> [*]
@@ -815,12 +802,12 @@ word __au_dev
 end
 
 # stat(2) for a task: fills the 144 bytes at st (st + 48: the size; st + 24, 4
-# bytes: the mode; st + 88: when it was changed).  0, or a negative errno.
-[*, path:ptr, path_len:int | st:ptr] -> [* | res:int]
+# bytes: the mode; st + 88: when it was changed).
+[*, path:ptr, path_len:int | st:ptr] -> [* | err:Err]
 word async_stat
     __au_here
     let path n st r in
-        path n __au_zpath dup 0 < if ret end
+        path n __au_zpath ?ret
         let z in
             defer z hfree end
             r if
@@ -838,14 +825,11 @@ word async_stat
         end
     end
 end
-must-use
 
 # file_read for a task: the whole file as a new string (free it with str_free).
-# On failure ok is 0, addr 0 and len the negative errno.
-[*, path:ptr | path_len:int] -> [*, addr:ptr|0, len:int|Errno | ok:bool]
+[*, path:ptr | path_len:int] -> [*, own addr:ptr, len:int | err:Err]
 word async_file_read
-    O_RDONLY O_CLOEXEC bor 0 async_open
-    dup 0 < if 0 swap 0 ret end
+    O_RDONLY O_CLOEXEC bor 0 async_open ?ret
     let fd in
         defer fd close ignore end
         # (the size is only a hint: files in /proc have 0)
@@ -859,31 +843,27 @@ word async_file_read
             defer on-failure sb strbuf_free end
             begin
                 sb strbuf_cap sb strbuf_len == if sb 4096 strbuf_reserve drop end
-                fd sb strbuf_data sb strbuf_len + sb strbuf_cap sb strbuf_len - async_read
-                dup 0 < if sb strbuf_free 0 swap 0 ret end
+                fd sb strbuf_data sb strbuf_len + sb strbuf_cap sb strbuf_len - async_read ?ret
                 dup 0 == if drop break end
                 sb 8 + sb strbuf_len rot + !
             again
-            sb strbuf_detach 1
+            sb strbuf_detach 0
         end
     end
 end
-must-use
 
 # file_write for a task: creates or empties the file and writes the data (it is
-# not yet on the disk then: async_fsync): the bytes written, or a negative errno.
-[*, path:ptr, path_len:int, data:ptr | data_len:int] -> [* | res:int]
+# not yet on the disk then: async_fsync).
+[*, path:ptr, path_len:int, data:ptr | data_len:int] -> [* | err:Err]
 word async_file_write
     let path n data len in
-        path n O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 438 async_open
-        dup 0 < if ret end
+        path n O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor 0o666 async_open ?ret
         let fd in
             defer fd close ignore end
             fd data len async_write_all
         end
     end
 end
-must-use
 
 # ---------------------------------------------------------------------------
 #  Which it is
@@ -893,10 +873,9 @@ must-use
 [*] -> [* | bool]
 word async_uring? __au_here 0 != end
 
-# Why the kernel gave this thread's last scheduler no ring: a negative errno,
-# or 0.
+# Why the kernel gave this thread's last scheduler no ring (0: it has one).
 # -EPERM: it is forbidden; -ENOSYS: the kernel does not have it, or an old one.
-[*] -> [* | neg_errno:int]
+[*] -> [* | err:Err]
 word async_uring_error __au_error @ end
 
 # Schedulers that start after this have no ring.

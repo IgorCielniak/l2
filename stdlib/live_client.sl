@@ -16,9 +16,9 @@ import core/linux.sl
 import lang/short_circuit.sl
 
 # The text sent to the program: a descriptor to read its answer from, to the
-# end (a line `ok` or `error`, then what there is to say), or a negative
-# errno (-ECONNREFUSED and -ENOENT: no such program runs).
-[*, pid:int, path:ptr, path_len:int, line:int, text:ptr | text_len:int] -> [* | fd:any]
+# end (a line `ok` or `error`, then what there is to say).  (The errors
+# -ECONNREFUSED and -ENOENT: no such program runs.)
+[*, pid:int, path:ptr, path_len:int, line:int, text:ptr | text_len:int] -> [*, fd:Fd | err:Err]
 word live_connect
     112 alloc
     let pid path pn line text tn sa in
@@ -26,25 +26,23 @@ word live_connect
         sa 112 free
     end
 end
-must-use
 
-[*, pid:int, path:ptr, path_len:int, line:int, text:ptr, text_len:int | sa:ptr] -> [* | fd:any]
+[*, pid:int, path:ptr, path_len:int, line:int, text:ptr, text_len:int | sa:ptr] -> [*, fd:Fd | err:Err]
 word __live_connect
     0
     let pid path pn line text tn sa n in
-        "XDG_RUNTIME_DIR" getenv not if 2drop -2 ret end
-        dup 80 > if 2drop -36 ret end
+        "XDG_RUNTIME_DIR" getenv not if -2 fail-ret end
+        dup 80 > if -36 fail-ret end
         n!
         sa 2 + swap n memcpy 2drop
         sa AF_UNIX u16!
         sa 2 + n + "/l2-live-" memcpy 2drop
         sa 2 + n 9 + + pid __live_digits
         let e in
-            AF_UNIX SOCK_STREAM O_CLOEXEC bor 0 syscall.socket
+            AF_UNIX SOCK_STREAM O_CLOEXEC bor 0 syscall.socket checked ?ret
             let fd in
-                fd 0 < if fd ret end
                 fd sa e sa - 1 + syscall.connect
-                dup 0 < if fd syscall.close drop ret end drop
+                dup if fd syscall.close drop fail-ret end drop
                 # (the request's first line, where the path was)
                 sa "L2LIVE 1 " memcpy 2drop
                 sa 9 + pn __live_digits dup ' ' u8! 1 +
@@ -55,7 +53,7 @@ word __live_connect
                 fd text tn __live_put_all and
                 # (one that answers early, to refuse it, is still read)
                 drop
-                fd
+                fd as Fd 0
             end
         end
     end
@@ -98,13 +96,11 @@ end
 
 # The text sent and the answer waited for: status 0 when the definitions are
 # in force, 1 when they were refused (the reply, a string of alloc's, says
-# which or why), a negative errno when the program cannot be reached (the
-# reply is empty).
-[*, pid:int, path:ptr, path_len:int, line:int, text:ptr | text_len:int] -> [*, own reply:ptr|0, reply_len:int | status:any]
+# which or why).  The error: the program cannot be reached.
+[*, pid:int, path:ptr, path_len:int, line:int, text:ptr | text_len:int] -> [*, own reply:ptr|0, reply_len:int, status:int | err:Err]
 word live_send
-    live_connect
+    live_connect ?ret
     let fd in
-        fd 0 < if 0 0 fd ret end
         4096 dup alloc 0
         let cap b n in
             begin
@@ -120,9 +116,8 @@ word live_send
                 # (a string of its own, as long as it says)
                 rn if rn alloc dup r rn memcpy 2drop rn else 0 0 end
                 b cap free
-                status
+                status 0
             end
         end
     end
 end
-must-use

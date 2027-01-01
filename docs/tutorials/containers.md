@@ -72,7 +72,7 @@ the index is outside.
 `in` is the index: `list foreach i in ... end`.
 
 `foreach` goes over every kind of list: these arrays, `[1 2 3]`, lists of strings
-(two values for each) and generators. It knows which one it has from the type. A word
+(two values for each) and generators, and over maps, sets and queues. It knows which one it has from the type. A word
 that takes a list says so in its effect, `[* | list:List(int)]`, and the compiler
 checks what goes in and knows what comes out. Where the type is not known, say it:
 `list as List(int) foreach`.
@@ -408,9 +408,6 @@ strings to cells. `smap_find` is `[*, sm:ptr, key:ptr | key_len:int] -> [*, valu
 import stdlib.sl
 import smap.sl
 
-[*, key:ptr, key_len:int | value:int] -> [*]
-word show puti " " write_buf puts end
-
 word main
   16 smap_new
   "apples" 3 smap_set
@@ -419,7 +416,7 @@ word main
   dup "plums" smap_find puti " " write_buf puti cr
   "pears" 1 smap_set                              # a new value
   dup smap_len puti " keys" puts
-  dup q( show ) smap_each
+  dup foreach let key:str count in count puti " " write_buf key puts end end
   smap_free
   0
 end
@@ -433,8 +430,8 @@ end
 1 pears
 ```
 
-The map keeps its own copies of the keys. `smap_each` calls a quotation with each
-entry, in no useful order.
+The map keeps its own copies of the keys. `foreach` goes over a map too: it gives the key
+and the value of each entry, in no useful order.
 
 This is the planner's lookup. When the name is new, the record is made and its
 index is stored:
@@ -912,13 +909,10 @@ on":
 import stdlib.sl
 import sortedmap.sl
 
-[*, key:int | value:int] -> [*]
-word show swap puti "=" write_buf puti 32 putc end
-
 word main
   sm_new
   30 300 sm_set 10 100 sm_set 20 200 sm_set
-  dup q( show ) sm_each cr
+  dup foreach let key value in key puti "=" write_buf value puti 32 putc end end cr
   dup 15 sm_lower sm_node_key puti cr       # the first key >= 15
   sm_free
   0
@@ -1272,7 +1266,7 @@ word main
       key Labels.find if puti else drop "none" write_buf end cr
       key Point.size free
     end
-    names q( drop Point.size free ) Labels.each names Labels.free
+    names foreach drop Point.size free end names Labels.free
     ps foreach Point.size free end ps Points.free
   end
   0
@@ -1294,7 +1288,7 @@ in it, not by its address: that is what `derive eq hash` is for. With
 ```
 
 the compiler says ``'Points.push' takes x:Point, but gets a Labels``. The others are
-`Queue`, `StrMap`, `Set` and `PriorityQueue`. [structs.md](structs.md#templates-one-text-for-many-types)
+`Queue`, `StrMap`, `Set` and `PriorityQueue`, and `foreach` goes over all of them. [structs.md](structs.md#templates-one-text-for-many-types)
 shows how to write a template of your own.
 
 ## Exercises

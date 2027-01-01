@@ -137,7 +137,7 @@ word dap-send
     "seq" g_dap_seq @ j-int lsp_frame
     let a n in
         g_out @ a n write_all a n str_free
-        n != if ctl-gone end
+        if ctl-gone end
     end
 end
 
@@ -262,7 +262,7 @@ word dap-is? let m a n in m "command" json_get json_str a n streq end end
 [*] -> [*]
 word dap-pipes
     2 for k in
-        open_pipe let r w in
+        open_pipe if "l2db: no pipe" eputs 1 exit end let r w in
             r F_SETFL O_NONBLOCK syscall.fcntl drop r cloexec
             g_dap_fds @ k 8 * + r ! g_dap_ends @ k 8 * + w !
             g_poll @ r POLLIN k 4 + poller_add ignore
@@ -274,7 +274,7 @@ end
 # is empty.
 [*] -> [*]
 word dap-child
-    "/dev/null" O_RDONLY 0 open_file dup 0 syscall.dup2 drop 2 > drop
+    "/dev/null" O_RDONLY 0 open_file if drop -1 as Fd end 0 syscall.dup2 drop
     2 for k in
         g_dap_ends @ k 8 * + @ let w in w k 1 + syscall.dup2 drop w 2 > if w close ignore end end
     end
@@ -339,7 +339,7 @@ end
 word dap-drain
     2 for k in
         begin
-            g_dap_fds @ k 8 * + @ let fd in fd and-if fd POLLIN 0 wait_fd 0 > end end not if break end
+            g_dap_fds @ k 8 * + @ let fd in fd and-if fd POLLIN 0 wait_fd ignore 0 > end end not if break end
             k dap-output
         again
     end
@@ -364,10 +364,10 @@ word dap-run-here
             0x59616d61 pid 0 0 0 syscall.prctl drop
             pid "fd/" f 1 strlist_get str_cat proc-path O_WRONLY O_CLOEXEC bor 0 open_file
             pid "fd/" f 2 strlist_get str_cat proc-path O_RDONLY O_CLOEXEC bor 0 open_file
-            let to from in
-                to 0 < from 0 < or if "l2db: the debugger that started this is gone" eputs 1 ret end
+            let to why1 from why2 in
+                why1 why2 or if "l2db: the debugger that started this is gone" eputs 1 ret end
                 to getpid as int int>str "\n" str_cat write_all ignore
-                8 alloc from over 1 read 1 != if drop 1 ret end drop
+                8 alloc from over 1 read ignore 1 != if drop 1 ret end drop
             end
         end
     end
@@ -384,7 +384,8 @@ word cloexec F_SETFD FD_CLOEXEC syscall.fcntl drop end
 [*] -> [*, w:Fd | pid:int]
 word dap-terminal
     open_pipe open_pipe
-    let r1 w1 r2 w2 in
+    let r1 w1 why1 r2 w2 why2 in
+        why1 why2 or if "l2db: no pipe" say -1 as Fd -1 ret end
         r1 cloexec w1 cloexec r2 cloexec w2 cloexec
         1 g_dap_seq+! g_dap_seq @
         let seq in
@@ -419,10 +420,10 @@ word dap-helper
         monotonic_ns 0 32 alloc
         let t0 answered b in
             begin
-                fd POLLIN 20 wait_fd 0 > if
+                fd POLLIN 20 wait_fd ignore 0 > if
                     fd b 32 syscall.read let n in b n 0 max trim parse_int not if drop -1 end end ret
                 end
-                g_in @ POLLIN 0 wait_fd 0 > if ctl-read end
+                g_in @ POLLIN 0 wait_fd ignore 0 > if ctl-read end
                 begin
                     dap-take
                     let m in
@@ -461,12 +462,12 @@ word dap-file-of
         g_lines @ not if 0 ret end
         g_lines @ elf_line_files for i in i 1 + file-name a n streq if i 1 + ret end end
         # (by another way: a link, a relative path)
-        a n realpath not if str_free 0 ret end
+        a n realpath if str_free 0 ret end
         let ra rn in
             0
             g_lines @ elf_line_files for i in
                 i 1 + file-name 2dup path_base ra rn path_base streq if
-                    realpath let fa fn ok in ok fa fn ra rn streq and fa fn str_free end if drop i 1 + break end
+                    realpath let fa fn err in err 0 == fa fn ra rn streq and fa fn str_free end if drop i 1 + break end
                 else 2drop end
             end
             ra rn str_free
@@ -1673,7 +1674,7 @@ word error-to
         end
         sb x strbuf_append_int
         x -4096 > x 4096 < and x 0 != and if
-            x strerror let ta tn in ta tn "Unknown error" starts_with? not if " (" strbuf_append ta tn strbuf_append ")" strbuf_append end end
+            x as Err strerror let ta tn in ta tn "Unknown error" starts_with? not if " (" strbuf_append ta tn strbuf_append ")" strbuf_append end end
         end
     end
 end
@@ -1897,7 +1898,7 @@ word dap-build
                     l strlist_free
                 end
                 oa on str_free ea en str_free
-                code 0 < if "cannot run the l2 command, which builds it: " put code strerror say
+                code 0 < if "cannot run the l2 command, which builds it: " put code as Err strerror say
                 elif pn 0 == if "it was not built: the console has the compiler's errors" say end
                 pa pn code 0 == pn 0 > and
             end
@@ -2147,14 +2148,14 @@ word dap-main
                 m json_free continue
             end
         end
-        g_poll @ g_events @ 4 -1 poller_wait
+        g_poll @ g_events @ 4 -1 poller_wait ignore
         for i in
             g_events @ i poll_event nip match
                 [0] => ctl-read
-                [1] => begin g_sigfd @ signalfd_read 0 <= if break end again
+                [1] => begin g_sigfd @ signalfd_read ignore 0 <= if break end again
                 [4] => 0 dap-output
                 [5] => 1 dap-output
-                [_] => begin g_intfd @ signalfd_read 0 <= if break end again
+                [_] => begin g_intfd @ signalfd_read ignore 0 <= if break end again
             end
         end
     again

@@ -184,7 +184,7 @@ test-each "the build cache" ( "" ) ( "--libc" )
         "c.txt" "two" write-scratch 2drop
         cached a an build
         "c" "two" runs
-        "c.txt" scratch-path unlink drop
+        "c.txt" scratch-path unlink ignore
         cached a an build
         code 1 assert=
         err "cannot embed 'c.txt'" assert-contains
@@ -213,7 +213,7 @@ test "--watch builds again when the file changes, goes and comes back"
     "w.sl" "import stdlib.sl\nembed T \"w.txt\"\nword main T write_buf 0 end\n" write-scratch 2drop
     "sh" cmd_new "-c" cmd_arg "exec \"$0\" w.sl -o w --watch > watch.log 2>&1" cmd_arg
     compiler-path cmd_arg scratch cmd_cwd "NO_COLOR" "1" cmd_env
-    dup cmd_spawn swap cmd_free
+    dup cmd_spawn 0 assert= swap cmd_free
     monotonic_ns 90000000000 +
     let pid deadline in
         "one" deadline until-runs "one" assert-str=
@@ -221,12 +221,12 @@ test "--watch builds again when the file changes, goes and comes back"
         "w.txt" "two" write-scratch 2drop
         "two" deadline until-runs "two" assert-str=
         500 sleep_ms
-        "w.txt" scratch-path unlink drop
+        "w.txt" scratch-path unlink ignore
         while monotonic_ns deadline < and-if "watch.log" read-scratch "cannot embed" contains? not end do 200 sleep_ms end
         500 sleep_ms
         "w.txt" "three" write-scratch 2drop
         "three" deadline until-runs "three" assert-str=
-        pid 15 kill drop pid 0 waitpid 2drop
+        pid 15 kill ignore pid 0 waitpid ignore 2drop
     end
     "watch.log" read-scratch "[watch] w.txt changed; building again" assert-contains
 end

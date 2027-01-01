@@ -334,7 +334,7 @@ below it.
 
 <!-- exercise: root -->
 
-`checked` throws an error for a negative number. In C nobody catches it, and the whole program
+`whole-root` throws an error for a negative number. In C nobody catches it, and the whole program
 would end. `root` is what C calls: it shall leave the result and 1, or 0 and 0 when there was
 an error.
 
@@ -344,7 +344,7 @@ import except.sl
 
 # The whole root of n.
 [* | n:int] -> [* | root:int]
-word checked
+word whole-root
   dup 0 < if "no root of a negative number" throw_msg end
   0 let n r in
     while r 1 + dup * n <= do 1 r+! end
@@ -354,7 +354,7 @@ end
 
 [* | n:int] -> [*, root:int | ok:bool]
 word root
-  checked 1
+  whole-root 1
 end
 ```
 
@@ -376,7 +376,7 @@ end
 1. `try ... catch ... end`: the part after `catch` runs when something was thrown, with the
    error on the stack. `err_free` takes it.
 2. In `try`, the stack is put back to what it was before. So name the number first, and both
-   parts leave two cells: `try n checked 1 catch err_free 0 0 end`.
+   parts leave two cells: `try n whole-root 1 catch err_free 0 0 end`.
 
 </details>
 
@@ -389,7 +389,7 @@ import except.sl
 
 # The whole root of n.
 [* | n:int] -> [* | root:int]
-word checked
+word whole-root
   dup 0 < if "no root of a negative number" throw_msg end
   0 let n r in
     while r 1 + dup * n <= do 1 r+! end
@@ -400,7 +400,7 @@ end
 [* | n:int] -> [*, root:int | ok:bool]
 word root
   let n in
-    try n checked 1 catch err_free 0 0 end
+    try n whole-root 1 catch err_free 0 0 end
   end
 end
 ```

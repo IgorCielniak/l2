@@ -1625,7 +1625,7 @@ word _l2t_stderr_is 2 "assert-stderr" __l2t_out_is end
 # A shared anonymous mapping (seen by child processes too).
 [* | size:int] -> [* | addr:ptr]
 word __l2t_shared
-    0 swap 3 33 -1 0 mmap
+    0 swap 3 33 -1 0 mmap dup as int 0 < if "no memory to share with the tests\n" ewrite_buf 1 exit end as ptr
 end
 
 # Waits for the child: its wait status.

@@ -195,12 +195,12 @@ global g_project            # the pages have the project too
 [*, args:ptr, len:int, keys:ptr | len:int] -> [*]
 word lev-on
     let what:str keys:str in
-        "pages/tutorials" scratch-path mkdir_p drop
+        "pages/tutorials" scratch-path mkdir_p ignore
         "pages/README.md" "(tutorials/one.md) (tutorials/two.md)" write-scratch 2drop
         "pages/tutorials/one.md" "# First steps\n\n" DOUBLE str_cat HELLO str_cat write-scratch 2drop
         "pages/tutorials/two.md" "# Next steps\n\n## More\n\n" HELLO str_cat write-scratch 2drop
         g_project @ if
-            "pages/projects" scratch-path mkdir_p drop
+            "pages/projects" scratch-path mkdir_p ignore
             "pages/README.md" "(tutorials/one.md) (projects/sum.md)" write-scratch 2drop
             "pages/projects/sum.md" STEPS write-scratch 2drop
         end
@@ -343,7 +343,7 @@ end
 
 test "a program that writes a file does not write it here"
     1 g_project!
-    "sum/read" ":%d\riimport stdlib.sl\rimport fs.sl\rword main\r\"made.txt\" \"x\" file_write puti cr 0\rend\e\n" lev-on
-    out "but it is: 1" assert-contains
+    "sum/read" ":%d\riimport stdlib.sl\rimport fs.sl\rword main\r\"made.txt\" \"x\" file_write as int puti cr 0\rend\e\n" lev-on
+    out "but it is: 0" assert-contains
     "made.txt" scratch-path exists? assert-false
 end

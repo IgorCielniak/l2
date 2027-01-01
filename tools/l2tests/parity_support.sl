@@ -238,9 +238,7 @@ end
 word files-in
     let d dn x xn in
         strlist_new
-        d dn listdir
-        dup 0 < if drop ret end
-        let dl in
+        d dn listdir ignore let dl in
             dl dl_len for j in
                 j dl swap dl_name
                 2dup x xn ends_with? if
@@ -281,7 +279,7 @@ end
 [*, source:ptr | source_len:int] -> [* | node:ptr]
 word meta-of
     ".meta.json" with-suffix
-    file_read if json_parse else 2drop 0 end
+    file_read if 2drop 0 else json_parse end
     dup 0 == if drop json_new_object end
 end
 

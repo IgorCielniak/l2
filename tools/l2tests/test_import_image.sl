@@ -105,7 +105,7 @@ word image-in?
     let p pn in
         p pn ".image" ends_with? not if ret end
         image-n 1 +!
-        p pn file_mtime 2000000 > if image-new 1 +! end
+        p pn file_mtime ignore 2000000 > if image-new 1 +! end
     end
 end
 

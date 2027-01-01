@@ -7,7 +7,7 @@ const BATTERY "/sys/class/power_supply/BAT0/"
 
 # The first line of a file, "" when it cannot be read.
 [* | path:str] -> [* | text:str]
-word line-of file_read if '\n' str_cut drop 2drop else 2drop "" end end
+word line-of file_read ignore '\n' str_cut drop 2drop end
 
 [*, value:int, warn:int | bad:int] -> [* | style:str]
 word colour

@@ -1,7 +1,7 @@
 # text - a text buffer for an editor: a piece table with lines, marks,
 # an undo tree and a stream of its changes
 #
-#   "notes.txt" tb_open drop                 # tb (and 0 or a negative errno)
+#   "notes.txt" tb_open drop                 # tb (and 0 or an error)
 #   dup 0 "# " tb_insert                     # at the start
 #   dup tb_line_count puti                   # lines
 #   dup 3 tb_line 2dup puts str_free         # line 3 (from 0), without "\n"
@@ -310,8 +310,8 @@ word tb_from str_copy __tb_from end
 [* | tb:ptr] -> [*]
 word __tb_stat
     let tb in
-        tb 88 + @ tb 96 + @ file_mtime_ns tb 104 + swap !
-        tb 88 + @ tb 96 + @ file_size tb 112 + swap !
+        tb 88 + @ tb 96 + @ file_mtime_ns ignore tb 104 + swap !
+        tb 88 + @ tb 96 + @ file_size ignore tb 112 + swap !
     end
 end
 
@@ -361,10 +361,9 @@ const __TB_MAP_MIN 4194304     # files this large are mapped, not read
 [*, path_addr:ptr | path_len:int] -> [*, addr:ptr | len:int]
 word __tb_map
     let p pn in
-        p pn file_size
+        p pn file_size ignore
         dup __TB_MAP_MIN < if drop 0 0 ret end
-        p pn O_RDONLY O_CLOEXEC bor 0 open_file
-        dup 0 < if 2drop 0 0 ret end
+        p pn O_RDONLY O_CLOEXEC bor 0 open_file if 2drop 0 0 ret end
         let size fd in
             0 size PROT_READ MAP_PRIVATE fd 0 syscall.mmap
             fd syscall.close drop
@@ -392,11 +391,11 @@ word __tb_crlf_text?
 end
 
 # A buffer of the file (an empty one when there is no file: res -2, and
-# saving creates it), and 0 or a negative errno.  A file whose every line
+# saving creates it), and an error.  A file whose every line
 # ends in CR LF is read without the CRs (tb_crlf?).  A large file whose
 # lines do not end in CR LF is mapped, not read: opening costs no copy of
 # it and the text is paged in as it is used.
-[*, path_addr:ptr | path_len:int] -> [*, tb:ptr | res:int]
+[*, path_addr:ptr | path_len:int] -> [*, tb:ptr | err:Err]
 word tb_open
     let p pn in
         p pn __tb_map
@@ -410,11 +409,9 @@ word tb_open
                 ma mn __tb_from dup 144 + mn ! 0
             else
                 p pn file_read
-                let a n ok in
-                    ok if a n __tb_crlf >r __tb_from dup r> tb_set_crlf 0 else
-                        a if a n str_free end
-                        tb_new n
-                    end
+                let a n err in
+                    err if tb_new else a n __tb_crlf >r __tb_from dup r> tb_set_crlf end
+                    err
                 end
             end
         end
@@ -1432,8 +1429,8 @@ end
 word tb_changed_on_disk?
     let tb in
         tb 88 + @ 0 == if 0 ret end
-        tb 88 + @ tb 96 + @ file_mtime_ns tb 104 + @ !=
-        tb 88 + @ tb 96 + @ file_size tb 112 + @ != or
+        tb 88 + @ tb 96 + @ file_mtime_ns ignore tb 104 + @ !=
+        tb 88 + @ tb 96 + @ file_size ignore tb 112 + @ != or
     end
 end
 
@@ -1448,8 +1445,8 @@ end
 
 # Writes the text to the buffer's file (the one a symbolic link leads to): to a new file beside it,
 # renamed over it, keeping its mode and (where it may) its owner; a new file gets
-# 0644.  0 or a negative errno (-22 with no path).
-[* | tb:ptr] -> [* | res:int]
+# 0644.  (-EINVAL with no path.)
+[* | tb:ptr] -> [* | err:Err]
 word tb_save
     let tb in
         tb 88 + @ 0 == if -22 ret end
@@ -1457,9 +1454,8 @@ word tb_save
         tb 88 + @ tb 96 + @ __tb_target
         let p pn in
             defer p pn str_free end
-            p pn file_mode
             # (the owner, from the struct stat file_mode filled)
-            dup 0 >= if _fs_stat_buf dup 28 + u32@ swap 32 + u32@ else -1 -1 end
+            p pn file_mode if drop -1 else end dup 0 >= if _fs_stat_buf dup 28 + u32@ swap 32 + u32@ else -1 -1 end
             tb tb_text
             tb tb_crlf? if
                 let ca cn in
@@ -1472,10 +1468,9 @@ word tb_save
                 p pn t tn file_write_atomic
                 t tn str_free
                 ?ret
-                drop
                 mode 0 >= if
                     p pn mode 4095 band chmod ignore
-                    p pn 0 _fs_cpath dup 0 > if uid gid syscall.chown end drop
+                    p pn 0 _fs_cpath if drop else uid gid syscall.chown drop end
                 else
                     p pn 420 chmod ignore
                 end
@@ -1491,17 +1486,16 @@ end
 #  Texts of any size
 # ---------------------------------------------------------------------------
 
-# A buffer of the file, which may be larger than the memory (see the top): 0
-# and a negative errno when there is no such file, when it is empty or no
+# A buffer of the file, which may be larger than the memory (see the top): an
+# error when there is no such file, when it is empty or no
 # plain file (-22), or cannot be mapped (tb_open reads it then).  Lines that
 # end in CR LF keep the CR in the text, but not in what tb_line_end and tb_line
 # give (tb_crlf? is 1 when the first ones are so).
-[*, path_addr:ptr | path_len:int] -> [*, own tb:ptr|0 | res:int]
+[*, path_addr:ptr | path_len:int] -> [*, own tb:ptr|0 | err:Err]
 word tb_open_large
     let p pn in
-        p pn fl_open
-        let f:FileLines res in
-            res 0 < if 0 res ret end
+        p pn fl_open ?ret
+        let f:FileLines in
             0 0 __tb_from
             let tb in
                 tb 176 + f !
@@ -1900,17 +1894,16 @@ end
 #  Saving a text of any size
 # ---------------------------------------------------------------------------
 
-# The bytes to the descriptor in parts: 0 or a negative errno (-4 when
+# The bytes to the descriptor in parts (the error is -EINTR when
 # fl_on_wait's word stopped it).  done: the bytes before these, all_: of all.
-[*, fd:Fd, addr:ptr, len:int, done:int | all_:int] -> [* | res:int]
+[*, fd:Fd, addr:ptr, len:int, done:int | all_:int] -> [* | err:Err]
 word __tb_write_part
     let fd a n done all_ in
         0 let o in
             while o n < do
                 n o - 8388608 min
                 let k in
-                    fd a o + k write_all
-                    dup k != if dup 0 >= if drop -5 end ret end drop
+                    fd a o + k write_all ?ret
                     k o+!
                     # (what is written goes to the disk as it comes, not all at the end)
                     done o + 268435456 % 8388608 < done o + 268435456 > and if fd syscall.fdatasync drop end
@@ -1924,7 +1917,7 @@ end
 
 # A piece of the file to the descriptor: what the file has as a hole becomes
 # one.
-[*, fd:Fd, f:FileLines, start:int, len:int, done:int | all_:int] -> [* | res:int]
+[*, fd:Fd, f:FileLines, start:int, len:int, done:int | all_:int] -> [* | err:Err]
 word __tb_write_orig
     let fd f st n done all_ in
         st n +
@@ -1937,11 +1930,11 @@ word __tb_write_orig
                     dup -6 == if drop end_ elif dup 0 < if drop at end
                     end_ min at max
                     let data in
-                        data at > if fd data at - 1 syscall.lseek dup 0 < if ret end drop end
+                        data at > if fd data at - 1 syscall.lseek checked ?ret drop end
                         data end_ >= if break end
                         f fl_fd data 4 syscall.lseek dup data <= if drop end_ end end_ min
                         let hole in
-                            fd f fl_addr data + hole data - done data st - + all_ __tb_write_part ?ret drop
+                            fd f fl_addr data + hole data - done data st - + all_ __tb_write_part ?ret
                             f data hole data - fl_let_go
                             hole at!
                         end
@@ -1954,32 +1947,31 @@ word __tb_write_orig
 end
 
 # The text of a large buffer to the path, in parts: to a new file beside it,
-# renamed over it when it is whole.  0 or a negative errno: -28 when the disk
+# renamed over it when it is whole.  The errors: -28 when the disk
 # has no room for it (asked before), -116 when the file the text is from was
 # changed or cut meanwhile, -4 when it was stopped.
-[*, tb:ptr, path:ptr, path_len:int, mode:int, uid:int | gid:int] -> [* | res:int]
+[*, tb:ptr, path:ptr, path_len:int, mode:int, uid:int | gid:int] -> [* | err:Err]
 word __tb_big_write
     let tb p pn mode uid gid in
         tb 176 + @
         let f in
             p pn 47 index_of_byte 0 < if "./" p pn str_cat else p pn str_copy end
             2dup ".tmp-" str_cat 2swap str_free
-            2dup temp_file >r 2swap str_free r>
-            let t tn fd in
-                fd 0 < if fd else
-                    tb fd __tb_big_out
-                    dup 0 == if drop fd tb tb_len syscall.ftruncate end
-                    dup 0 == if drop fd syscall.fsync end
-                    # (the text was what the file had all the time)
-                    dup 0 == f fl_changed? 2 == and if drop -116 end
-                    dup 0 == if
-                        uid 0 >= if fd uid gid syscall.fchown drop end
-                        drop fd mode syscall.fchmod
-                    end
-                    fd syscall.close drop
-                    dup 0 == if drop t tn p pn rename end
-                    dup 0 < if t tn unlink drop end
+            2dup temp_file let bn bl t tn fd err in
+                bn bl str_free
+                err ?ret
+                tb fd __tb_big_out
+                dup 0 == if drop fd tb tb_len syscall.ftruncate as Err end
+                dup 0 == if drop fd syscall.fsync as Err end
+                # (the text was what the file had all the time)
+                dup 0 == f fl_changed? 2 == and if drop -116 end
+                dup 0 == if
+                    uid 0 >= if fd uid gid syscall.fchown drop end
+                    drop fd mode syscall.fchmod as Err
                 end
+                fd syscall.close drop
+                dup 0 == if drop t tn p pn rename end
+                dup if t tn unlink ignore end
                 t tn str_free
             end
         end
@@ -1987,7 +1979,7 @@ word __tb_big_write
 end
 
 # The pieces to the descriptor of a new file.
-[*, tb:ptr | fd:Fd] -> [* | res:int]
+[*, tb:ptr | fd:Fd] -> [* | err:Err]
 word __tb_big_out
     let tb fd in
         tb 176 + @
@@ -2010,7 +2002,7 @@ word __tb_big_out
                     let q in
                         q @ if fd tb q __tb_ptext done tb tb_len __tb_write_part
                         else fd f q 8 + @ q 16 + @ done tb tb_len __tb_write_orig end
-                        ?ret drop
+                        ?ret
                         q 16 + @ done+!
                     end
                 end
@@ -2073,7 +2065,7 @@ end
 
 # tb_save for a large text.  The new file is mapped then in place of the one
 # before, whose room on the disk is free again.
-[* | tb:ptr] -> [* | res:int]
+[* | tb:ptr] -> [* | err:Err]
 word __tb_big_save
     let tb in
         tb tb_cut? if -116 ret end
@@ -2081,15 +2073,14 @@ word __tb_big_save
         tb tb_path __tb_target
         let p pn in
             defer p pn str_free end
-            p pn file_mode
-            dup 0 >= if 4095 band _fs_stat_buf 28 + u32@ _fs_stat_buf 32 + u32@ else drop 420 -1 -1 end
-            let mode uid gid in tb p pn mode uid gid __tb_big_write ?ret drop end
+            p pn file_mode 0 == if 4095 band _fs_stat_buf 28 + u32@ _fs_stat_buf 32 + u32@ else drop 420 -1 -1 end
+            let mode uid gid in tb p pn mode uid gid __tb_big_write ?ret end
             tb __tb_here
             let here in
                 p pn fl_open
-                let f res in
+                let f err in
                     # (as good as never: the file just written cannot be read; the text goes on with the one before)
-                    res 0 == if
+                    err 0 == if
                         tb 176 + @ fl_close
                         tb 176 + f !
                         tb f __tb_whole
@@ -2105,13 +2096,13 @@ word __tb_big_save
 end
 
 # The text written to another file, as tb_save writes its own (its mode kept, a
-# new one 0644), the buffer as it is: 0 or a negative errno.
-[*, tb:ptr, path_addr:ptr | path_len:int] -> [* | res:int]
+# new one 0644), the buffer as it is.
+[*, tb:ptr, path_addr:ptr | path_len:int] -> [* | err:Err]
 word tb_save_copy
     __tb_target
     let tb p pn in
         defer p pn str_free end
-        p pn file_mode dup 0 < if drop 420 else 4095 band end
+        p pn file_mode if drop 420 else 4095 band end
         let mode in
             tb tb_large? if
                 tb tb_cut? if -116 ret end
@@ -2120,7 +2111,7 @@ word tb_save_copy
             end
             tb tb_text
             let t tn in p pn t tn file_write_atomic t tn str_free end
-            ?ret drop
+            ?ret
             p pn mode chmod
         end
     end

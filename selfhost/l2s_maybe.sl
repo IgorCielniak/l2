@@ -1,8 +1,8 @@
-# -W maybe: a result that may be 0 or an errno (`[* | key:any] -> [*, ptr | any]`, `[* | path:str] -> [*, Fd | Errno]`)
+# -W maybe: a result that may be 0 or an error (`[* | key:any] -> [* | ptr|0]`, `[* | path:str] -> [* | Fd|Err]`)
 # used as if it were none.
 #
 # After l2s_memory.sl's walk of a definition its ops are followed once more, with the same
-# stack, return stack and locals.  A site is a result here: one that may be 0 or an errno
+# stack, return stack and locals.  A site is a result here: one that may be 0 or an error
 # (MB_MAYBE), or another result of that call (MB_BESIDE), whose test says as much.  A
 # comparison, a branch or a match that has the value is a test.  What passes it on, stores
 # it, prints it or returns it says nothing of it.
@@ -119,8 +119,12 @@ word may-unmarked
     end
 end
 
-# Whether the word's last output cell may be an error (`Fd|Errno`), or with both
-# the one before it.
+# A kind whose values say that something failed.
+[* | kind:int] -> [* | bool]
+word err-kind? dup K-ANY != and-if dup kd-ent Kind.error@ 0 != end nip end
+
+# Whether the word's last output cell is an error or may be one (`err:Err`, `Fd|Err`), or
+# with both the one before it.
 [*, entry:Entry | both:bool] -> [* | bool]
 word error-out?
     let e both in
@@ -133,6 +137,8 @@ word error-out?
                 f w.text@ w.text_len@ may-marks
                 f.oute@ fx-out @ both if 2 else 1 end - 0 max shr 0 !=
                 f hfree
+                fx-outa @ fx-outn @ fx-out @ 1 - mz-item may-kind err-kind? or
+                both and-if fx-out @ 1 > end if fx-outa @ fx-outn @ fx-out @ 2 - mz-item may-kind err-kind? or end
             end
         end
     end
@@ -276,7 +282,7 @@ word may-tell
                     zero if " may leave 0 (nothing found)" else " may leave an error (a negative number)" end tb-append
                     how 8 band if
                         ", and `" tb-append mz-e @ Entry.name@ mz-e @ Entry.name_len@ fx-source-name tb-append
-                        zero if "` returns it: write `T|0` in its effect, or test it before" else "` returns it: write `T|Errno` in its effect, or test it before" end tb-append
+                        zero if "` returns it: write `T|0` in its effect, or test it before" else "` returns it: write `T|Err` in its effect, or test it before" end tb-append
                     else
                         " here: test it" tb-append
                         o.kind@ 3 == if " before `" tb-append o.a@ o.n@ fx-source-name tb-append "`" tb-append end
@@ -483,7 +489,7 @@ word may-arg
                 v mv-site mz-kind MB_TAKEN == v mv-site may-zero? let taken zero in
                     # (not known: a word that is not followed yet, as this one; see the top)
                     f.walked@ f.anew@ or e Entry.kind@ 1 != e ad-rec or or e may-e? not and not if v may-tested ret end
-                    # (an input `ptr|Errno` takes an error, but no 0)
+                    # (an input `ptr|Err` takes an error, but no 0)
                     i k f may-wants0? and-if zero f.ine@ i shr 1 band not or end if v mv-site 1 mz-pc @ may-note-as ret end
                     taken zero not or if i k f may-wantse? if v mv-site taken if 4 else 2 end mz-pc @ may-note-as ret end end
                 end
@@ -639,6 +645,10 @@ word may-op
                     t if t may-go end
                     mz-nrs @ if mz-nrs -1 +! else MZ_RSTACK mz-fail end
                 [9] => may-returned 0 mz-alive!
+                [17] =>
+                    mz-pop
+                    err-exits o.a@ ErrorExit.[] let x:ErrorExit in x.drop@ for mz-pop drop end x.zeros@ for 0 mv-num mz-push end end
+                    mz-push
                 [14] =>
                     pc mz-list-start let base in
                         base 0 < if MZ_OP mz-fail ret end

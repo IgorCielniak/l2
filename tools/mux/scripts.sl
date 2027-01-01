@@ -123,7 +123,7 @@ word __cache
         has dir "/" starts_with? and if dir "l2/mux" path_join else "HOME" getenv drop ".cache/l2/mux" path_join end
     end let dir:str in
         # (its own, whatever the umask)
-        dir path_dir mkdir_p drop dir 448 mkdir_mode drop
+        dir path_dir mkdir_p ignore dir 448 mkdir_mode ignore
         144 halloc let st in
             dir "\0" str_cat drop let z in
                 z st syscall.stat z hfree
@@ -146,7 +146,7 @@ word __made_of
             sb __compiler let l2s:str in l2s __stamp l2s str_free end
             list lines let l in
                 l strlist_len for i in
-                    l i strlist_get let one:str in one.len if one __stamp one file_mtime_ns newest max newest! end end
+                    l i strlist_get let one:str in one.len if one __stamp one file_mtime_ns ignore newest max newest! end end
                 end
                 l strlist_free
             end
@@ -158,7 +158,7 @@ end
 [*, sb:ptr | path:str] -> [* | sb:ptr]
 word __stamp
     let path:str in
-        path file_mtime_ns strbuf_append_int ' ' strbuf_append_char path file_size strbuf_append_int ' ' strbuf_append_char path strbuf_append '\n' strbuf_append_char
+        path file_mtime_ns ignore strbuf_append_int ' ' strbuf_append_char path file_size ignore strbuf_append_int ' ' strbuf_append_char path strbuf_append '\n' strbuf_append_char
     end
 end
 
@@ -191,15 +191,15 @@ word __compile
             "l2mux" drop 1 syscall.memfd_create as Fd let out in
                 s ".new" __beside let new:str in s ".newfiles" __beside let files:str in
                     l2s cmd_new s.path@ cmd_arg "-o" cmd_arg new cmd_arg "L2MUX_FILES" files cmd_env cmd_tied let cmd in
-                        "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file let null in
+                        "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file if drop -1 as Fd end let null in
                             realtime_ns let began in
-                                cmd null out out cmd_spawn_fds let pid in
+                                cmd null out out cmd_spawn_fds let pid err in
                                     null close ignore
-                                    pid 0 < if out close ignore s "the compiler cannot be started" __not_compiled
+                                    err if out close ignore s "the compiler cannot be started" __not_compiled
                                     else
                                         pid s.pid!
                                         s.m@ Mux.now@ __COMPILE_NS + s.until!
-                                        s.m@ Mux.loop@ pid q( s out began | s as MuxScript out as Fd began __compiled ) ev_child s.child!
+                                        s.m@ Mux.loop@ pid q( s out began | s as MuxScript out as Fd began __compiled ) ev_child ignore s.child!
                                     end
                                 end
                             end
@@ -227,8 +227,8 @@ word __compiled
                 s ".new" __beside s ".newfiles" __beside s ".files" __beside s ".stamp" __beside let new:str newfiles:str files:str stamp:str in
                     # (the list first: a program without its stamp is made again)
                     stamp unlink ignore
-                    newfiles files rename drop
-                    new s.exe@ rename drop
+                    newfiles files rename ignore
+                    new s.exe@ rename ignore
                     files file_read ignore let list:str in
                         # (a file that was written meanwhile: nobody knows which one is in it)
                         list __made_of let now:str newest in newest began 20000000 - < if stamp now file_write ignore end now str_free end
@@ -281,14 +281,14 @@ end
 word __node
     let path:str in
         144 halloc let st in
-            path 0 _fs_cpath st syscall.stat 0 == if st 8 + @ else 0 end st hfree
+            path 0 _fs_cpath ignore st syscall.stat 0 == if st 8 + @ else 0 end st hfree
         end
     end
 end
 
 # Another name of the file.
-[*, from:str | to:str] -> [* | res:int]
-word __link let from:str to:str in from 0 _fs_cpath to 1 _fs_cpath syscall.link end end
+[*, from:str | to:str] -> [* | err:Err]
+word __link let from:str to:str in from 0 _fs_cpath ignore to 1 _fs_cpath ignore syscall.link as Err end end
 
 # The one that was started before from the same file, 0: none.
 [* | s:MuxScript] -> [* | o:MuxScript]
@@ -352,22 +352,22 @@ word __run
         s.m@ let m:Mux in
             # (what the file had made before goes now, not earlier)
             s __other let o:MuxScript in o if m o __script_drop drop end end
-            SOCK_STREAM SOCK_CLOEXEC bor socketpair let ours theirs in
+            SOCK_STREAM SOCK_CLOEXEC bor socketpair let ours theirs failed in
                 16 halloc let two in
-                    ours 0 < if -1 else two O_CLOEXEC syscall.pipe2 end 0 < if two hfree s "no more descriptors" "" __gives_up ret end
+                    failed if -1 else two O_CLOEXEC syscall.pipe2 end 0 < if two hfree s "no more descriptors" "" __gives_up ret end
                     two u32@ as Fd two 4 + u32@ as Fd two hfree
                 end let said says in
                     s.last@ if s ".last" __beside else s.exe@ str_copy end let program:str in program cmd_new program str_free end cmd_tied theirs as int int>str let n:str in "L2MUX_SCRIPT" n cmd_env end
                     m.socket@ nip if "L2MUX" m.socket@ cmd_env end s.once@ if "L2MUX_ONCE" "1" cmd_env end
                     # (it works where its file is)
                     s.once@ if "HOME" getenv drop else s.path@ path_dir end let dir:str in dir is_dir? if dir cmd_cwd end end let cmd in
-                        "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file let null in
+                        "/dev/null" O_RDWR O_CLOEXEC bor 0 open_file if drop -1 as Fd end let null in
                             theirs F_SETFD 0 syscall.fcntl drop
-                            cmd null says says cmd_spawn_fds let pid in
+                            cmd null says says cmd_spawn_fds let pid err in
                                 null close ignore theirs close ignore says close ignore cmd cmd_free
-                                pid 0 < if
+                                err if
                                     ours close ignore said close ignore
-                                    s pid strerror "" __gives_up ret
+                                    s err strerror "" __gives_up ret
                                 end
                                 pid s.pid!
                             end
@@ -377,9 +377,9 @@ word __run
                     ours s.fd! said s.said_fd!
                     MuxRun.running s.state!
                     m.now@ s.began! m.now@ __ANSWER_NS + s.until! m.now@ s.look!
-                    m.loop@ s.pid@ q( s | s as MuxScript __ended ) ev_child s.child!
-                    m.loop@ ours EPOLLIN q( s | drop s as MuxScript __heard ) ev_on_fd s.watch!
-                    m.loop@ said EPOLLIN q( s | drop s as MuxScript __printed drop ) ev_on_fd s.said_watch!
+                    m.loop@ s.pid@ q( s | s as MuxScript __ended ) ev_child ignore s.child!
+                    m.loop@ ours EPOLLIN q( s | drop s as MuxScript __heard ) ev_on_fd ignore s.watch!
+                    m.loop@ said EPOLLIN q( s | drop s as MuxScript __printed drop ) ev_on_fd ignore s.said_watch!
                 end
             end
         end
@@ -990,7 +990,7 @@ word __script_new
             __cache let dir:str why:str in
                 why.len if s dir why "%s %s" sprintf "" __gives_up_own dir str_free s ret end
                 dir path fnv1a64 "%s/%016x" sprintf let folder:str in
-                    folder cache_use as Fd s.kept!
+                    folder cache_use if drop -1 as Fd end s.kept!
                     folder path path_stem path_join let e:str in s MuxScript.exe.addr e mux_reset_str e str_free end
                     folder str_free
                 end
@@ -1048,8 +1048,8 @@ word mux_settings
             end
             dir "plugins" path_join let sub_:str in
                 sub_ is_dir? if
-                    sub_ listdir let dl in
-                        dl 0 >= if
+                    sub_ listdir ignore let dl in
+                        dl if
                             strlist_new let names in
                                 dl dl_len for i in dl i dl_name let name:str in name ".sl" ends_with? if names name strlist_push names! end end end
                                 names strlist_sort names!
@@ -1077,8 +1077,8 @@ word __do_l2
                 else
                     dir getpid __new_id "%s/l2-%d-%d.sl" sprintf let path:str in
                         "import tools/mux/api.sl\n" code str_cat let text:str in
-                            path text file_write let res in
-                                res 0 < if k res strerror mux_fail
+                            path text file_write let err in
+                                err if k err strerror mux_fail
                                 else k.m@ path k mux_wait 0 __script_new let s:MuxScript in 1 s.once! end k.m@ __advance end
                             end
                             text str_free

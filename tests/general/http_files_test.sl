@@ -54,7 +54,7 @@ word seen_anew 150 sleep_ms end
 [*, name:str | bytes:str] -> [*]
 word put
     let name:str bytes:str in
-        folder name path_join let p:str in p bytes file_write bytes.len assert= p str_free end
+        folder name path_join let p:str in p bytes file_write 0 assert= p str_free end
     end
 end
 
@@ -71,7 +71,7 @@ word begin_server
     "l2files" mkdtemp 0 assert= let top:str in
         top "pub" path_join the_folder_len! the_folder!
         folder mkdir 0 assert=
-        top "secret" path_join "the secret" file_write 10 assert=
+        top "secret" path_join "the secret" file_write 0 assert=
     end
     4096 strbuf_new let sb in
         100 for sb PATTERN strbuf_append drop end
@@ -92,10 +92,10 @@ word begin_server
     http_server_new let s:HttpServer in
         s http2_serve
         s "127.0.0.1" 0 &answer http_listen_new let l:HttpListener in
-            l http_listener_open 0 >= assert-true
+            l http_listener_open 0 assert=
             l http_listener_port the_port!
         end
-        fork let pid in
+        fork if "no fork" die end let pid in
             pid 0 == if
                 # (it does not outlive its test: PR_SET_PDEATHSIG)
                 1 SIGKILL 0 0 0 syscall.prctl drop
@@ -117,7 +117,7 @@ end
 # The answer to one request with these header lines (each with its end).
 [*, method:str, path:str | lines:str] -> [* | answer:str]
 word ask
-    INADDR_LOOPBACK the_port @ tcp_connect as Fd 1024 strbuf_new let method:str path:str lines:str fd:Fd sb in
+    INADDR_LOOPBACK the_port @ tcp_connect 0 assert= 1024 strbuf_new let method:str path:str lines:str fd:Fd sb in
         defer fd sock_close end
         fd 0 >= assert-true
         sb method strbuf_append " " strbuf_append path strbuf_append " HTTP/1.1\r\nHost: a\r\nConnection: close\r\n" strbuf_append

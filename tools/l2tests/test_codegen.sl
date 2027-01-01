@@ -253,7 +253,7 @@ test "--strip and --small"
                         exe exen stdout-of "A\n" assert-str=
                         # the symbols only without a flag
                         exe exen has-symtab? fn 0 == assert=
-                        exe exen file_size
+                        exe exen file_size 0 assert=
                         f fn "--strip" streq if stripped!
                         elif f fn "--small" streq if small!
                         else plain!
@@ -942,7 +942,7 @@ test "the strings of the words left out are left out"
         let exe exen in
             src srcn exe exen "" compile
             exe exen stdout-of "zq-live-text-qz\n" assert-str=
-            exe exen file_read drop
+            exe exen file_read ignore
             let a n in
                 a n "zq-live-text-qz" contains? assert-true
                 a n "zq-dead-text-qz" contains? assert-false
@@ -1092,7 +1092,7 @@ test-each "-O3 with few registers: the corners are right"
         l2s "tests/optimizer/ir_corners.sl" cmd_arg o on args "--no-cache -o" args "few" scratch-path cmd_arg
         "L2_IR_REGS" n nn cmd_env run
         "compiling" ok
-        "few" scratch-path stdout-of "tests/optimizer/ir_corners.expected" root-path file_read drop assert-str=
+        "few" scratch-path stdout-of "tests/optimizer/ir_corners.expected" root-path file_read ignore assert-str=
     end
 end
 
@@ -1103,7 +1103,7 @@ test-each "no -O, -O2: any part of a program's words through the SSA form behave
         l2s "tests/optimizer/loop_words.sl" cmd_arg o on args "-l c --no-cache -o" args "part" scratch-path cmd_arg
         "L2_LOOP_WORDS" i i * 3 * i 10 * + int>s cmd_env "L2_IR_VERIFY" "1" cmd_env run
         "compiling" ok
-        "part" scratch-path stdout-of "tests/optimizer/loop_words.expected" root-path file_read drop assert-str=
+        "part" scratch-path stdout-of "tests/optimizer/loop_words.expected" root-path file_read ignore assert-str=
     end end
 end
 

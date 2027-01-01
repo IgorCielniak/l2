@@ -22,7 +22,7 @@ word top_net_open
         # (a copy of another machine's files)
         t.real@ not if ret end
         net_watch let err in
-            err 0 < if err net_why t.net_why_len! t.net_why! ret end
+            err if err net_why t.net_why_len! t.net_why! ret end
         end
         1 t.net_known!
         __net_had 256 NetHad.new !

@@ -18,8 +18,8 @@ word main
   else
     1 arg http_get
   end
-  let resp in
-    resp 0 < if resp strerror "guest: %s\n" eprintf 1 ret end
+  let resp err in
+    err if err strerror "guest: %s\n" eprintf 1 ret end
     defer resp http_resp_free end
     resp http_resp_body write_buf
     resp http_resp_status

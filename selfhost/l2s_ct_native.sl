@@ -998,6 +998,21 @@ word ct-word-ptr
     end
 end
 
+# ct-address-word [* | address:int] -> [*, name:any | label:any]: the word whose address (`&NAME`
+# in compile-time code) it is, and its label in the program; nil and nil: none.
+[*] -> [*]
+word b-address-word
+    "[ct-argument-type] ct-address-word: the address must be an integer" 0 cpop-int-as wp-entry
+    let e:Entry in
+        e 0 == if 7 0 cpush 7 0 cpush ret end
+        1 e.name@ e.name_len@ ct-str cpush
+        e.name_len@ 3 * 4 + halloc let to in
+            1 to e.name@ e.name_len@ to mangle-at ct-str cpush
+            to hfree
+        end
+    end
+end
+
 # The stub of the word's pointer (made at the first need, then kept).
 [* | entry:Entry] -> [* | stub:ptr]
 word wp-stub

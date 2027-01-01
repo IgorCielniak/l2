@@ -91,7 +91,7 @@ word _sq_stamp
         db.pages@ bxor
         # (when the last program that wrote to a WAL closes it, all of it goes
         # to the file, and no count there tells)
-        db.wal@ if db.path@ file_mtime_ns bxor end
+        db.wal@ if db.path@ file_mtime_ns ignore bxor end
     end
 end
 

@@ -123,11 +123,11 @@ word ends
     "abc" edge_copy let a n in
         a n puts
         a n + 4095 band putiln
-        a 4096 / 4096 * 8192 map_free
+        a as int 4096 / 4096 * as ptr 8192 map_free
     end
     24 edge_alloc let p in
         p 24 + 4095 band putiln
-        p 4096 / 4096 * 8192 map_free
+        p as int 4096 / 4096 * as ptr 8192 map_free
     end
     "a \"q\" \\ \n" 64 strbuf_new -rot vals_quote strbuf_str puts
     "\\xff\\x00z" str_unescape drop 64 strbuf_new -rot vals_quote strbuf_str puts

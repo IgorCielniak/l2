@@ -14,6 +14,10 @@ import net.sl
 import async.sl
 import lang/gvars.sl
 
+# The value, or the error in its place.
+[*, v:any | err:Err] -> [* | v:any]
+inline word either dup if nip else drop end end
+
 global pipe_r
 global pipe_w
 global listener
@@ -135,13 +139,13 @@ end
 [*] -> [*]
 word server
     "server waits" puts
-    listener @ async_accept
+    listener @ async_accept ignore
     let c in
-        c 0 >= puti 32 putc
+        c 0 > puti 32 putc
         c F_GETFL 0 syscall.fcntl O_NONBLOCK band 0 != puti cr
         16 alloc
         let buf in
-            c buf 16 async_read buf swap puts
+            c buf 16 async_read ignore buf swap puts
             buf 16 free
         end
         c sock_close
@@ -152,17 +156,17 @@ end
 [*] -> [*]
 word client
     "client connects" puts
-    INADDR_LOOPBACK listener @ sock_local_port tcp_connect
+    INADDR_LOOPBACK listener @ sock_local_port ignore tcp_connect ignore
     let c in
-        c "hello" sock_send ignore
+        c "hello" sock_send ignore drop
         c sock_close
     end
 end
 
 word accepting
-    INADDR_LOOPBACK 0 4 tcp_listen
+    INADDR_LOOPBACK 0 4 tcp_listen ignore
     let l in
-        l set_nonblocking drop
+        l set_nonblocking ignore
         listener l !
         4 sched_new
         dup &server sched_spawn drop
@@ -171,7 +175,7 @@ word accepting
         l sock_close
     end
     # not an open descriptor: EBADF
-    -1 async_accept as int puti cr
+    -1 async_accept either as int puti cr
 end
 
 word main tasks waiting accepting 0 end

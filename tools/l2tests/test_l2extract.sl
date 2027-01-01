@@ -28,7 +28,7 @@ word extract
         scratch g_tool @ g_tool_n @ _sup_command a n args "--compiler" cmd_arg "selfhost/l2s" root-path cmd_arg
         "--l2" cmd_arg "l2" root-path cmd_arg "L2_ROOT" root cmd_env 240000 cmd_timeout run
         # (nothing stays beside the file)
-        scratch listdir
+        scratch listdir ignore
         let d in
             d dl_len for i in d i dl_name ".l2extract" starts_with? if "a copy was left there" fail-test end end
             d dl_free
@@ -204,7 +204,7 @@ word total let n in 0 n 0 max 200 min 1 + for i in i + end end end
 word peek @ 1 + end
 
 [* | n:int] -> [* | n:int]
-word saved \"/tmp/none\" 65 420 open_file close ignore 1 + end
+word saved \"/tmp/none\" 65 420 open_file ignore close ignore 1 + end
 
 [* | s:str] -> [* | c:int]
 word start let a n in n if a u8@ else 0 end end end

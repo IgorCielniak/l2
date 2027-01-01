@@ -20,9 +20,9 @@ word base the_port @ "http://127.0.0.1:%d" sprintf end
 # A port that is free now.
 [*] -> [* | port:int]
 word free-port
-    "127.0.0.1" ipv4_parse drop 0 1 tcp_listen let fd in
-        fd 0 >= assert-true
-        fd sock_local_port dup 0 > assert-true
+    "127.0.0.1" ipv4_parse drop 0 1 tcp_listen 0 assert= let fd in
+
+        fd sock_local_port 0 assert=
         fd close ignore
     end
 end
@@ -50,7 +50,7 @@ before-each
         code 0 assert=
         "sh" cmd_new "-c" cmd_arg "exec \"$1\" run --debug --compiler \"$2\" -- 127.0.0.1 $3 > ../log 2>&1" cmd_arg
         "sh" cmd_arg l2 cmd_arg "selfhost/l2s" root-path cmd_arg the_port @ int>str cmd_arg
-        "app" scratch-path cmd_cwd cmd_spawn the_server_pid!
+        "app" scratch-path cmd_cwd cmd_spawn 0 assert= the_server_pid!
     end
     "log 'as their files are'" sh "" assert-str=
 end

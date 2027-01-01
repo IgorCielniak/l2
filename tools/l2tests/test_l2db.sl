@@ -385,13 +385,13 @@ global g_linen
 # l2db --control on the scratch directory's p, on a terminal.
 [*] -> [*]
 word ctl-start
-    open_pipe open_pipe
+    open_pipe 0 assert= open_pipe 0 assert=
     let r1 w1 r2 w2 in
         r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
         __db_tool "l2db" _sup_tool dup strlen cmd_new
         "--control" cmd_arg r1 as int int>str "," str_cat w2 as int int>str str_cat cmd_arg "p" cmd_arg "one" cmd_arg
         scratch cmd_cwd 60000 cmd_timeout
-        20 80 pty_spawn g_term! g_db!
+        20 80 pty_spawn 0 assert= g_term! g_db!
         r1 syscall.close drop w2 syscall.close drop
         w1 g_cmds! r2 g_answers!
     end
@@ -406,7 +406,7 @@ word ctl g_cmds @ -rot "\n" str_cat write_all ignore end
 word answer
     256 strbuf_new
     begin
-        g_answers @ POLLIN 20000 wait_fd 0 <= if break end
+        g_answers @ POLLIN 20000 wait_fd ignore not if break end
         g_answers @ g_line 1 syscall.read 1 != if break end
         g_line @ 255 band dup 10 == if drop break end
         strbuf_append_char
@@ -622,7 +622,7 @@ test "--attach: a --pie program, one without --debug, one built again since"
     out "#0  tick at t.sl:9\n#1  worker at t.sl:1" assert-contains
     out "(l2db) 1\n" assert-contains
     # (the program's file replaced under it)
-    "t" scratch-path unlink drop
+    "t" scratch-path unlink ignore
     "-O3" target-build
     "break tick\nc\n" attached ok
     out "/t was built again since the program started" assert-contains
@@ -701,7 +701,7 @@ test "--attach: what cannot be attached to"
     "--attach 1" "" l2db code 1 assert=
     "--attach 999999999" "" l2db code 1 assert= out "no process 999999999" assert-contains
     "--attach" "" l2db code 2 assert= err "l2db --attach PID" assert-contains
-    "sleep" cmd_new "20" cmd_arg cmd_tied dup cmd_spawn
+    "sleep" cmd_new "20" cmd_arg cmd_tied dup cmd_spawn 0 assert=
     let c pid in
         50 sleep_ms
         "--attach " pid as int int>str str_cat "" l2db code 1 assert=
@@ -719,7 +719,7 @@ word half
 end noinline
 word worker 0 50 for 10 half + end + end
 word main
-    &worker 0 thread_spawn &worker 1 thread_spawn
+    &worker 0 thread_spawn ignore &worker 1 thread_spawn ignore
     thread_join puti cr thread_join puti cr
     3
 end
@@ -736,12 +736,12 @@ end
 test "--control: attach and detach"
     "--debug" target-build
     target-start
-    open_pipe open_pipe
+    open_pipe 0 assert= open_pipe 0 assert=
     let r1 w1 r2 w2 in
         r1 F_SETFD 0 syscall.fcntl drop w2 F_SETFD 0 syscall.fcntl drop
         __db_tool "l2db" _sup_tool dup strlen cmd_new
         "--control" cmd_arg r1 as int int>str "," str_cat w2 as int int>str str_cat cmd_arg
-        scratch cmd_cwd 60000 cmd_timeout cmd_spawn g_db!
+        scratch cmd_cwd 60000 cmd_timeout cmd_spawn 0 assert= g_db!
         r1 syscall.close drop w2 syscall.close drop
         w1 g_cmds! r2 g_answers!
     end

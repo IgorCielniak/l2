@@ -203,8 +203,8 @@ end
 [*] -> [*, addr:ptr | len:int]
 word mtimes
     ""
-    "build/prog.o" scratch-path 2dup exists? if file_mtime_ns int>s str_cat " " str_cat else 2drop end
-    "prog" scratch-path 2dup exists? if file_mtime_ns int>s str_cat else 2drop end
+    "build/prog.o" scratch-path 2dup exists? if file_mtime_ns 0 assert= int>s str_cat " " str_cat else 2drop end
+    "prog" scratch-path 2dup exists? if file_mtime_ns 0 assert= int>s str_cat else 2drop end
 end
 
 test "an unchanged build skips nasm and the linker"
@@ -217,7 +217,7 @@ test "an unchanged build skips nasm and the linker"
         out "is up to date" assert-contains
         mtimes before bn assert-str=
     end
-    "prog" scratch-path unlink drop
+    "prog" scratch-path unlink ignore
     "" build
     out "[info] built" assert-contains
 end
@@ -239,7 +239,7 @@ test "the flags line applies on a hit"
             v1-hit? +flag
             "flagged" prog "LD_LIBRARY_PATH" scratch cmd_env run
             out "42\n" assert-str=
-            "flagged" scratch-path unlink drop
+            "flagged" scratch-path unlink ignore
         end
         "01" assert-str=
     end

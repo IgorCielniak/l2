@@ -158,7 +158,7 @@
 (defconst l2-keywords
   '("if" "else" "elif" "for" "while" "do" "begin" "again" "break" "continue" "end"
     "let" "defer" "arena-scope" "task-group" "task-group-ms" "and-if" "or-if" "in" "match" "when" "=>" "ret" "exit" "foreach"
-    "range" "try" "catch" "finally" "throw" "rethrow")
+    "range" "during" "try" "catch" "finally" "throw" "rethrow")
   "Control words.")
 
 (defconst l2-modifiers
@@ -316,7 +316,7 @@
 
 (defconst l2--block-openers
   '("word" "if" "for" "while" "begin" "let" "defer" "arena-scope" "task-group" "task-group-ms" "and-if" "or-if" "match" "struct" "cstruct" "cunion"
-    "foreach" "range" "try")
+    "foreach" "range" "during" "try")
   "Words that open a block closed by end (or again).")
 
 (defconst l2--test-words

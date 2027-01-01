@@ -19,17 +19,17 @@ import bufio.sl
 import dyn_arr.sl
 import lang/gvars.sl
 
-# The errors, as negative codes.
-const E_COMMAND -1
-const E_NUMBER -2
-const E_FUNDS -3
+# The errors.  (The system's are -1 and below, so a program's own are far from them.)
+const E_COMMAND -1001
+const E_NUMBER -1002
+const E_FUNDS -1003
 
 global balance
 global history          # a dyn_arr of the accepted amounts
 global bad-lines
 
-# What went wrong, for a negative code.
-[* | code:int] -> [*, addr:ptr | len:int]
+# What went wrong, in words.
+[* | err:Err] -> [*, addr:ptr | len:int]
 word error-text
   dup E_COMMAND == if drop "unknown command"
   elif dup E_NUMBER == if drop "not a positive number"
@@ -38,15 +38,16 @@ word error-text
   end
 end
 
-# The positive number in the text, or E_NUMBER.
-[*, addr:ptr | len:int] -> [* | n:int]
+# The positive number in the text.
+[*, addr:ptr | len:int] -> [*, n:int | err:Err]
 word amount
-  trim parse_int not if drop E_NUMBER ret end
-  dup 0 <= if drop E_NUMBER end
+  trim parse_int not if E_NUMBER fail-ret end
+  dup 0 <= if E_NUMBER fail-ret end
+  0
 end
 
-# Adds the amount to the balance: 0, or a negative code.
-[*, addr:ptr | len:int] -> [* | n:int]
+# Adds the amount to the balance.
+[*, addr:ptr | len:int] -> [* | err:Err]
 word deposit
   amount ?ret
   dup balance+!
@@ -54,12 +55,12 @@ word deposit
   0
 end
 
-# Takes the amount out: 0, or a negative code.
-[*, addr:ptr | len:int] -> [* | n:int]
+# Takes the amount out.
+[*, addr:ptr | len:int] -> [* | err:Err]
 word withdraw
   amount ?ret
   let n in
-    n balance @ > if E_FUNDS ret end
+    n balance @ > if E_FUNDS fail-ret end
     n neg balance+!
     history @ n neg da_push drop
   end
@@ -79,8 +80,8 @@ word show-history
   end
 end
 
-# Runs one line's command: 0, or a negative code.
-[*, addr:ptr | len:int] -> [* | n:int]
+# Runs one line's command.
+[*, addr:ptr | len:int] -> [* | err:Err]
 word run-command
   ' ' str_cut drop             # command, then the rest of the line
   let cmd:str arg:str in
@@ -89,7 +90,7 @@ word run-command
       ["withdraw"] => arg withdraw
       ["balance"] => "balance: " write_buf balance @ puti cr 0
       ["history"] => show-history 0
-      [_] => E_COMMAND
+      [_] => E_COMMAND fail-ret
     end
   end
 end
@@ -115,11 +116,11 @@ word main
       let line:str in
         line skip? if continue end
         line run-command
-        dup 0 < if
-          "line " write_buf number puti ": " write_buf error-text puts
-          1 bad-lines+!
-        else
-          drop
+        let err in
+          err if
+            "line " write_buf number puti ": " write_buf err error-text puts
+            1 bad-lines+!
+          end
         end
       end
     end

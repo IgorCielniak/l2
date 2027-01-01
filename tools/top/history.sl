@@ -183,14 +183,14 @@ word __hist_say let text:str in SQ_MISUSE text err_new throw end end
 [* | path:str] -> [* | fd:int]
 word __hist_lock
     let path:str in
-        path O_RDONLY O_CLOEXEC bor 0 open_file as int let fd in
-            fd 0 < if path fd strerror "%s: %s" sprintf __hist_say end
+        path O_RDONLY O_CLOEXEC bor 0 open_file let fd err in
+            err if path err strerror "%s: %s" sprintf __hist_say end
             # (LOCK_EX, LOCK_NB)
             fd 6 syscall.flock 0 < if
-                fd as Fd close ignore
+                fd close ignore
                 path "another l2 top records to %s" sprintf __hist_say
             end
-            fd
+            fd as int
         end
     end
 end
@@ -264,10 +264,10 @@ word hist_open
             defer on-failure h hist_close end
             writes if
                 path path_dir let dir:str in
-                    dir.len if dir mkdir_p let res in res 0 < if dir res strerror "%s: %s" sprintf __hist_say end end end
+                    dir.len if dir mkdir_p let err in err if dir err strerror "%s: %s" sprintf __hist_say end end end
                 end
-                path O_RDWR O_CREAT bor O_CLOEXEC bor 0x180 open_file let fd:Fd in
-                    fd 0 < if path fd strerror "%s: %s" sprintf __hist_say end
+                path O_RDWR O_CREAT bor O_CLOEXEC bor 0x180 open_file let fd:Fd err in
+                    err if path err strerror "%s: %s" sprintf __hist_say end
                     fd close ignore
                 end
                 path __hist_lock h.lock!

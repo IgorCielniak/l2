@@ -976,10 +976,12 @@ immediate compile-only
     "ct-scope-exit" "
 word way ct-scope-exit dup nil? if drop \"-\" end puts end
 immediate compile-only
+[*] -> [* | err:Err]
 word ways
   defer way end
   1 for defer way end 0 if break end 0 if continue end end
-  1 let n in defer way end -1 ?ret drop n if ret end end
+  1 let n in defer way end -1 as Err ?ret n if n as Err ret end end
+  0 as Err
 end
 " "way" snip
 end
@@ -1082,6 +1084,9 @@ type Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-tim
     "ct-program-imports" "word pm drop ct-program-imports list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-types" "word pm drop ct-program-types list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-type" "struct Tn field x end\nword tn \"Tn\" ct-program-type \"fields\" map-get drop list-length puti \"Nosuch\" ct-program-type nil? puti cr end\nimmediate compile-only" "tn" snip
+    "ct-type-words" "struct Tw field x int end\nword tw-in \"code \" puts ct-parser-consume token-lexeme puts ct-parser-consume token-lexeme puts end\nimmediate compile-only\nword tw-const end\nimmediate compile-only\nword tw-let ct-let-names let w names in names list-length puti w puts ct-parser-consume token-lexeme puts ct-parser-consume let t in list-new t w token-with-lexeme list-append t names 0 list-get token-with-lexeme list-append t list-append ct-parser-inject end end end\nimmediate compile-only\nword tw-start \"tw-in\" \"tw-const\" \"tw-let\" ct-type-words end\nimmediate compile-only\ncompile-time tw-start" "0 as Tw Tw{ } drop" snip
+    "ct-let-names" "struct Tw field x int end\nword tw-in \"code \" puts ct-parser-consume token-lexeme puts ct-parser-consume token-lexeme puts end\nimmediate compile-only\nword tw-const end\nimmediate compile-only\nword tw-let ct-let-names let w names in names list-length puti w puts ct-parser-consume token-lexeme puts ct-parser-consume let t in list-new t w token-with-lexeme list-append t names 0 list-get token-with-lexeme list-append t list-append ct-parser-inject end end end\nimmediate compile-only\nword tw-start \"tw-in\" \"tw-const\" \"tw-let\" ct-type-words end\nimmediate compile-only\ncompile-time tw-start" "5 let a { } in a puti cr end" snip
+    "ct-address-word" "word aw 1 end\nword at &aw ct-address-word nil? if drop 0 else drop 1 end puti cr 12345 ct-address-word nil? puti nil? puti cr end\nimmediate compile-only" "at" snip
     "ct-type-last" "struct Tl field x end\nword tl ct-type-last puts end\nimmediate compile-only" "tl" snip
     "ct-program-events?" "word pe ct-program-events? puti cr end\nimmediate compile-only" "pe" snip
     "ct-def-callees" "word pu 1 end\nword pm drop \"pu\" ct-def-find ct-def-callees list-length 0 == if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
@@ -1140,7 +1145,7 @@ end
 # end), in its order (the test fails when it has none).
 [*] -> [* | sl:List(str)]
 word builtins
-    "selfhost/l2s_events.sl" root-path file_read not if 2drop "cannot read selfhost/l2s_events.sl" fail-test strlist_new ret end
+    "selfhost/l2s_events.sl" root-path file_read if 2drop "cannot read selfhost/l2s_events.sl" fail-test strlist_new ret end
     strlist_new
     let t tn sl in
         t tn "\nword ct-builtin-id\n" index_of
@@ -1348,7 +1353,7 @@ word prune-goldens
         "build/l2tests/goldens-test_c_vm_parity.lock" root-path drop 0x80241 420 syscall.open
         let fd in
             fd 0 >= if fd 2 syscall.flock drop end
-            "test_c_vm_parity" golden-path file_read if json_parse else 2drop 0 end
+            "test_c_vm_parity" golden-path file_read if 2drop 0 else json_parse end
             dup 0 != if
                 0 0
                 let doc i gone in

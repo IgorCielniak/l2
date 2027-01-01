@@ -605,44 +605,42 @@ end
 # a timerfd does; the clock adds to it when the timer is due.
 
 # poll.sl's, or a timer of this file's clock.
-[*] -> [* | fd:Fd]
+[*] -> [*, fd:Fd | err:Err]
 word timerfd_new
     __on @ not if _at_real_timerfd_new ret end
-    0 eventfd_new
-    dup 0 < if ret end
+    0 eventfd_new ?ret
     __timers_n @ 24 * __timers @ +
     let fd t in
         __timers_n @ 24 * 24 + __TIMERS_SIZE > if "async_test.sl: too many timers" die end
         t fd ! t 8 + 0 ! t 16 + 0 !
         __timers_n 1 +!
-        fd
+        fd 0
     end
 end
-must-use
 
 # poll.sl's, for a timer of either kind.
-[*, fd:Fd, first_ns:int | interval_ns:int] -> [* | res:int]
+[*, fd:Fd, first_ns:int | interval_ns:int] -> [* | err:Err]
 word timerfd_set
     2 pick __on @ if __timer else drop 0 end
     let t in
         t not if _at_real_timerfd_set ret end
         t 16 + swap !
         dup if __now @ + end t 8 + swap !
-        timerfd_read drop
+        timerfd_read ignore drop
         0
     end
 end
 
 # async.sl's, or a timer of this file's clock.
-[* | ms:int] -> [* | fd:Fd|Errno]
+[* | ms:int] -> [*, fd:Fd | err:Err]
 word _async_timer
     __on @ not if _at_real__async_timer ret end
-    timerfd_new dup 0 < if nip ret end
-    let ms fd in fd ms 1000000 * 0 timerfd_set drop fd end
+    timerfd_new ?ret
+    let ms fd in fd ms 1000000 * 0 timerfd_set ignore fd 0 end
 end
 
 # io.sl's; a timer of this file's clock is gone with it.
-[* | fd:Fd] -> [* | res:int]
+[* | fd:Fd] -> [* | err:Err]
 word close
     __on @ if
         dup __timer
@@ -657,7 +655,6 @@ word close
     end
     _at_real_close
 end
-must-use
 
 # When the next timer is due, or -1.
 [*] -> [* | ns:int]
@@ -908,16 +905,15 @@ end
 
 # poll.sl's, by this file's clock: the events in a drawn order, some of them
 # a little later.
-[*, ep:Fd, buf:ptr, max:int | timeout_ms:int] -> [* | n:int]
+[*, ep:Fd, buf:ptr, max:int | timeout_ms:int] -> [*, n:int | err:Err]
 word poller_wait
     __on @ not if _at_real_poller_wait ret end
     __timers_fire
     dup 0 > if dup 1000000 * __now @ + else -1 end
     let ep buf max ms deadline in
-        ms 0 == if 4 __chance if 0 ret end end
+        ms 0 == if 4 __chance if 0 0 ret end end
         begin
-            ep buf 3 __chance if 1 else max end 0 _at_real_poller_wait
-            dup 0 < if ret end
+            ep buf 3 __chance if 1 else max end 0 _at_real_poller_wait ?ret
             dup 0 > if
                 let n in
                     n 1 - for i in
@@ -932,31 +928,31 @@ word poller_wait
                     end
                     __shown @ if __line "the event loop has " strbuf_append n strbuf_append_int
                         n 1 == if " event" else " events" end strbuf_append __line_over end
-                    n ret
+                    n 0 ret
                 end
             end
             drop
-            ms 0 == if 0 ret end
+            ms 0 == if 0 0 ret end
             __pfd ep u32! __pfd 4 + POLLIN u32!
             ep __watched
-            let n in __fds @ n __pfd 1 deadline __idle not if 0 ret end end
+            let n in __fds @ n __pfd 1 deadline __idle not if 0 0 ret end end
         again
     end
 end
 
 # poll.sl's, by this file's clock.  No other task runs meanwhile.
-[*, fd:Fd, events:int | timeout_ms:int] -> [* | revents:int]
+[*, fd:Fd, events:int | timeout_ms:int] -> [*, revents:int | err:Err]
 word wait_fd
     __on @ not if _at_real_wait_fd ret end
     __timers_fire
     dup 0 > if dup 1000000 * __now @ + else -1 end
     let fd ev ms deadline in
         begin
-            fd ev 0 _at_real_wait_fd
-            dup 0 != ms 0 == or if ret end
+            fd ev 0 _at_real_wait_fd ?ret
+            dup 0 != ms 0 == or if 0 ret end
             drop
             __fds @ dup fd u32! 4 + ev u32!
-            __fds @ 1 __fds @ 1 deadline __idle not if 0 ret end
+            __fds @ 1 __fds @ 1 deadline __idle not if 0 0 ret end
         again
     end
 end
@@ -1052,14 +1048,14 @@ end
 word __late 4 __chance if await_fd else 2drop end end
 
 # async.sl's; a stream socket may give a part of what it has.
-[*, fd:Fd, buf:ptr | len:int] -> [* | n:int|Errno]
+[*, fd:Fd, buf:ptr | len:int] -> [*, n:int | err:Err]
 word async_read
     __on @ if 2 pick POLLIN __late 2 pick swap __part end
     _at_real_async_read
 end
 
 # async.sl's; a stream socket may take a part of it and be full then.
-[*, fd:Fd, buf:ptr | len:int] -> [* | written:int|Errno]
+[*, fd:Fd, buf:ptr | len:int] -> [* | err:Err]
 word async_write_all
     __on @ not if _at_real_async_write_all ret end
     0
@@ -1068,25 +1064,21 @@ word async_write_all
         while done len < do
             fd len done - __part
             let part in
-                fd buf done + part _at_real_async_write_all
-                dup 0 < if done if drop done end ret end
-                dup done+!
-                part < if done ret end
+                fd buf done + part _at_real_async_write_all ?ret
+                part done+!
             end
             done len < if fd await_writable end
         end
-        done
+        0
     end
 end
-must-use
 
 # async.sl's.
-[* | fd:Fd] -> [* | client_fd:Fd|Errno]
+[* | fd:Fd] -> [*, client_fd:Fd | err:Err]
 word async_accept
     __on @ if dup POLLIN __late end
     _at_real_async_accept
 end
-must-use
 
 # ---------------------------------------------------------------------------
 #  Descriptors that take no time
@@ -1149,7 +1141,7 @@ word async_max_steps __max_steps! end
 
 # Zeroed memory that takes room only where it is used.
 [* | size:int] -> [* | addr:ptr]
-word __room 0 swap 3 0x4022 -1 0 mmap end
+word __room 0 swap 3 0x4022 -1 0 mmap checked ignore end
 
 # The memory this file needs, made before the processes of the runs, so that
 # it is the same in all of them.

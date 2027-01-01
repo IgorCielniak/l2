@@ -24,7 +24,7 @@ import fs.sl
 import sqlite/write.sl
 
 word main
-  "/tmp/runs-" temp_file close ignore let path:str in
+  "/tmp/runs-" temp_file if "cannot make a file" die end close ignore let path:str in
     path sq_create let db:Sqlite in
       defer db sq_close end
       db "CREATE TABLE run(id INTEGER PRIMARY KEY, route TEXT, km REAL, minutes INT)" sq_define drop
@@ -87,7 +87,7 @@ import test.sl
 import fs.sl
 
 test "three runs"
-  "/tmp/learn-" temp_file close ignore let path:str in
+  "/tmp/learn-" temp_file 0 assert= close ignore let path:str in
     path sq_create let db:Sqlite in
       db "CREATE TABLE run(id INTEGER PRIMARY KEY, km REAL)" sq_define drop
       db distance 0.0 f== assert-true
@@ -151,7 +151,7 @@ word show
 end
 
 word main
-  "/tmp/runs-" temp_file close ignore let path:str in
+  "/tmp/runs-" temp_file if "cannot make a file" die end close ignore let path:str in
     path sq_create let db:Sqlite in
       defer db sq_close end
       db "CREATE TABLE run(id INTEGER PRIMARY KEY, route TEXT, minutes INT)" sq_define drop
@@ -201,7 +201,7 @@ import test.sl
 import fs.sl
 
 test "twice, and a page that is not there"
-  "/tmp/learn-" temp_file close ignore let path:str in
+  "/tmp/learn-" temp_file 0 assert= close ignore let path:str in
     path sq_create let db:Sqlite in
       db "CREATE TABLE page(id INTEGER PRIMARY KEY, name TEXT, seen INT)" sq_define drop
       db "page" sq-insert name:str seen:int in "start" 0 end drop
@@ -263,7 +263,7 @@ import fs.sl
 import sqlite/write.sl
 
 word main
-  "/tmp/runs-" temp_file close ignore let path:str in
+  "/tmp/runs-" temp_file if "cannot make a file" die end close ignore let path:str in
     path sq_create let db:Sqlite in
       defer db sq_close end
       db "CREATE TABLE run(id INTEGER PRIMARY KEY, route TEXT, minutes INT)" sq_define drop
@@ -321,7 +321,7 @@ import test.sl
 import fs.sl
 
 test "best"
-  "/tmp/learn-" temp_file close ignore let path:str in
+  "/tmp/learn-" temp_file 0 assert= close ignore let path:str in
     path sq_create let db:Sqlite in
       db "CREATE TABLE run(id INTEGER PRIMARY KEY, route TEXT, minutes INT)" sq_define drop
       db "CREATE INDEX run_route ON run(route, minutes)" sq_define drop
@@ -385,7 +385,7 @@ import except.sl
 import sqlite/write.sl
 
 word main
-  "/tmp/runs-" temp_file close ignore let path:str in
+  "/tmp/runs-" temp_file if "cannot make a file" die end close ignore let path:str in
     path sq_create let db:Sqlite in
       defer db sq_close end
       db "CREATE TABLE run(id INTEGER PRIMARY KEY, route TEXT NOT NULL)" sq_define drop
@@ -461,7 +461,7 @@ import test.sl
 import fs.sl
 
 test "enough, and too little"
-  "/tmp/learn-" temp_file close ignore let path:str in
+  "/tmp/learn-" temp_file 0 assert= close ignore let path:str in
     path sq_create let db:Sqlite in
       db "CREATE TABLE account(id INTEGER PRIMARY KEY, amount INT)" sq_define drop
       db "account" sq-insert amount:int in 100 end drop
@@ -672,7 +672,7 @@ word count-of
 end
 
 word main
-  "/tmp/runs-" temp_file close ignore let path:str in
+  "/tmp/runs-" temp_file if "cannot make a file" die end close ignore let path:str in
     path sq_create let db:Sqlite in
       defer db sq_close end
       db "CREATE TABLE run(id INTEGER PRIMARY KEY, route TEXT, km REAL)" sq_define drop

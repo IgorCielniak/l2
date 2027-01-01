@@ -155,7 +155,7 @@ test "handlers run in the order of their subscriptions"
 end
 
 test "added source is a file of its own"
-    "sub" scratch-path mkdir drop
+    "sub" scratch-path mkdir ignore
     "sub/x.sl" "word subw 77 end\n" write-scratch 2drop
     # (its imports are looked for next to the input)
     "sub/imp.sl" "import stdlib.sl
@@ -584,7 +584,7 @@ test "a plugin given twice: read once, begun twice, in order"
 end
 
 test "a plugin in an include directory, and the build cache"
-    "inc/plugins" scratch-path mkdir_p drop
+    "inc/plugins" scratch-path mkdir_p ignore
     "inc/plugins/say.sl" "import stdlib.sl\nword plugin-init \"said\" puts end compile-only\n" write-scratch 2drop
     "c" "word main 0 end\n" "-I inc -p say -o c" build
     code 0 assert=
@@ -603,7 +603,7 @@ test "plugins: errors"
     code 1 assert=
     err "error[plugin-invalid]: -p: a plugin's name is expected" assert-contains
     rules
-    "d" scratch-path mkdir_p drop
+    "d" scratch-path mkdir_p ignore
     "d/rules.sl" "word x 1 end\n" write-scratch 2drop
     "e" "word main 0 end\n" "--check -p rules.sl -p d/rules.sl" build
     code 1 assert=
@@ -1105,7 +1105,7 @@ end on-event \"program.checked\"
 word main a q( 7 puti cr q( 8 puti cr ) qcall ) qcall 0 end\n" "--no-dce -o rq --run" build
     code 0 assert=
     out "[info] built rq\n7\n8\n" assert-str=
-    "rq" scratch-path file_read 1 assert= let a n in
+    "rq" scratch-path file_read 0 assert= let a n in
         a n "w_quot_7" contains? 1 assert= a n "w_quot_1" contains? 0 assert=
     end
 end

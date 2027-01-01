@@ -196,7 +196,7 @@ test-each "with every check on, as recorded"
                 err "error" assert-not-contains code 0 assert=
                 "t" scratch-path root 2swap _sup_command run
                 err "" assert-str= code 0 assert=
-                out "tests/general/" n nn str_cat ".expected" str_cat file_read drop assert-str=
+                out "tests/general/" n nn str_cat ".expected" str_cat file_read ignore assert-str=
             end
         end
     end

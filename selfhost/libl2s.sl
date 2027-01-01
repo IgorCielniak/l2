@@ -1449,6 +1449,7 @@ global m-nstructs       # structs and their fields,
 global m-nfields
 global m-npacks         # language packs
 global m-nfmt           # calls with a literal format (l2s_fmt.sl)
+global m-nexits         # returns with an error (err-exits)
 global m-njit           # the :asm words assembled for compile-time code,
 global m-ct-failed      # the bodies whose compile failed
 global m-rc-cur         # and the definition being read
@@ -1462,7 +1463,7 @@ word ev-mark
     ct-pre-n @ out-pre-floor! ct-data-n @ out-data-floor! ct-bss-n @ out-bss-floor! njit @ out-jit-floor!
     m-nrefs nrefs @ ! m-ncalls ncalls @ ! m-nalias nalias @ !
     rc-cur @ m-rc-cur!
-    nfiles @ m-nfiles! sr-n @ m-nstructs! sf-n @ m-nfields! lp-n @ m-npacks! fv-n @ m-nfmt!
+    nfiles @ m-nfiles! sr-n @ m-nstructs! sf-n @ m-nfields! lp-n @ m-npacks! fv-n @ m-nfmt! err-exits-n @ m-nexits!
     njit @ m-njit! ct-failed-n @ m-ct-failed!
     ev-rules @ ev-rules-free 1 ev-rules! 0 ev-cells! 0 ev-names! ct-free @ ev-ct-from!
 end
@@ -1517,6 +1518,12 @@ word ev-cells-back
     end
 end
 
+# The returns with an error from n on are no more (a text that failed).
+[* | n:int] -> [*]
+word err-exits-cut
+    err-exits-n @ min let n in err-exits-n n ! err-exits-ok @ n > if n err-exits-ok! end end
+end
+
 # The files the failed eval imported (a later import reads them again), its
 # structs, token hooks, rewrite rules, language packs and the macros' metadata
 # (ct_store.sl's entries) undone.
@@ -1540,6 +1547,7 @@ word ev-tables-rollback
     ev-cells @ ev-cells-back 0 ev-cells!
     lp-n m-npacks @ !
     m-nfmt @ fv-cut
+    m-nexits @ err-exits-cut
 end
 
 # The text compiled (an error ends it: exit).
@@ -1568,12 +1576,14 @@ word lib-compile-body
     ev-reach
     dup ev-check-refs
     ev-check-taints
+    err-exits-ready
     m-on @ rc-assemble-at rc-off 0 !
     # (what the checks of the words' ops told: a pure word that is not)
     dg-errs @ 0 > if dg-finish end
     # (each text is assembled on its own: its labels are no other's)
     m-on @ il-alias il-nn 0 ! il-vn 0 !
     text-floor @ rename-labels-from
+    put-err-exits
     ev-epilogue
     ev-assemble
     ev-commit
@@ -2109,6 +2119,7 @@ struct Snap
     field nfields int
     field npacks int
     field nfmt int
+    field nexits int
     field njit int
     field nfailed int       # ct-failed-n
     # (what ev-release needs only)
@@ -2145,7 +2156,7 @@ word ev-snap
         st-n @ b.st_n! syscall-put @ b.syscall_put! mt-n @ b.mt_n! ds-n @ b.ds_n! ndefs @ b.ndefs!
         data-next @ b.data_next! top-n @ b.top_n!
         tok-count @ b.tok_count! ptop-n @ b.ptop_n!
-        sr-n @ b.nstructs! sf-n @ b.nfields! lp-n @ b.npacks! fv-n @ b.nfmt! njit @ b.njit! ct-failed-n @ b.nfailed!
+        sr-n @ b.nstructs! sf-n @ b.nfields! lp-n @ b.npacks! fv-n @ b.nfmt! err-exits-n @ b.nexits! njit @ b.njit! ct-failed-n @ b.nfailed!
         pool-free @ b.pool_free! lg-mtn @ b.lg_mtn! ct-nlocs @ b.ct_nlocs! ains-n @ b.ains_n!
         ao-n @ b.ao_n! ao-lo @ b.ao_lo! ao-hi @ b.ao_hi! so-used @ b.so_used! labels @ b.labels! pv-lab @ b.pv_lab! ssa-next @ b.ssa_next!
         asm-ready @ b.ready! ct-ran-n @ b.ran! ct-asm-n @ b.ran_asm! ct-held-n @ b.held! 0 b.rules! 0 b.cells! 0 b.names!
@@ -2209,6 +2220,7 @@ word ev-reclaim
         # (the literal read last and the reader's record were the eval's)
         a.ptop_n@ ptop-drop
         a.nfmt@ fv-cut
+        a.nexits@ err-exits-cut
         tok-count a.tok_count@ ! li-lit-tc -2 ! cli-lit-tc -2 ! pl-fr 0 !
     end
 end
@@ -2467,7 +2479,7 @@ word ev-undo-run
         m-nstrings b.nstrings@ ! m-nbss b.nbss@ ! m-nalias b.nalias@ !
         m-nflt b.flt_n@ ! m-ctdata b.ct_data_n@ ! m-ctbss b.ct_bss_n@ !
         m-ctpre b.ct_pre_n@ ! m-on on @ !
-        b.nfiles@ m-nfiles! b.nstructs@ m-nstructs! b.nfields@ m-nfields! b.npacks@ m-npacks! b.nfmt@ m-nfmt!
+        b.nfiles@ m-nfiles! b.nstructs@ m-nstructs! b.nfields@ m-nfields! b.npacks@ m-npacks! b.nfmt@ m-nfmt! b.nexits@ m-nexits!
         b.njit@ m-njit! b.nfailed@ m-ct-failed!
         ev-rules @ ev-rules-free b.rules@ ev-rules! 0 b.rules! b.cells@ ev-cells! b.names@ ev-names!
         ev-rollback

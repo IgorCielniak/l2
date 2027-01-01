@@ -168,7 +168,7 @@ word print-import
             uses DIR "selfhost/l2s -O3 --no-cache %s -o %s/uses" sprintf must-run str_free
             DIR "/uses" str_cat let p:str in
                 "" puts
-                b a - ms p file_size int>float 1024.0 f/ "import sqlite/write.sl: %.0f ms more to compile; a program that prints a table: %.0f KB\n" printf
+                b a - ms p file_size ignore int>float 1024.0 f/ "import sqlite/write.sl: %.0f ms more to compile; a program that prints a table: %.0f KB\n" printf
             end
         end
     end
@@ -176,7 +176,7 @@ end
 
 [*] -> [*]
 word build-both
-    DIR mkdir_p drop
+    DIR mkdir_p ignore
     DIR "cc -O2 -o %s/sqlite tools/bench/c/sqlite_speed.c -l:libsqlite3.so.0" sprintf must-run str_free
     DIR "selfhost/l2s -O3 tools/bench/sqlite_speed.sl -o %s/l2" sprintf must-run str_free
     DIR DIR "%s/sqlite make %s" sprintf must-run str_free
@@ -198,7 +198,7 @@ word main
                         names strlist_len for i in sum names i strlist_get runs results bench-case f+ sum! end
                         names strlist_len sum names strlist_len int>float f/ fexp "\nall %d together (geometric mean): %.2f\n" printf
                         ap "json" ap_get if
-                            4096 strbuf_new results 2 json_emit_pretty strbuf_str file_write 0 < if "cannot write the results" fail-run end
+                            4096 strbuf_new results 2 json_emit_pretty strbuf_str file_write if "cannot write the results" fail-run end
                         else 2drop end
                     end
                     names strlist_free

@@ -305,7 +305,7 @@ word __ll_text_at?
 end
 
 # Past a word of an item: up to a blank, a comma, a bracket, or a `|` that is not
-# that of a `T|0` or `T|Errno`.
+# that of a `T|0` or `T|Err`.
 [*, text:ptr, text_len:int | at:int] -> [* | end:int]
 word __ll_item_end
     let a n i in

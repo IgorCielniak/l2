@@ -10,7 +10,7 @@ an array of records ([containers.md](containers.md)) and `argparse.sl`
 
 ## One thread
 
-`thread_spawn` (`[*, fn:ptr(... -> ...) | arg:any] -> [* | thread:ptr]`) runs a word in a thread of its own. The word
+`thread_spawn` (`[*, fn:ptr(... -> ...) | arg:any] -> [*, thread:ptr | err:Err]`) runs a word in a thread of its own. The word
 gets one cell and leaves one cell. `thread_join` waits for the end and gives that cell.
 `thread_free` gives the thread's stacks back:
 
@@ -22,8 +22,8 @@ import threads.sl
 word sum-to 0 swap for i in i 1 + + end end
 
 word main
-  &sum-to 100 thread_spawn
-  &sum-to 1000 thread_spawn
+  &sum-to 100 thread_spawn ignore
+  &sum-to 1000 thread_spawn ignore
   let a b in
     a thread_join puti cr
     b thread_join puti cr
@@ -42,8 +42,11 @@ end
 `&sum-to` is the address of the word. Each thread has its own data stack, return stack and
 `let` locals. Globals and heap memory belong to all of them.
 
-`thread_spawn` gives a negative errno when the kernel cannot start a thread. `thread_join` then leaves
-that number and `thread_free` does nothing, so a real program can test what `thread_join` gave. `cpu_count` (`[*] -> [* | n:int]`) says how many threads can run at the same time.
+`thread_spawn` leaves an error when the kernel cannot start a thread. The thread is 0 then:
+`thread_join` leaves 0 for it, and `thread_free` does nothing. The short examples on this page drop
+the error with `ignore`. A real program looks at it, as `pwc` does below.
+
+`cpu_count` (`[*] -> [* | n:int]`) says how many threads can run at the same time.
 
 ### Try it: two at once
 
@@ -83,7 +86,7 @@ end
 <details>
 <summary>Hints</summary>
 
-1. `&slow-square a thread_spawn` starts one and leaves the thread. Start both before you
+1. `&slow-square a thread_spawn ignore` starts one and leaves the thread. Start both before you
    wait for the first.
 2. Name the two threads: `let t u in`. `thread_join` leaves a thread's result. Free both
    threads at the end.
@@ -104,7 +107,7 @@ word slow-square 200 sleep_ms dup * end
 [*, a:int | b:int] -> [* | sum:int]
 word both
   let a b in
-    &slow-square a thread_spawn &slow-square b thread_spawn let t u in
+    &slow-square a thread_spawn ignore &slow-square b thread_spawn ignore let t u in
       t thread_join u thread_join +
       t thread_free u thread_free
     end
@@ -136,8 +139,8 @@ global counter
 word bump for counter 1 atomic_add drop end 0 end
 
 word main
-  &bump 100000 thread_spawn
-  &bump 100000 thread_spawn
+  &bump 100000 thread_spawn ignore
+  &bump 100000 thread_spawn ignore
   2 for dup thread_join drop thread_free end
   counter@ puti cr
   0
@@ -174,8 +177,8 @@ end
 
 word main
   mutex_new lock!
-  &record 1000 thread_spawn
-  &record 2000 thread_spawn
+  &record 1000 thread_spawn ignore
+  &record 2000 thread_spawn ignore
   2 for dup thread_join drop thread_free end
   lock @ mutex_free
   total @ puti 32 putc largest @ puti cr
@@ -221,7 +224,7 @@ import test.sl
 
 test "20 and 20 are 40"
   mutex_new door!
-  &deposit 20 thread_spawn &deposit 20 thread_spawn
+  &deposit 20 thread_spawn ignore &deposit 20 thread_spawn ignore
   2 for dup thread_join drop thread_free end
   balance @ 40 assert=
 end
@@ -303,7 +306,7 @@ end
 word main
   2 chan_new
   let ch in
-    &squares ch thread_spawn
+    &squares ch thread_spawn ignore
     while ch chan_get do puti 32 putc end drop cr
     dup thread_join drop thread_free
     ch chan_free
@@ -340,7 +343,7 @@ import test.sl
 
 test "five numbers, then the end"
   2 chan_new let ch in
-    &send-down ch thread_spawn let t in
+    &send-down ch thread_spawn ignore let t in
       0 while ch chan_get do swap 10 * + end drop
       54321 assert=
       t thread_join 0 assert=
@@ -393,7 +396,7 @@ struct Job
   field lines
   field words
   field bytes
-  field err               # 0, or the negative errno of the read
+  field err Err           # of the read, 0 when it worked
 end
 ```
 
@@ -433,7 +436,7 @@ word run-workers
   let n threads in
     n for
       &worker 0 thread_spawn
-      dup 0 < if strerror "cannot start a thread: %s\n" dief end
+      dup if strerror "cannot start a thread: %s\n" dief end drop
       threads swap da_push threads!
     end
     threads foreach dup thread_join drop thread_free end
@@ -493,7 +496,7 @@ import test.sl
 
 test "three workers, 100 numbers"
   8 chan_new queue!
-  3 for &worker 0 thread_spawn end
+  3 for &worker 0 thread_spawn ignore end
   100 for i in queue @ i 1 + chan_put drop end
   queue @ chan_close
   3 for dup thread_join drop thread_free end
@@ -590,7 +593,7 @@ word sum-quarter
 end
 
 word main
-  4 for i in &sum-quarter i thread_spawn end
+  4 for i in &sum-quarter i thread_spawn ignore end
   0
   let a b c d sum in
     a thread_join b thread_join + c thread_join + d thread_join + puti cr
@@ -631,7 +634,7 @@ word main
   4 chan_new squares!
   wg_new group!
   group @ 2 wg_add
-  &squarer 0 thread_spawn &squarer 0 thread_spawn &closer 0 thread_spawn
+  &squarer 0 thread_spawn ignore &squarer 0 thread_spawn ignore &closer 0 thread_spawn ignore
   let a b c in
     4 for i in numbers @ i 1 + chan_put drop end
     numbers @ chan_close

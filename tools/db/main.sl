@@ -471,7 +471,7 @@ word task? as int int>str "task/" 2swap str_cat g_pid @ -rot proc-path exists? e
 # The main thread ended (a zombie until the others have).
 [* | tid:Pid] -> [* | bool]
 word thr-gone?
-    as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read not if 2drop 1 ret end
+    as int int>str "task/" 2swap str_cat "/stat" str_cat g_pid @ -rot proc-path file_read if 2drop 1 ret end
     let a n in
         # (PID (NAME) STATE: a name may have a parenthesis)
         a n ")" last_index_of
@@ -597,6 +597,10 @@ global g_tickbuf                # the timer's, and what is asked of the kernel (
 word on-wait-tick drop end
 callback void on-wait-tick(int sig)
 
+# waitpid's results with a failed wait told by a pid below 0, as wait-for leaves them.
+[*, pid:Pid, status:int | err:Err] -> [*, pid:Pid | status:int]
+word waited let id status err in err if err as Pid else id end status end end
+
 # waitpid of a thread or process (-1: any) that is about to say something.
 # SIGINT, SIGTERM and SIGHUP are blocked while a program attached to has int3s
 # in it, or for wait-polled: so a wait that does not end is looked at each 100 ms.
@@ -604,7 +608,7 @@ callback void on-wait-tick(int sig)
 word wait-for
     let id in
         g_tr_buf @ if id wait-traced ret end
-        g_intfd @ not if id WAIT_ALL waitpid ret end
+        g_intfd @ not if id WAIT_ALL waitpid waited ret end
         g_tickbuf @ 0 g_ticks!
         let b in
             begin
@@ -773,12 +777,12 @@ word thr-wait
         0 0
         let st n in
             begin
-                t.tid@ WAIT_ALL t.tid@ g_pid @ == if WNOHANG bor end waitpid
+                t.tid@ WAIT_ALL t.tid@ g_pid @ == if WNOHANG bor end waitpid waited
                 let r s in
                     r 0 < if 2 t.run! ret end
                     r if s st! break end
                     # (the main thread may have ended: it says nothing until the others have)
-                    t.tid@ thr-gone? if t.tid@ WAIT_ALL WNOHANG bor waitpid st! if break end 2 t.run! ret end
+                    t.tid@ thr-gone? if t.tid@ WAIT_ALL WNOHANG bor waitpid waited st! if break end 2 t.run! ret end
                     50 sleep_us
                     1 n+! n 2000 % 0 == g_tickbuf @ 0 != and if wait-tick end
                 end
@@ -819,9 +823,8 @@ word thrs-stop
         dup thr-at let t:Thr in t.run@ 1 == if t thr-wait end end
     end
     drop
-    g_pid @ "task" proc-path listdir
+    g_pid @ "task" proc-path listdir ignore
     let d in
-        d 0 < if ret end
         d dl_len for i in
             d i dl_name parse_int drop as Pid
             let id in
@@ -1034,7 +1037,7 @@ end
 [* | pid:Pid] -> [* | address:int]
 word base-of
     let pid in
-        pid exe-of pid "maps" proc-path file_read not if 2drop 2drop 0 ret end
+        pid exe-of pid "maps" proc-path file_read if 2drop 2drop 0 ret end
         lines
         let xa xn ls in
             ls strlist_len for i in
@@ -1071,21 +1074,21 @@ end
 # (it is traced by then).  A pid below 0: none could be made, said.
 [*] -> [*, w:Fd | pid:Pid]
 word forked
-    open_pipe fork
-    let r w pid in
-        pid 0 == if
+    open_pipe if 2drop "l2db: no pipe" say -1 as Fd -1 as Pid ret end
+    fork let r w pid err in
+        err 0 == pid 0 == and if
             # (what --control blocks and ignores is l2db's own)
             g_ctl @ if SIGCHLD sig_unblock ignore SIGPIPE signal_default ignore end SIGINT signal_default ignore
             g_dap @ if dap-child end
             g_hidden @ if g_hidden @ 1 syscall.dup2 drop g_hidden_err @ dup not if drop g_hidden @ end 2 syscall.dup2 drop end
             w close ignore
-            r g_cell @ 1 read 1 != if 127 exit end
+            r g_cell @ 1 read ignore 1 != if 127 exit end
             g_prog @ cmd_exec ignore
             "l2db: cannot run the program" eputs 127 exit
         end
         r close ignore
         g_dap @ if dap-parent end
-        pid 0 < if "l2db: fork failed" say end
+        err if "l2db: fork failed" say -1 as Pid pid! end
         w pid
     end
 end
@@ -1099,7 +1102,7 @@ word start
         pid 0 < if w close ignore 0 ret end
         pid g_pid! pid g_tid! pid g_said!
         PT_SEIZE pid 0 PT_OPTIONS PT_O_EXITKILL bor pt
-        0 < if "l2db: the program cannot be traced" say w close ignore pid 0 waitpid ignore drop it-is-gone 0 ret end
+        0 < if "l2db: the program cannot be traced" say w close ignore pid 0 waitpid ignore 2drop it-is-gone 0 ret end
         0 g_sig! 0 g_resumed! 0 g_ctl_stop! 0 g_ctl_pause! frames-old
         g_ctl @ if ctl-started end
         w "x" write_all ignore w close ignore
@@ -1134,8 +1137,8 @@ word cannot-attach
     let pid e in
         "cannot attach to " put pid as int say-int ": " put
         e -3 == if "it ended" say ret end
-        e -1 != if e strerror say ret end
-        pid "status" proc-path file_read not if 2drop "" str_copy end
+        e -1 != if e as Err strerror say ret end
+        pid "status" proc-path file_read if 2drop "" str_copy end
         let a n in
             a n "State:" status-field "Z" streq if "it ended (its parent has not taken note yet)" say ret end
             a n "TracerPid:" status-field parse_int drop as Pid
@@ -1145,7 +1148,7 @@ word cannot-attach
                 owner me != me 0 != and if "it belongs to another user (" put owner say-int "): run l2db as that user or as root" say ret end
             end
         end
-        "/proc/sys/kernel/yama/ptrace_scope" file_read not if 2drop "0" end trim parse_int drop
+        "/proc/sys/kernel/yama/ptrace_scope" file_read if 2drop "0" end trim parse_int drop
         let scope in
             scope 1 == if
                 "the kernel lets a program be debugged only by the one that started it
@@ -1187,8 +1190,8 @@ word thrs-seize
         begin
             0
             pid "task" proc-path listdir
-            let d in
-                d 0 < if drop -3 ret end
+            let d err in
+                err if drop -3 ret end
                 d dl_len for i in
                     d i dl_name parse_int drop as Pid
                     let id in
@@ -1211,7 +1214,7 @@ end
 # Where the process's native stack started.
 [* | pid:Pid] -> [* | address:int]
 word start-stack
-    "stat" proc-path file_read not if 2drop 0 ret end
+    "stat" proc-path file_read if 2drop 0 ret end
     let a n in
         a n ")" last_index_of 2 +
         let k in a k + n k - trim split_ws end
@@ -1231,7 +1234,7 @@ word said-changes
             else put " is there no more: the program is debugged as it was" say end
         end
     end
-    g_pid @ "exe" proc-path file_mtime_ns said-sources
+    g_pid @ "exe" proc-path file_mtime_ns if drop else said-sources end
 end
 
 # Says so when a source is newer than the program.
@@ -1242,7 +1245,7 @@ word said-sources
         g_lines @ elf_line_files for i in
             g_lines @ i 1 + elf_line_file
             let a n in
-                a n file_mtime_ns built > if
+                a n file_mtime_ns ignore built > if
                     i 1 + file-shown put " was changed since the program was built: its lines may be others now" say ret
                 end
             end
@@ -1257,7 +1260,7 @@ word cmd-attach
     let pid ok in
         ok pid 0 > and not if "attach PID: the number of a process (pgrep NAME, l2 live)" say ret end
         g_pid @ if "a program is debugged already (detach or kill ends that)" say ret end
-        pid "status" proc-path file_read not if 2drop "no process " put pid as int say-int "" say ret end
+        pid "status" proc-path file_read if 2drop "no process " put pid as int say-int "" say ret end
         "Tgid:" status-field parse_int drop as Pid
         let main_ in main_ pid != if pid as int say-int " is a thread of process " put main_ as int say-int ": attach " put main_ as int say-int "" say ret end end
         pid getpid == if "that is l2db itself" say ret end
@@ -1640,7 +1643,7 @@ word source-line
     let f l in
         f 1 < f g_files @ da_len > or if 0 0 0 ret end
         g_files @ f 1 - da_get not if
-            f file-name file_read not if 2drop 0 0 0 ret end
+            f file-name file_read if 2drop 0 0 0 ret end
             lines g_files @ f 1 - rot da_set_at
         end
         g_files @ f 1 - da_get
@@ -3364,7 +3367,7 @@ word ctl-start
     g_in @ F_SETFD FD_CLOEXEC syscall.fcntl drop g_out @ F_SETFD FD_CLOEXEC syscall.fcntl drop
     # (Ctrl-C in the terminal is for the program)
     SIGINT signal_ignore ignore SIGPIPE signal_ignore ignore
-    SIGCHLD signalfd_new g_sigfd! poller_new g_poll! POLL_EVENT_SIZE 4 * alloc g_events!
+    SIGCHLD signalfd_new if drop -1 as Fd end g_sigfd! poller_new ignore g_poll! POLL_EVENT_SIZE 4 * alloc g_events!
     g_poll @ g_in @ POLLIN 0 poller_add ignore
     g_poll @ g_sigfd @ POLLIN 1 poller_add ignore
     1 g_ctl!
@@ -3380,8 +3383,8 @@ word ctl-send
     256 strbuf_new over json_emit 10 strbuf_append_char
     let node sb in
         node json_free
-        g_out @ sb strbuf_str write_all sb strbuf_len sb strbuf_free
-        != if ctl-gone end
+        g_out @ sb strbuf_str write_all sb strbuf_free
+        if ctl-gone end
     end
 end
 
@@ -3611,7 +3614,7 @@ end
 
 # The input looked at, not waited for.
 [*] -> [*]
-word ctl-look g_dap @ if dap-while end g_in @ POLLIN 0 wait_fd 0 > if ctl-read ctl-while end end
+word ctl-look g_dap @ if dap-while end g_in @ POLLIN 0 wait_fd ignore 0 > if ctl-read ctl-while end end
 
 # The commands that waited for the program to stop.
 [*] -> [*]
@@ -3632,7 +3635,7 @@ end
 word wait-polled
     g_ctl @ if ctl-while end
     begin
-        -1 WNOHANG WAIT_ALL bor waitpid
+        -1 WNOHANG WAIT_ALL bor waitpid waited
         let id status in id if id status ret end end
         -1 wait-look
     again
@@ -3641,11 +3644,11 @@ end
 # What comes meanwhile, waited for as long (ms, -1: until there is something).
 [* | timeout:int] -> [*]
 word wait-look
-    let t in g_poll @ g_events @ 4 t poller_wait end
+    let t in g_poll @ g_events @ 4 t poller_wait ignore end
     for i in
         g_events @ i poll_event nip match
             [0] => ctl-read ctl-while
-            [1] => begin g_sigfd @ signalfd_read 0 <= if break end again
+            [1] => begin g_sigfd @ signalfd_read ignore 0 <= if break end again
             [4] => 0 dap-output
             [5] => 1 dap-output
             [_] => polled-signal
@@ -3711,16 +3714,16 @@ end
 [*] -> [*]
 word signals-open
     g_poll @ 0 == if
-        SIGCHLD signalfd_new g_sigfd! poller_new g_poll! POLL_EVENT_SIZE 4 * alloc g_events!
+        SIGCHLD signalfd_new if drop -1 as Fd end g_sigfd! poller_new ignore g_poll! POLL_EVENT_SIZE 4 * alloc g_events!
         g_poll @ g_sigfd @ POLLIN 1 poller_add ignore
         SIGINT signal_default ignore
     end
     g_tickbuf @ not if SIGALRM on-wait-tick.cb signal_handle ignore SIGALRM no-restart end
-    g_intfd @ not if SIGINT signalfd_new g_intfd! g_poll @ g_intfd @ POLLIN 2 poller_add ignore end
+    g_intfd @ not if SIGINT signalfd_new ignore g_intfd! g_poll @ g_intfd @ POLLIN 2 poller_add ignore end
     g_attached @ g_endfds @ not and if
         1 g_endfds!
-        g_poll @ SIGTERM signalfd_new POLLIN 3 poller_add ignore
-        g_poll @ SIGHUP signalfd_new POLLIN 3 poller_add ignore
+        g_poll @ SIGTERM signalfd_new if drop -1 as Fd end POLLIN 3 poller_add ignore
+        g_poll @ SIGHUP signalfd_new if drop -1 as Fd end POLLIN 3 poller_add ignore
     end
     g_attached @ if &sig_unblock leave-signals else SIGINT sig_block ignore end
 end
@@ -3834,7 +3837,7 @@ word main
         2 arg rt-order-set g_rt_tries @ 0 != and not if usage eputs 2 ret end
         1 g_rt_only! 3
         argc 5 > and-if 3 arg "--expect" streq end if
-            drop 4 arg file_read not if 2drop "l2db: cannot read " put 4 arg say 2 ret end
+            drop 4 arg file_read if 2drop "l2db: cannot read " put 4 arg say 2 ret end
             g_want_len! g_want! 5
         end
     end

@@ -18,8 +18,8 @@ word spin
 end
 
 word main
-    &spin 30 thread_spawn             # done at once
-    &spin 30000000 thread_spawn      # runs a while; its block is below the first's
+    &spin 30 thread_spawn ignore             # done at once
+    &spin 30000000 thread_spawn ignore      # runs a while; its block is below the first's
     swap thread_free                  # unmaps the first thread's block
     dup thread_join puti cr
     thread_free

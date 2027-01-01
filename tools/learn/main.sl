@@ -187,8 +187,8 @@ end
 [* | exercise:LearnExercise] -> [* | result:any]
 word check-file
     let e in
-        g_learn @ e learn_work let p:str res in
-            res 0 < if p res strerror "cannot write %s: %s" sprintf fail end
+        g_learn @ e learn_work let p:str err in
+            err if p err strerror "cannot write %s: %s" sprintf fail end
             p file_read ignore
             let t:str in e t p g_compiler @ g_compiler_n @ learn_check t str_free end
             p str_free
@@ -277,7 +277,7 @@ word verify-example
     2 pick 2 pick 2 pick same-output if 2drop drop ret end
     g_docs @ g_docs_n @ 2swap "%s/../examples/%s.sl" sprintf
     let e:LearnExercise p:str in
-        p file_read not if 2drop ""  end
+        p file_read if 2drop ""  end
         let t:str in
             t.len if
                 e.solution@ e.solutionn@ t learn_differs
@@ -324,13 +324,13 @@ end
 
 # Another number when the file was written.
 [*, path:ptr | len:int] -> [* | n:int]
-word stamp let p:str in p file_mtime_ns p file_size 1000003 * + end end
+word stamp let p:str in p file_mtime_ns ignore p file_size ignore 1000003 * + end end
 
 # A line of stdin when there is one within that time; "q" at its end.
 [* | ms:int] -> [*, line:ptr, len:int | came:int]
 word answer
     let ms in
-        g_in @ br_buffered not if 0 POLLIN ms wait_fd not if "" 0 ret end end
+        g_in @ br_buffered not if 0 POLLIN ms wait_fd ignore not if "" 0 ret end end
         g_in @ br_line not if 2drop "q" end trim 1
     end
 end
@@ -360,8 +360,8 @@ end
 word work-on
     let e:LearnExercise in
         e show-exercise
-        g_learn @ e learn_work let p:str res in
-            res 0 < if p res strerror "cannot write %s: %s" sprintf fail end
+        g_learn @ e learn_work let p:str err in
+            err if p err strerror "cannot write %s: %s" sprintf fail end
             "Edit this file and save it: " write_buf p SGR_BOLD say cr
             show-help cr
             0 0

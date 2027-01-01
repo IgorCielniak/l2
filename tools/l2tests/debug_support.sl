@@ -44,7 +44,7 @@ word main 0 outer puti cr 0 end
 const CALLS "import stdlib.sl
 word inner dup 1 + end noinline
 word outer 2 inner * end noinline
-word block getc drop 7 end noinline
+word block getc ignore drop 7 end noinline
 word mid dup block + end noinline
 word main outer drop 3 mid puti cr 0 end
 "

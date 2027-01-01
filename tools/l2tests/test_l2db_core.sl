@@ -197,7 +197,7 @@ word kernel-core
     build
     "/proc/sys/kernel/core_pattern" file_read if 2drop "|" end trim let a n in
         n 0 == a n "|" starts_with? or a n "/" contains? or a n "%" contains? or if "" 0 ret end
-        "sh" cmd_new "-c" cmd_arg "ulimit -c unlimited && exec ./p a" cmd_arg scratch cmd_cwd 60000 cmd_timeout run
+        "sh" cmd_new "-c" cmd_arg "ulimit -c unlimited 2>/dev/null; exec ./p a" cmd_arg scratch cmd_cwd 60000 cmd_timeout run
         code 139 assert=
         scratch listdir ignore let d in
             d dl_len for i in d i dl_name 2dup a n starts_with? if str_copy 1 ret end 2drop end

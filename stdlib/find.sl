@@ -1451,7 +1451,7 @@ global _find_files_n
 [* | s:str] -> [*]
 word find_rows
     _find_rows @ 0 == if strlist_new _find_rows! end
-    '\n' split_char let l in l strlist_len for i in l i strlist_get dup if let a n in _find_rows @ a n strlist_push _find_rows! end else 2drop end end end
+    '\n' split_char let l in l strlist_len for i in l i strlist_get dup if let a n in _find_rows @ a n strlist_push _find_rows! end else 2drop end end l strlist_free end
 end
 
 # The address of the next of them.

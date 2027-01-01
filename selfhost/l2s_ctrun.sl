@@ -4124,8 +4124,8 @@ word asm-run
     end
 end
 
-# A fault (a bad address, the native stack overflowing) in compile-time
-# code reported as an error.
+# A fault (a bad address, the native stack overflowing, a division by zero in
+# :asm code) in compile-time code reported as an error.
 [*] -> [*]
 word on-fault
     ecap-end
@@ -4145,10 +4145,12 @@ word on-fault
         # (at the compile-time code's op that faulted, with the words
         # running; no events after it)
         events-off 1 ! cx-n 0 ! xa-n 0 !
-        "[ct-memory-fault] compile-time code read or wrote memory it may not use (a bad address, or a native stack overflow)"
+        fault-sig @ 8 == if "[ct-argument-invalid] integer division overflow or division by zero at compile time"
+        elif fault-sig @ 4 == if "[ct-memory-fault] compile-time code ran what is no instruction (an address that is no code's)"
+        else "[ct-memory-fault] compile-time code read or wrote memory it may not use (a bad address, or a native stack overflow)" end
         fail
     end
-    2 "l2s: internal error: a memory fault\n" syscall.write drop
+    2 "l2s: internal error: a fault\n" syscall.write drop
     2 exit
 end
 
@@ -4165,6 +4167,8 @@ word fault-init
         &fault-entry a.handler! 0x0c000004 a.flags! &fault-entry a.restorer! 0 a.mask!
         11 a 0 8 syscall.rt_sigaction drop
         7 a 0 8 syscall.rt_sigaction drop
+        8 a 0 8 syscall.rt_sigaction drop
+        4 a 0 8 syscall.rt_sigaction drop
     end
 end
 

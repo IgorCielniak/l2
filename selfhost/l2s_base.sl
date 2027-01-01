@@ -32,13 +32,33 @@
     mov [r12], rax
 } ;
 
-# A fault's handler (SIGSEGV, SIGBUS): the word in fault-word runs, on
-# the signal's stack (it does not return)
+# A fault's handler (SIGSEGV, SIGBUS, SIGFPE, SIGILL): the word in fault-word runs, on
+# the signal's stack (it does not return).  Compile-time code may have put
+# anything in the registers of the stacks: one that points elsewhere is set.
 [*] -> [*]
 :asm fault-entry {
     and rsp, -16
     mov rax, [rsi + 16]
     mov [rel v_fault_addr], rax
+    mov [rel v_fault_sig], rdi
+    lea rax, [rel dstack]
+    lea rcx, [rel dstack_top]
+    cmp r12, rax
+    jb .data
+    cmp r12, rcx
+    jbe .data_good
+.data:
+    lea r12, [rcx - 4096]
+.data_good:
+    lea rax, [rel rstack]
+    lea rcx, [rel rstack_top]
+    cmp r13, rax
+    jb .ret
+    cmp r13, rcx
+    jbe .ret_good
+.ret:
+    lea r13, [rcx - 4096]
+.ret_good:
     mov rax, [rel v_fault_word]
     call rax
 } ;
@@ -707,6 +727,7 @@ var out-gen                     # their count when it was placed, the
 var placed-gen                  # labels placed (name, address) and
 var nsyms                       # the code made (entry, address)
 var njit
+var fault-sig                   # ... and its signal
 var fault-word                  # the word a fault runs (fault-entry)
 var nsubs                       # events: the subscriptions, the last
 var sub-id                      # one's number, events turned off

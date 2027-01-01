@@ -501,7 +501,7 @@ word __ws_bits
         s "\"" starts_with? s "\"" ends_with? and s.len 2 > and if s.ptr 1 + s.len 2 - s! end
         s.len 2 > if 0 ret end
         s parse_int swap let ok n in
-            ok n 8 >= and n 15 <= and s.ptr u8@ '0' != and if n else 0 end
+            ok n 8 >= and n 15 <= and and-if s.ptr u8@ '0' != end if n else 0 end
         end
     end
 end

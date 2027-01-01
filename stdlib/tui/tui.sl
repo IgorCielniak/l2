@@ -1540,7 +1540,7 @@ end
 word tui_find_ci
     let s n t tn from in
         from 0 max
-        while dup tn + n <= do
+        while dup n tn - <= do
             dup s + tn t tn strcasecmp 0 == if ret end
             1 +
         end
@@ -1557,7 +1557,7 @@ word tui_has_ci? 0 tui_find_ci 0 >= end
 [*, addr:ptr, start:int | end:int] -> [*, lead:any | indent:any]
 word __tui_indent
     let s ls le in
-        0 while ls over + le < s ls + 2 pick + u8@ 32 == and do 1 + end
+        0 while ls over + le < and-if s ls + over + u8@ 32 == end do 1 + end
         dup
         ls over + 1 + le < if
             s ls + over + u8@ is? [45 | 42]
@@ -1570,7 +1570,7 @@ end
 [*, addr:ptr, start:int | end:int] -> [* | end:int]
 word __tui_row_end
     let s at e in
-        e while dup at > s 2 pick + 1 - u8@ 32 == and do 1 - end
+        e while dup at > and-if s over + 1 - u8@ 32 == end do 1 - end
     end
 end
 
@@ -1589,7 +1589,7 @@ word __tui_wrap_line
         let lead ind at cont in
             while at le < do
                 cont if
-                    while at le < s at + u8@ 32 == and do 1 at+! end
+                    while at le < and-if s at + u8@ 32 == end do 1 at+! end
                     at le >= if break end
                 end
                 w cont if ind - end 1 max
@@ -2451,8 +2451,8 @@ end
 word __tui_word_left
     let cur s in
         cur
-        while dup 0 > s 2 pick + 1 - u8@ 32 == and do 1 - end
-        while dup 0 > s 2 pick + 1 - u8@ 32 != and do 1 - end
+        while dup 0 > and-if s over + 1 - u8@ 32 == end do 1 - end
+        while dup 0 > and-if s over + 1 - u8@ 32 != end do 1 - end
     end
 end
 
@@ -2479,8 +2479,8 @@ word tui_input_key
                 end
                 k TUI_KEY_RIGHT TUI_MOD_SHIFT bor == k TUI_KEY_RIGHT TUI_MOD_CTRL bor == or if
                     cur
-                    while dup n < s 2 pick + u8@ 32 != and do 1 + end
-                    while dup n < s 2 pick + u8@ 32 == and do 1 + end
+                    while dup n < and-if s over + u8@ 32 != end do 1 + end
+                    while dup n < and-if s over + u8@ 32 == end do 1 + end
                     inp swap TuiInput.cur! TUI_INPUT_MOVED ret
                 end
                 k TUI_KEY_BACKSPACE == if

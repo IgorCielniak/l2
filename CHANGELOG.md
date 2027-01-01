@@ -8,6 +8,8 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - `-W memory` also tells when a word frees text that lives in something its caller gave it: `ap "log" ap_get if str_free`. More words of the library say where their text lives: `ap_get`, `req_path`, `req_field`, `form_field`, `git_data`, `vt_title` and others.
+- Fixed: `:asm` code run at compile time that divides by zero, is no instruction, or puts other addresses in the registers of the stacks ended the compiler by a signal, without a word. Now it is an error at its place (`ct-argument-invalid`, `ct-memory-fault`).
+- Fixed: `tui_wrap`, and moving by words in a text field, read one byte past the end of the text, or before its start.
 - `-W else-if` is silent about an `else` that stores something or leaves a value before its `if`: that is a step, not a condition.
 - **Fixed: a word that is defined again was not checked**: a wrong effect or type in the new definition was told only of a word that something calls by name. Called by its address alone, its returns with an error (`?ret`, `fail-ret`) left no zeros under the error, so its caller found too few values.
 - Fixed: `-W all` could stop with "its table 'srcbuf' is full" when compile-time code took a word's last `end` and put it in the input again: the word's text was looked for up to another text's place.

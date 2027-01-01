@@ -8,6 +8,7 @@ import web/server_tls.sl
 import tls.sl
 import process.sl
 import ./import_helpers/http3_client.sl
+import ./import_helpers/free_port.sl
 import test.sl
 
 global the_pid
@@ -64,8 +65,10 @@ word serve
     http_server_new tls_server_ctx let s:HttpServer ctx in
         s http3_serve
         ctx "localhost" tls_ctx_self_signed assert-true
-        s "127.0.0.1" 0 ctx &answer https_listen_ctx let l:HttpListener in
-            l http_listener_open 0 assert=  l http_listener_port the_port!
+        # (one that the kernel gives for TCP may be another test's for UDP)
+        22000 free_port the_port!
+        s "127.0.0.1" the_port @ ctx &answer https_listen_ctx let l:HttpListener in
+            l http_listener_open 0 assert=
             # (the one over UDP: a packet that comes before the server runs waits there)
             l.next@ http_listener_open 0 assert=
         end

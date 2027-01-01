@@ -5,6 +5,7 @@
 #   tools/l2tests/run.sh tools/l2tests/test_effects.sl
 
 import ./tools_support.sl
+import fmt.sl
 
 const HEAD "import stdlib.sl\nimport lang/quot.sl\n"
 
@@ -806,4 +807,19 @@ test "a word defined again is checked as it is now"
     "tw.sl" "import stdlib.sl\n[*] -> [* | n:int]\nword q 1 end\n[*] -> [* | n:int]\nword q 1 2 end\nword main 0 end\n" write-scratch 2drop
     scratch l2s-in "tw.sl --no-cache" args run code 1 assert=
     err "error[effect-wrong]: 'q' leaves 2 cells" assert-contains
+end
+
+# Compile-time code that faults is an error at its place, also when it has put
+# other addresses in the registers of the stacks.
+test-each "a fault in asm code run at compile time"
+    ( "ud2" "ct-memory-fault]: compile-time code ran what is no instruction" )
+    ( "xor eax, eax\n xor ecx, ecx\n cqo\n idiv rcx" "ct-argument-invalid]: integer division overflow or division by zero" )
+    ( "xor eax, eax\n mov rax, [rax]" "ct-memory-fault]: compile-time code read or wrote memory" )
+    ( "mov r12, 5\n xor r13d, r13d\n xor esp, esp\n push rax" "ct-memory-fault]: compile-time code read or wrote memory" )
+    let asm:str told:str in
+        "fa.sl" asm "import stdlib.sl\n[*] -> [*]\n:asm low {\n %s\n} ;\n[*] -> [*]\nword go low end\ncompile-only\ncompile-time go\nword main 0 end\n" sprintf write-scratch 2drop
+        scratch l2s-in "fa.sl --no-cache --no-artifact" args run code 1 assert=
+        err told assert-contains
+        err "fa.sl:" assert-contains
+    end
 end

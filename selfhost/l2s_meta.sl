@@ -987,7 +987,7 @@ end
 word pm-def-map
     map-make
     let e m in
-        m "name" 1 e @ e 8 + @ fx-source-name ct-str map-sput
+        m "name" 1 e Entry.name@ e Entry.name_len@ fx-source-name ct-str map-sput
         m "kind" 1 e md-kind-text ct-str map-sput
         e pm-place
         let f l in
@@ -1343,7 +1343,7 @@ word b-program-at-start
             "[ct-argument-invalid] ct-program-at-start: '" tb-append w str-text tb-append
             e 0 == if "' is not defined" tb-append s tb-take str-text fail-tok end
             # (a macro, an inline or a compile-only word has no code to call)
-            e rc-word-kind? not e 112 + @ 7 band or if
+            e rc-word-kind? not e Entry.flags@ 7 band or if
                 "' is not a word of the program with code of its own" tb-append s tb-take str-text fail-tok
             end
             e callee-effect if or else 2drop 0 end if
@@ -1901,7 +1901,7 @@ word bn-leaf
                     m bn-close
                 end
             end
-            e and-if e 32 + @ 1 == end if m "op" 1 "const" ct-str map-sput end
+            e and-if e Entry.kind@ 1 == end if m "op" 1 "const" ct-str map-sput end
             m
         end
     end

@@ -692,6 +692,10 @@ of `--check` is kept too. A compile with errors is not kept, nor one whose compi
 code reads or changes something the cache does not follow (files, the clock, processes: see
 [Compile-time API](reference/compile_time_api.md)).
 
+The stack checks of a large program (5000 words or more) are made by a second process beside the
+one that makes the code, when a processor is free for it: 12 % less time for lev. Not with `-O3`, nor
+with options that need both in one. `L2_SPLIT=0` leaves it out, `L2_SPLIT=N` takes another number of words.
+
 ## The assembler
 
 l2s assembles the program with its own assembler and writes the executable

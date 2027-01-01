@@ -233,6 +233,7 @@ word grow-host
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <sys/prctl.h>
 /* What it has of its own: pages of files come and go with the memory that is free. */
 static long rss(void) {
     char l[256]; long k = 0;
@@ -242,6 +243,8 @@ static long rss(void) {
     return k;
 }
 int main(int n, char **v) {
+    /* (no large pages: the kernel makes one of small ones when it has the time, and 2 MB more are counted) */
+    prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0);
     long warm = atol(v[2]), evals = atol(v[3]), most = atol(v[4]);
     l2_eval_cstr(v[1]);
     if (l2_eval_last_failed()) puts(\"the setup failed\");

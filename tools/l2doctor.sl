@@ -516,6 +516,7 @@ L2_CACHE_DIR|the build cache is there, one for all projects|dir
 L2_CACHE_MAX_MB|the size limit of a build cache in MB (0: none)|number
 L2_PREFIX_IMAGE|whether builds use images of a program's imports|off check wait
 L2_NASM_PARALLEL|how many nasm run at once|number
+L2_SPLIT|how many words a program has at least whose checks are made by a second process (0: none)|number
 L2_CHECK_RSTACK|return stack effects are checked in every build|
 L2_OPT_DISABLE|optimizations that are left out: programs may be slower|
 L2_IR_OFF|a testing switch of -O3: programs may be slower|

@@ -109,7 +109,7 @@ leave blocks and forms are no names (`end`, `if`, `elif`, `else`, `do`, `while`,
 `jmp`, `break`, `continue`).
 
 Older programs have `with` blocks, whose names pushed the address of their cell. `l2 migrate` writes
-them as `let` blocks ([how](../tools.md#with-blocks-as-let-blocks-and-loops-with-a-name)).
+them as `let` blocks ([how](../migrate.md#with-blocks-as-let-blocks-and-loops-with-a-name)).
 
 ## The address of a local: `&x`
 

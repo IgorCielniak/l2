@@ -478,8 +478,7 @@ word usage-text
                     decided and the totals then go to stderr)
   --rule NAME       run this rule (again for more; default: every rule but
                     elif, which needs an l2s from before that change, and
-                    with, upto, range, short, else-if, add, is and
-                    errors)
+                    short, else-if, add, is and errors)
   --list-rules      list the rules
   --swaps           the rule order puts a swap before each call and moves no
                     arguments (to compare with)
@@ -661,8 +660,8 @@ word parse-args
 end
 
 # The rules --rule names chosen to run; without one every rule but elif, for
-# which an l2s from before that change is needed, and short, as what it changes
-# works as it is.
+# which an l2s from before that change is needed, errors, which is for one run, and
+# those that change what works as it is.
 [*] -> [* | ok:bool]
 word choose-rules
     o_rules @ strlist_len 0 == if

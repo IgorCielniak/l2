@@ -14,6 +14,7 @@ C](tutorials/calling_c.md) for libraries. `l2s --help` lists the options used mo
 - [Looking into a compile](#looking-into-a-compile)
 - [Debug information](#debug-information)
 - [Profiles and coverage](#profiles-and-coverage)
+- [The heap profile](#the-heap-profile)
 - [Libraries](#libraries)
 - [The cache](#the-cache)
 - [The assembler](#the-assembler)
@@ -34,12 +35,16 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `-o FILE` | the name of what is built |
 | `-O0` to `-O3`, `--fast-build` | how much to [optimize](#optimization-levels); the last one counts |
 | `--run` | runs the program when it is built; its arguments come after `--` |
+| `--watch` | builds again each time a source file changes |
 | `--script` | runs it without leaving an executable |
 | `--check` | reports all that can be found without running the program, and writes nothing: also words nobody calls, the stack effects, the return stack. Errors give the status 1, warnings only with `--Werror`. A file without `main` is checked as a library, all its words, and a line says so |
 | `-W NAME`, `--lint` | more warnings: one lint, or all |
 | `-l LIB`, `-L DIR` | links a library. `-l "libssl.so.3\|libssl.so.4"` takes the first that is installed |
 | `-I DIR` | another directory for `import` |
 | `-D NAME` | a name for `ifdef` |
+| `-p NAME` | loads a [plugin](reference/compilation.md#plugins) before the program |
+| `--stack-size BYTES`, `--rstack-size BYTES` | the size of the data and the return stack (65536 each) |
+| `--strip`, `--small` | a smaller executable: without its symbol table; with fewer headers too |
 | `--artifact KIND` | builds a `shared` or `static` library, an `obj` or a `module` ([below](#libraries)) |
 | `--debug`, `--crash-handler`, `--check-memory`, ... | [checks](#checks-in-the-program) and [debug information](#debug-information) |
 | `--profile`, `--coverage` | [where the time goes, and what runs](#profiles-and-coverage) |
@@ -51,6 +56,7 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `--diagnostics-format json` (or `sarif`) | the messages for a program to read: a JSON object each on stderr (`code`, `message`, `path`, `line`, `column`, `length`, `fixes`; `end_line`, `end_column` and `related` when a lint gives them). A fix has `line`, `column`, `length` and `replacement`, and `"certain":true` when it is what was meant: a tool can make those without asking. The fixes of a message belong together, except that several imports are a choice |
 | `--error-limit N` | how many errors are reported before the compiler stops (20) |
 | `-v`, `-vv`, ... | tells what the compiler does |
+| `--docs`, `--repl` | lists the documented words; the interactive prompt ([`l2 docs`](tools.md#the-documentation-explorer) and [`l2 repl`](tools.md#the-repl) do the same with more comfort) |
 
 Options that contradict each other are refused. An option with a `/` after its dashes is
 switched off: `--/debug` does nothing, and `-/o FILE` drops the FILE too. So you can keep it
@@ -98,7 +104,7 @@ operations inlined into them; the others are compiled as at `-O1`, or with `-O2`
 inlining. A program that spends its time in loops runs about as fast as at `-O3`. The
 compile takes longer than at `-O1`: up to 40 ms for a program of some hundred
 lines, less than a tenth for a large one. `-O2` takes a little longer still, and `-O3`,
-which gives every word the form, about three to four times as long for a large program.
+which gives every word the form, about four times as long for a large program.
 
 The choice depends on the program's text alone, so the same source gives the same
 output. No word goes through the form
@@ -116,57 +122,66 @@ output. No word goes through the form
 
 ### What `-O3` does
 
-`-O3` is `-O2`, and then each word goes
-through an SSA form (static single assignment) instead of the stack cache. Its
-stack values, return-stack values (`for` counters) and locals become values
-in registers, given out by linear scan over the whole word, across its branches
-and loops. Words of up to 64 operations are inlined into it (a word into itself
-once), at most 2048 operations of inlined code a word. On the form: value numbering, the program's own [laws](reference/laws.md#on-values-not-only-on-words), if-conversion to `cmov`, loop rotation,
-addressing modes (a global's cells read and written as `[rel label + offset]`, a
-cell loaded, changed and stored back changed in place: `add qword [mem], 1`),
-stores to data stack cells that nothing reads after them dropped,
-folding of constants, tests that the tests above them settle (dropped, and a way
-into a join whose test it settles goes straight past it), bounds checks of one
-value fused, a branch on `a and b` or `a or b` of tests made a compare and a
-jump per test, a `match` on integers or an if/elif chain of tests of one value
-against at least 5 constants close together (a span of at most 4 times as many) made
-a jump through a table, equal calls of a `pure` word made once and one that a loop
-repeats with the same arguments moved before it (when the loop's first round is sure
-to make it, before any other call: the word may divide by 0 or not return), loop-invariant code moved out of loops, counted loops of sums made
-into their closed forms and loops filling or copying memory into `rep stos` /
-`rep movs`, simple loops over arrays (each element worked out by itself, sums of
-integers, counts of the elements equal to something) made to do 2, 4, 8 or 16 elements
-at once in xmm registers, where the arrays do not overlap in a way that would show, shrink-wrapping (a base case returns before the frame is made), and
-divisions by constants without the rounding fix-up where branches tell the
-dividend is 0 or more. A call writes the stacks back to memory for the
-word it calls (its effect, or what the stack-effect check found, says how
-many cells it takes and leaves), or for the C function it calls (an `extern`; a
-variadic one with its count of extra arguments a constant). A call of a word whose
-effect is not known (`call` of an address, a word whose code leaves a number of cells
-not known, `pick` or `rpick` at a depth not known) writes them back too, and the code
-after it works where the call left `r12`; so does the code after a join
-where the ways in leave the stack at different depths (a loop that leaves a cell each
-round). `jmp` writes the stacks back and jumps (a word ending in one is not inlined);
-`r>`, `r@` and `rpick` reach the caller's return stack cells where `r13` is, and a
-word may leave cells there. A shift by a count not known shifts by `cl`. A `match`
-on a string compares the length, then the bytes eight at a time (`repe cmpsb` for a
-pattern longer than 256 bytes); a guard may call words and hold any code but a return.
-A local whose address is taken as a value (`&x`; passed to a word, a byte of it
-stored) lives in the word's frame, read and written through its address. A word whose effect is known and whose code keeps within its own cells
-also gets a register body: `-O3` callers pass its arguments in
-`rdi rsi rdx rcx r8 r9` and take its results from `rax rdx rcx rsi` (it keeps `rbx`
-and `r14`), and its usual entry moves the cells in and out for every other caller.
-Such a body may itself call words on the stack (it moves `r12` below its arguments
-for them, and keeps `rbx` and `r14` around each such call when it does not use them
-and no such call is in a loop), and its call in tail position is a jump. The code that a throw runs for the
-`defer`s of a scope is a word of its own, `NAME[defer]`, called with the scope's frame, so a word with a `defer` is compiled like any
-other; in a word with a `try` the locals live in its frame, where they are found again after a throw. A word the form does not take
-(one that takes the address of its own code with `get_addr`, ways into a join with
-return stacks or `let` blocks that differ, a guard that returns, a list literal of
-a number of values not known, a syscall whose number or count is not known) is
-compiled as `-O2` compiles a word without a loop (and under `--debug` every word is compiled as at `-O0`); `--o3-fallbacks` lists
-those words, with file, line and reason, `--ir-report` says what came of every word, and `--dump-ir` prints the form with the registers
-given out.
+`-O3` is `-O2`, and then each word goes through an SSA form (static single assignment: each value
+gets a name once) instead of the stack cache. Its stack values, its return-stack values (`for`
+counters) and its locals become values in registers, given out over the whole word, across its
+branches and loops. You need not know the rest of this section to use it.
+
+**Inlining.** Words of up to 64 operations are copied into the word (a word into itself once), at
+most 2048 operations a word.
+
+**On values:**
+
+- equal values are worked out once, constants are folded, and the program's own
+  [laws](reference/laws.md#on-values-not-only-on-words) are used
+- equal calls of a `pure` word are made once; one that a loop repeats with the same arguments is made
+  before it, when the loop's first round is sure to make it before any other call (the word may
+  divide by 0 or not return)
+- divisions by constants are made without the step for negative numbers where branches tell that the
+  dividend is 0 or more
+
+**On memory:**
+
+- a global's cells are read and written as `[rel label + offset]`, and a cell that is loaded, changed and
+  stored back is changed in place (`add qword [mem], 1`)
+- stores to cells of the data stack that nothing reads afterwards are dropped
+
+**On branches:**
+
+- short ones become `cmov`; one whose test is settled by a test above it is dropped
+- bounds checks of one value are made one; a branch on `a and b` or `a or b` is a compare and a jump for
+  each test
+- a `match` on integers, or a chain of tests of one value, against at least 5 constants close together
+  (over at most 4 times as many numbers) is a jump through a table
+- a `match` on a string compares the length, then the bytes eight at a time
+- a word's base case returns before its frame is made
+
+**On loops:**
+
+- what does not change is moved out of them, and the test is made at their end
+- counted loops of sums become closed forms, loops that fill or copy memory become `rep stos` and
+  `rep movs`
+- simple loops over arrays (each element worked out by itself, sums of integers, counts of the
+  elements equal to something) do 2, 4, 8 or 16 elements at once in xmm registers, where the arrays do
+  not overlap in a way that would show
+
+**Calls.** A word whose effect is known and whose code keeps to its own cells also gets a register body: its
+callers pass arguments in `rdi rsi rdx rcx r8 r9` and take results from `rax rdx rcx rsi` (it keeps `rbx`
+and `r14`). Its usual entry moves the cells in and out for every other caller. A call of any other word, or
+of a C function, writes the stacks back to memory first; so does a call whose effect is not known (`call`
+of an address). A call that is the last act of a word is a jump.
+
+**Other parts of the language:**
+
+- a local whose address is taken (`&x`) lives in the word's frame
+- the code that a throw runs for the `defer`s of a scope is a word of its own, `NAME[defer]`
+- in a word with a `try` the locals live in its frame, where they are found again after a throw
+
+A word that the form does not take is compiled as `-O2` compiles a word without a loop. That is rare: 4 of
+the 14,000 words of `l2s`. Reasons are a syscall whose number or count of arguments is not known, a list
+literal of a number of values not known, a `match` whose guard returns, and ways into a join that leave
+different return stacks or `let` blocks. `--o3-fallbacks` lists those words, with file, line and reason,
+`--ir-report` says what came of every word, and `--dump-ir` prints the form with the registers given out.
 
 ### What was done at each line
 
@@ -269,7 +284,7 @@ echo $?                              # 1 when something leaked
 | `--check-dstack` | a word is called with fewer cells than its effect names |
 | `--check-rstack` | a word leaves the return stack otherwise than its effect says |
 | `--check-overflow` | `+ - * neg abs inc dec shl +!` give a number that does not fit into 64 bits, but not in a word marked `wrapping` |
-| `--check-memory` | a block is written past its end, or used after its `free` ([memory.md](tutorials/memory.md#overruns-and-use-after-free)) |
+| `--check-memory` | a block is written past its end, or used after its `free` ([memory.md](tutorials/memory.md#overruns-and-use-after-free)); `--check-memory=full` looks at every load and store, and is slow |
 | `--check-threads` | two threads touch the same memory with nothing that orders them, or take locks in different orders ([below](#data-races-and-the-order-of-locks)) |
 | `--crash-handler` | it crashes: what happened, in which word and line, and its callers ([below](#what-a-crash-says)) |
 | `--debug` | the same as with `--check-dstack` or `--crash-handler` |
@@ -321,6 +336,7 @@ import stdlib.sl
 import threads.sl
 global hits
 
+[* | arg:any] -> [* | int]
 word add
     drop 1000 for 1 hits+! end 0
 end
@@ -336,8 +352,8 @@ end
 ```
 $ l2s hits.sl --check-threads --run
 threadcheck: data race on the global 'hits'
-  thread 1 (started in main (hits.sl:10)) wrote it in add (hits.sl:6), holding no lock
-  thread 2 (started in main (hits.sl:10)) wrote it in add (hits.sl:6), holding no lock
+  thread 1 (started in main (hits.sl:11)) wrote it in add (hits.sl:7), holding no lock
+  thread 2 (started in main (hits.sl:11)) wrote it in add (hits.sl:7), holding no lock
   (nothing makes one of them wait for the other)
 2000
 threadcheck: 1 data race
@@ -424,9 +440,9 @@ that ran over. A path under the directory the program runs in is shortened.
 
 A path in the compiler's own library is told from the compiler's directory (`stdlib/core/mem.sl`).
 
-What it costs: the program's code is the same and as fast. A program is about 6 KB larger, and has
-12 bytes for each piece of code from another line, in read-only data: a program of 380 KB has
-555 KB with `--crash-handler`. With `-O3`, which mixes the lines more, it has 865 KB. The build takes
+What it costs: the program's code is the same and as fast. A program is about 10 KB larger, and has
+12 bytes for each piece of code from another line, in read-only data: `l2 top`, a program of 900 KB, has
+1.5 MB with `--crash-handler`. With `-O3`, which mixes the lines more, it has 2.2 MB. The build takes
 a few percent longer. A build without the two options has nothing of it.
 
 ## Looking into a compile
@@ -516,14 +532,14 @@ named, its relocations in `.rela.debug_*`), for the program that links it. gdb s
 ```
 $ l2s prog.sl --debug -o prog && gdb -q prog
 (gdb) break sq
-Breakpoint 1 at 0x40018d: file prog.sl, line 3.
+Breakpoint 1 at 0x40029d: file prog.sl, line 3.
 (gdb) run
 Breakpoint 1, sq () at prog.sl:3
 3           dup *
 (gdb) bt
 #0  sq () at prog.sl:3
-#1  0x00000000004001e5 in sumsq () at prog.sl:6
-#2  0x0000000000400248 in main () at prog.sl:12
+#1  0x00000000004002f5 in sumsq () at prog.sl:6
+#2  0x0000000000400358 in main () at prog.sl:12
 (gdb) finish
 sumsq () at prog.sl:7
 7           swap sq

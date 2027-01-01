@@ -1,62 +1,123 @@
 # The tools
 
-- [The `l2` command](#the-l2-command)
+Start here:
+
+- [The `l2` command](#the-l2-command), all of them in short
 - [Learning L2, step by step](#learning-l2-step-by-step)
-- [Dependencies](#dependencies)
-- [Merging by definitions](#merging-by-definitions)
-- [Repeated code made a word](#repeated-code-made-a-word)
 - [The REPL](#the-repl)
-- [Changing a program while it runs](#changing-a-program-while-it-runs)
-- [The debugger, `l2db`](#the-debugger-l2db)
-- [Every call of a word, `l2 trace`](#every-call-of-a-word-l2-trace)
-- [Debugging compile-time code](#debugging-compile-time-code)
 - [The documentation explorer](#the-documentation-explorer)
-- [lev, the editor](#lev-the-editor)
-- [Other editors](#other-editors)
+- [lev, the editor](#lev-the-editor), and [other editors](#other-editors)
+
+Finding what is wrong:
+
+- [The debugger, `l2db`](#the-debugger-l2db): [going back](#going-back),
+  [a program that crashed](#a-program-that-crashed), [failing system calls](#when-a-system-call-fails),
+  [two versions compared](#two-versions-compared-l2-db---diff), [in an editor](#in-an-editor),
+  [compile-time code](#debugging-compile-time-code)
+- [Every call of a word, `l2 trace`](#every-call-of-a-word-l2-trace)
+- [A small program that still fails](#a-small-program-that-still-fails), `l2 reduce`
+- [The commit that broke it](#the-commit-that-broke-it), `l2 bisect`
+- [Tests that pass only sometimes](#tests-that-pass-only-sometimes), `l2 test --stress`
+- [How deep the stacks go](#how-deep-the-stacks-go), `l2 stack-depth`
+
+Projects and source:
+
+- [Dependencies](#dependencies), and [what one can do](#what-a-dependency-can-do)
+- [Search and replace by structure](#search-and-replace-by-structure), `l2 rewrite`
+- [Repeated code made a word](#repeated-code-made-a-word), `l2 extract`
+- [Merging by definitions](#merging-by-definitions), `l2 merge`
+- [Changing a program while it runs](#changing-a-program-while-it-runs), and
+  [a web application while you write it](#a-web-application-l2-run---debug)
+
+Programs for the terminal:
+
+- [What the machine does, `l2 top`](#what-the-machine-does-l2-top)
+- [A SQLite file, `l2 dbview`](#a-sqlite-file-l2-dbview)
+- [Several terminals in one, `l2 mux`](#several-terminals-in-one-l2-mux)
+
+The installation:
+
+- [Installing and upgrading](#installing-and-upgrading),
+  [`l2 doctor`](#when-something-does-not-work-l2-doctor),
+  [what L2 keeps in your home folder](#what-l2-keeps-in-your-home-folder)
 
 ## The `l2` command
 
-`l2` is one command for all the tools (`l2 --help` lists them; `l2 help COMMAND` or
+`l2` is one command for all the tools. `l2 run hello.sl` compiles and runs a file, `l2 new app`
+makes a project, `l2 test` runs its tests (`l2 --help` lists the commands; `l2 help COMMAND` or
 `l2 COMMAND --help` tells more about one, `l2 help options` about the compiler's options). In
 the repository it is `./l2`. It builds and runs with `l2s` (`--compiler PATH` names another
 compiler):
 
+**Build and run**
+
 | Command | Does |
 |---|---|
-| `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3` |
+| `l2 build`, `l2 run` | compile a file, or the project (the nearest `project.sl`, whose `flags` hold the build settings); `run` runs it too. `--release` builds with `-O3`; `l2 run --debug` takes in what you save [while a web application runs](#a-web-application-l2-run---debug) |
 | `l2 build [DIR\|FILE] [-- ARGS]` | compile and run a build script (`DIR/build.sl`, a file named `build.sl`, else `./build.sl`) in its directory with ARGS; see [the build tutorial](tutorials/build.md) |
 | `l2 check`, `l2 lint` | compile without writing anything; with every lint on |
-| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/db/main.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --dap` is the debugger [in an editor](#in-an-editor), `l2 db --order 1:200 FILE` tries [other orders of its threads](#going-back), `l2 db --fail FILE` lets [its system calls fail](#when-a-system-call-fails), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
+| `l2 test`, `l2 new NAME`, `l2 new --web NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md), [many times](#tests-that-pass-only-sometimes) with `--stress`, in other orders of its threads with `--order`; create a project, or with `--web` a web application |
+| `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
+| `l2 audit [NAME...]` | what the dependencies can reach outside of the program, and what they run while it is compiled ([below](#what-a-dependency-can-do)) |
+| `l2 clean`, `l2 clean --cache`, `l2 clean --leftovers [-n]` | removes what builds left in `build/`, L2's caches in your home folder, or what killed programs left behind ([below](#what-l2-keeps-in-your-home-folder)) |
+
+**Find bugs and look inside**
+
+| Command | Does |
+|---|---|
+| `l2 debug`, `l2 db`, `l2 prof`, `l2 cov` | build with `--debug` and run under gdb, or under `l2db` (`tools/db/main.sl`; `l2 db --attach PID` [debugs a program that runs](#a-program-that-runs), `l2 db --core FILE` looks at [one that crashed](#a-program-that-crashed), `l2 db --dap` is the debugger [in an editor](#in-an-editor), `l2 db --order 1:200 FILE` tries [other orders of its threads](#going-back), `l2 db --fail FILE` lets [its system calls fail](#when-a-system-call-fails), `l2 db --diff OLD NEW` finds [where two versions part](#two-versions-compared-l2-db---diff), `l2 db --ct FILE` its macros and compile-time words); build with `--profile` or `--coverage`, run and report. `l2 prof --heap` reports [what each line allocated](compiler.md#the-heap-profile) |
 | `l2 trace WORD... [-- FILE]` | every call of the words while the program runs: inputs, results, times ([below](#every-call-of-a-word-l2-trace)) |
-| `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
+| `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the types in its effect; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
+| `l2 fuzz --laws [FILE]` | test the rewrite rules (`law LEFT => RIGHT`) of a program; see [Laws](reference/laws.md) |
 | `l2 stack FILE WORD` | the stack after each token of a word: names, and types where they are known |
 | `l2 stack-depth [OPTIONS] [FILE [WORD]]` | how much of its three stacks a program takes ([below](#how-deep-the-stacks-go)) |
-| `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
-| `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |
+| `l2 asm`, `l2 ir`, `l2 tokens` | the assembly with source lines, the op lists, the tokens |
 | `l2 reduce FILE.sl -- COMMAND` | a small program out of a large one that still fails in the same way ([below](#a-small-program-that-still-fails)) |
-| `l2 migrate --rule NAME PATH...` | source written anew for a change of the language (below) |
-| `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
+| `l2 bisect GOOD [BAD] -- COMMAND` | the commit that broke a command or made a program slower ([below](#the-commit-that-broke-it)) |
+
+**Work on the source**
+
+| Command | Does |
+|---|---|
+| `l2 fmt`, `l2 lsp` | format source files (`tools/fmt/main.sl`); the language server (`tools/lsp/main.sl`) |
+| `l2 effects [--write] FILE...` | an effect above each word of FILE that has none, of the types the compiler finds and the names of a leading `let` (`--write` writes them) |
 | `l2 find EXAMPLE [FILE]` | the words that do what an example says: `l2 find '3 4 -> 7'`; see [Finding a word by an example](reference/find.md) |
 | `l2 find PATTERN [FILE\|DIR]...`, `l2 rewrite PATTERN REPLACEMENT [FILE\|DIR]...` | search, and search and replace, by structure ([below](#search-and-replace-by-structure)) |
-| `l2 effects [--write] FILE...` | an effect above each word of FILE that has none, of the types the compiler finds and the names of a leading `let` (`--write` writes them) |
-| `l2 test`, `l2 new NAME`, `l2 new --web NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md), [many times](#tests-that-pass-only-sometimes) with `--stress`, in other orders of its threads with `--order`; create a project, or with `--web` a web application |
-| `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the kinds in its effect; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
-| `l2 fuzz --laws [FILE]` | test the rewrite rules (`law LEFT => RIGHT`) of a program; see [Laws](reference/laws.md) |
-| `l2 python FILE.sl [DIR]` | a Python module of the file's words, with types and exceptions: see [the reference](reference/c.md#a-python-module) |
-| `l2 fmt`, `l2 lsp` | format source files (`tools/fmt/main.sl`); the language server (`tools/lsp/main.sl`) |
-| `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
-| `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
+| `l2 extract --repeated FILE [N NAME]` | the code that is in FILE several times; number N of it made a word, and the program shown to do the same (below) |
+| `l2 merge BASE OURS THEIRS` | two changed copies of a file merged by their definitions, for git (below) |
+| `l2 migrate [--write] PATH...` | a program written for an older L2, made one of today: [Changes of the language](migrate.md) |
+
+**Learn, look up, try**
+
+| Command | Does |
+|---|---|
 | `l2 learn [LESSON]` | the tutorials with exercises, in the editor, results as you type ([below](#learning-l2-step-by-step)) |
+| `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |
+| `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
+
+**Programs for the terminal**
+
+| Command | Does |
+|---|---|
 | `l2 lev [FILE...]` | the editor (`tools/lev/main.sl`) |
+| `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
 | `l2 top [--once] [--json]` | what the machine does: processor, memory, disks, network, processes ([below](#what-the-machine-does-l2-top)) |
 | `l2 dbview FILE [TABLE]` | a SQLite database file: its tables, their rows, and queries; changes to rows ([below](#a-sqlite-file-l2-dbview)); `--query SQL`, `--csv` and `--json` print for scripts |
 | `l2 mux [COMMAND]` | several terminals in one, which go on when the terminal is closed, with tmux's keys and commands ([below](#several-terminals-in-one-l2-mux)) |
-| `l2 editor NAME` | L2 support and the language server installed in vim, nvim, emacs, vscode or helix |
+
+**Other languages**
+
+| Command | Does |
+|---|---|
+| `l2 python FILE.sl [DIR]` | a Python module of the file's words, with types and exceptions: see [the reference](reference/c.md#a-python-module) |
+
+**The installation**
+
+| Command | Does |
+|---|---|
 | `l2 upgrade [--check] [--rollback]` | a newer version of the installation ([below](#installing-and-upgrading)) |
 | `l2 doctor [--json]` | what is wrong with this installation, and how to mend it ([below](#when-something-does-not-work-l2-doctor)) |
-| `l2 clean`, `l2 clean --cache`, `l2 clean --leftovers [-n]` | removes what builds left in `build/`, L2's caches in your home folder, or what killed programs left behind ([below](#what-l2-keeps-in-your-home-folder)) |
-| `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
-| `l2 audit [NAME...]` | what the dependencies can reach outside of the program, and what they run while it is compiled ([below](#what-a-dependency-can-do)) |
+| `l2 version`, `l2 help COMMAND` | the version; more about a command |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
 
@@ -124,11 +185,10 @@ main:
   return  104 bytes: _thread_spawn_flags 104
           main -> _thread_spawn_flags 104
   native  216 bytes: _oom_die 192, main 8, _thread_spawn_flags 8
-          main 16 -> _thread_spawn_flags 8 -> map_alloc -> core/mem.sl:__alloc_failed -> _oom_die 192
+          main 16 -> _thread_spawn_flags 8 -> map_alloc -> mem.sl:__alloc_failed -> _oom_die 192
 work (started as a thread or a task):
   data    0 bytes
-  return  16 bytes: work 16
-          work 16
+  return  0 bytes
   native  80 bytes: puti 64, work 8
           work 16 -> puti 64
 ```
@@ -544,14 +604,14 @@ did:
 
 ```
 $ l2 extract --repeated shop.sl
-1. 21 tokens that are here 3 times: a word `[*, any | a] -> [* | a]` saves 25
-     shop.sl:6:18  x y > if x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end else 0 end
-     shop.sl:13:9
-     shop.sl:24:9
+1. 21 tokens that are here 3 times: a word `[*, x:any | y:any] -> [* | any]` saves 25
+     shop.sl:5:18  x y > if x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end else 0 end
+     shop.sl:11:9
+     shop.sl:17:11
 $ l2 extract --repeated shop.sl 1 cost
 3 places in shop.sl
 
-+ #cost [*, int | y:int] -> [* | int]
+  [*, x:int | y:int] -> [* | int]
 + word cost
 ...
 -         x 3 * y 5 * + dup 9 < if drop 9 end dup 100 > if drop 100 end 7 +
@@ -657,265 +717,11 @@ their patterns are lists of tokens with the same kinds of holes (`$x:int`; `$*x`
 tokens, which need not be whole nodes). `l2 migrate` (`tools/migrate/main.sl`) has the changes the
 language itself made necessary, each a rule written in L2, for what a pattern cannot decide.
 
-### Changes of the language: `l2 migrate`
+### Programs written for an older L2: `l2 migrate`
 
-One run writes a program as the language is today, whatever changed since it was written:
-
-```sh
-l2 migrate .            # each change, FILE:LINE:COLUMN; nothing is written
-l2 migrate --diff .     # as a diff
-l2 migrate --write .    # written
-```
-
-Each change is a rule (`--list-rules`), and each rule reads what the one before it left. `--rule NAME`
-runs only that one (again for more). What a rule cannot decide it lists and leaves. Give all files of
-the program at once: some rules look a name up in the file that defines it. The rules `elif`,
-`with`, `upto`, `range`, `short`, `else-if`, `add`, `is` and `errors` run only when they are named:
-`elif` needs an l2s from before that change, and `errors` is for one run only.
-
-### A word that can fail leaves an error on top
-
-A word of the library that can fail leaves its values and, on top of them, an error: an `Err`, 0 when
-all went well. Before, it left a negative number in the place of a value, a flag, or how many bytes
-it had written. See [Errors](tutorials/errors.md).
-
-The rule is `errors`: `l2 migrate --rule errors --write .`. Run it once: it cannot see whether the
-code after a `file_read` is of before or after. It writes anew what it knows right after a call:
-
-| Was | Is |
-|---|---|
-| `open_file dup 0 < if ret end` | `open_file ?ret` |
-| `open_file let fd in fd 0 < if` | `open_file let fd err in err if` |
-| `file_write 0 < if` | `file_write if` |
-| `file_read if`, `file_read not if` | `file_read 0 == if`, `file_read if` |
-| `close drop` | `close ignore` |
-| `fd:Fd\|Errno` | `fd:Fd\|Err` |
-
-It lists the other calls for you to look at. Then give the words of your own that can fail an
-`err:Err` as their last result: the compiler tells each `?ret` in a word that has none. Two things it
-does not tell: a count of bytes that was compared, `write_all n ==`, is `write_all 0 ==` now, and
-the flag of `file_read` that was kept in a local has turned round.
-
-### `path_join` always joins
-
-`"/usr" "/tools" path_join` was `/tools`: an absolute second path stood for itself. It is
-`/usr/tools` now. No rule can tell which one a program means, so look at each `path_join` whose
-second part is not a text in the code. Where it is a path that someone gives (an argument, an
-import, a line of a configuration), write `path_from`: it takes an absolute path as it is and joins
-any other.
-
-### `c@` and `c!` are `u8@` and `u8!`
-
-The words that read and write a byte are called `u8@` and `u8!`, as `u16@` and `u32@` are. The old
-names, which are gone, were a trap: in a block with a local `c`, `c!` sets the local and writes no byte.
-
-The rule is `bytes`: `l2 migrate --rule bytes --write .` runs only this one. A directory stands for its `.sl` and `.md` files; any other file with L2 in it (a C program that
-calls `l2_eval`, an editor's file) is named itself.
-
-- `c@` is always the byte. `c!` stays where a local `c` is in scope: a `let` block's, one before a
-  library block's `in` (`sq-each name:str c:int in`), one in a pattern (`[Circle c] =>`). An old `with`
-  block's `c` and a `for` loop's index have no `c!`, so there it is the byte too.
-- Strings with L2 code are read as code, and comments, Markdown text and code blocks change too.
-  A text that only looks like code (`"the key c!"`) changes with them: read `--diff` for the strings.
-  The text of an `:asm` body stays. So do the names in a file that defines `c@` or `c!` itself.
-- The layout stays, and comments below each other stay in their column.
-- A `c!` that sets a local, where the compiler has fewer warnings with a byte store in its place, is
-  listed: it is a mistake that was there before.
-- What cannot be decided is listed and left: a `c!` in a piece of code whose `c` is named elsewhere.
-- A second run changes nothing. The exit status is 0 when there is nothing to do, 1 when something
-  would change, 2 when something is listed for you to decide.
-
-### `da_set` is `da_set_at`: the value comes last
-
-Every word that stores something at a place takes the object, the place and the value, in this order.
-Ten words had it otherwise. They have new names, so that an old call is an error and stores nothing
-in a wrong place:
-
-| Before | Now |
-|---|---|
-| `da_set` `[*, arr, x \| i]` | `da_set_at` `[*, arr, i \| x]` |
-| `arr_set` `[*, arr, x \| i]` | `arr_set_at` `[*, arr, i \| x]` |
-| `NAME.set` of a `Vec` or a `Soa` `[*, v, x \| i]` | `NAME.set_at` `[*, v, i \| x]` |
-| `v2f_set`, `v4f_set`, `v2i_set`, `v4i_set`, `v16b_set` `[*, v, x \| i]` | `v2f_set_lane`, ... `[*, v, i \| x]` |
-| `arr_item_ptr` `[*, i \| arr]` | `arr_addr` `[*, arr \| i]` |
-| `dq_set`, `NAME.set` of a `Queue` | `dq_set_at`, `NAME.set_at`: the same order as before |
-
-The rule is `order`.
-
-- Where each of the last two inputs only reads (numbers, constants, locals, globals, fields,
-  fetches, arithmetic, `da_get`) they change places: `a 5 i 1 + da_set` is `a i 1 + 5 da_set_at`. A
-  `swap` or `rot` before the call goes or changes. Else a `swap` is put in: `a x foo i swap
-  da_set_at`. With `--swaps` that is done everywhere and nothing changes places.
-- A program does the same after it. With `-O2` a `swap` costs nothing.
-- Give all files of the program: `NAME.set` is known by its `make NAME Vec(int)`. The `set` of a `Map`
-  stays, a key is no index.
-- `&da_set` is listed and left: the word that calls it passes the inputs in the old order.
-- Strings, comments and Markdown are read as for the rule `bytes`. A call in backticks in a Markdown
-  text, or in a string that is no whole word, is listed and left when its inputs are none of the above.
-
-### The library's folders
-
-The modules of `stdlib/` that belong together are in folders now, and `libs/` is gone:
-
-| Before | Now |
-|---|---|
-| `import core.sl`, `mem.sl`, `io.sl`, `linux.sl`, `control.sl` | `import core/core.sl`, ... |
-| `import enum.sl`, `quot.sl`, `is.sl`, `short_circuit.sl`, `gvars.sl`, `template.sl` and others that add to the language | `import lang/enum.sl`, ... |
-| `import sqlite.sl`, `sqlite_write.sl` | `import sqlite/sqlite.sl`, `sqlite/write.sl` |
-| `import libs/tui.sl`, `libs/vt.sl` | `import tui/tui.sl`, `tui/vt.sl` |
-| `import libs/http_server.sl`, `libs/web.sl`, `libs/live_web.sl` | `import web/server.sl`, `web/routes.sl`, `web/live_pages.sl` |
-| `import libs/bpf.sl` | `import bpf/bpf.sl` |
-| `import libs/mux_api.sl` in a configuration of `l2 mux` | `import tools/mux/api.sl` |
-
-The rule is `folders`: `l2 migrate --rule folders --write .` changes the imports, in Markdown texts too.
-A file of your own with such a name, beside the one that imports it, is meant as before. The compiler
-helps with one that was forgotten: `did you mean 'lang/enum.sl'?`.
-
-### Asking a container takes it, changing it keeps it
-
-A word that only asks a container takes it off the stack, as `da_get` and `da_len` always did. One
-that changes a container leaves it, as `da_push` does. A store at a place (`da_set_at`) leaves nothing,
-like `!`. The words that had it otherwise have new names, so that an old call is an error and does
-nothing wrong in silence:
-
-| Before | Now |
-|---|---|
-| `hm_get`, `sm_get`, `smap_get` `[*, m:any \| key:any] -> [*, m:ptr, value:any \| found:bool]` | `hm_find`, `sm_find`, `smap_find` `[*, m:any \| key:any] -> [*, value:any \| found:bool]` |
-| `hm_has?`, `sm_has?`, `smap_has?`, `iset_has?`, `sset_has?` `-> [*, m \| bool]` | `hm_contains?`, ... `-> [* \| bool]` |
-| `sset_find`, `intern_find` | `sset_slot`, `intern_id` |
-| `NAME.get` of a `Map` or `StrMap`, `NAME.has?` of these and a `Set` | `NAME.find`, `NAME.contains?` |
-| `bitset_set`, `bitset_clear`, `bitset_flip` `[*, bs:ptr \| i:int] -> [*]` | `bitset_add`, `bitset_remove`, `bitset_toggle` `[*, bs:ptr \| i:int] -> [* \| bs:ptr]` |
-| `ring_push`, `ring_clear` | `ring_add`, `ring_reset` |
-| `strs_clear`, `strs_remove`, `strs_take` | `strs_reset`, `strs_remove_at`, `strs_take_at` |
-| `bitset_has?`, `strlist_has?` | `bitset_contains?`, `strlist_contains?`: the same effect as before |
-
-The rule is `containers`. It needs an l2s, which says what each word takes and leaves.
-
-- What dropped the container after the call goes: `m k smap_has? nip if` is `m k smap_contains? if`,
-  `m k hm_get rot drop` is `m k hm_find`. In each branch of an `if` too: `if nip ret end 2drop` is
-  `if ret end drop`, and `if nip else 2drop -1 end` is `not if drop -1 end`.
-- Where the container is used later, a `dup` before the key keeps it: `m dup k hm_find`. A first name
-  of a `let` that only held it goes: `m k hm_get let m v found in` is `m k hm_find let v found in`.
-- After a word that changes, a `drop` is put in, or a `dup` before the call goes:
-  `b dup 3 bitset_set` is `b 3 bitset_add`, and `b 3 bitset_set b 4 bitset_set` is
-  `b 3 bitset_add 4 bitset_add drop`.
-- Give all files of the program: `NAME.get` is known by its `make NAME Map(int int)`.
-- Listed and left: `&hm_get`, a `NAME.get` whose `make` is in none of the files, and a call in a text
-  whose container or key is not in it. A name alone in a comment or a text is renamed.
-
-### `with` blocks as `let` blocks, and loops with a name
-
-The language had a second block with names, `with`, and a second counted loop, `upto`. Three rules
-write them as `let` and `for`: `l2 migrate --rule with --rule upto --rule range --write .` runs only
-these.
-
-`with` writes each `with` block as a `let` block. A name in it is then its value, `x!` sets it and
-`&x` is its address:
-
-| Before | After |
-|---|---|
-| `x @` | `x` |
-| `V x swap !`, `x V !` | `V x!` |
-| `V x swap +!` | `V x + x!` |
-| `x V +!` | `x V + x!` |
-| any other `x` | `&x` |
-
-- `V` is code that makes one value and takes none from before it. The compiler says what each word
-  takes and leaves (`l2s --emit-effects`); where that is not known the name becomes `&x`, which does
-  what `x` did. A program of several files: give them all, so that it knows their words.
-- `x V +!` stays an add through the address (`&x V +!`) where the address of `x` is used elsewhere in
-  the block: V could change x.
-- A name `x` gets another (`x_`) when a word `x!` is used in the block, or one is defined that the
-  store would hide.
-- The copies of a quotation, `q( a b | ... )`, change in the same way: they were addresses too. In new
-  code `a @` in a quotation reads through the address that `a` is, so without `--rule with` they change
-  only where a `with` block shows that the code is old.
-
-`upto` and `range` name the index of a loop that pushed it: `n upto let i in ... end end` is
-`n for i in ... end`, `n upto drop ... end` is `n for ... end`, and any other body starts with the new
-name: `n upto puti end` is `n for i in i puti end`. `lo hi range ... end` is `lo hi range i in ... end`
-in the same way.
-
-Strings with L2 code, the strings in those and Markdown's blocks marked `l2` are read too; comments are
-not. Listed and left: a block whose end is not in the text, one whose name a backtick quotation in it
-uses, an `upto` or `range` whose body reads the return stack, and what is left of the old forms in a
-string (a text put together from pieces, a list of words).
-
-### `if ... else 0 end` as `and-if`
-
-`l2 migrate --rule short --write .` writes conditions with
-[`and-if` and `or-if`](reference/control.md#and-if-and-or-if), which works the same and makes the
-same code:
-
-| Before | After |
-|---|---|
-| `A if B else 0 end` | `A and-if B end` |
-| `A if 1 else B end` | `A or-if B end` |
-
-- It changes only conditions: what follows only asks whether they are 0 (`if`, `do`, `not`, `and`,
-  `or`, `0 ==`), or B leaves a flag (a comparison, a name that ends in `?`, a word whose effect
-  names its one result `flag`). `n if n 1 - else 0 end` is a value and stays. `-v` lists what stays.
-- A file that changes gets `import lang/short_circuit.sl`. One that defines `if`, `end` or `swap` itself,
-  or uses core/control.sl, stays as it is.
-
-### `else A if B end end` as `elif`
-
-`l2 migrate --rule else-if --write .` writes what the warning `else-if` tells: `else A if B end end`
-is `elif A if B end` when nothing follows the inner `if` and A has none in it. After the rule `short`
-there are many: a condition that was an `if` itself is an `and-if` now. It runs only when it is named,
-and an `if` on a later line than its `else` stays.
-
-### `V x+!` for `x V + x!`
-
-The rule `add` runs only when it is named, after `with` when both are:
-`l2 migrate --rule add --write .`
-
-| Before | After |
-|---|---|
-| `x V + x!`, `V x + x!` | `V x+!` |
-| `x 3 - x!` | `-3 x+!` |
-| `p.f@ V + p.f!` | `V p.f+!` |
-| `s.ptr 2 + s.ptr!` (`s:str`) | `2 s.ptr+!` |
-| `x A + 1 + x!` | `A 1 + x+!` |
-| `G @ V + G!`, `V G @ + G!`, `G @ 3 - G!` | `V G+!`, `V G+!`, `-3 G+!` |
-
-- `x` is a `let` name, `p.f` a field of the struct in one that says its kind. `V` is code that makes
-  one value and takes none, as for the rule `with`. `G` is a global that has a word `G+!` (lang/gvars.sl).
-- For a field, a global, and where the address of `x` is taken, `V` may only have names, constants, numbers and
-  words that compute: another word could change `x` before the sum is stored. Such a place is listed and left.
-- `x V - x!` with another `V` than a number stays.
-- Strings with L2 code and Markdown's `l2` blocks change too, and comments stay in their column.
-
-### One `foreach`
-
-| Before | After |
-|---|---|
-| `xs da_foreach ... end` | `xs as List foreach ... end` |
-| `names strlist_foreach ... end` | `names as List(str) foreach ... end` |
-| `g foreach_gen ... end` | `g dup as Gen foreach ... end` (`foreach` takes the generator) |
-| `v Points.foreach ... end` | `v as Points foreach ... end` |
-
-The rule is `foreach`. The `as TYPE` can go where the compiler knows the type: after `let xs:List(int) in`, or when the
-word's effect says it.
-
-### `V is? [A | B]` for a chain of comparisons
-
-The rule `is` runs only when it is named: `l2 migrate --rule is --write .`
-
-| Before | After |
-|---|---|
-| `c ' ' == c '\t' == or` | `c is? [' ' \| '\t']` |
-| `c 'a' >= c 'z' <= and c '_' == or` | `c is? ['a'..'z' \| '_']` |
-| `dup 1 == over 2 == or swap 3 == or` | `is? [1 \| 2 \| 3]` |
-| `a n "if" streq a n "for" streq or` | `a n is? ["if" \| "for"]` |
-
-- The value is a `let` name, a field of one (`p.x@`) or a `dup`. Another value would be computed once
-  where it was computed often, so its chain stays.
-- An element is a number, a character, a constant's name or a local.
-- `import lang/is.sl` is put after the file's last import. A file that does not import `stdlib.sl` stays.
-- A chain with a comment in it is listed and left.
-- `immediate` and `compile-only` words stay: a range is one `u<`, an `:asm` word, which compile-time code runs
-  slower than `>=` and `<=`. So does a file with a word `is?` of its own.
+L2 still changes. `l2 migrate .` lists what in an older program is written otherwise today, and
+`l2 migrate --write .` changes it. The rules, and what each does, are in
+[Changes of the language](migrate.md).
 
 ## The REPL
 
@@ -1006,7 +812,7 @@ l2> import json.sl
 l2> word area dup * end
 l2> 5 area
 l2> :save work.l2i
-[repl] saved to work.l2i (6.3 MB): 1 definition, 1 import, 1 value on the stack
+[repl] saved to work.l2i (8.4 MB): 1 definition, 1 import, 1 value on the stack
 l2> :quit
 $ l2 repl work.l2i
 [repl] the saved session goes on: 1 definition, 1 import, 1 value on the stack
@@ -1016,7 +822,7 @@ l2> puti cr
 
 The file is an image of l2s's memory, so nothing is compiled or run again and every address is
 the same: definitions, imports, kinds, rules, the stack, the globals and all memory they point
-to. It takes about 2 MB, and what the imports and the heap take; saving and opening take some
+to. It takes about 3 MB, and what the imports and the heap take; saving and opening take some
 hundredths of a second.
 
 - **An image is code.** Open only files you trust, as you run only programs you trust. l2s opens
@@ -1049,7 +855,7 @@ l2> 1000 8 * alloc table!
 l2> 1000 for i in table @ i 8 * + i i * ! end
 l2> word main argv 8 + @ dup strlen parse_int drop 8 * table @ + @ puti cr 0 end
 l2> :build squares
-[repl] built squares (10.5 MB): it starts at main
+[repl] built squares (13.3 MB): it starts at main
 $ ./squares 12
 144
 ```
@@ -1057,7 +863,7 @@ $ ./squares 12
 - A word that WORD calls, itself or through others, and that is not defined is told when the
   program is built.
 - It has its own arguments, environment and exit status (what WORD leaves on the stack, else 0).
-- It carries l2s (5 MB) and runs as compile-time code does: C functions cannot be called. `l2 build`
+- It carries l2s (6 MB) and runs as compile-time code does: C functions cannot be called. `l2 build`
   makes the small and fast program from source.
 - It is meant to be given to others: the history, lines that defined nothing, and the directories
   of this machine are not in it. The definitions are, with their source and comments, and so are the
@@ -1503,8 +1309,8 @@ new:
 ### Every call of a word, `l2 trace`
 
 `l2 trace WORD... [-- FILE [ARGS]]` builds the program, runs it, and shows each call of the
-words on stderr: what the word was given and gave back, by the names and kinds of its effect
-comment, and how long it took. The source stays as it is. A call made inside another is
+words on stderr: what the word was given and gave back, by the names and types of its effect,
+and how long it took. The source stays as it is. A call made inside another is
 indented:
 
 ```
@@ -2189,7 +1995,7 @@ that once, and `-f FILE` takes such a file as well. (`~/.config/l2/mux.conf` is 
 | `PANE "-h -l 30%" "COMMAND" new-pane` | the pane split, with the options of `split-window` |
 | `"COMMAND" mux-out` | what a command answers |
 
-`Session`, `Window` and `Pane` are kinds: the compiler warns when one is given for the other. The
+`Session`, `Window` and `Pane` are types: one given for the other is an error of the compiler. The
 events are `session-created` `session-closed` `session-renamed` `window-created` `window-closed`
 `window-renamed` `window-selected` `pane-created` `pane-closed` `pane-selected` `client-attached`
 `client-detached` `client-resized` `activity` (once a second for a pane) `bell` `copied`;

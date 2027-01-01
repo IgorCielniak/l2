@@ -84,6 +84,7 @@ test "a crash reports its signal, and main runs once"
     "crash.sl" "import stdlib/stdlib.sl\nword main 0 0 ! 0 end\n" write-scratch 2drop
     "crash.sl" "--script" ct-run
     rc 139 assert=
+    err "SIGSEGV, it read or wrote memory it may not use (--crash-handler" assert-contains
     # `compile-time main` already ran it: --script does not run it again
     "once.sl" "import stdlib/stdlib.sl\nword main \"ran\" puts end\ncompile-time main\n" write-scratch 2drop
     "once.sl" "--script" ct-run

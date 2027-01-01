@@ -1204,6 +1204,28 @@ word run-entry
     end
 end
 
+# What a program that ended by a signal did wrong, on stderr (a shell says it
+# of what it started itself; --crash-handler has said more).
+[* | sig:int] -> [*]
+word say-signal
+    match
+        [11] => "SIGSEGV, it read or wrote memory it may not use"
+        [8] => "SIGFPE, a division by zero or a quotient that is too large"
+        [4] => "SIGILL, an instruction this processor does not have"
+        [7] => "SIGBUS, memory that is not there, as past the end of a mapped file"
+        [6] => "SIGABRT, it stopped itself"
+        [_] => ret
+    end
+    let why:str in
+        opt-ch @ if ret end
+        ct-tb-n @ let s in
+            "error: the program ended by the signal " tb-append why tb-append
+            " (--crash-handler names the word and the line)\n" tb-append
+            s tb-take str-text let a n in 2 a n syscall.write drop end
+        end
+    end
+end
+
 # The program built and run, its output to fd (argv[0], then the --ct-argv
 # arguments); not run when a compile-time directive ran its start already.
 [* | fd:int] -> [* | status:int]
@@ -1236,7 +1258,7 @@ word run-program
                     av 0x7f8 + @
                     # (a signal's status as the shell reports it: 128 + its
                     # number)
-                    dup 0x7f band if 0x7f band 128 + else 8 shr 255 band end
+                    dup 0x7f band if 0x7f band dup say-signal 128 + else 8 shr 255 band end
                 end
             end
             swap dup 0 >= if ct-exec-end else drop end

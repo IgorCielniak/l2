@@ -1081,6 +1081,15 @@ word fx-match-end
     end
 end
 
+# Past an op whose effect nobody knows (at pc) the depths are counted from a start of its own, so that
+# the paths from there on can still be compared with each other.
+[* | pc:int] -> [* | depth:int]
+inline word fx-start 1 + 32 shl end
+
+# The two depths are counted from the same start.
+[*, a:int | b:int] -> [* | bool]
+word fx-same-start? 0x80000000 + 32 shr swap 0x80000000 + 32 shr == end
+
 # The paths of the ops followed (entry 0: a
 # match guard's, its problems not told).
 [*, entry:Entry, ops:LogOp | n:int] -> [*, kind:int, net:any | needs:any]
@@ -1135,8 +1144,8 @@ word fx-follow-ops
                 end
                 0 1 0
                 let nex nk need in
-                    0 0 0 0 0 0 0 0
-                    let nw note gave nn from nq mind loose in
+                    0 0 0 0 0 0 0 0 0
+                    let nw note gave nn from nq mind loose lost in
                         work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! work 0 PathLeft.frames! 1 nw!
                         while nw 0 > gave not and do
                             -1 nw+!
@@ -1147,10 +1156,12 @@ word fx-follow-ops
                                 begin
                                     # (the lowest depth a path reaches, for --emit-effects)
                                     depth mind < if depth mind! end
-                                    pc n >= if depth pc ex &nex fx-exit break end
+                                    pc n >= if depth 0 fx-same-start? if depth pc ex &nex fx-exit end break end
                                     seen pc + u8@ if
                                         sdep pc 8 * + @ depth != if
                                             vary if pc 1 + gave! break end
+                                            # (past something of unknown effect on one of them: nobody can tell)
+                                            depth sdep pc 8 * + @ fx-same-start? not if break end
                                             heads pc + u8@ if
                                                 us pc depth sdep pc 8 * + @ - from uneven-add
                                                 break
@@ -1158,8 +1169,13 @@ word fx-follow-ops
                                             note 0 == if
                                                 ct-tb-n @
                                                 let s in
-                                                    "leaves the stack " tb-append sdep pc 8 * + @ tb-sdec " on one path and " tb-append
-                                                    depth tb-sdec " on another where they meet (" tb-append
+                                                    depth 0 fx-same-start? if
+                                                        "leaves the stack " tb-append sdep pc 8 * + @ tb-sdec " on one path and " tb-append
+                                                        depth tb-sdec " on another where they meet (" tb-append
+                                                    else
+                                                        "leaves " tb-append depth sdep pc 8 * + @ - dup 0 < if neg end dup tb-dec " cell" tb-append 1 != if 's' tb-byte end
+                                                        " more on one path than on another where they meet (" tb-append
+                                                    end
                                                     ops pc n fx-where tb-append ")" tb-append
                                                     s tb-take note!
                                                 end
@@ -1198,6 +1214,8 @@ word fx-follow-ops
                                                 let a an in
                                                     a u8@ '`' == if qs depth 0 fxq! 1 depth+! 1 pc+! continue end
                                                     a an fx-entry dup ents pc 8 * + swap ! let ce in
+                                                    # (who asks for the depth after that sets it right itself)
+                                                    lost if a an "depth" s= if lost gave! break end end
                                                     ce if ce Entry.flags@ 0x800000000 band 0 != else a an ct-noret-name? end if break end
                                                     an 8 >= and-if a 8 "__local_" s= end if
                                                         kept if ops pc n frames qs depth kept-local else qs depth 0 fxq! end
@@ -1229,7 +1247,10 @@ word fx-follow-ops
                                                             elif pc 2 >= and-if b1.kind@ is? [1 | 2] b2.kind@ 1 == and end if
                                                                 b2.a@ argc! 1 known!
                                                             end
-                                                            known not if pc 1 + gave! break end
+                                                            known not if
+                                                                ct e 0 == or vary or if pc 1 + gave! break end
+                                                                lost 0 == if pc 1 + lost! end qs fxq-clear pc fx-start depth! 1 pc+! continue
+                                                            end
                                                             argc 2 + depth &nk &need fx-reach
                                                             depth argc 1 + - depth!
                                                         end
@@ -1239,7 +1260,10 @@ word fx-follow-ops
                                                         qs fxq-clear
                                                         pc 1 >= if o 48 - else 0 end
                                                         let b1:LogOp in
-                                                            b1 and-if b1.kind@ 1 == end not if pc 1 + gave! break end
+                                                            b1 and-if b1.kind@ 1 == end not if
+                                                                ct e 0 == or vary or if pc 1 + gave! break end
+                                                                lost 0 == if pc 1 + lost! end qs fxq-clear pc fx-start depth! 1 pc+! continue
+                                                            end
                                                             a an fx-effect-of drop
                                                             let ek enet eneeds in
                                                                 eneeds b1.a@ + 1 +
@@ -1270,7 +1294,10 @@ word fx-follow-ops
                                                         dup Entry.name@ swap Entry.name_len@ fx-effect-of
                                                         let ek enet eneeds etaint in
                                                             qs fxq-clear
-                                                            ek 0 == if pc 1 + gave! break end
+                                                            ek 0 == if
+                                                                ct e 0 == or vary or if pc 1 + gave! break end
+                                                                lost 0 == if pc 1 + lost! end qs fxq-clear pc fx-start depth! 1 pc+! continue
+                                                            end
                                                             etaint if fx-td @ 1 - 8 * fx-taint + 1 ! end
                                                             ek 2 == if break end
                                                             eneeds dup 0 >= if 1 + end depth &nk &need fx-reach
@@ -1333,7 +1360,10 @@ word fx-follow-ops
                                                                 end
                                                             end
                                                         end
-                                                        ek 0 == if pc 1 + gave! break end
+                                                        ek 0 == if
+                                                            ct e 0 == or vary or if pc 1 + gave! break end
+                                                            lost 0 == if pc 1 + lost! end qs fxq-clear pc fx-start depth! 1 pc+! continue
+                                                        end
                                                         etaint if fx-td @ 1 - 8 * fx-taint + 1 ! end
                                                         ek 2 == if break end
                                                         eneeds depth &nk &need fx-reach
@@ -1377,7 +1407,10 @@ word fx-follow-ops
                                                     k 8 == t 0 != and and-if seen t + u8@ end if
                                                         sdep t 8 * + @
                                                         let start in
-                                                            depth start != if
+                                                            depth start fx-same-start? not if
+                                                                lost 0 == if pc 1 + lost! end
+                                                                pc fx-start depth!
+                                                            elif depth start != if
                                                                 ops t 1 - rounds-known
                                                                 let count known in
                                                                     known if
@@ -1412,6 +1445,8 @@ word fx-follow-ops
                                                 end
                                                 continue
                                             end
+                                            # (what is under an error's zeros is counted from the word's start)
+                                            k 17 == k 9 == or and-if depth 0 fx-same-start? not end if break end
                                             k 17 == if
                                                 e o err-exits o.a@ ErrorExit.[] depth &nk &need fx-err-exit depth!
                                                 1 pc+! continue
@@ -1457,6 +1492,7 @@ word fx-follow-ops
                                 again
                             end
                         end
+                        gave not if lost gave! end
                         loose if
                             gave note or us.n@ or us.counted@ or nex 1 > or fv-seeing @ or not if
                                 1 mz-only!
@@ -1487,7 +1523,11 @@ word fx-follow-ops
                         base fx-room-to
                         ops fx-lt-ops! tgt fx-lt-tgt! seen fx-lt-seen! sdep fx-lt-sdep! n fx-lt-n! nex if ex @ else 0 end fx-lt-end!
                         e if e fx-rec 0 mind - FxRec.drops! end
-                        gave if 0 0 -1 ret end
+                        gave if
+                            # (where two paths meet that are both known, what was found is certain)
+                            note 0 != lost 0 != and e 0 != and if e note fx-problem end
+                            0 0 -1 ret
+                        end
                         us.n@ if
                             # (compile-time code without a comment: a string is one
                             # value there, or two cells for a word that runs in a

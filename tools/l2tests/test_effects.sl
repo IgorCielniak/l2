@@ -457,6 +457,31 @@ word main 7 \"th\" three puti cr 0 end
 " "7th 5\n" prints
 end
 
+test "what is beside something of unknown effect is checked"
+    # before it: a text chosen at run time, the code of a plain address
+    "import fmt.sl
+[*, f:str | n:int] -> [*]
+word one let f:str n in n 3 > if 1 2 else 1 end drop n f sprintf str_free end end
+word main \"%d\" 1 one 0 end
+" "'one' leaves the stack -1 on one path and -2 on another where they meet (line 5)" says
+    # after it, counted from there
+    "[*, p:ptr | n:int] -> [*]
+word two let p n in n p call n 3 > if 1 2 3 else 1 end end end
+word main &puti 1 two 0 end
+" "'two' leaves 2 cells more on one path than on another where they meet (line 4)" says
+    # one path goes past it and the other does not, a loop has it, and `depth` is asked: nothing is said
+    "import fmt.sl
+import debug.sl
+[*, p:ptr | n:int] -> [*]
+word three let p n in n if n p call else 7 drop end n if n puti end cr end end
+[*, p:ptr | n:int] -> [*]
+word four let p n in n for i in i p call i 1 > if break end end cr end end
+[* | p:ptr] -> [* | n:int]
+word five let p in p call depth 0 > if else 0 end end end
+word main &puti 1 three &puti 5 four 0 end
+" "11\n012\n" prints
+end
+
 test "a word with a match is followed through each clause"
     "[* | n:int] -> [* | int]
 word one match [1] => 5 [2] => 1 2 [_] => 0 end end

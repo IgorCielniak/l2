@@ -1016,7 +1016,7 @@ word __sqs_column
             of.len if
                 q n __sqs_outward let g:SqSelectNode in g if g ret end end
                 q.outside@ let o:SqSelect in while o do o n __sqs_where 2drop drop tables max tables! o.outside@ o! end end
-                tables if of n.name@ else 0 "" end let a:str b:str in
+                tables if of n.name@ else "" "" end let a:str b:str in
                     tables if a b "the table %s has no column %s" sprintf else of "there is no table %s in FROM" sprintf end __sqs_fail
                 end
             end

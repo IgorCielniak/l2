@@ -27,6 +27,7 @@ const SR_LEN 20            # a SN_READ that is a length (what it is the length o
 const SN_TEXT 5             # a text of a bytes, with a 0 after it
 
 const SN_INDEX 6            # the index of the `for` at the op a, which makes b rounds (-1: not known)
+const SN_GLOBAL 7           # the address of the global `entry`
 # A value nothing is known of has a number from here on.
 const SU_NEW 0x100000000
 
@@ -266,6 +267,7 @@ word su-same
                 [SN_LIT] => x.a@ y.a@ ==
                 [SN_OP] => x.entry@ y.entry@ == and-if x.a@ y.a@ deep 1 - su-same end and-if x.b@ y.b@ == or-if x.b@ 0 >= y.b@ 0 >= and and-if x.b@ y.b@ deep 1 - su-same end end end
                 [SN_INDEX] => x.a@ y.a@ ==
+                [SN_GLOBAL] => x.entry@ y.entry@ ==
                 [SN_READ] => x.code@ y.code@ == x.b@ y.b@ == and and-if x.a@ y.a@ deep 1 - su-same end
                 [_] => 0
             end
@@ -610,6 +612,40 @@ word su-place
     end
 end
 wrapping
+
+# `hits @ 1 + hits !`: what is stored is the address that the other was read from.  (A list's
+# `NODE @ NODE !` is meant: of a global it is told, and where something odd was added.)
+[*, address:int | value:int] -> [* | bool]
+word su-swapped?
+    0 let id value odd in
+        while id su-op? do
+            id su-node let n:SuNode in
+                n.code@ SC_ADD == n.code@ SC_SUB == or and-if n.b@ su-literal? end if odd n.b@ su-node SuNode.a@ bor odd! n.a@ id!
+                elif n.code@ SC_ADD == and-if n.a@ su-literal? end if odd n.a@ su-node SuNode.a@ bor odd! n.b@ id!
+                else 0 ret end
+            end
+        end
+        id su-node? not if 0 ret end
+        id su-node let n:SuNode in
+            n.op@ SN_READ != n.code@ SR_LEN == or if 0 ret end
+            n.a@ value 3 su-same not if 0 ret end
+            odd 7 band 0 != or-if value su-node? and-if value su-node SuNode.op@ SN_GLOBAL == end end
+        end
+    end
+end
+
+[*, op:LogOp | value:int] -> [*]
+word su-tell-swapped
+    let o:LogOp value in
+        su-begin "address and value look swapped: `" tb-append o.a@ o.n@ tb-append "` takes [addr value], and this stores the address" tb-append
+        value su-node? and-if value su-node SuNode.op@ SN_GLOBAL == end if
+            value su-node SuNode.entry@ let e:Entry in e.name@ e.name_len@ fx-source-name end let a n in
+                " of `" tb-append a n tb-append "`: put `" tb-append a n tb-append "` before the value, or write `" tb-append a n tb-append "!`" tb-append
+            end
+        else " at a place made of what is read there" tb-append end
+        o su-tell-at
+    end
+end
 
 # Bytes of it read or written at an address.
 [*, address:int, bytes:int | writes:bool] -> [*]
@@ -1232,6 +1268,8 @@ word su-word
                     a n + 1 - u8@ is? ['@' | '!'] if
                         a n sw-read let op in op if op d nd su-field if ret end end end
                     end
+                    # (a global's name: the same address each time)
+                    nd d 1 + == e.flags@ 16 band 0 != and and-if a n gv-global? end if d SN_GLOBAL 0 0 e 0 su-make 0 su-put ret end
                     e kf-of let s:Sig in
                         s 100 < or-if s.ins@ SIG-TAIL band 0 != end if su-nin @ neg d nd max su-forget su-wrote ret end
                         s.ins@ 0xffffffff band s.outs@ let nin nout in
@@ -1378,6 +1416,7 @@ word su-known
                         y c SC_READ - su-width 0 su-access
                         d 1 - SN_READ y su-memory @ 0 as Entry c SC_READ - su-make 0 su-put
                     else
+                        c SC_WRITE - 5 < and-if x y su-swapped? end if o y su-tell-swapped end
                         # (`1 x +!`: [addr value] as well)
                         x c SC_WRITE - match [0 | 5] => 8 [1] => 1 [2] => 2 [_] => 4 end let bytes in
                             bytes 1 su-access

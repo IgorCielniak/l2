@@ -299,6 +299,7 @@ local as it was, that number, a byte that was read, a block of 16 bytes) and tel
 | a loop that cannot end | `while i n < do i puti end` |
 | memory | 8 bytes written at 16 of a block of 16, a read of what `halloc` gave before anything was written there, `4096 alloc` freed as 8 bytes |
 | memory along a loop | `4 for i in p i 8 * + i ! end` of a block of 24 bytes, cells stored at every byte: `p i + i !` |
+| a store whose address and value are swapped | `hits @ 1 + hits !`: what is stored is the address that the value was read from |
 | arguments in each other's places | locals `stop start` given to a word that takes `start stop` (names of three letters and more, the word called once) |
 
 What a `const` on both sides decides (`DEBUG 1 ==`) is not told, and neither is a value that a call may have changed. It

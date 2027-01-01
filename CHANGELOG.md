@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- A new tutorial and lesson, [Mending programs](docs/tutorials/mending.md) (`l2 learn mending`): seven small broken programs, first with the compiler's help, then where it says nothing.
+- **A word that has something of unknown effect in it is checked all the same** (`sprintf` with a text chosen at run time, `call` of a plain address, a C function of any number of arguments): branches that leave other depths are told before it and after it. Before, nothing in such a word was looked at.
+- `-W suspicious` tells of `hits @ 1 + hits !`: what is stored is the address that the value was read from, so the two are swapped; before, such a program only crashed.
 - `http_only_to` (web/client.sl): a program asks a word of its own about each address before a request goes there; with net.sl's new `sockaddr_public?` a server that calls addresses others typed reaches no machine of its own network.
 - Fixed: libl2: an eval that fails gives back what its compile-time code mapped (`alloc`, large blocks) and the words it had for structs' fields; an `import` of a file with a `table` that failed kept 50 KB each time.
 - `-W unreachable` and `--lint` no longer tell of code after `ret` twice (`-W suspicious`, which is on, tells of it too).

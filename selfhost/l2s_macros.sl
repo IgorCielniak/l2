@@ -397,6 +397,7 @@ word mb-match-check
             d mb-note
             ct-tb-n @
             let s in
+                "in a `match`, a clause is `[1] => CODE`, and `[_] => CODE` is for the rest" help+
                 "[match-pattern-invalid] 'match' must be followed by a '[pattern] =>' clause at " tb-append
                 tb-tok-at
                 s tb-take str-text fail-here

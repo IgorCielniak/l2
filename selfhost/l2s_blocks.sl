@@ -2894,6 +2894,7 @@ word control-error-text
         i 0 < or-if ctl i Block.[] @ 0 == end if
             "[parser-control-underflow] '" tb-append tok @ tok-len @ tb-append "' without a matching " tb-append
             wa wn tb-append
+            "else" tok= if hab-then end
             "do" tok= if "`do` follows a `while`; a loop that counts is `N for i in ... end`" help+ end
             s tb-take str-text ret
         end
@@ -5039,6 +5040,7 @@ word compile-match-clauses
             ctl-n ctl-n @ 1 + !
             ct-tb-n @
             let s in
+                "in a `match`, a clause is `[1] => CODE`, and `[_] => CODE` is for the rest" help+
                 "[match-pattern-invalid] 'match' must be followed by a '[pattern] =>' clause at " tb-append
                 tb-dsp-at s tb-take str-text fail
             end

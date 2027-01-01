@@ -1451,6 +1451,7 @@ word ct-match
         ctb-note
         ctb-top ct-tb-n @
         let b:CtBlock s in
+            "in a `match`, a clause is `[1] => CODE`, and `[_] => CODE` is for the rest" help+
             "[match-pattern-invalid] 'match' must be followed by a '[pattern] =>' clause at " tb-append
             b.line@ tb-dec ":" tb-append b.col@ tb-dec
             dg-col b.col@ ! dg-len 5 ! dg-line b.line@ !

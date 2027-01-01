@@ -553,3 +553,17 @@ test-each "two texts with a +, and own in a let, are answered"
         err said assert-contains
     end
 end
+
+test-each "a name past its end, a struct as a word, then, const N = 5 and a clause without brackets are answered"
+    ( "word main\n    3 for i in i puti end\n    i puti 0\nend" "'i' is a name of the `for` at 3:7, known up to that one's `end`" )
+    ( "word main\n    3 let n m:int in n puti end\n    # let m in\n    \"let m in\" puts m puti 0\nend" "'m' is a name of the `let` at 3:7" )
+    ( "struct P\n    field x int\nend\nword main P drop 0 end" "'P' is a struct, and no word: `P.size alloc` gives the memory for one" )
+    ( "word main 5 3 > then 1 puti else 2 puti end 0 end" "`then` is no word here, what an `if` asks stands before it" )
+    ( "const N = 5\nword main N puti 0 end" "a constant is written without a `=`: `const N 5`" )
+    ( "word main\n    5 match\n        1 => 2 puti\n    end\n    0\nend" "a clause is `[1] => CODE`, and `[_] => CODE` is for the rest" )
+    let code:str said:str in
+        "late.sl" "import stdlib.sl\n" code str_cat "\n" str_cat write-scratch 2drop
+        scratch l2s-in "late.sl --no-cache --no-artifact" args run
+        err said assert-contains
+    end
+end

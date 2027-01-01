@@ -5,5 +5,7 @@ error[match-pattern-invalid]: 'match' must be followed by a '[pattern] =>' claus
     |             ^^^^^
     | = note: while parsing definition 'main'
     | = note: inside 'match' block opened at 6:13
+    |
+    = help: in a `match`, a clause is `[1] => CODE`, and `[_] => CODE` is for the rest
 
 1 error(s) emitted

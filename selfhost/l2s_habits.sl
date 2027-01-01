@@ -411,6 +411,27 @@ word hab-constant
     end
 end
 
+# `const N = 5` (the token is the 5): no = there.
+[*] -> [*]
+word hab-const-is
+    tok @ tl-file @ File.start@ let p from in
+        while p from > and-if p 1 - u8@ '\n' != end do -1 p+! end
+        p tok @ hint-token let a z in
+            a z over - "const" s= not if ret end
+            z tok @ hint-token let na nz in
+                nz tok @ hint-token let ea ez in
+                    ea ez over - "=" s= ez tok @ hint-token nip tok @ == and not if ret end
+                    ct-tb-n @ let s in
+                        "a constant is written without a `=`: `const " tb-append na nz over - tb-append ' ' tb-byte tok @ tok-len @ tb-append '`' tb-byte
+                        s tb-take str-text help+
+                    end
+                    tl-line @ ea col-of tok @ ea - "" fix+
+                end
+            end
+        end
+    end
+end
+
 [*] -> [* | help:str]
 word hab-global
     "global" find-name if "" else "a variable is written `global NAME`: add `import lang/gvars.sl`" end
@@ -767,6 +788,83 @@ word hab-call?
     end
 end
 
+# The start of the line that starts the word the text at a is in (the file's, when none does).
+[*, a:ptr | from:ptr] -> [* | p:ptr]
+word hab-word-start
+    let a from in
+        a let p in
+            begin
+                while p from > and-if p 1 - u8@ '\n' != end do -1 p+! end
+                p a over - "word " text-starts? or-if p from <= end if p ret end
+                -1 p+!
+            again
+        end
+    end
+end
+
+# The help for an `else` (the token) with no `if` before it, after a `then`.
+[*] -> [*]
+word hab-then
+    tok @ addr-file dup if
+        File.start@ let from in
+            tok @ dup from hab-word-start let e p in
+                while p e < do
+                    p e hint-token let t z in
+                        t z over - "then" s= if "`then` is no word here, what an `if` asks stands before it: `5 3 > if ... else ... end`" help+ ret end
+                        z t == if 1 p+! else z p! end
+                    end
+                end
+            end
+        end
+    else drop end
+end
+
+# The name of a `for` or a `let` of the same word that ended before the name at a
+# in the file's text: where that `for` or `let` stands (0: there is none).
+[*, a:ptr | n:int] -> [* | at:ptr]
+word hab-ended
+    let a n in
+        a addr-file dup 0 == if ret end
+        File.start@ let from in
+            a from hab-word-start 0 0 0 let p found at names in
+                while p a < do
+                    p u8@ let c in
+                        c '#' == if while p a < and-if p u8@ '\n' != end do 1 p+! end
+                        elif c '"' == if 1 p+! while p a < and-if p u8@ '"' != end do p u8@ '\\' == if 2 else 1 end p+! end 1 p+!
+                        elif c 33 < if 1 p+!
+                        else
+                            p a hint-token let t e in
+                                t e over - let w:str in
+                                    w "let" s= w "for" s= or if t at! 0 names!
+                                    elif w "in" s= if names if at found! end 0 at! 0 names!
+                                    elif at if
+                                        w w ':' index_of_byte dup 0 < if drop w.len end nip a n s= if 1 names! end
+                                    end
+                                end
+                                e p!
+                            end
+                        end
+                    end
+                end
+                found
+            end
+        end
+    end
+end
+
+# The help for a name that is known no more.
+[*, a:ptr, n:int | at:ptr] -> [*]
+word hab-ended-tell
+    let a n at in
+        ct-tb-n @ let s in
+            "'" tb-append a n tb-append "' is a name of the `" tb-append at 3 tb-append "` at " tb-append
+            at addr-file at file-line-of tb-dec ":" tb-append at col-of tb-dec
+            ", known up to that one's `end`" tb-append
+            s tb-take str-text help+
+        end
+    end
+end
+
 # The help for an unknown word at that place of the file (line 0: run by
 # compile-time code), if it is one of those here.
 [*, a:ptr, n:int, line:int | col:int] -> [* | told:bool]
@@ -787,7 +885,20 @@ word hab-help
         a n hab-base dup if a swap find-name end let e in
             e if a n e line col hab-word-access if 1 ret end end
         end
-        a n hab-word line col a n cp-count hab-tell
+        a n hab-word line col a n cp-count hab-tell if 1 ret end
+        line if a n hab-ended dup if a n rot hab-ended-tell 1 ret end drop end
+        kd-init
+        a n kd-find-last-exact let k in
+            k 0 >= and-if k kd-ent Kind.struct@ end if
+                ct-tb-n @ let s in
+                    "'" tb-append a n tb-append "' is a struct, and no word: `" tb-append a n tb-append ".size alloc` gives the memory for one, and `let p:" tb-append
+                    a n tb-append " in` says that an address is one's" tb-append
+                    s tb-take str-text help+
+                end
+                1 ret
+            end
+        end
+        0
     end
 end
 

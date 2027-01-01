@@ -43,14 +43,14 @@ word many
             held @ 11 % + b c bxor d bxor e bxor f bxor g bxor h bxor i bxor +
         end
     end
-end noinline
+end noinline wrapping
 [* | n:int] -> [* | r:int]
 word many_slow
     11 let a k in
         a 1 + k slow a 2 + k slow + a 3 + k slow + a 4 + k slow + a 5 + k slow + a 6 + k slow + a 7 + k slow + a 8 + k slow +
         a k slow + a 1 + a 2 + bxor a 3 + bxor a 4 + bxor a 5 + bxor a 6 + bxor a 7 + bxor a 8 + bxor +
     end
-end noinline
+end noinline wrapping
 
 global wrong
 [*, n:int, got:int | d:int] -> [*]
@@ -79,6 +79,7 @@ end
 # (in a loop, as its own next dividend)
 [* | n:int] -> [* | n:int]
 word chain 1000 for dup 3 * 7 + swap 13 % bxor 5 - neg end end
+wrapping
 
 word main
     0
@@ -88,3 +89,4 @@ word main
     5 chain puti cr -5 chain puti cr
     wrong@ puti cr
 end
+wrapping

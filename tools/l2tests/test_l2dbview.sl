@@ -25,7 +25,8 @@ word require-sqlite3 sqlite3? not if "sqlite3 is not installed" skip-test end en
 word made
     let name:str sql:str in
         require-sqlite3
-        name scratch-path sql sqlite3 "" assert-str=
+        # (the viewer may be reading just then, and has the file locked as long)
+        name scratch-path ".timeout 10000\n" sql str_cat sqlite3 "" assert-str=
     end
 end
 

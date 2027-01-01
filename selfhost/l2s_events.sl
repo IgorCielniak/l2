@@ -3443,6 +3443,8 @@ word set-body-core
             e sbo-add
             e t str-text drop tok-line @ ct-record-at
             e.ct@ t str-text + CtBody.end!
+            # (an inline word's calls read before its definition is read again copy this one)
+            e.kind@ 2 == if t str-text drop e.body! tok-line @ e.body_n! end
             # (the ops logged when it was read are the old body's:
             # ct-def-body reads the new one)
             e lw-rec 0 Def.logged!

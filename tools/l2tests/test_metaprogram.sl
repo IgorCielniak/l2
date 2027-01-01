@@ -841,6 +841,34 @@ test-each "the nodes of a tree"
     end
 end
 
+# (the compiler makes a global's NAME@ as an inline word, where it is first used)
+test "the body of an inline word that was made by code is replaced"
+    "one.sl" "import stdlib.sl
+word on-checked
+    \"round\" event-payload-get drop 1 != if ret end
+    ct-program-defs let l in
+        l list-length for l r@ 1 - list-get let h in
+            h ct-def-own? if
+                h ct-def-name \"one\" string-equal? if h \"2\" ct-def-replace end
+                h ct-def-name \"n@\" string-equal? if h h ct-def-tree ct-def-replace end
+                h ct-def-name \"main\" string-equal? if h h ct-def-tree ct-def-replace end
+            end
+        end end
+    end
+end compile-only
+word plugin-init \"program.checked\" \"on-checked\" nil ct-event-subscribe drop end compile-only
+" write-scratch 2drop
+    "made.sl" "import stdlib.sl
+import lang/gvars.sl
+global n:int
+word mk \"inline word one 1 end\" \"<made>\" ct-tokenizer-run ct-parser-inject end immediate compile-only
+mk
+word main 5 n! one if n@ one + puti end 0 end
+" write-scratch 2drop
+    "made.sl" scratch-path l2s -rot cmd_arg "--run" cmd_arg "-W" cmd_arg "no-effects" cmd_arg "-p" cmd_arg "one.sl" scratch-path cmd_arg "-o" cmd_arg "made" scratch-path cmd_arg run
+    code 0 assert= out "7" assert-contains err "" assert-str=
+end
+
 test "the tree of every word of a program, written back, is the program"
     "back.sl" "import stdlib.sl
 import lang/tree.sl

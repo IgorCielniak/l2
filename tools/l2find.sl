@@ -104,7 +104,7 @@ end
 word project-of
     path_abs let d n in
         begin
-            d n "project.sl" path_join let p pn in p pn is_file? if p pn 1 ret end end
+            d n "project.sl" path_join let p pn in p pn is_file? if p pn 1 ret end p pn str_free end
             d n "/" streq if 0 0 0 ret end
             d n path_dir n! d!
         again

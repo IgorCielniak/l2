@@ -1,17 +1,21 @@
 # The language's modifiers (inline, priority, noinline, must-use, ...) as a library names
-# them: stdlib/core/modifier_words.sl, whose text is read before a program (bw-load).
+# them: stdlib/core/marks.sl, whose text is read before a program (bw-load).
 #
 #   modifier-word NAME [before [NEXT...] | after] sets FLAG... ;
 #   modifier-word NAME before number priority ;
+#   modifier-word NAME after name allocator ;
+#   modifier-word NAME after name known-as ;
 #
 #   before        written before a definition; one of the NEXT, when given, follows it
 #   after         written after a definition's end (neither: both, for one of a program's own)
 #   sets FLAG...  the flags given to the definition (ct-def-set-flag's)
+#   name FACT     a name follows it: what the definition is told by it
 #
 # A program's own are modifiers as ct-modifier-define's (md-tab), without a handler.
 
 const MW_MAX 32
 const MW_NEXTS 4
+global known-marks          # a definition is marked `known-as`
 global mw-tab               # the language's (Modifier), MW_MAX at most
 global mw-n
 global mw-bit               # a bit for the first byte and length of each name (bw-bit-of)
@@ -72,6 +76,11 @@ word b-modifier-word
             m.places@ 1 == part 0 == and "number" tok= and if
                 mw-token "priority" tok= not if "'number' is followed by 'priority'" mw-fail end
                 1 m.number! 2 part! continue
+            end
+            m.places@ 2 == part 2 == and m.number@ 0 == and m.sets@ 0 == and "name" tok= and if
+                mw-token
+                "allocator" tok= if 2 elif "known-as" tok= if 3 else "'name' is followed by 'allocator' or 'known-as'" mw-fail end m.number!
+                continue
             end
             part 1 == if
                 tok @ tok-len @ md-flag-bit let b in
@@ -171,6 +180,7 @@ end
 [* | m:Modifier] -> [*]
 word mw-run
     let m:Modifier in
+        m.number@ 2 >= if m 1 mw-def-check m mw-name ret end
         m.places@ 2 == if
             m m.sets@ mw-how mw-def-check
             m.sets@ dup 0x40000805 band if last-entry @ else last-def @ end mw-set
@@ -205,6 +215,15 @@ word mw-inline
     else "[definition-modifier-invalid] 'inline' must be followed by 'word', ':asm', or 'preserve'" fail
     end
     md-after-def
+end
+
+# The name after the modifier, told of the definition before it.
+[* | m:Modifier] -> [*]
+word mw-name
+    let m:Modifier in
+        token tok-len @ 0 == if "a name follows it" mw-fail end
+        last-def @ lw-rec let r:Def in tok @ tok-len @ ct-str m.number@ 2 == if r.allocator! else r.known_as! 1 known-marks! end end
+    end
 end
 
 # The number after `priority`, the next definition's.

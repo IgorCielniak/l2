@@ -1301,6 +1301,17 @@ and a line for each field (field NAME.FIELD OFFSET SIZE COUNT TYPE), and
 exits without building.
 examples:
   %c app.sl --emit-structs" option_long
+    "--emit-touches" option_new
+        "print what the called :asm words do with memory, a line each, and exit" option_short
+        "--emit-touches
+Prints what is read off the text of each :asm word the program calls, and
+exits without building: NAME, for each input (the lowest first) r, w and k
+when what it points to is read or written or the input is kept in memory
+(! where that surely happens), or -; after -> what each output is made of
+(inputs by number, = the input itself, m loaded, p a place, c a number); `other` for memory no
+input leads to (1 read, 2 written, 4 a system call).
+examples:
+  %c app.sl --emit-touches" option_long
     "--emit-model" option_new
         OPT_VALUE "FILE" option_value
         "write the program's definitions (those compile-time code

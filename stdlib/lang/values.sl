@@ -273,7 +273,7 @@ word vals_find
     end
 end
 
-[* | vs:Vals] -> [*]
+[* | own vs:Vals] -> [*]
 word vals_free
     let vs:Vals in
         vs vals_len for i in vs i vals_part hfree end

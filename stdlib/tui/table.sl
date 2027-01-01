@@ -132,7 +132,7 @@ end
 word __tui_table_col swap TuiTable.cols@ swap da_get end
 
 # Frees the table (not the quotations it was given).
-[* | t:TuiTable] -> [*]
+[* | own t:TuiTable] -> [*]
 word tui_table_free
     let t:TuiTable in
         t.cols@ da_len for i in

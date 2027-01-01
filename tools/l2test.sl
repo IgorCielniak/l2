@@ -1094,7 +1094,7 @@ word find-program
                 2dup is_file? 3 pick 0 == and if
                     2swap 2drop rot drop 1
                 else
-                    2drop
+                    str_free
                 end
             end
         end

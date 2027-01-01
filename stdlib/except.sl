@@ -574,7 +574,7 @@ endif
         t TLS_EXC + rec !
         rec __try_resume
     end
-end
+end throws
 noreturn
 
 # Throws the error again (from a catch part, to the try around it).

@@ -111,6 +111,7 @@
 
 import stdlib.sl
 import lang/gvars.sl
+import fmt.sl
 import str.sl
 import float.sl
 import json.sl
@@ -462,7 +463,7 @@ end
 
 # "/proc/PID/NAME".
 [*, pid:Pid, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
-word proc-path let pid a n in "/proc/" pid as int int>str str_cat "/" str_cat a n str_cat end end
+word proc-path let pid a n in pid as int a n "/proc/%d/%s" sprintf end end
 
 # A thread of the program has the id.
 [* | tid:Pid] -> [* | bool]
@@ -1189,7 +1190,7 @@ word thrs-seize
         pid thr-new let t:Thr in 1 t.run! end
         begin
             0
-            pid "task" proc-path listdir
+            pid "task" proc-path let q:str in q listdir q str_free end
             let d err in
                 err if drop -3 ret end
                 d dl_len for i in

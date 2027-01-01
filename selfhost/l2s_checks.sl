@@ -749,6 +749,7 @@ word long-option?
         a n "--emit-kinds" s= if opt-eff 2 ! 1 ret end
         a n "--emit-types" s= if opt-eff 4 ! 1 ret end
         a n "--emit-structs" s= if opt-eff 3 ! 1 ret end
+        a n "--emit-touches" s= if opt-eff 5 ! 1 ret end
         a n "--ir-report" s= if opt-irrep dup @ 1 bor ! 1 ret end
         a n "--o3-fallbacks" s= if opt-irrep dup @ 2 bor ! 1 ret end
         # (read by the checks of the options together)

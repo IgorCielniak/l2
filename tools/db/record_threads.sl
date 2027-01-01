@@ -863,7 +863,7 @@ word rt-places-lib
                                 oa on "00000000" streq pa pn "/libc.so" index_of 0 >= pa pn "/libpthread" index_of 0 >= or and if
                                     f 0 strlist_get 45 split_char
                                     let r in
-                                        "0x" r 0 strlist_get str_cat parse_int drop pa pn elf_open
+                                        r 0 strlist_get parse_hex drop pa pn elf_open
                                         let base e in e if e base names rt-places-in e elf_free end end
                                         r strlist_free
                                     end

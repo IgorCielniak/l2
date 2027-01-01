@@ -10,7 +10,7 @@ inline :asm jmp {
     mov rax, [r12]
     add r12, 8
     jmp rax
-};
+}; throws
 
 # Calls the word at addr: its effect is the call's.
 [*, args ... | addr:ptr(... -> ...)] -> [*, results ...]
@@ -18,7 +18,7 @@ inline :asm jmp {
     mov rax, [r12]
     add r12, 8
     call rax
-};
+}; throws
 
 # ---- Per-thread state -----------------------------------------------------
 #

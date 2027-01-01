@@ -3812,7 +3812,7 @@ word __sqs_drop
     end
 end
 
-[* | q:SqSelect] -> [*]
+[* | own q:SqSelect] -> [*]
 word sq_select_free
     let q:SqSelect in
         q __sqs_drop

@@ -2299,6 +2299,7 @@ end
 [*, rec:Modifier | entry:int] -> [*]
 word md-call
     let m:Modifier e in
+        m.number@ 2 >= if m 1 mw-def-check m mw-name ret end
         m.number@ if last-entry 0 ! mw-priority ret end
         m.sets@ if e -1 == if m mw-next-check end m.sets@ e as Entry mw-set ret end
         m.handler@ str-text find-name
@@ -2990,6 +2991,8 @@ word md-flag-bit
         a n "implicit-compile-only" s= if 0x8000000 ret end
         a n "wrapping" s= if 0x2000000000000 ret end
         a n "takes-format" s= if 0x1000000000000 ret end
+        # (may leave without coming back: a throw may come out of it)
+        a n "throws" s= if 0x80000000000 ret end
         0
     end
 end

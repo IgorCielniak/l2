@@ -684,7 +684,7 @@ word vt_pool_new
     end
 end
 
-[* | pool:VtPool] -> [*]
+[* | own pool:VtPool] -> [*]
 word vt_pool_free
     let pool:VtPool in
         1 pool.links.n@ range i in
@@ -1025,7 +1025,7 @@ word vt_new
     vt_pool_new vt_new_in as VT let v:VT in 1 v.own! v end
 end
 
-[* | v:VT] -> [*]
+[* | own v:VT] -> [*]
 word vt_free
     let v:VT in
         v.main.addr __vt_grid_free v.alt_grid.addr __vt_grid_free

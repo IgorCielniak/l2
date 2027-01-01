@@ -315,10 +315,13 @@ word copy_locals
                     l i strlist_get "embed" streq if 2 else 1 end i + l strlist_len 1 - min let k in
                         l k strlist_get let p:str in
                             p.ptr u8@ '"' == p.len 2 > and if p.ptr 1 + -2 p.len+! p.ptr! end
-                            p is_absolute? not d p path_join is_file? and if
-                                to p path_join exists? not if
-                                    d p path_join to p path_join copy_in
-                                    d p path_join file_read 0 == if d p path_join path_dir to p path_join path_dir copy_locals else 2drop end
+                            p is_absolute? not if
+                                d p path_join to p path_join let a:str b:str in
+                                    a is_file? and-if b exists? not end if
+                                        a b copy_in
+                                        a file_read 0 == if a path_dir b path_dir copy_locals else 2drop end
+                                    end
+                                    a str_free b str_free
                                 end
                             end
                         end

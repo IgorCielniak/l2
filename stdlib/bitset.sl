@@ -25,7 +25,7 @@ word bitset_new
 end
 must-use
 
-[* | bs:ptr] -> [*]
+[* | own bs:ptr] -> [*]
 word bitset_free hfree end
 
 # The number of bits (the n it was made with).

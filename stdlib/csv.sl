@@ -125,7 +125,7 @@ word csv_parse 44 csv_parse_sep end
 must-use
 
 # Frees the rows, their fields and the strings in them.
-[* | rows:ptr] -> [*]
+[* | own rows:ptr] -> [*]
 word csv_free
     dup da_len for j in
         j over swap da_get

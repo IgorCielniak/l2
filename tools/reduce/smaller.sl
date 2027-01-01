@@ -2070,7 +2070,7 @@ word __import_order
         f _ll_ftoks ll_ntoks for i in
             f i "import" _ll_tok_is? and-if f _ll_ftoks i 3 ll_tok 0 == end if
                 f f i _ll_next _ll_tok_text let p:str in
-                    ll_paths @ f strlist_get path_dir p path_from realpath let q:str err in
+                    ll_paths @ f strlist_get path_dir p path_from let r:str in r realpath r str_free end let q:str err in
                         q __file_named err if drop -1 end q str_free
                     end
                     dup 0 < if drop ll_root @ ll_root_n @ "stdlib" path_join 2dup p path_from 2swap str_free 2dup __file_named -rot str_free end

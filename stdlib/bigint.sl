@@ -226,7 +226,7 @@ word __big_addsg
     end
 end
 
-[* | big:ptr] -> [*]
+[* | own big:ptr] -> [*]
 word big_free
     dup if hfree else drop end
 end

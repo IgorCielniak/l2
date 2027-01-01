@@ -124,7 +124,7 @@ end
 word arr_set_at -rot arr_addr swap ! end
 
 # Free built-in static array allocation produced by list literals.
-[* | arr:Arr(any)] -> [*]
+[* | own arr:Arr(any)] -> [*]
 word arr_free
     dup @ 1 + 8 * free
 end

@@ -346,7 +346,7 @@ end
     mov qword [r12 + 8], 0
     mov qword [r12], 0
     ret
-} ;
+} ; throws
 
 # Inside a generator's word: hands value to the gen_next that runs it, and
 # goes on from here at the next gen_next.
@@ -402,7 +402,7 @@ end
     mov qword [r12], 1
     pop rdx                     ; out of gen_next (no ret, as there)
     jmp rdx
-} ;
+} ; throws
 
 # A throw left a generator gen_free ends: its gen_next gives the error.
 [* | err:a] -> [*, err:a | int]

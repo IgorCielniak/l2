@@ -330,7 +330,7 @@ word strlist_len as List(any) da_len 2 / end
 word strlist_get swap as List(any) swap 2 * 2dup da_get -rot 1 + da_get end
 
 # Frees the list (the strings it points to are not freed).
-[* | sl:List(str)] -> [*]
+[* | own sl:List(str)] -> [*]
 word strlist_free da_free end
 
 # The parts of the string between occurrences of sep, as a string list of

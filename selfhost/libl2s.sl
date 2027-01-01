@@ -1978,6 +1978,8 @@ word entries-clear
         ft-tab @ lo hi ft-tabc @ min lo max FloatSig.size rows-clear
         # (what an :asm word declares)
         ad-tab @ lo hi ad-cap @ min lo max 8 rows-clear
+        at-tab @ lo hi at-cap @ min lo max 8 rows-clear
+        at-warmed @ lo 1 + > if lo 1 + at-warmed! end
     end
 end
 
@@ -2880,7 +2882,6 @@ word ctx-heap lib-ctx-size + HEAP_STATE - end
 word asm-need-clear
     asm-need-tab @ dup if 1024 BodyFacts.size * 0 fill-bytes else drop end
     imp-conts 0 ! imp-conts 8 + 0 !
-    std-cache 8 + 0 !
     stack-syms -1 StackSyms.gen!
 end
 

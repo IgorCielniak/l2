@@ -1140,7 +1140,7 @@ word _fz_test_path
                     sb base strbuf_truncate k 1 > if "_" strbuf_append k strbuf_append_int end ".sl" strbuf_append drop
                     f.save@ f.save_len@ sb strbuf_str path_join
                     2dup exists? not if ret end
-                    2drop 1 k+!
+                    str_free 1 k+!
                 again
             end
         end

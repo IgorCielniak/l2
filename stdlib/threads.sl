@@ -422,7 +422,7 @@ word thread_done? dup if atomic_load end 0 == end
 
 # Waits for the thread to end and unmaps its stacks (nothing for a thread that could not
 # be made).
-[* | handle:ptr|0] -> [*]
+[* | own handle:ptr|0] -> [*]
 word thread_free dup 0 == if drop ret end dup __thread_wait dup 32 + @ map_free end
 
 # The thread's id (as gettid returns it in the thread).
@@ -493,7 +493,7 @@ word mutex_new 8 map_alloc end
 must-use
 
 # Frees a mutex from mutex_new.
-[* | mutex:ptr] -> [*]
+[* | own mutex:ptr] -> [*]
 word mutex_free 8 map_free end
 
 # Takes the mutex, waiting while another thread holds it.  It does not
@@ -584,7 +584,7 @@ word cond_new 8 map_alloc end
 must-use
 
 # Frees a condition variable from cond_new.
-[* | cond:ptr] -> [*]
+[* | own cond:ptr] -> [*]
 word cond_free 8 map_free end
 
 # Unlocks the mutex, sleeps until the condition variable is signalled (or
@@ -695,7 +695,7 @@ word sem_new 8 map_alloc dup rot sem_init end
 must-use
 
 # Frees a semaphore from sem_new.
-[* | sem:ptr] -> [*]
+[* | own sem:ptr] -> [*]
 word sem_free 8 map_free end
 
 # The semaphore's count now (another thread may change it at once).
@@ -807,11 +807,11 @@ word thread_halloc halloc end
 must-use
 
 # hfree (safe in threads itself).
-[* | ptr] -> [*]
+[* | own ptr] -> [*]
 word thread_hfree hfree end
 
 # hrealloc (safe in threads itself).
-[*, ptr | new_size:int] -> [* | own new_ptr:ptr]
+[*, own ptr | new_size:int] -> [* | own new_ptr:ptr]
 word thread_hrealloc hrealloc end
 must-use
 
@@ -1022,7 +1022,7 @@ word chan_close
 end
 
 # Frees the channel (no thread may still use it).
-[* | ch:ptr] -> [*]
+[* | own ch:ptr] -> [*]
 word chan_free
     let ch in
         ch @ mutex_free
@@ -1067,7 +1067,7 @@ word wg_wait
 end
 
 # Frees the wait group.
-[* | wg:ptr] -> [*]
+[* | own wg:ptr] -> [*]
 word wg_free 32 map_free end
 
 # Calls the quotation fn the first time any thread gets here with this flag
@@ -1137,7 +1137,7 @@ word rw_write_unlock
 end
 
 # Frees the lock.
-[* | rw:ptr] -> [*]
+[* | own rw:ptr] -> [*]
 word rw_free 32 map_free end
 
 # ---------------------------------------------------------------------------

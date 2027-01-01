@@ -131,7 +131,7 @@ end
 [* | elf:Elf] -> [*]
 word elf_dynamic 11 __elf_symbols end
 
-[* | elf:ptr] -> [*]
+[* | own elf:ptr] -> [*]
 word elf_free
     let e in e Elf.data@ e Elf.len@ __ELF_AFTER + free e Elf.size free end
 end
@@ -276,7 +276,7 @@ word elf_line_file
     end
 end
 
-[* | lines:ptr] -> [*]
+[* | own lines:ptr] -> [*]
 word elf_lines_free
     let t in t ElfLines.rows@ da_free t ElfLines.files@ strlist_free t ElfLines.units@ da_free t ElfLines.size free end
 end
@@ -718,7 +718,7 @@ word elf_move
     end
 end
 
-[* | inlines:ElfInlines] -> [*]
+[* | own inlines:ElfInlines] -> [*]
 word elf_inlines_free
     dup ElfInlines.all@ da_free dup ElfInlines.blocks@ da_free dup ElfInlines.vars@ da_free
     dup ElfInlines.units@ da_free

@@ -1138,18 +1138,23 @@ word kf-operand
     end
 end
 
+# known-name, for what is only told: a copy of the library's words is as good as the library's.
+[* | entry:Entry] -> [*, a:ptr | n:int]
+word library-name
+    let e:Entry in
+        e known-name dup 0 == and-if e lw-rec Def.file@ let f in f 0 != and-if f own-file? not end end end if 2drop e.name@ e.name_len@ end
+    end
+end
+
 [* | entry:Entry] -> [* | sig:any]
 word kf-make
     let e:Entry in
         e.kind@ 7 == if e kf-extern ret end
-        e lw-rec Def.file@ own-file? not if
-            e.name@ e.name_len@ kf-rule
-            let r in
-                r 15 >= if
-                    e kf-sig dup 100 >= if kf-alone dup dup Sig.ins@ r 40 shl bor Sig.ins! end ret
-                end
-                r 1 != if r ret end
+        e library-name kf-rule let r in
+            r 15 >= if
+                e kf-sig dup 100 >= if kf-alone dup dup Sig.ins@ r 40 shl bor Sig.ins! end ret
             end
+            r 1 != if r ret end
         end
         e kf-sig
     end
@@ -2432,9 +2437,11 @@ end
 word kw-op-kind
     kc-one swap kc-one swap 0
     let o:LogOp a b rule in
-        o.a@ o.n@ kf-rule rule!
-        b KC-ZERO band if
-            o.n@ 1 == a kc-id K-FLOAT != and if o.a@ u8@ dup '/' == swap '%' == or if o 22 0 0 0 kw-warn end end
+        o.a@ o.n@ find-name let e:Entry in e if e library-name else 0 0 end end let on onn in
+            on onn kf-rule rule!
+            b KC-ZERO band if
+                onn 1 == a kc-id K-FLOAT != and if on u8@ dup '/' == swap '%' == or if o 22 0 0 0 kw-warn end end
+            end
         end
         a kc-id b kc-id
         let i j in
@@ -2643,50 +2650,65 @@ word kw-store-at
     end
 end
 
-# A word of the stdlib that reads or writes at its first input (1), stores
-# its second there (2), or goes over as many bytes at the first two inputs
-# as the third says (3), or at the first as the second says (4).
-[*, addr:ptr | n:int] -> [* | class:int]
-word kw-memory
-    match
-        ["u8@" | "i8@" | "u16@" | "i16@" | "u32@" | "i32@"] => 1
-        ["be16@" | "be32@" | "be64@" | "cell@" | "cell!" | "strlen"] => 1
-        ["u8!" | "u16!" | "u32!" | "be16!" | "be32!" | "be64!" | "+!"] => 2
-        ["memcpy" | "memmove" | "memcmp" | "memeq"] => 3
-        ["memset" | "memset_bytes"] => 4
-        [_] => 0
+# What the called word's text says it does with memory (0: nothing is known, or it is no :asm).
+[*] -> [* | touch:AsmTouch|0]
+word kw-callee-touch
+    kw-callee @ let e:Entry in
+        e 0 == if 0 ret end
+        # (a word that is one call only: another name of it)
+        e.flags@ 16 band 0 == if
+            e lw-rec let r:Def in
+                r.logged@ and-if r.ops_end@ r.ops@ - LogOp.size == end and-if r.ops@ LogOp.kind@ 3 == end not if 0 ret end
+                r.ops@ let o:LogOp in o.a@ o.n@ find-name end e!
+                e 0 == if 0 ret end
+            end
+        end
+        e asm-touch
     end
 end
 
-# The called word's kw-memory: a word of the stdlib's only.
-[*] -> [* | class:any]
-word kw-callee-memory
-    kw-callee @ dup 0 == if ret end
-    let e:Entry in
-        e.name@ e.name_len@ kw-memory dup if e lw-rec Def.file@ file-stdlib? not if drop 0 end end
+# It only stores its second input at the first.
+[*] -> [* | bool]
+word kw-callee-stores?
+    kw-callee-touch let t:AsmTouch in
+        t and-if t.nin@ 2 == end and-if t.writes@ 1 == end and-if t.sure@ 1 band end and-if t.keeps@ 2 == end
     end
+end
+
+# It reads or writes at its first input alone, whatever else it is given.
+[*] -> [* | bool]
+word kw-callee-at-first?
+    kw-callee-touch let t:AsmTouch in t and-if t.sure@ 1 band end and-if t.reads@ t.writes@ bor 1 == end end
 end
 
 # The literal 0 given as input i, a pointer, of a word with n of them: a
 # word that surely reads or writes there. (Others may take a 0 for none.)
 [*, op:LogOp, i:int, at:int | n:int] -> [*]
 word kw-zero-given
-    let o i at n in
-        kw-callee-memory
-        match
-            [0] =>
-                # (a struct's field at 0)
-                i 0 == if
-                    kw-callee @ let e:Entry in
-                        e 0 == if ret end
-                        e.name@ e.name_len@ sw-read
-                    end
-                    dup SW-GET == over SW-SET == or over SW-ELEM-GET == or swap SW-ELEM-SET == or if o 20 0 0 0 kw-warn end
+    kw-callee-touch let o i at n t:AsmTouch in
+        t 0 == if
+            # (a struct's field at 0)
+            i 0 == if
+                kw-callee @ let e:Entry in
+                    e 0 == if ret end
+                    e.name@ e.name_len@ sw-read
                 end
-            [1] => i 0 == if o 20 0 0 0 kw-warn end
-            [2] => i 0 == if o 0 kc-literal at 1 + kw@ kw-store-at end
-            [3] => i 2 < at 2 + kw@ KC-ZERO band 0 == and if o 20 0 0 0 kw-warn end
-            [_] => i 0 == at 1 + kw@ KC-ZERO band 0 == and if o 20 0 0 0 kw-warn end
+                dup SW-GET == over SW-SET == or over SW-ELEM-GET == or swap SW-ELEM-SET == or if o 20 0 0 0 kw-warn end
+            end
+            ret
+        end
+        t.sure@ i shr 1 band if
+            i 0 == and-if kw-callee-stores? end if o 0 kc-literal at 1 + kw@ kw-store-at else o 20 0 0 0 kw-warn end ret
+        end
+        # (as many bytes as a number says: not where that is 0, or the word looks at the address)
+        t.reads@ t.writes@ bor i shr 1 band 0 == t.asked@ i shr 1 band or if ret end
+        0 let counts in
+            n for k in
+                t.reads@ t.writes@ bor k shr 1 band not if
+                    1 counts! at k + kw@ KC-ZERO band if ret end
+                end
+            end
+            counts if o 20 0 0 0 kw-warn end
         end
     end
 end
@@ -2930,7 +2952,7 @@ word kw-args
                                     o 28 v c kf-letter kb-at @ 0 kw-warn
                                 elif c.like@ 0 >= and-if at c.like@ + kw@ v kw-same? not end if o 26 c at c.like@ + kw@ v kw-warn
                                 elif v c kw-arg-fits? not if
-                                    i 0 == n 2 == and and-if o at 1 + kw@ kw-value-kind kc-address? kw-callee-memory 2 == and end if
+                                    i 0 == n 2 == and and-if o at 1 + kw@ kw-value-kind kc-address? kw-callee-stores? and end if
                                         o v at 1 + kw@ kw-store-at
                                         # (the second is told too)
                                         n i!
@@ -2938,10 +2960,10 @@ word kw-args
                                 elif v KC-ZERO band if c.kind@ kc-id kd-form dup 2 == swap 5 == or if
                                         o i at n kw-zero-given
                                         # (a store's value is told with it)
-                                        i n 2 - == if kw-callee-memory 2 == if n i! end end
+                                        i n 2 - == if kw-callee-stores? if n i! end end
                                     end
                                 elif v KC-WORD band if
-                                    i 0 == kw-callee-memory is? [1 | 2] and and-if o v kw-code-of-global end not if o c v kw-code end
+                                    i 0 == kw-callee-at-first? and and-if o v kw-code-of-global end not if o c v kw-code end
                                 elif n 1 == if
                                     v KC-LIT 0xffffff bor band K-STR KC-LIT bor 1 16 shl bor == c.kind@ kc-id K-INT == and if o at 1 + kw-text-given end
                                 end

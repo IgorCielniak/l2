@@ -218,6 +218,13 @@ word is_file?
     end
 end
 
+# 1 when the directory has something, or a regular file, of that name.
+[*, dir_addr:ptr, dir_len:int, name_addr:ptr | name_len:int] -> [* | bool]
+word exists_in? path_join let p:str in p exists? p str_free end end
+
+[*, dir_addr:ptr, dir_len:int, name_addr:ptr | name_len:int] -> [* | bool]
+word is_file_in? path_join let p:str in p is_file? p str_free end end
+
 # The size in bytes.
 [*, addr:ptr | len:int] -> [*, size:int | err:Err]
 word file_size
@@ -413,7 +420,7 @@ end
 word dl_type __dl_entry 16 + @ end
 
 # Frees the listing: its names, its entries and the listing itself (0: nothing).
-[* | dl:ptr|0] -> [*]
+[* | own dl:ptr|0] -> [*]
 word dl_free
     dup 0 == if drop ret end
     dup 8 + @ strbuf_free

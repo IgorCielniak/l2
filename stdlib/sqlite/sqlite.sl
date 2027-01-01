@@ -1107,7 +1107,7 @@ end
 
 # An empty list of values: a key to look for, or a row to write.  Free it with
 # sq_values_free.
-[*] -> [* | vs:SqValues]
+[*] -> [* | own vs:SqValues]
 word sq_values_new
     SqValues.size halloc as SqValues let vs:SqValues in
         0 vs.count!  4 vs.room!
@@ -1118,7 +1118,7 @@ word sq_values_new
 end
 must-use
 
-[* | vs:SqValues] -> [*]
+[* | own vs:SqValues] -> [*]
 word sq_values_free
     let vs:SqValues in vs.items@ hfree vs.bytes@ strbuf_free vs hfree end
 end

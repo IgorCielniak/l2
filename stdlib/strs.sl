@@ -97,7 +97,7 @@ word strs_reset
 end
 
 # Frees the strings and the list.
-[* | sl:List(str)] -> [*]
+[* | own sl:List(str)] -> [*]
 word strs_free strs_reset strlist_free end
 
 # Takes string i out of the list without freeing it: the caller's from now on.

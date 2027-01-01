@@ -461,7 +461,7 @@ end
 
 # Frees the buffer, its undo tree, its listeners (with qfree) and its
 # marks.
-[* | tb:ptr] -> [*]
+[* | own tb:ptr] -> [*]
 word tb_free
     let tb in
         tb 24 + @ dup da_len for j in j over swap da_get hfree end da_free
@@ -1254,7 +1254,7 @@ word tb_mark_pos @ end
 word tb_mark_set ! end
 
 # Removes the mark from the buffer and frees it.
-[*, tb:ptr | mark:ptr] -> [*]
+[*, tb:ptr | own mark:ptr] -> [*]
 word tb_mark_free
     let tb m in
         tb 48 + @ dup m da_find

@@ -140,6 +140,7 @@ word drop-dir
                         "git" cmd_new "-C" cmd_arg g_repo @ g_repon @ cmd_arg "worktree" cmd_arg "remove" cmd_arg "--force" cmd_arg t tn cmd_arg git-env
                         dup cmd_capture ignore str_free str_free cmd_free
                     end
+                    t tn str_free
                 end
             end
             l strlist_free
@@ -379,14 +380,14 @@ word copy-tests
     let t tn in
         g_test @ g_testn @ "test_" starts_with? if
             "tools/l2tests/" suite-name str_cat ".sl" str_cat
-            let p pn in g_repo @ g_repon @ p pn path_join is_file? if t tn p pn copy-over end end
+            let p pn in g_repo @ g_repon @ p pn is_file_in? if t tn p pn copy-over end end
             ret
         end
         "ls-files --cached --others --exclude-standard tests" git-out lines
         let ls in
             ls strlist_len for i in
                 ls i strlist_get
-                let p pn in p pn g_test @ g_testn @ contains? if g_repo @ g_repon @ p pn path_join is_file? if t tn p pn copy-over end end end
+                let p pn in p pn g_test @ g_testn @ contains? if g_repo @ g_repon @ p pn is_file_in? if t tn p pn copy-over end end end
             end
         end
     end
@@ -745,7 +746,7 @@ word stale-dirs
                 dl i dl_name
                 let a n in
                     a n parse_int if
-                        "/proc" a n path_join exists? not if b bn a n path_join drop-dir end
+                        "/proc" a n exists_in? not if b bn a n path_join let q:str in q drop-dir q str_free end end
                     end drop
                 end
             end

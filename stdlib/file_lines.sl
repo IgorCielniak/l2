@@ -204,7 +204,7 @@ word __fl_ram
 end
 
 # Unmapped, closed and freed.
-[* | f:FileLines] -> [*]
+[* | own f:FileLines] -> [*]
 word fl_close
     let f:FileLines in
         f.addr@ map_unwatch

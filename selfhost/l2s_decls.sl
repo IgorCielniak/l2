@@ -1922,8 +1922,7 @@ var kept-n                      # what was read that may outlive the text it was
                                 # compile-time call (libl2s gives back an eval's top-level code, its
                                 # words and their records, when its text read none: see ev-reclaim)
 
-var std-cache 24                # the stdlib's real path with a / after it (a ct-str; 0: not found
-                                # yet), the last file file-stdlib? was asked about and its answer
+var std-cache                   # the stdlib's real path with a / after it (a ct-str; 0: not found yet)
 
 var imp-conts 16                # each import's importer's state after it (a halloc'd cell a file,
                                 # by its index: 0 none) and the cells there is room for (see

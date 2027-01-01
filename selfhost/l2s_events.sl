@@ -3843,8 +3843,10 @@ end
 # The modifiers after a word's end its flags give, into ct-tb.
 [* | entry:Entry] -> [*]
 word md-mod-tokens
-    Entry.flags@
-    let f in
+    dup Entry.flags@ swap lw-rec
+    let f r:Def in
+        r.allocator@ if " allocator " tb-append r.allocator@ str-text tb-append end
+        r.known_as@ if " known-as " tb-append r.known_as@ str-text tb-append end
         f 2048 band if " runtime-only" tb-append end
         f 0x40000000 band if " noinline" tb-append end
         f 0x800000000 band if " noreturn" tb-append end
@@ -3853,6 +3855,7 @@ word md-mod-tokens
         f 0x200000000000 band if " pure" tb-append end
         f 0x2000000000000 band if " wrapping" tb-append end
         f 0x1000000000000 band if " takes-format" tb-append end
+        f 0x80000000000 band if " throws" tb-append end
     end
 end
 

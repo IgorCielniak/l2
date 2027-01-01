@@ -100,7 +100,7 @@ end
 word root g_root @ g_root_n @ end
 
 [* | path:str] -> [* | path:str]
-word in-root root 2swap path_join end
+word in-root root 2swap path_join kept end
 
 [*] -> [* | dir:str]
 word home g_home @ g_home_n @ end
@@ -216,8 +216,8 @@ word set-root
     let dir:str in
         dir.len if dir realpath ignore else "/proc/self/exe" realpath ignore path_dir path_dir end str_copy g_root_n! g_root!
     end
-    "selfhost/l2s.sl" in-root is_file? g_checkout!
-    g_checkout @ if "selfhost/l2s" else "l2s" end in-root g_l2s_n! g_l2s!
+    root "selfhost/l2s.sl" is_file_in? g_checkout!
+    g_checkout @ if "selfhost/l2s" else "l2s" end root 2swap path_join g_l2s_n! g_l2s!
 end
 
 # How this tree is made again.
@@ -256,7 +256,6 @@ word commit-of "COMMIT" path_join file_read if 2drop "" else trim end end
 [* | built:str] -> [* | bool]
 word newer-source?
     file_mtime ignore "selfhost" in-root 2dup listdir ignore let built dir:str dl in
-        defer dir str_free end
         0
         dl dl_len for i in
             dl i dl_name ".sl" ends_with? and-if
@@ -333,13 +332,13 @@ word check-tree
         g_checkout @ not if
             TOOLS split_ws let l in
                 l strlist_len for i in
-                    "tools/" l i strlist_get cat let t:str in t in-root kept 1 may? not if missing t strlist_push missing! end end
+                    "tools/" l i strlist_get cat let t:str in t in-root 1 may? not if missing t strlist_push missing! end end
                 end
             end
             "files" record "prefix" record let files:str prefix:str in
                 files split_ws let l in
                     l strlist_len for i in
-                        prefix l i strlist_get path_join exists? not if missing prefix l i strlist_get path_join tilde strlist_push missing! end
+                        prefix l i strlist_get exists_in? not if missing prefix l i strlist_get path_join tilde strlist_push missing! end
                     end
                 end
             end
@@ -384,7 +383,7 @@ end
 word tree-by
     path_dir let d:str in
         4 for
-            d "stdlib/stdlib.sl" path_join is_file? if d ret end
+            d "stdlib/stdlib.sl" is_file_in? if d ret end
             d path_dir d!
         end
         ""
@@ -484,7 +483,7 @@ word check-libraries
             l strlist_len for i in
                 "libl2.so libl2.a" split-kept let names in
                     2 for k in
-                        l i strlist_get names k strlist_get path_join let p:str in
+                        l i strlist_get names k strlist_get path_join kept let p:str in
                             p is_file? not if continue end
                             p realpath ignore let r:str in
                                 "build/libl2s.so" in-root realpath ignore kept r streq "build/libl2s.a" in-root realpath ignore kept r streq or
@@ -1056,6 +1055,7 @@ word check-leftovers
                         p lstat and-if st-socket? end if
                             p unix_connect let fd err in err 0 == if 1 servers+! fd close ignore end end
                         end
+                        p str_free
                     end
                 end
             end
@@ -1083,7 +1083,7 @@ word check-processes
                                 names name strlist_contains? not if continue end
                                 state "Z" starts_with? if continue end
                                 parent as Pid reaper? not if continue end
-                                pid "/proc/%d" sprintf lstat st-uid g_uid @ == and not if continue end
+                                pid "/proc/%d" sprintf kept lstat st-uid g_uid @ == and not if continue end
                                 name "find" streq if pid find-program? not if continue end end
                                 name "l2mux" streq if
                                     pid mux-reachable? if continue end
@@ -1226,7 +1226,7 @@ word look
         h g_home_n! g_home!
     end
     set-root
-    "stdlib/stdlib.sl" in-root is_file? not if
+    root "stdlib/stdlib.sl" is_file_in? not if
         "l2 doctor: " root str_cat " is no installation of L2: it has no stdlib/stdlib.sl" str_cat eputs 2 exit
     end
     start-trials

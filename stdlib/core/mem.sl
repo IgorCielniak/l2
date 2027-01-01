@@ -129,7 +129,7 @@ word _hp_clear 0 0 0 4 _hp_tell end noinline
 word try_alloc
     dup _try_map
     dup rot 2 _hp_new
-end noinline
+end noinline allocator pages
 must-use
 
 # try_alloc, not told of.
@@ -149,7 +149,7 @@ endif
     0      # offset
     mmap
     dup 0 < if drop 0 as ptr end
-end
+end allocator pages
 must-use
 
 # Calls the out-of-memory handler, when one is set.
@@ -188,17 +188,17 @@ elsedef
     mmap
 endif
     dup 0 <= if __alloc_failed else nip end
-end
+end allocator pages
 must-use
 
 # Releases memory map_alloc gave (the same size).
-[*, addr:ptr | size:int] -> [*]
+[*, own addr:ptr | size:int] -> [*]
 word map_free
 ifdef __L2_HEAP_PROFILE
     2dup _hp_gone
 endif
     munmap ignore
-end
+end allocator pages
 
 # alloc, free and realloc are map_alloc's, map_free's and map_realloc's, but in an
 # arena-scope whose arena takes them (arena.sl's arena_redirect): the thread block's
@@ -232,7 +232,7 @@ elsedef
     mmap
 endif
     dup 0 <= if __alloc_failed else nip end
-end
+end allocator pages
 must-use
 
 ifdef __L2_CHECK_MEMORY
@@ -252,7 +252,7 @@ word __mc_free_call call end noinline
 endif
 
 # Releases memory alloc gave (the same size): nothing for memory of an arena-scope's arena.
-[*, addr:ptr | size:int] -> [*]
+[*, own addr:ptr | size:int] -> [*]
 word free
     tls 32 + @ dup if 24 + @ dup if __redirect_free ret end end drop
 ifdef __L2_HEAP_PROFILE
@@ -262,7 +262,7 @@ ifdef __L2_CHECK_MEMORY
     over __mc_free_hook dup if __mc_free_call else 2drop 1 end not if 2drop ret end
 endif
     munmap ignore
-end
+end allocator pages
 
 # Copies len bytes from src to dst (none for a len of 0 or less).  The
 # regions must not overlap; use memmove when they may.
@@ -799,7 +799,7 @@ endif
             addr old map_free
         end
     end
-end
+end allocator pages
 must-use
 
 # map_realloc for alloc's memory; in an arena-scope that takes alloc, a block of the arena
@@ -823,7 +823,7 @@ elsedef
         end
     end
 endif
-end
+end allocator pages
 must-use
 
 # The data stack pointer (r12) as it was before this push (eval_env's argument).

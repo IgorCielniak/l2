@@ -570,7 +570,7 @@ word o-expr
             [E_ENUM] => n nx ff-member o
             [E_VARIANT] => n o-variant
             [E_ASM] =>
-                c-pure @ n ny and n nlen n nx asm-args != or if bad end
+                c-pure @ n ny n nx 16 >= and-if n nx 16 - A_JUNK a@ 10 == end or and n nlen n nx asm-args != or if bad end
                 n nlen for i in n i kid o-expr " " o 1 c-d+ end
                 n nlen neg c-d+
                 n ny if "&" o end n nx o-asm-name
@@ -853,7 +853,7 @@ word o-asm
                     w w A_OUTS i + a@ asm-out-reg o-reg "\n" o
                 end
             end
-            "} ; pure\n" o
+            "} ;" o w A_JUNK a@ 10 == if "\n" else " pure\n" end o
         end
     end
 end
@@ -2020,6 +2020,8 @@ end
 word m-asm
     let f in
         0.25 g-chance if 0 15 g-int else 16 15 FF_ASMS + g-int end let w in
+            # (one with a system call is not pure)
+            c-pure @ and-if w 16 >= and-if w 16 - A_JUNK a@ 10 == end end if 0 w! end
             E_ASM w c-pure @ if 0 else 0.15 g-chance end nd
             w asm-args for i in f 1 - m-expr n+ 1 c-d+ end
             w asm-args neg c-d+

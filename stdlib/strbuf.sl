@@ -78,7 +78,7 @@ must-use
 word strbuf_allocator 24 + @ end
 
 # Frees the buffer and its contents.
-[* | sb:ptr] -> [*]
+[* | own sb:ptr] -> [*]
 word strbuf_free
     dup 24 + @ 0 == if
         dup strbuf_data over strbuf_cap blk_free
@@ -107,10 +107,10 @@ word strbuf_detach
 end
 
 # Frees a string from strbuf_detach (or a word built on it).
-[*, addr:ptr | len:int] -> [*]
+[*, own addr:ptr | len:int] -> [*]
 word str_free
     drop hfree
-end
+end allocator heap
 
 # The string whose address and length are at p: what a struct's `field NAME
 # str` is read with.

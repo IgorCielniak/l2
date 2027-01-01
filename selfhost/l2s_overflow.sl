@@ -30,13 +30,12 @@ word ov-word
     let e:Entry in
         e 0 == if 0 ret end
         e.flags@ 16 band 0 == if 0 ret end
-        e.name@ e.name_len@
+        e known-name
         match
             ["+"] => 1 ["-"] => 2 ["*"] => 3 ["neg"] => 4 ["abs"] => 5
             ["inc"] => 6 ["dec"] => 7 ["shl"] => 8 ["sal"] => 9 ["+!"] => 10
             [_] => 0
         end
-        dup if e lw-rec Def.file@ file-stdlib? not if drop 0 end end
     end
 end
 

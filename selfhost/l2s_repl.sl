@@ -2490,6 +2490,7 @@ end
 # with it.
 [* | first:int] -> [*]
 word rp-check
+    at-warm
     syscall.fork
     let first pid in
         pid 0 > if

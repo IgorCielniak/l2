@@ -388,7 +388,7 @@ word proc_new
     end
 end
 
-[* | r:ProcReader] -> [*]
+[* | own r:ProcReader] -> [*]
 word proc_free
     let r:ProcReader in
         r.dir@ 0 >= if r.dir@ as Fd close ignore end

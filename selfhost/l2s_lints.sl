@@ -24,7 +24,7 @@ var syscall-entry
 var warn-redef                  # -W redefine (-W all, --lint)
 var nedges                      # the imports (edges)
 table lw-tab 0x4000000
-table own-c 0x4000000           # of each file: 0 not known, 1 the stdlib's, 2 the program's
+table own-c 0x4000000           # of each file: 0 not known, 1 the stdlib's, 2 the program's; file-stdlib?'s: + 4 no, + 8 yes
 table edges 0x4000000           # (ImportEdge)
 table lg-buf 0x10000000         # (a mapping of its own, lg-log-init: the match guards' ops in the
                                 # first 8 MiB, lg-guards, then the definitions'; its slot's 256 MiB
@@ -403,9 +403,9 @@ word own-file?
         f.path@ u8@ '<' == if opt-repl @ 0 != ret end
         f files - File.size / own-c +
         let oc in
-            oc u8@ if oc u8@ 2 == ret end
+            oc u8@ 3 band let known in known if known 2 == ret end end
             f file-abs-path str-text l2-stdlib? if 1 else 2 end
-            oc over u8!
+            oc over oc u8@ bor u8!
             2 ==
         end
     end

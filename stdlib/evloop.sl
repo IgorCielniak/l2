@@ -122,7 +122,7 @@ word ev_cancel
 end
 
 # Ends every watcher and frees the loop.
-[* | loop:ptr] -> [*]
+[* | own loop:ptr] -> [*]
 word ev_free
     let loop in
         while loop 16 + @ da_len 0 > do

@@ -55,7 +55,7 @@ word ini_entry
 end
 
 # Frees the ini and its strings.
-[* | ini:ptr] -> [*]
+[* | own ini:ptr] -> [*]
 word ini_free
     dup da_len for j in
         j over swap da_get

@@ -703,7 +703,7 @@
           }
         },
         {
-          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(immediate|compile\\-only|runtime|runtime\\-only|inline|preserve|noinline|noreturn|returns\\-twice|must\\-use|pure|wrapping|takes\\-format)(?![^\\s()\\[\\]{};,#\\\"'`])",
+          "match": "(?<![^\\s()\\[\\]{};,\\\"'`])(immediate|compile\\-only|runtime|runtime\\-only|inline|preserve|noinline|noreturn|returns\\-twice|must\\-use|pure|wrapping|takes\\-format|throws|allocator|known\\-as)(?![^\\s()\\[\\]{};,#\\\"'`])",
           "captures": {
             "1": {
               "name": "storage.modifier.l2"

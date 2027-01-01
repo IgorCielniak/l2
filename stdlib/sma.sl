@@ -124,7 +124,7 @@ ifndef __L2_CHECK_MEMORY
 [* | size:int] -> [* | own ptr]
 word salloc
     _threads_on? if __salloc_locked else __salloc end
-end noinline
+end noinline allocator small
 must-use
 endif
 
@@ -150,10 +150,10 @@ end
 word __sfree_locked __sma_lock _tls_lock __sfree __sma_lock _tls_unlock end noinline
 
 ifndef __L2_CHECK_MEMORY
-[* | ptr] -> [*]
+[* | own ptr] -> [*]
 word sfree
     _threads_on? if __sfree_locked else __sfree end
-end noinline
+end noinline allocator small
 endif
 
 # sfree without the lock.
@@ -185,7 +185,7 @@ ifndef __L2_CHECK_MEMORY
 [*, own ptr | new_size:int] -> [* | own new_ptr:ptr]
 word srealloc
     _threads_on? if __srealloc_locked else __srealloc end
-end noinline
+end noinline allocator small
 must-use
 endif
 
@@ -226,11 +226,11 @@ word salloc
     dup 2 &_mc_sma_get &_mc_sma_put "salloc" _mc_alloc
     dup 0 == if drop "salloc" _oom_die 0 ret end
     nip
-end noinline
+end noinline allocator small
 must-use
 
-[* | ptr] -> [*]
-word sfree _mc_on? not if 0 _mc_sma_put ret end 2 "sfree" _mc_free drop end noinline
+[* | own ptr] -> [*]
+word sfree _mc_on? not if 0 _mc_sma_put ret end 2 "sfree" _mc_free drop end noinline allocator small
 
 # 0 when ptr is not a block of ours.
 [*, own ptr | new_size:int] -> [* | own new_ptr:ptr]
@@ -238,7 +238,7 @@ word srealloc
     _mc_on? not if _threads_on? if __srealloc_locked else __srealloc end ret end
     over 0 == if 2drop 0 ret end
     2 &_mc_sma_get &_mc_sma_put "srealloc" _mc_realloc drop
-end noinline
+end noinline allocator small
 must-use
 endif
 

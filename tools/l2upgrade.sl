@@ -386,6 +386,7 @@ word files-under
                         g_prefix @ g_prefixn @ p pn path_join let g gn in g gn g_share @ g_sharen @ streq g gn str_free end if
                         elif f fn is_symlink? f fn is_dir? not or if sl p pn strlist_push sl!
                         else sl d dn p pn files-under sl! end
+                        f fn str_free
                     end
                 end
             end

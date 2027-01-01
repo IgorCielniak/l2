@@ -3699,7 +3699,7 @@ word rc-look-maps
                     f strlist_len 2 >= if
                         f 0 strlist_get 45 split_char
                         let r in
-                            "0x" r 0 strlist_get str_cat parse_int drop "0x" r 1 strlist_get str_cat parse_int drop
+                            r 0 strlist_get parse_hex drop r 1 strlist_get parse_hex drop
                             f 1 strlist_get
                             let lo hi pa pn in
                                 pa 1 + u8@ 119 == pa 3 + u8@ 115 == and if

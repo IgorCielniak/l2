@@ -120,7 +120,7 @@ must-use
 
 # Frees the parser, its declarations, positional list and error message;
 # the strings it points to (names, help texts, argv) are not freed.
-[* | ap:ptr] -> [*]
+[* | own ap:ptr] -> [*]
 word ap_free
     dup 40 + @ for j in
         j over swap __ap_decl 72 + @ dup if strlist_free else drop end

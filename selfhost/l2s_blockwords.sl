@@ -860,7 +860,7 @@ word bw-order
 end
 
 embed BLOCKS "../stdlib/core/blocks.sl"
-embed MODIFIERS "core/modifier_words.sl"
+embed MODIFIERS "core/marks.sl"
 
 global bw-loading           # the language's own are being read
 

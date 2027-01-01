@@ -1104,7 +1104,7 @@ word __regex_compile
 end
 
 # Frees a compiled regex (0 is ignored).
-[* | re:ptr] -> [*]
+[* | own re:ptr] -> [*]
 word regex_free
     dup 0 == if drop ret end
     let re in

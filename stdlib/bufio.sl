@@ -227,7 +227,7 @@ end
 must-use
 
 # Frees the reader (the descriptor stays open).
-[* | br:BufReader] -> [*]
+[* | own br:BufReader] -> [*]
 word br_free
     dup 8 + @ over 32 + @ free
     48 free

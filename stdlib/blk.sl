@@ -51,22 +51,22 @@ word blk_alloc
         dup 0 == if drop halloc ret end
     end
     nip
-end noinline
+end noinline allocator blocks
 must-use
 
 # A block of size bytes, zeroed.
 [* | size:int] -> [* | own ptr]
 word blk_alloc0
     dup blk_alloc dup rot memzero
-end
+end allocator blocks
 must-use
 
 # Frees a block from blk_alloc, blk_alloc0 or blk_realloc, given its size.
-[*, ptr | size:int] -> [*]
+[*, own ptr | size:int] -> [*]
 word blk_free
     _mc_on? not if dup blk_big? if map_free else drop hfree end ret end
     blk_big? if 3 else 1 end "blk_free" _mc_free drop
-end noinline
+end noinline allocator blocks
 
 # The block made new bytes (old is its size now), its first bytes kept; the
 # old block is gone.
@@ -77,14 +77,14 @@ word blk_realloc
         dup p old new min memcpy 2drop
         p old blk_free
     end
-end
+end allocator blocks
 must-use
 elsedef
 # A block of size bytes, its contents undefined (zeroed when it is a mapping).
 [* | size:int] -> [* | own ptr]
 word blk_alloc
     dup blk_big? if map_alloc else halloc end
-end
+end allocator blocks
 must-use
 
 # A block of size bytes, zeroed.
@@ -92,14 +92,14 @@ must-use
 word blk_alloc0
     dup blk_big? if map_alloc ret end
     dup halloc dup rot memzero
-end
+end allocator blocks
 must-use
 
 # Frees a block from blk_alloc, blk_alloc0 or blk_realloc, given its size.
-[*, ptr | size:int] -> [*]
+[*, own ptr | size:int] -> [*]
 word blk_free
     dup blk_big? if map_free else drop hfree end
-end
+end allocator blocks
 
 # The block made new bytes (old is its size now), its first bytes kept; the
 # old block is gone.  Two mappings are resized in place when they can be.
@@ -116,7 +116,7 @@ word blk_realloc
         dup p old new min memcpy 2drop
         p old blk_free
     end
-end
+end allocator blocks
 must-use
 endif
 
@@ -137,7 +137,7 @@ end
 must-use
 
 # Frees the record and the quotations in it (a static quotation: nothing).
-[* | A:ptr] -> [*]
+[* | own A:ptr] -> [*]
 word allocator_free
     dup @ qfree dup 8 + @ qfree dup 16 + @ qfree hfree
 end
@@ -173,10 +173,10 @@ word a_alloc0
 end
 
 # Gives a block from a_alloc back (its size given again).
-[*, A:ptr, ptr | size:int] -> [*]
+[*, A:ptr, own ptr | size:int] -> [*]
 word a_free
     2 pick if rot 8 + @ __a_call_free else rot drop blk_free end
-end
+end allocator any
 
 # The block made new bytes (old is its size now), its first bytes kept.
 [*, A:ptr, own ptr, old:int | new:int] -> [* | own ptr:ptr]

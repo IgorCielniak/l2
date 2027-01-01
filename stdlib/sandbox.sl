@@ -488,7 +488,7 @@ word __cgroup_drop
     end
 end
 
-[* | sb:Sandbox] -> [*]
+[* | own sb:Sandbox] -> [*]
 word sandbox_free
     let sb:Sandbox in
         sb __cgroup_drop

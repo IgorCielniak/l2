@@ -4,6 +4,7 @@ Modifiers of your own, such as `inline` and `must-use` are. (Part of the [langua
 reference](README.md).)
 
 - [Modifiers without code](#modifiers-without-code)
+- [What the checks are told: `allocator`, `known-as`](#what-the-checks-are-told-allocator-known-as)
 - [`lang/modifiers.sl`](#langmodifierssl)
 - [Promises: `lang/never.sl`](#promises-langneversl)
 - [Promises about the stacks: `lang/max_stack.sl`](#promises-about-the-stacks-langmax_stacksl)
@@ -43,7 +44,7 @@ What the handler can do with the handle:
 | `ct-def-place` | where it is: a source origin (`source-origin-start-line`, ...) |
 | `ct-def-tokens` | a word's body (a Syntax value without `word NAME` and `end`); nil for `:asm`. In a file imported `as` a name, its names with that name before them |
 | `ct-def-effect` | `[* \| h:any] -> [*, in:any \| out:any]`: its stack effect's counts, nil nil when it has none |
-| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`, `takes-format`, `immediate`, `compile-only`, `runtime-only`) is set |
+| `ct-def-priority`, `ct-def-flag?` | its priority; whether a flag (`inline`, `preserve`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`, `takes-format`, `throws`, `immediate`, `compile-only`, `runtime-only`) is set |
 | `ct-def-set-flag` | `[*, h:any, bool \| on:any] -> [*]`: sets or clears a flag |
 | `ct-def-set-priority`, `ct-def-rename` | `[*, h \| n]`, `[*, h \| name]` |
 | `ct-def-set-effect` | `[*, h:any, in:any \| out:any] -> [*]`: the effect the stack check takes for it |
@@ -120,8 +121,8 @@ read before one.
 
 A modifier that only sets flags is one line. The language's own (`inline`, `preserve`,
 `priority`, `noinline`, `noreturn`, `returns-twice`, `must-use`, `pure`, `wrapping`,
-`takes-format`, `immediate`, `compile-only`, `runtime-only`, `runtime`) are made so in
-`stdlib/core/modifier_words.sl`, which the compiler reads before a program:
+`takes-format`, `throws`, `immediate`, `compile-only`, `runtime-only`, `runtime`) are made so in
+`stdlib/core/marks.sl`, which the compiler reads before a program:
 
 ```l2
 import stdlib.sl
@@ -143,6 +144,71 @@ word main 21 store puti cr 0 end
 `modifier-word NAME [before [WORD...] | after] sets FLAG... ;`: written `before` a
 definition (one of the WORDs has to follow, when they are given), `after` its end, or
 either way when none is said. The flags are those of `ct-def-set-flag`.
+`modifier-word NAME after name allocator ;` (or `name known-as`) makes one that a name
+follows, for the two below.
+
+## What the checks are told: `allocator`, `known-as`
+
+The compiler follows memory, overflow and a null address through your words by reading
+their code, that of `:asm` words included. What no code can show is said with a mark:
+
+- `end allocator NAME`: what is [`own`](definitions.md#who-frees-it-own-and-tmp) in the
+  word's effect is memory of NAME's. An `own` output is made by it, an `own` input is given
+  back to it, and memory given to a word of another allocator is a warning. The library's
+  are `heap` (`halloc`, `hfree`), `pages` (`alloc`, `free`), `small` (`salloc`, `sfree`)
+  and `blocks` (`blk_alloc`, `blk_free`); `any` says that the code does not show which.
+- `end known-as WORD`: the word does what the library's WORD does with the same cells, and
+  the compiler takes it for that one: `known-as +` is checked by `--check-overflow`, and
+  its types are those of `+`. WORD has to be a word of the library that the program
+  imports, with as many inputs and outputs.
+
+```l2
+import stdlib.sl
+import hma.sl
+
+# A pool of your own (here it only passes on what the heap gives).
+[* | size:int] -> [* | own ptr]
+word pool-take halloc end allocator pool
+
+[* | own ptr] -> [*]
+word pool-give hfree end allocator pool
+
+[*, a:int:rax | b:int:rcx] -> [* | int:rax]
+:asm plus { add rax, rcx }
+; known-as +
+
+word main
+    24 pool-take let p:ptr in
+        p 20 22 plus !
+        p @ puti cr
+        p pool-give
+    end
+    0
+end
+```
+
+```output
+42
+```
+
+With `p hfree` in its place the compiler says
+
+```
+warning[warning-memory]: the memory `pool-take` makes (line 18) is given to another allocator: it is freed with `pool-give`
+```
+
+`l2s --emit-touches FILE` shows what the compiler reads off the `:asm` words a program
+calls, a line each: for each input, the lowest first, whether what it points to is read
+(`r`) or written (`w`), whether the input is kept in memory (`k`), `!` where that is
+sure to happen, `-` when it is none of them; after `->` for each output the inputs it is made of
+(`=` when it is that input, unchanged), `m` for something loaded, `p` for a place in the program or on the stack, `c` for a number; `other` when it goes to
+memory that no input leads to (1 reads, 2 writes, 4 a system call). `not known` is an
+`:asm` word that is not followed: nothing is taken for granted about it.
+
+```
+u8! w! k ->
+strlen r! -> 0m
+```
 
 ## `lang/modifiers.sl`
 

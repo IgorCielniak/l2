@@ -74,7 +74,7 @@ word da_cap 8 + @ end
 word da_data 16 + @ end
 
 # Frees the array: its header and elements, sized by its capacity.
-[* | arr:List(any)] -> [*]
+[* | own arr:List(any)] -> [*]
 word da_free
     dup 24 + @ if
         dup da_allocator swap dup da_cap 8 * 32 + a_free ret

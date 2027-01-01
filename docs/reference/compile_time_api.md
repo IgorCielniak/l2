@@ -1445,7 +1445,7 @@ priority as the native modifiers are); reading it is
 - `ct-def-priority` `[* | def:any] -> [* | priority:any]`\
   `ct-def-flag?` `[*, def:any | bool] -> [* | on:any]`\
   flag: inline, preserve, noinline, noreturn, returns-twice,
-  must-use, pure, wrapping, takes-format, immediate, compile-only, runtime-only,
+  must-use, pure, wrapping, takes-format, throws, immediate, compile-only, runtime-only,
   prefer-l2 (its L2 body runs at compile time, not the built-in of its
   name), and implicit-compile-only (one that is compile-only because it calls
   a compile-only word; it cannot be set).

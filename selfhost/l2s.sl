@@ -588,7 +588,7 @@ word l2s-main
     # (--emit-kinds: the kinds; --emit-structs: the structs)
     opt-eff @ if
         ecap-end
-        opt-eff @ match [2] => kd-emit [3] => sr-emit [4] => kx-emit [_] => fx-emit-effects end
+        opt-eff @ match [2] => kd-emit [3] => sr-emit [4] => kx-emit [5] => at-show [_] => fx-emit-effects end
         0 exit
     end
     hd-plan
@@ -712,6 +712,7 @@ end
 import l2s_ssa.sl
 
 # The kinds
+import l2s_touch.sl
 import l2s_kinds.sl
 import l2s_effect.sl
 import l2s_infer.sl

@@ -41,7 +41,7 @@ end
 
 # Starts the command, which is freed.  Throws an errno when it cannot be started (an
 # unknown program runs, and ends with 127; in a sandbox it is an errno too).
-[* | cmd:ptr] -> [* | p:Process]
+[* | own cmd:ptr] -> [* | own p:Process]
 word process_start
     dup cmd_spawn_pipes let cmd pid in_ out err in
         err if
@@ -102,7 +102,7 @@ word process_wait
     end
 end
 
-[* | p:Process] -> [*]
+[* | own p:Process] -> [*]
 word process_end
     let p:Process in
         p process_no_more
@@ -118,7 +118,7 @@ end
 
 # Runs the command, which is freed: what it prints, most bytes of it at the most (str_free),
 # and its exit code, -E2BIG when it printed more.
-[*, cmd:ptr | most:int] -> [*, own out:str | code:int]
+[*, own cmd:ptr | most:int] -> [*, own out:str | code:int]
 word async_output
     swap process_start let most p:Process in
         defer p process_end end

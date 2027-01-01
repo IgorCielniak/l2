@@ -242,7 +242,7 @@ word __build_diag
 end
 
 # Frees a diagnostic record (compilation-free frees a compilation's).
-[* | d:ptr] -> [*]
+[* | own d:ptr] -> [*]
 word diagnostic-free
     let d in
         d Diagnostic.severity.offset + __build_drop_str
@@ -552,7 +552,7 @@ end
 
 # Frees the compilation, its results and its strings, and removes the
 # temporary files of its source text.
-[* | c:ptr] -> [*]
+[* | own c:ptr] -> [*]
 word compilation-free
     __build_reset
     let c in
@@ -1328,7 +1328,7 @@ end
 word build-sh run_shell end
 
 # Frees a string list and its strings (build-glob's, a target's).
-[* | sl:List(str)] -> [*]
+[* | own sl:List(str)] -> [*]
 word build-list-free strs_free end
 
 # The file's modification time in nanoseconds since 1970, or -1 when it
@@ -1913,7 +1913,7 @@ word targets-main
 end
 
 # Frees the target table (not the quotations).
-[* | t:ptr] -> [*]
+[* | own t:ptr] -> [*]
 word targets-free
     let t in
         t da_len for i in

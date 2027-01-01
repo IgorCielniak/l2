@@ -254,7 +254,7 @@ word _task_init
 end
 
 # A ready task that will run the given word.
-[* | fn_ptr:ptr(... -> ...)] -> [* | task:ptr]
+[* | fn_ptr:ptr(... -> ...)] -> [* | own task:ptr]
 word task_new
     TASK_SIZE map_alloc ASYNC_BLOCK_SIZE map_alloc
     let fn task base in
@@ -442,7 +442,7 @@ end
 # ── Scheduler creation ───────────────────────────────────────
 
 # A scheduler with room for max_tasks tasks to begin with.
-[* | max_tasks:int] -> [* | sched:ptr]
+[* | max_tasks:int] -> [* | own sched:ptr]
 word sched_new
     1 max
     __SCHED_SIZE map_alloc
@@ -817,7 +817,7 @@ end
     syscall
 .text:
     db "error: yield: no scheduler runs this code (nor can a task that is freed wait)", 10
-} ;
+} ; throws
 
 # ── Scheduler loop ───────────────────────────────────────────
 

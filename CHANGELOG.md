@@ -7,6 +7,14 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- **The compiler reads what it used to know.** What a word does with memory, whether it may be left by a throw, which allocator its memory is from: the compiler had lists of the library's words for that, and words of your own were strangers to it. Now it reads the text of `:asm` words, and the rest is said with marks, the same for the library and for you ([marks.sl](stdlib/core/marks.sl), [the reference](docs/reference/modifiers.md#what-the-checks-are-told-allocator-known-as)).
+  - `end allocator NAME`: what is `own` in the word's effect is memory of that allocator. `end known-as WORD`: the word does what the library's does (`known-as +`: its overflow is checked too). `end throws`: a call of it may be left by a throw. All the marks there are stand in one file, `stdlib/core/marks.sl` (it was `core/modifier_words.sl`).
+  - A mark that is not so is an error: an `:asm` word marked `pure` that stores or makes a system call, a `known-as` of a word with other cells.
+  - `l2s --emit-touches FILE` lists what was read off the `:asm` words a program calls.
+  - Address 0 given to an `:asm` word of your own, and memory it uses after it was freed, are told as for the library's.
+  - An input that a word frees needs `own` in its effect for `-W memory=marks`, whatever the word is called: names ending in `_free` say nothing any more. The library's have it.
+- `exists_in?` and `is_file_in?` ([fs.sl](stdlib/fs.sl)): whether a directory has something, or a file, of that name.
+- Fixed: 31 places in the tools that lost a path or a text in each round of a loop, found by the new check.
 - **One way to fail.** A word of the library that can fail leaves an error on top of its results, an `Err`: 0 when all went well, else a negative number (`-2` for ENOENT). Where it once left a negative number in the place of a value, a flag, or how many bytes it had written, it is now `open_file  # fd err`, `file_read  # addr len err`, `write_all  # err`. The values under an error mean nothing.
   - `?ret` takes the error: 0 is dropped, any other one leaves the word at once, with zeros for its other results, whatever lies on the stack. `ENOENT fail-ret` always leaves it so. `?fail "cannot save"` ([except.sl](stdlib/except.sl)) throws. They are words of the library now ([core.sl](stdlib/core/core.sl)), and work in every block, in `for` loops and inline words too.
   - An `Err` that is dropped right after the call is a warning; `ignore` says that it is meant. The words need no `must-use` for it.

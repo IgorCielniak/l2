@@ -2998,9 +2998,8 @@ var qc-labels                   # the qcalls written in place, which number thei
 word rc-qcall?
     let e:Entry in
         rc-inline-ops 0 == if 0 ret end
-        e.name@ e.name_len@ "qcall" s= not if 0 ret end
         e.flags@ 16 band 0 == if 0 ret end
-        e lw-rec Def.file@ file-stdlib?
+        e known-name "qcall" s=
     end
 end
 

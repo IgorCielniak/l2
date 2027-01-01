@@ -1228,8 +1228,8 @@ word pure-check-word
     end
 end
 
-# Each pure word definition checked (pure-check-word; an eval's text's own); an :asm word's
-# pure is taken as written.
+# Each pure word definition checked (pure-check-word; an eval's text's own), and what the
+# other marks say (marks-check).
 [*] -> [*]
 word pure-check
     rc-from @
@@ -1237,10 +1237,12 @@ word pure-check
         while i nwords @ < do
             dict i Entry.[]
             let e in
-                e Entry.flags@ dup 0x200000000000 band 0 != swap 16 band 0 == and
-                e Entry.kind@ is? [0 | 2] and if
-                    e Entry.name@ e Entry.name_len@ find-name e == if e pure-check-word end
+                e Entry.flags@ 0x200000000000 band 0 != e Entry.kind@ is? [0 | 2] and if
+                    e Entry.name@ e Entry.name_len@ find-name e == if
+                        e Entry.flags@ 16 band if e pure-check-asm else e pure-check-word end
+                    end
                 end
+                known-marks @ if e known-as-check end
             end
             1 i+!
         end

@@ -269,7 +269,7 @@ module.exports = grammar({
 
     // Written after a definition (`immediate`, `compile-only`, ...) or
     // before one (`inline word`, `preserve word`).
-    modifier: _ => choice(
+    modifier: $ => choice(
       'immediate',
       'compile-only',
       'runtime',
@@ -283,6 +283,8 @@ module.exports = grammar({
       'pure',
       'wrapping',
       'takes-format',
+      'throws',
+      seq(choice('allocator', 'known-as'), field('name', $.word)),
     ),
 
     // ----------------------------------------------------------------

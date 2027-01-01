@@ -405,7 +405,7 @@ word _http_listener_open_or_say
 end
 
 # Closes the listeners and frees the server, once http_run has returned.
-[* | s:HttpServer] -> [*]
+[* | own s:HttpServer] -> [*]
 word http_server_free
     let s:HttpServer in
         s.listeners@ let l:HttpListener in

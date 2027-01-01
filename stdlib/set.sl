@@ -55,7 +55,7 @@ word iset_new hm_new as Set(any) end
 must-use
 
 # Frees the set.
-[* | set:Set(a)] -> [*]
+[* | own set:Set(a)] -> [*]
 word iset_free as Map(any any) hm_free end
 
 # The number of members.
@@ -309,7 +309,7 @@ word sset_clear
 end
 
 # Frees the set and its copies of the members.
-[* | set:Set(str)] -> [*]
+[* | own set:Set(str)] -> [*]
 word sset_free
     dup __sset_free_copies
     dup __sset_slots hfree

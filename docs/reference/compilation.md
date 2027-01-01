@@ -316,9 +316,11 @@ With `-v` there is a line for each, with the reason. Most often the word runs an
 a quotation (`call`, `qcall`) whose effect nobody can see, or a loop leaves cells in each
 round.
 
-What a called word does with memory is found from its code. For an `:asm` word, or one
-whose code cannot be followed, it is what [`own`](definitions.md#who-frees-it-own-and-tmp)
-in its effect says; `tmp` is always taken from the effect. Memory that is stored in other memory or a global, or given to a
+What a called word does with memory is found from its code, an `:asm` word's too. For one
+whose code cannot be followed it is what [`own`](definitions.md#who-frees-it-own-and-tmp)
+in its effect says; `tmp` is always taken from the effect. An allocator of your own is told
+apart from the others by its mark,
+[`allocator NAME`](modifiers.md#what-the-checks-are-told-allocator-known-as). Memory that is stored in other memory or a global, or given to a
 word that keeps it, is not followed any further. Memory that is alive when `main` ends is
 not told, nor what a word leaves that only `main` calls: the system takes it back when the
 program ends. What is lost in each round of a loop grows, so it is told there too, unless

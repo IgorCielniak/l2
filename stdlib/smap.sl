@@ -266,7 +266,7 @@ word smap_clear
 end
 
 # Frees the map (and its key copies).
-[* | sm:Map(str any)] -> [*]
+[* | own sm:Map(str any)] -> [*]
 word smap_free
     dup __smap_free_keys
     dup 16 + @ over 8 + @ 32 * 2 pick 40 + @ if free 48 free else blk_free hfree end

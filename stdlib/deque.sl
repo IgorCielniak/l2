@@ -80,7 +80,7 @@ must-use
 word dq_allocator 32 + @ end
 
 # Frees the deque and its buffer.
-[* | dq:Queue(a)] -> [*]
+[* | own dq:Queue(a)] -> [*]
 word dq_free
     dup 32 + @ 0 == if
         dup @ over 8 + @ 8 * blk_free

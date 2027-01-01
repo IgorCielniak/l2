@@ -273,7 +273,7 @@ end
 
 test "the marks against the code"
     "memory=marks" "[* | n:int] -> [* | p:ptr]\nword a halloc end\n[* | n:int] -> [* | own p:ptr]\nword b halloc end\n[* | own p:ptr] -> [* | n:int]\nword c @ end\n[* | p:ptr] -> [*]\nword d hfree end\n[* | p:ptr] -> [* | own q:ptr]\nword e 8 + end\n[* | p:ptr] -> [*]\nword x_free hfree end\n[* | n:int] -> [* | tmp p:ptr]\nword h halloc end" told
-    "3 'a': `p:ptr` is new memory that the caller has to free: mark it `own`\n7 'c': `p:ptr` is only used, and still the caller's: no `own`\n9 'd': `p:ptr` is freed by the word: mark it `own`\n11 'e': `q:ptr` is a part of an input: no `own`\n15 'h': `p:ptr` is new memory that the caller has to free: `own`, not `tmp`\n" assert-str=
+    "3 'a': `p:ptr` is new memory that the caller has to free: mark it `own`\n7 'c': `p:ptr` is only used, and still the caller's: no `own`\n9 'd': `p:ptr` is freed by the word: mark it `own`\n11 'e': `q:ptr` is a part of an input: no `own`\n13 'x_free': `p:ptr` is freed by the word: mark it `own`\n15 'h': `p:ptr` is new memory that the caller has to free: `own`, not `tmp`\n" assert-str=
 end
 
 test "a value with a mark has its kind and its cells"

@@ -926,7 +926,7 @@ word im-own-dirs
             add-own-dirs
             nincs n !
             own Text.at@ own Text.len@ a len s= if ret end
-            std-cache 24 im-blank
+            std-cache 8 im-blank
             nfiles @ for i in
                 i files entry
                 let f:File in
@@ -1537,7 +1537,7 @@ word im-strip-paths
     end
     nincs 0 !
     std-cache @ if std-cache @ str-text im-blank end
-    std-cache 24 im-blank
+    std-cache 8 im-blank
 end
 
 # A directory taken out of the texts l2s keeps, where that name comes after it

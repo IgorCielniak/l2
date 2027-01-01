@@ -222,6 +222,7 @@ word add-tree
                                 a n str_free
                             end
                         end
+                        f fn str_free
                     end
                 end
             end

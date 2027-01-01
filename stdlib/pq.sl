@@ -59,7 +59,7 @@ must-use
 word pq_allocator 32 + @ end
 
 # Frees the queue and its entries.
-[* | pq:PriorityQueue(a)] -> [*]
+[* | own pq:PriorityQueue(a)] -> [*]
 word pq_free
     dup 32 + @ 0 == if
         dup @ over 16 + @ 24 * blk_free

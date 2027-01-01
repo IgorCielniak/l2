@@ -39,7 +39,7 @@ word diff_kind 2 * da_get end
 [*, edits:ptr | i:int] -> [* | line:int]
 word diff_index 2 * 1 + da_get end
 
-[* | edits:ptr] -> [*]
+[* | own edits:ptr] -> [*]
 word diff_free da_free end
 
 # 1 when an edit removes or adds a line.

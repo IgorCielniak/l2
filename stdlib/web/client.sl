@@ -63,7 +63,7 @@ word http_request_new
 end
 must-use
 
-[* | req:ptr] -> [*]
+[* | own req:ptr] -> [*]
 word http_request_free
     dup @ hfree hfree
 end
@@ -451,7 +451,7 @@ end
 [* | resp:ptr] -> [*, addr:ptr | len:int]
 word http_resp_body dup 40 + @ swap 48 + @ end
 
-[* | resp:ptr] -> [*]
+[* | own resp:ptr] -> [*]
 word http_resp_free
     dup 56 + @ if dup http_resp_body str_free end
     dup @ over 8 + @ str_free

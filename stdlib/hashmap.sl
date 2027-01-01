@@ -102,7 +102,7 @@ must-use
 word hm_allocator 48 + @ end
 
 # Free a hash map and all its internal buffers.
-[* | hm:Map(any any)] -> [*]
+[* | own hm:Map(any any)] -> [*]
 word hm_free
     dup 48 + @ 0 == if
         dup hm_keys over hm_cap 17 * blk_free

@@ -34,6 +34,8 @@ struct Def
     field shown ptr         # where it is reported: the keyword, or for the words
                             # of a struct the struct's name
     field effect ptr        # the Effect written above it (0: none)
+    field allocator ptr     # the memory its `own` cells are of, and
+    field known_as ptr      # the library's word it is as (its marks; strings' records)
 end
 
 # The code an item of an effect is.

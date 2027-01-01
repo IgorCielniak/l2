@@ -20,7 +20,7 @@ compile-only
 #   modifier-word NAME [before [WORD...] | after] sets FLAG... ;
 #
 # written before a definition (one of the WORDs follows it), after its end, or either; the
-# flags are ct-def-set-flag's (modifier_words.sl has the language's).
+# flags are ct-def-set-flag's (marks.sl has the language's).
 [*] -> [*]
 word modifier-word ct-modifier-word end
 immediate

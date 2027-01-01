@@ -176,7 +176,7 @@ word __le_release
 end
 
 # The editor and what it holds freed.
-[* | le:ptr] -> [*]
+[* | own le:ptr] -> [*]
 word le_free
     let le in
         le __le_release le 32 + __le_release le 56 + __le_release

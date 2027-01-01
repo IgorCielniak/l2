@@ -179,7 +179,7 @@ word chart_clear
     let c:Chart in c.bars@ __rows_free c.series@ __rows_free end
 end
 
-[* | c:Chart] -> [*]
+[* | own c:Chart] -> [*]
 word chart_free
     let c:Chart in
         c chart_clear

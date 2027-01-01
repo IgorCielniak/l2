@@ -79,7 +79,7 @@ wrapping
 word mt_new MT_SIZE halloc dup rot mt_seed end
 must-use
 
-[* | mt:ptr] -> [*]
+[* | own mt:ptr] -> [*]
 word mt_free hfree end
 
 # The next 624 words of state.

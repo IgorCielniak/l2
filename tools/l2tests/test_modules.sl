@@ -349,10 +349,10 @@ word main 5 f puti cr 5 g puti cr 5 h puti cr k puti cr z puti cr [ 0 0 0 ] dup 
     end
 end
 
-# (modifier_words.sl is the compiler's own text; the async ones take the place of other
+# (marks.sl is the compiler's own text; the async ones take the place of other
 # modules' words, which a prefix undoes; fn.sl reads the text itself, and the words NAME_bpf
 # that packets.sl uses are in no text)
-const NOT_PREFIXED "core/modifier_words.sl async_test.sl async_uring.sl lang/fn.sl bpf/packets.sl"
+const NOT_PREFIXED "core/marks.sl async_test.sl async_uring.sl lang/fn.sl bpf/packets.sl"
 
 test "each module of the library under a prefix"
     library-files let l in

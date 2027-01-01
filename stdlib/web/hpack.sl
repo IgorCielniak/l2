@@ -268,7 +268,7 @@ word __hpack_evict
     end
 end
 
-[* | t:HpackTable] -> [*]
+[* | own t:HpackTable] -> [*]
 word hpack_free
     let t:HpackTable in
         t.count@ for i in t i __hpack_entry HpackField.name@ drop hfree end

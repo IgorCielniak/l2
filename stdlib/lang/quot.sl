@@ -83,7 +83,7 @@ end                         # (then the cells)
 .run:
     jmp [rax]
 }
-;
+; throws
 
 # The static block of a q( ... ): its code set (its count and kind are 0).
 [*, code:ptr(... -> ...) | block:ptr] -> [* | q:Quot]
@@ -159,7 +159,7 @@ word box@ @ end
 [*, box:ptr | any] -> [*]
 word box! ! end
 
-[* | box:ptr] -> [*]
+[* | own box:ptr] -> [*]
 word box_free hfree end
 
 # Compile time: the tokens up to the `)` matching the `(` just read.

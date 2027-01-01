@@ -701,23 +701,14 @@ word dfr-kept-ahead?
     end
 end
 
-# gen.sl's gen_next or gen_yield.
-[*, addr:ptr | n:int] -> [* | bool]
-word gen-switch? 2dup "gen_next" s= rot rot "gen_yield" s= or end
-
-# A call at the token may throw: throw itself, a word that calls one that
-# may (0x80000000000 of its flags), the definition being read, a macro, a
-# call of a pointer or quotation, gen.sl's gen_next (which runs one) and
-# gen_yield (gen_free ends the generator there), async.sl's yield (task_free).
+# A call at the token may throw: a word marked `throws`, or that calls one (0x80000000000 of
+# its flags), the definition being read, a macro.
 [*] -> [* | bool]
 word dfr-throws?
-    "call" tok= "qcall" tok= or "jmp" tok= or if 1 ret end
     tok @ tok-len @ find-name
     dup 0 == if drop dfr-unknown-call? ret end
     dup cur-def @ == if drop 1 ret end
     dup Entry.kind@ 5 == if drop 1 ret end
-    dup Entry.name_len@ 5 == if dup Entry.name@ 5 "throw" s= over Entry.name@ 5 "yield" s= or if drop 1 ret end end
-    dup Entry.name_len@ is? [8 | 9] if dup Entry.name@ over Entry.name_len@ gen-switch? if drop 1 ret end end
     Entry.flags@ 0x80000000000 band 0 !=
 end
 
@@ -784,15 +775,7 @@ end
 word dfr-taint
     let e:Entry in
         cur-def @ 0 == if ret end
-        e.flags@ 0x80000000000 band 0 ==
-        if
-            e.name_len@
-            dup 5 == if drop e.name@ 5 "throw" s= e.name@ 5 "qcall" s= or e.name@ 5 "yield" s= or
-            elif dup is? [8 | 9] if drop e.name@ e.name_len@ gen-switch?
-            elif dup 4 == if drop e.name@ 4 "call" s=
-            else drop 0 end
-            not if ret end
-        end
+        e.flags@ 0x80000000000 band 0 == if ret end
         cur-def @ Entry.flags.addr dup @ 0x80000000000 bor !
     end
 end

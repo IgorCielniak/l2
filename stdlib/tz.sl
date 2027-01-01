@@ -224,7 +224,7 @@ word tz_offset
     end
 end
 
-[* | tz:ptr] -> [*]
+[* | own tz:ptr] -> [*]
 word tz_free hfree end
 
 # A zone from a POSIX TZ string (std offset [dst [offset] [,start,end]],

@@ -48,15 +48,9 @@ struct MemSite
     field a int
     field b int
     field freed int         # the line it is freed on (0: nowhere)
-    field from int          # the allocator it is from (MA_...); an input's: the one it is
+    field from int          # the allocator it is from (mz-family); an input's: the one it is
                             # given back to, -1: not always the same
 end
-
-# The allocators: memory goes back to the one it is from.
-const MA_MAP 1              # alloc's mappings, free
-const MA_HEAP 2             # halloc, hfree
-const MA_BLK 3              # blk_alloc, blk_free
-const MA_SMA 4              # salloc, sfree
 
 # What a word leaves.
 const MO_NONE 0
@@ -74,7 +68,7 @@ struct MemOut
     field i int
     field off int
     field plus int          # (a return's MO_NEW: not 0 when it may be nothing)
-    field from int          # MO_NEW: the allocator (MA_..., 0: not known)
+    field from int          # MO_NEW: the allocator (mz-family's, 0: not known)
 end
 
 struct MemFact
@@ -137,7 +131,7 @@ struct MemPlace
     field whats int         # what was found, a bit each (MW_...)
     field held bool         # memory that op's held
     field rounds int        # how often that op runs (see mz-loop)
-    field from int          # the allocator the memory is from (MA_...)
+    field from int          # the allocator the memory is from
 end
 
 # A definition of more ops is not followed (its states would take too much).
@@ -162,7 +156,7 @@ global mz-only              # kd-walk is for the check alone (a definition with 
 global mz-tab               # a MemFact of each entry
 global mz-tabn
 global mz-none              # that of a word there is no definition of
-global mz-roots             # the facts of the words that all others are made of (a smap)
+global mz-roots             # the facts of the words the walk itself knows (a smap)
 global mz-stk               # the state being changed
 global mz-nstk
 global mz-rs
@@ -720,47 +714,17 @@ const MC_GE 27
 const MC_GT 28
 const MC_LE 29
 
-# Words of the library: what they do with each input (`-` nothing, r reads, w writes, k
-# keeps, x frees) and what they leave (`n` new memory, `c` a number, a digit: that input).
-[*, names:ptr, names-n:int, ins:ptr, ins-n:int, outs:ptr | outs-n:int] -> [*]
-word mz-root 0 mz-root-of end
-
-# The same with the allocator (MA_...) that what they free goes to and what they make is from.
-[*, names:ptr, names-n:int, ins:ptr, ins-n:int, outs:ptr, outs-n:int | way:int] -> [*]
-word mz-root-of
-    let a n ia ni oa no way in
-        MemFact.size halloc let f:MemFact in
-            f MemFact.size 0 fill-bytes
-            1 f.known! 1 f.walked! ni f.nin! no f.nout! way f.way!
-            ni 8 * 8 + halloc f.ins! no MemOut.size * 8 + halloc f.outs!
-            ni for i in
-                ia i + u8@ match ['r'] => MU_READ ['w'] => MU_WRITE ['k'] => MU_KEEP ['x'] => MU_FREE [_] => MU_NONE end
-                f.ins@ i 8 * + swap !
-            end
-            no for i in
-                f.outs@ i MemOut.[] let o:MemOut in
-                    o MemOut.size 0 fill-bytes
-                    oa i + u8@ match ['n'] => MO_NEW o.kind! way o.from! ['c'] => MO_SOME o.kind! [_] => MO_INPUT o.kind! oa i + u8@ '0' - o.i! end
-                end
-            end
-            while n 0 > do
-                a n ' ' index_of_byte dup 0 < if drop n end let k in
-                    k if mz-roots @ a k f smap_set drop end
-                    k 1 + n min dup a+! n swap - n!
-                end
-            end
-        end
-    end
-end
-
 # The words the walk itself knows, MC_... from first on.
 [*, first:int, names:ptr | names-n:int] -> [*]
 word mz-codes
     let code a n in
         while n 0 > do
             a n ' ' index_of_byte dup 0 < if drop n end let k in
-                a k "--" "" mz-root
-                mz-roots @ a k smap_find drop let f:MemFact in code f.code! 0 f.known! end
+                MemFact.size halloc let f:MemFact in
+                    f MemFact.size 0 fill-bytes
+                    1 f.walked! code f.code!
+                    mz-roots @ a k f smap_set drop
+                end
                 1 code+!
                 k 1 + n min dup a+! n swap - n!
             end
@@ -771,36 +735,96 @@ end
 [*] -> [*]
 word mz-roots-make
     mz-roots @ if ret end
-    256 smap_new mz-roots!
+    64 smap_new mz-roots!
     MC_FETCH "@ ! dup drop swap over rot -rot nip tuck 2dup 2drop 2swap 2over noop pick >r r> r@ rdrop + - not == != < >= > <=" mz-codes
-    "alloc map_alloc try_alloc" "-" "n" MA_MAP mz-root-of
-    "halloc try_halloc" "-" "n" MA_HEAP mz-root-of
-    "blk_alloc blk_alloc0" "-" "n" MA_BLK mz-root-of
-    "salloc" "-" "n" MA_SMA mz-root-of
-    "sfree" "x" "" MA_SMA mz-root-of
-    "srealloc" "x-" "n" MA_SMA mz-root-of
-    "free map_free" "x-" "" MA_MAP mz-root-of
-    "blk_free" "x-" "" MA_BLK mz-root-of
-    "hfree" "x" "" MA_HEAP mz-root-of
-    "str_free" "x-" "" MA_HEAP mz-root-of
-    "a_free" "-x-" "" mz-root
-    "hrealloc" "x-" "n" MA_HEAP mz-root-of
-    "realloc map_realloc" "x--" "n" MA_MAP mz-root-of
-    "blk_realloc" "x--" "n" MA_BLK mz-root-of
-    "w@ d@ u8@ u16@ u32@ i8@ i16@ i32@ b@ h@ f@ f32@ be32@ be64@ atomic_load strlen" "r" "c" mz-root
-    "w! d! u8! u16! u32! b! h! f! f32! +! atomic_store be32! be64!" "wk" "" mz-root
-    "memcpy" "wr-" "02" mz-root
-    "memmove" "wr-" "" mz-root
-    "memset memset_bytes" "w--" "" mz-root
-    "memzero" "w-" "" mz-root
-    "* / % band bor bxor shl shr sar u/ u% min max and or u< u> u<= u>=" "--" "c" mz-root
-    "is_null neg bnot abs cells" "-" "c" mz-root
-    "streq" "r-r-" "c" mz-root
-    "memeq memcmp" "rr-" "c" mz-root
-    "write_buf ewrite_buf puts eputs" "r-" "" mz-root
-    "puti" "-" "" mz-root
-    # (drop's other name, and what blk.sl's words do in :asm)
-    "ignore" "-" "" mz-root
+end
+
+# ---- The allocators: memory goes back to the one it is from
+
+var mz-families             # their names, in the order they were met: strings' records
+var mz-nfamilies
+const MZ_FAMILIES 256
+
+# The number of the allocator of the name (from 1; 0: any).
+[* | name:StrRec] -> [* | way:int]
+word mz-family
+    str-text let a n in
+        a n "any" s= if 0 ret end
+        mz-families @ 0 == if mz-families MZ_FAMILIES 8 * halloc ! end
+        mz-nfamilies @ for i in mz-families @ i 8 * + @ as StrRec str-text a n s= if i 1 + ret end end
+        mz-nfamilies @ MZ_FAMILIES >= if 0 ret end
+        mz-families @ mz-nfamilies @ 8 * + a n ct-str as int !
+        mz-nfamilies 1 +! mz-nfamilies @
+    end
+end
+
+# A word that frees what is of that allocator: of those that take it and give nothing back
+# the one of the shortest name.
+[* | way:int] -> [*, a:ptr | n:int]
+word mz-freeing
+    0 0 let way a n in
+        mz-tabn @ for i in
+            dict i Entry.[] let e:Entry in
+                e lw-rec Def.allocator@ let name in
+                    name and-if name mz-family way == end if
+                        e mz-fact let f:MemFact in
+                            f and-if f.own_out@ 0 == end and-if f.own_in@ 0 != end if
+                                e.name@ e.name_len@ fx-source-name let b m in n 0 == m n < or if b a! m n! end end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        a n
+    end
+end
+
+# What the word marked `allocator` does, by its effect alone: its code is not followed.
+[*, entry:Entry | fact:MemFact] -> [*]
+word mz-from-mark
+    let e f:MemFact in
+        1 f.walked! e lw-rec Def.allocator@ as StrRec mz-family f.way!
+        f.nin@ for i in f.ins@ i 8 * + f.own_in@ i 60 min shr 1 band if MU_FREE else MU_NONE end ! end
+        f.nout@ for j in
+            f.outs@ j MemOut.[] let o:MemOut in
+                f.own_out@ j 60 min shr 1 band if MO_NEW o.kind! f.way@ o.from! else MO_SOME o.kind! end
+            end
+        end
+    end
+end
+
+# What an :asm word does, as its text says.
+[*, touch:AsmTouch | fact:MemFact] -> [*]
+word mz-from-text
+    let t:AsmTouch f:MemFact in
+        1 f.walked!
+        f.nin@ for i in
+            f.ins@ i 8 * +
+            t.keeps@ i shr 1 band if MU_KEEP elif t.writes@ i shr 1 band if MU_WRITE
+            elif t.reads@ t.given@ bor i shr 1 band if MU_READ else MU_NONE end !
+        end
+        f.nout@ for j in
+            f.outs@ j MemOut.[] t.outs@ j 8 * + @ let o:MemOut bits in
+                t.same@ j shr 1 band if MO_INPUT o.kind! bits lowest-bit o.i!
+                elif bits 0 == j mz-number-out? or if MO_SOME o.kind!
+                elif bits dup 1 - band 0 == bits AT_LOADED < and if MO_INPUT o.kind! bits lowest-bit o.i! MV_NO_OFF o.off! end
+            end
+        end
+    end
+end
+
+# The place of the one bit set.
+[* | bits:int] -> [* | i:int]
+word lowest-bit 0 swap while dup 1 > do 1 shr swap 1 + swap end drop end
+
+# The output is a number, by the effect fx-read has just read.
+[* | out:int] -> [* | bool]
+word mz-number-out?
+    fx-outa @ fx-outn @ rot mz-item 2dup ':' index_of_byte 1 + let a n c in
+        n c == if 0 ret end
+        a c + n c - fx-trim kd-file @ kd-resolve 0 max dup if kd-form is? [1 | 3] end
+    end
 end
 
 # ---- What is known of a word
@@ -929,18 +953,15 @@ word mz-fact
         e entry-no let k in
             k mz-tabn @ >= if 0 ret end
             mz-tab @ k 8 * + @ dup if ret end drop
-            # (a word of the library that others are made of)
-            0 let f:MemFact in
-                e lw-rec Def.file@ own-file? not if
-                    mz-roots @ e Entry.name@ e Entry.name_len@ fx-source-name smap_find if f! else drop end
-                end
-                f 0 == if
-                    MemFact.size halloc f! f MemFact.size 0 fill-bytes
-                else
-                    # (its own: who calls it is noted there)
-                    MemFact.size halloc let g in f g MemFact.size copy-bytes g f! end
-                end
+            # (its own also of one the walk knows: who calls it is noted there)
+            MemFact.size halloc let f:MemFact in
+                f MemFact.size 0 fill-bytes
                 mz-tab @ k 8 * + f !
+                # (an :asm word's stays what it was the last time: an eval asks for all of them again)
+                k at-cap @ < and-if at-tab @ k 8 * + @ as int 1 > end if
+                    at-tab @ k 8 * + @ as AsmTouch AsmTouch.fact@ dup if f MemFact.size copy-bytes f ret end drop
+                end
+                mz-roots @ e known-name smap_find if f MemFact.size copy-bytes else drop end
                 f.walked@ if f ret end
                 -1 f.nin!
                 # (a callback's address, whatever the callback takes)
@@ -951,7 +972,12 @@ word mz-fact
                     f fx-in @ fx-out @ mz-read-effect
                     # (until it is followed, if it is: what its comment says)
                     f fx-in @ fx-out @ mz-room 1 f.known!
-                    e f mz-fact-marks
+                    e lw-rec Def.allocator@ if e f mz-from-mark f ret end
+                    e asm-touch let t:AsmTouch in
+                        t if e mz-read t f mz-from-text end
+                        e f mz-fact-marks
+                        t if MemFact.size halloc dup t.fact! f swap MemFact.size copy-bytes end
+                    end
                 end
                 f
             end
@@ -995,9 +1021,9 @@ word mz-fact-marks
                     same 0 >= if
                         # (given and given back, wherever it is then: the same memory)
                         o MemOut.size 0 fill-bytes MO_INPUT o.kind! same o.i!
-                    elif o.kind@ MO_NEW != if
+                    else
                         # (what an input's memory became is the output's)
-                        o MemOut.size 0 fill-bytes MO_NEW o.kind!
+                        o.kind@ MO_NEW != if o MemOut.size 0 fill-bytes MO_NEW o.kind! end
                         f.nout@ for j in
                             j i != if f.flag_out@ j shr 1 band if f j i MV_NONZERO mz-tell+ elif f.err_out@ j shr 1 band if f j i MV_ERR mz-tell+ end end
                         end
@@ -1016,12 +1042,6 @@ word mz-fact-marks
         f.nout@ 60 min for i in
             f.own_out@ i shr 1 band if
                 f i mz-given-back let same in same 0 >= if f.ins@ same 8 * + MU_WRITE ! end end
-            end
-        end
-        # (X_free frees, by whatever way)
-        f.nin@ 1 == if
-            e Entry.name@ e Entry.name_len@ let a n in
-                a n "_free" ends_with? a n "-free" ends_with? or f.ins@ @ MU_KEEP == and if f.ins@ MU_FREE ! end
             end
         end
     end
@@ -2056,7 +2076,7 @@ word mz-tell
                     [8] =>
                         p.op@ p.held@ mz-tb-made p.op@ if " (line " tb-append p.op@ LogOp.line@ tb-dec ")" tb-append end
                         " is given to another allocator: it is freed with `" tb-append
-                        p.from@ match [MA_MAP] => "free" [MA_BLK] => "blk_free" [MA_SMA] => "sfree" [_] => "hfree" end tb-append "`" tb-append
+                        p.from@ mz-freeing tb-append "`" tb-append
                     [_] =>
                         p.freed@ if
                             p.op@ p.held@ mz-tb-made " is freed on line " tb-append p.freed@ tb-dec
@@ -2211,7 +2231,7 @@ word mz-check-word
         end
         f.nin@ 60 min for i in
             1 i shl let b in
-                f.got_free@ b band f.own_in@ b band 0 == and e Entry.name@ e Entry.name_len@ mz-freer? not and if
+                f.got_free@ b band f.own_in@ b band 0 == and if
                     e 0 i "is freed by the word: mark it `own`" mz-mark-told
                 end
                 f.got_used@ b band f.own_in@ b band and f.own_out@ 0 == and if
@@ -2219,13 +2239,5 @@ word mz-check-word
                 end
             end
         end
-    end
-end
-
-# A word whose name says that it frees.
-[*, name:ptr | name-len:int] -> [* | bool]
-word mz-freer?
-    fx-source-name let a n in
-        a n "free" ends_with? a n "free" s= or a n "realloc" ends_with? or a n "_close" ends_with? or
     end
 end

@@ -318,7 +318,7 @@ end
 
 # Frees the command and its copies of the program name, the arguments
 # and the other settings.
-[* | cmd:ptr] -> [*]
+[* | own cmd:ptr] -> [*]
 word cmd_free
     dup @ strbuf_free
     dup 16 + __cmd_free_field

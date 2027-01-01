@@ -40,7 +40,7 @@ What the tree looks like
   grammar_definition (name),
   flags_directive, priority_directive, compile_time, modifier (immediate,
   compile-only, inline, preserve, noinline, noreturn, returns-twice,
-  must-use, pure, wrapping, takes-format, runtime, runtime-only).
+  must-use, pure, wrapping, takes-format, throws, runtime, runtime-only).
   Code: if_block (elif_clause, else_clause), for_block,
   while_block, begin_block, let_block (local names), match_block
   (match_arm with a pattern and an optional guard), loop_block (the

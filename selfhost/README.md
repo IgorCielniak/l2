@@ -26,6 +26,7 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 | `l2s_dwarf.sl` | With `--debug`: a macro's expansion as a function inlined where it is called, and the locals the code at each place sees (DWARF). |
 | `l2s_crash.sl` | `--crash-handler`: what a program says when it crashes, and its table of lines. |
 | `l2s_structs.sl` | Structs: what each `struct`, `cstruct` and `cunion` read is made of, and `--emit-structs`. |
+| `l2s_touch.sl` | What an `:asm` word does with memory and what its outputs are made of, read off its text (`asm-touch`, `--emit-touches`), and whether what a mark says is so. |
 | `l2s_overflow.sl` | `--check-overflow`: the arithmetic that stops the program when it overflows. |
 | `l2s_header.sl` | `--emit-header`: a library's C functions with C types, and their header. |
 | `l2s_meta.sl` | Programs that watch their own compilation: the `program.*` events and the source their handlers add. |

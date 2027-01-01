@@ -69,7 +69,7 @@ global ls_written       # where each is written, as a template's word: file, pla
 # The keywords, a space between.
 [*] -> [*, addr:ptr | len:int]
 word __ls_keyword_list
-    "word end inline :asm macro const embed type as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when let defer arena-scope task-group task-group-ms and-if or-if in ret exit static-assert global sized_global"
+    "word end inline :asm macro const embed type as extern callback import cimport priority compile-time immediate compile-only noinline noreturn returns-twice must-use pure wrapping takes-format throws allocator known-as runtime runtime-only preserve struct cstruct cunion cfield field if else elif for while do begin again break continue match when let defer arena-scope task-group task-group-ms and-if or-if in ret exit static-assert global sized_global"
 end
 
 # The keywords (a new string list).

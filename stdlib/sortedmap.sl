@@ -317,7 +317,7 @@ end
 
 # Frees the map, its entries and its head node (not what the keys or
 # values point to).
-[* | sm:SortedMap(v)] -> [*]
+[* | own sm:SortedMap(v)] -> [*]
 word sm_free
     dup __sm_free_nodes
     dup 32 + @ hfree

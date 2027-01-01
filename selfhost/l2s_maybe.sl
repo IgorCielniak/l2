@@ -501,15 +501,14 @@ word may-arg
     end
 end
 
-# A word whose number is a size.
-[* | entry:Entry] -> [* | bool]
-word may-length?
-    let e:Entry in
-        " memcpy memmove memset memset_bytes memzero memeq memcmp write_buf ewrite_buf streq alloc map_alloc halloc hzalloc blk_alloc hrealloc realloc " let t tn in
-            ct-tb-n @ let p in
-                " " tb-append e.name@ e.name_len@ fx-source-name tb-append " " tb-append
-                t tn ct-tb p + ct-tb-n @ p - has-text? ct-tb-n p !
-            end
+# The word's input i is a size, by its name in the effect.
+[*, entry:Entry | i:int] -> [* | bool]
+word may-size?
+    let e i in
+        e mz-read
+        fx-ok @ not if 0 ret end
+        fx-ina @ fx-inn @ i mz-item-name let a n in
+            a n match ["len" | "size" | "bytes" | "count"] => 1 [_] => a n "_len" ends_with? a n "_size" ends_with? or end
         end
     end
 end
@@ -522,7 +521,8 @@ word may-call
             mz-nstk @ n - mz-nstk!
             mz-stk @ mz-nstk @ 8 * + mz-args @ n 8 * copy-bytes
             e and-if
-                mz-roots @ e Entry.name@ e Entry.name_len@ fx-source-name smap_find swap drop e lw-rec Def.file@ own-file? not and
+                # (it is not followed: its text or its mark says what it does)
+                e lw-rec Def.allocator@ and-if 1 end or-if e asm-touch end
             end let root in
                 # (a field read or set: its struct's address, the first argument)
                 e and-if e sw-own? end and-if e Entry.name@ e Entry.name_len@ + 1 - u8@ dup '@' == swap '!' == or end let field in
@@ -531,7 +531,7 @@ word may-call
                         field if i 0 == if v may-deref end
                         elif root if
                             how MU_READ == how MU_WRITE == or if v may-site? if i v may-paired? v mv-site may-zero? and not if v mv-site 1 mz-pc @ may-note end end
-                            elif how MU_NONE == if v may-site? if e may-length? if v mv-site 4 mz-pc @ may-note else v may-tested end end end
+                            elif how MU_NONE == if v may-site? if e i may-size? if v mv-site 4 mz-pc @ may-note else v may-tested end end end
                         elif m if m e i may-arg end
                         v mv-tag MV_LOCAL == how MU_READ > and if v -1 mz-given end
                     end

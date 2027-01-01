@@ -1165,7 +1165,7 @@ word tui_screen_new
 end
 
 # Frees the screen.
-[* | scr:ptr] -> [*]
+[* | own scr:ptr] -> [*]
 word tui_screen_free
     let scr in
         scr TuiScreen.back@ scr __tui_cells free
@@ -1880,7 +1880,7 @@ end
 word tui_list_new TuiList.size alloc dup 1 TuiList.height! end
 
 # Frees the list.
-[* | lst:ptr] -> [*]
+[* | own lst:ptr] -> [*]
 word tui_list_free TuiList.size free end
 
 # The number of items.
@@ -2074,7 +2074,7 @@ word tui_view_new
 end
 
 # Frees the view.
-[* | view:ptr] -> [*]
+[* | own view:ptr] -> [*]
 word tui_view_free
     dup TuiView.text@ strbuf_free
     dup TuiView.lines@ da_free
@@ -2390,7 +2390,7 @@ word tui_input_new
 end
 
 # Frees the input.
-[* | inp:ptr] -> [*]
+[* | own inp:ptr] -> [*]
 word tui_input_free dup TuiInput.sb@ strbuf_free TuiInput.size free end
 
 # The text (valid until it changes).

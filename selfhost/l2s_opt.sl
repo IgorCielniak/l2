@@ -194,12 +194,12 @@ end
 
 # The file (a files entry; 0: none, a built-in's) is in the stdlib's
 # directory (the second import directory, its real path) (the optimizer's
-# rules take only the stdlib's words for what they mean).
+# rules take only the stdlib's words for what they mean, see known-name).
 [* | file:File] -> [* | bool]
 word file-stdlib?
     dup 0 == if drop 1 ret end
-    dup std-cache 8 + @ == if drop std-cache 16 + @ ret end
     let f:File in
+        f files - File.size / own-c + u8@ 12 band let known in known if known 8 == ret end end
         std-cache @ 0 == if
             1 incs entry dup Text.at@ swap Text.len@ real-path-of
             let a n in
@@ -221,7 +221,7 @@ word file-stdlib?
         std-cache @ str-text
         let a n sa sn in
             sn 0 > n sn > and and-if a sn sa sn s= end
-            std-cache 8 + f ! std-cache 16 + over !
+            f files - File.size / own-c + let oc in oc over if 8 else 4 end oc u8@ bor u8! end
         end
     end
 end
@@ -757,10 +757,31 @@ word rc-std-call?
         i rc-op
         let o:CodeOp in
             o.kind@ 7 != if 0 ret end
-            o.x@ o.y@ a n s= not if 0 ret end
             o rc-res dup 0 == if drop 0 ret end
-            lw-rec Def.file@ file-stdlib?
+            known-name a n s=
         end
+    end
+end
+
+# The word an op calls, as known-name has it (its own name where it is not known).
+[* | op:LogOp] -> [*, a:ptr | n:int]
+word op-known
+    let o:LogOp in
+        known-marks @ if
+            o.a@ o.n@ find-name let e:Entry in e and-if e lw-rec Def.known_as@ end if e known-name ret end end
+        end
+        o.a@ o.n@
+    end
+end
+
+# What the compiler knows the definition as: the name of a word of the library's, its own there,
+# or the one it is marked `known-as` ("": it is not known).
+[* | entry:Entry] -> [*, a:ptr | n:int]
+word known-name
+    dup lw-rec let e:Entry r:Def in
+        r.known_as@ if r.known_as@ str-text
+        elif r.file@ file-stdlib? if e.name@ e.name_len@
+        else 0 0 end
     end
 end
 

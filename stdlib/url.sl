@@ -65,7 +65,7 @@ word url_port
     end
 end
 
-[* | url:ptr] -> [*]
+[* | own url:ptr] -> [*]
 word url_free hfree end
 
 # The length of the scheme the text starts with (a letter, then letters,

@@ -40,7 +40,7 @@ must-use
 word ring_new 0 ring_new_in end
 must-use
 
-[* | r:Ring] -> [*]
+[* | own r:Ring] -> [*]
 word ring_free let r:Ring in r.allocator@ r r.cap@ 16 * Ring.size + a_free end end
 
 # How many cells it keeps.

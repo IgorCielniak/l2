@@ -800,7 +800,7 @@ word _mc_hma_put drop _threads_on? if __hfree_locked else __hfree end end
 word try_halloc
     _mc_on? not if _mc_hma_get ret end
     1 &_mc_hma_get &_mc_hma_put "try_halloc" _mc_alloc
-end noinline
+end noinline allocator heap
 must-use
 
 [* | size:int] -> [* | ptr]
@@ -816,11 +816,11 @@ word halloc
     _mc_on? not if dup try_halloc dup 0 == if drop __halloc_failed else nip end ret end
     dup 1 &_mc_hma_get &_mc_hma_put "halloc" _mc_alloc
     dup 0 == if drop __halloc_failed else nip end
-end noinline
+end noinline allocator heap
 must-use
 
-[* | ptr] -> [*]
-word hfree _mc_on? not if 0 _mc_hma_put ret end 1 "hfree" _mc_free drop end noinline
+[* | own ptr] -> [*]
+word hfree _mc_on? not if 0 _mc_hma_put ret end 1 "hfree" _mc_free drop end noinline allocator heap
 
 [*, ptr | new_size:int] -> [* | new_ptr:ptr]
 word __hrealloc_any
@@ -854,7 +854,7 @@ word hrealloc
     2dup 1 &_mc_hma_get &_mc_hma_put "hrealloc" _mc_realloc
     not if nip nip ret end
     dup 0 == if drop __hrealloc_failed else nip nip end
-end noinline
+end noinline allocator heap
 must-use
 
 elsedef
@@ -863,7 +863,7 @@ elsedef
 [* | size:int] -> [* | own ptr|0]
 word try_halloc
     _threads_on? if __halloc_locked else __halloc end
-end noinline
+end noinline allocator heap
 must-use
 
 [* | size:int] -> [* | ptr]
@@ -895,12 +895,12 @@ ifndef __L2_HEAP_PROFILE
     _threads_on? not if dup __h_take dup if nip ret end drop end
 endif
     __halloc_any
-end noinline
+end noinline allocator heap
 must-use
 
 # Frees a block from halloc or hrealloc (0: nothing); the count goes down,
 # and at 0 the heap's regions are let go of (hshutdown).
-[* | ptr] -> [*]
+[* | own ptr] -> [*]
 word hfree
     _threads_on? if __hfree_locked ret end
 ifdef __L2_HEAP_PROFILE
@@ -908,7 +908,7 @@ ifdef __L2_HEAP_PROFILE
 elsedef
     __h_put dup if __hfree_rest else drop end
 endif
-end noinline
+end noinline allocator heap
 
 [*, ptr | new_size:int] -> [* | new_ptr:ptr]
 word __hrealloc_any
@@ -938,7 +938,7 @@ word hrealloc
     dup 0 == if __hrealloc_any ret end
     2dup __hrealloc_any
     dup 0 == if drop __hrealloc_failed else nip nip end
-end noinline
+end noinline allocator heap
 must-use
 endif
 

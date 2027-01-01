@@ -41,6 +41,13 @@ word __af_path __af_files @ swap strlist_get end
 [* | path:str] -> [* | i:int]
 word __af_find __af_index @ -rot smap_find not if drop -1 end end
 
+[*, dir:str | name:str] -> [* | i:int]
+word __af_find_in
+    path_join let p:str in
+        p path_normalize let q:str in q __af_find q str_free end p str_free
+    end
+end
+
 # `user` uses `file` (numbers).
 [*, table:ptr, user:int | file:int] -> [*]
 word __af_uses
@@ -54,10 +61,10 @@ end
 [*, from:str | name:str] -> [* | i:int]
 word __af_import
     let from:str name:str in
-        from path_dir name path_join path_normalize __af_find dup 0 >= if ret end drop
+        from path_dir name __af_find_in dup 0 >= if ret end drop
         "stdlib . tools compiler" split_ws let dirs in
             dirs strlist_len for k in
-                dirs k strlist_get name path_join path_normalize __af_find dup 0 >= if ret end drop
+                dirs k strlist_get name __af_find_in dup 0 >= if ret end drop
             end
         end
         -1
@@ -186,7 +193,7 @@ word affected_read
         n for i in
             i __af_path let path:str in
                 path ".sl" ends_with? or-if path ".md" ends_with? end or-if path ".meta.json" ends_with? end if
-                    __af_root @ __af_root_n @ path path_join file_read 0 == if
+                    __af_root @ __af_root_n @ path path_join let p:str in p file_read p str_free end 0 == if
                         let text:str in
                             path __af_names? let names in
                                 text.ptr text.len let rest:str in

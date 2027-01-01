@@ -133,7 +133,7 @@ word __search_forget
     end
 end
 
-[* | ix:SearchIndex] -> [*]
+[* | own ix:SearchIndex] -> [*]
 word search_free
     let ix:SearchIndex in
         ix __search_forget

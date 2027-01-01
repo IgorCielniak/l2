@@ -835,7 +835,7 @@ word calls-code?
     let ops n in
         n for i in
             ops i LogOp.[] let o:LogOp in
-                o.kind@ 3 == and-if o.n@ 4 == and-if o.a@ o.n@ "call" s= end o.n@ 5 == and-if o.a@ o.n@ "qcall" s= end or end if 1 ret end
+                o.kind@ 3 == if o op-known match ["call" | "qcall"] => 1 ret [_] => end end
             end
         end
         0
@@ -1253,7 +1253,7 @@ word fx-follow-ops
                                                     end
                                                     # (a qcall of a quotation whose word is known:
                                                     # the quotation taken, then that word's effect)
-                                                    a an "qcall" s= or-if kept and-if a an "call" s= end end if qs depth 1 - fxq@ else 0 end
+                                                    o op-known 2dup "qcall" s= rot rot "call" s= kept and or if qs depth 1 - fxq@ else 0 end
                                                     # (code of a known effect; no register body trusts what
                                                     # a type says)
                                                     dup 1 band if
@@ -1296,7 +1296,7 @@ word fx-follow-ops
                                                     # be one: not followed; nor one that says it
                                                     # varies)
                                                     ct if a an ct-takes-str? or-if ce dup if fx-varying? end end if pc 1 + gave! break end end
-                                                    ops pc a an fxq-made
+                                                    ops pc o op-known fxq-made
                                                     # (the `@` of a let local: kept-local has put its code there)
                                                     kept pc 1 >= and and-if
                                                         a an "@" s= and-if o LogOp.size - let p:LogOp in p.kind@ 3 == and-if p.n@ 5 > and-if p.a@ 5 "__wl_" s= end end end end
@@ -1658,8 +1658,8 @@ word err-exits-lost
                         ops at LogOp.[] let c:LogOp in
                             c.kind@ 3 == if
                                 ": the effect of `" tb-append c.a@ c.n@ fx-source-name tb-append "` on line " tb-append c.line@ tb-dec " is not known" tb-append
-                                c.a@ c.n@ "call" s= if " (`p:ptr(int -> int)` says what the code at p does)" tb-append
-                                elif c.a@ c.n@ "qcall" s= if " (`q:(int -> int)` says what the quotation does)" tb-append end
+                                c op-known "call" s= if " (`p:ptr(int -> int)` says what the code at p does)" tb-append
+                                elif c op-known "qcall" s= if " (`q:(int -> int)` says what the quotation does)" tb-append end
                             end
                         end
                         o s tb-take err-exit-problem
@@ -1835,7 +1835,7 @@ word err-exits-ready
     err-exits-n @ err-exits-ok!
 end
 
-var opt-eff                     # --emit-effects (1), --emit-kinds (2), --emit-structs (3), --emit-types (4)
+var opt-eff                     # --emit-effects (1), --emit-kinds (2), --emit-structs (3), --emit-types (4), --emit-touches (5)
 
 # A definition's name as its source writes it: a private name without the
 # file's prefix (FILE.sl:), and the word that takes the error for `?ret` and `?fail` by those.

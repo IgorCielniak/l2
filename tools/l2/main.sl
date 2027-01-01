@@ -248,7 +248,7 @@ word find-project
     getcwd
     begin
         2dup "project.sl" path_join 2dup is_file? if 2swap 2drop 1 ret end
-        2drop
+        str_free
         2dup "/" streq if 2drop 0 0 0 ret end
         path_dir
     again
@@ -424,9 +424,9 @@ word newest
             while dup dl dl_len < do
                 dl over dl_name let n nn in
                     n nn ".sl" ends_with? da dn "/tools" ends_with? not and if
-                        da dn n nn path_join file_mtime ignore t_ max t_!
+                        da dn n nn path_join let q:str in q file_mtime ignore t_ max t_! q str_free end
                     elif n nn '.' index_of_byte 0 < and-if n nn "l2tests" streq not end if
-                        da dn n nn path_join 2dup is_dir? if newest t_ max t_! else 2drop end
+                        da dn n nn path_join 2dup is_dir? if newest t_ max t_! else str_free end
                     end
                 end
                 1 +
@@ -1093,7 +1093,7 @@ word cmd-remove
                 let dl in
                     dl dl_len for j in
                         j dl swap dl_name
-                        2dup locks -rot triple-find 0 < if ea en 2swap path_join rm_tree ignore else 2drop end
+                        2dup locks -rot triple-find 0 < if ea en 2swap path_join let q:str in q rm_tree ignore q str_free end else 2drop end
                     end
                     dl dl_free
                 end
@@ -2160,6 +2160,7 @@ word live-list
                             d dn a n path_join let p:str in
                                 p pid as Pid live_dead? if p unlink ignore
                                 elif pid as Pid pid_gone? not if pid live-program end
+                                p str_free
                             end
                         end
                     end

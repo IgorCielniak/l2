@@ -37,7 +37,7 @@ end
 must-use
 
 # Frees the table and its copies.
-[* | tbl:ptr] -> [*]
+[* | own tbl:ptr] -> [*]
 word intern_free
     dup @ sset_free
     dup 8 + @ hfree

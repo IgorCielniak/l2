@@ -370,12 +370,24 @@ word ft-struct
     sw-op @ dup SW-GET == swap SW-ELEM-GET == or if sw-f @ sf-kind ft-float? if ft-ev 2 ! end end
 end
 
+# Whether the name is a struct's `S.size`, or the size, offset or count of a field.
+[*, addr:ptr | n:int] -> [* | bool]
+word ft-struct-number?
+    let a n in
+        a n ".size" ends_with? and-if a n 5 - sr-find 0 >= end if 1 ret end
+        a n sw-read is? [SW-SIZE | SW-OFFSET | SW-COUNT]
+    end
+end
+
 # A word without a signature: of an :asm word (a global's) it is known how many cells
-# it takes and leaves, and those below stay as they are.
+# it takes and leaves, and those below stay as they are.  A struct's numbers leave one.
 [* | entry:Entry] -> [*]
 word ft-asm
     let e:Entry in
-        e.flags@ 16 band 0 == if ft-forget ret end
+        e.flags@ 16 band 0 == if
+            e.name@ e.name_len@ ft-struct-number? if K-INT ft-push else ft-forget end
+            ret
+        end
         e.name@ e.name_len@ fx-effect-of drop let how net needs in
             how 1 != or-if needs 0 < or-if needs ft-sp @ > or-if needs net + 0 < end end end if ft-forget ret end
             needs for ft-pop drop end

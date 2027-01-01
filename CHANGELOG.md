@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- Fixed: `foreach` and the choice between `+` and `f+` did not know the types of what lay on the stack before a struct's size (`Point.size alloc let xs p in xs foreach ...`).
 - **A start that is already finished**: `word make-table ... end prepared` ([lang/prepared.sl](stdlib/lang/prepared.sl), [the reference](docs/reference/modifiers.md#a-start-that-is-already-finished-langpreparedsl)) runs while the program is compiled, and the memory it made (maps, arrays, arenas, globals) is saved in the executable. What cannot be saved is an error at the word.
 - A field `next Nope*` of a type that does not exist is an error; it was taken without a word. Comments written as other languages do (`( )`, `/*`, `--`) are told how they are written in L2.
 - A TLS server (`tls_server_ctx`, so also web/server_tls.sl) takes only ciphers with new keys for each connection and a check of each record: with TLS 1.2 no CBC and no RSA key exchange. web/server.sl: `https_only_s`, the header `Strict-Transport-Security`.

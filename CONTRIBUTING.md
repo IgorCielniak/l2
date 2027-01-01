@@ -16,8 +16,8 @@ L2 programs, `l2s` builds them with its own assembler and linker, and `l2s` itse
 built from its seed (below). The tests also need NASM (2.16.03, for the byte-for-byte
 comparisons of the own assembler, and for `--backend nasm`), GNU binutils
 (`--linker ld`) and a C compiler (the corpus's cases with a C file, `--libc`,
-`cimport`); `gdb` is used by the debugger tests when installed. Python 3 is needed only
-for the Python bindings, `bindings/l2.py`; no test needs it.
+`cimport`). Tests that use `gdb`, `git`, `curl`, `node`, `sqlite3`, an editor or Python 3 (for the
+bindings, `bindings/l2.py`, and `l2 python`) are skipped, saying so, where it is not installed.
 
 ```bash
 ./build.sh                             # selfhost/l2s, build/libl2.a, build/libl2.so, the tools,
@@ -187,7 +187,7 @@ A case `NAME.sl` can have, next to it:
 | `NAME.asm.require`, `NAME.asm.forbid` | lines the assembly must, or must not, contain |
 | `NAME.asm.golden` | the assembly of the words NAME.sl defines (see below) |
 | `NAME.c` | C code compiled and linked into the test program |
-| `NAME.meta.json` | settings: `compile_args`, `libs`, `expected_exit`, `expect_compile_error`, `compile_only`, `native_only`, `use_l2`, `env`, `args`, `stdin`, `stdout_regex`, `skip`, `description`, ... |
+| `NAME.meta.json` | settings: `compile_args`, `libs`, `expected_exit`, `expect_compile_error`, `compile_only`, `use_l2`, `env`, `args`, `stdin`, `stdout_regex`, `skip`, `description`, ... |
 
 `--update NAME` writes the expectation files from what the program does now;
 check the diff before committing it. `--list` lists the cases, `--stop-on-fail`
@@ -199,11 +199,6 @@ A test in `tests/general` named like a stdlib module (`fmt.sl`) is found by the
 other tests there that import that module, instead of the module: name it
 `MODULE_test.sl`.
 
-`tools/l2test.sl` replaced `test.py`, the runner in Python (the same cases,
-files, options and messages). What differed from it: a diff is its own line diff, regular
-expressions go through `stdlib/regex.sl`, output is compared as bytes, and the
-summary ends with the run's time.
-
 ### Modes
 
 The same cases run in other modes:
@@ -214,13 +209,13 @@ The same cases run in other modes:
 | `l2test --script` | through `--script` (no executable) |
 | `l2test --leak-check` | through `--leak-check`: every mapping and file descriptor must be released |
 | `L2_CHECK_RSTACK=1 l2test` | with every word checking its return stack |
-| `L2_BACKEND=nasm l2test` | built by nasm and ld instead of the own assembler |
+| `l2test "--flags=--check-memory --check-overflow"` | with the memory and the overflow check; `--check-memory=full` and `--check-threads` are modes of the matrix too |
+| `L2_BACKEND=nasm l2test` | built by nasm instead of the own assembler |
 
 Each mode also takes `--flags` (`--flags=-O3`). In `--ct-run-main` and `--script`
 the compiler builds the program and runs it (`main` runs as native code, its exit
 status the compiler's); the compile-time VM runs `main` only for a
-`compile-time main` directive. (`"native_only": true` in a `.meta.json` was read by the
-Python runner alone; the L2 one ignores it.) A case that cannot be traced by
+`compile-time main` directive. A case that cannot be traced by
 `--leak-check` (a test runner that keeps its tables, a program with arguments)
 is left out of that mode.
 
@@ -268,11 +263,13 @@ recorded-result suites), `debug_support.sl` (DWARF, gdb and the profiler),
 Mersenne Twister, so they make the programs the Python tests made) and
 `asm_support.sl` (random instructions).
 
+The suites and what they check, by their subjects. The head of each file says more.
+
 | Suites | Check |
 |---|---|
 | `test_options`, `test_c_flags`, `test_cli_tools`, `test_link_modes`, `test_limits`, `test_ct_tools`, `test_ct_run_native`, `test_import_shadow`, `test_library_references`, `test_emit_header`, `test_sysv_wrappers`, `test_modules`, `test_bisect`, `test_stress`, `test_reduce`, `test_install`, `test_upgrade` | the command-line options, the tools around them (`l2`, the REPL, `./build.sh install`), `--ct-run-main` and `--script`, imports, `--artifact` and `--c-abi` |
 | `test_build_cache`, `test_c_build_cache`, `test_cache_notices` | the build cache, its keys and its size limit |
-| `test_lints`, `test_c_diagnostics`, `test_c_stack_check`, `test_rstack_check`, `test_c_leak_check`, `test_c_previews`, `test_c_events`, `test_c_ct_scenarios`, `test_c_vm_parity` | diagnostics, lints, the stack and leak checks, previews, events and the compile-time VM, against the recorded results |
+| `test_lints`, `test_c_diagnostics`, `test_c_stack_check`, `test_rstack_check`, `test_c_leak_check`, `test_c_previews`, `test_c_events`, `test_c_ct_scenarios`, `test_c_vm_parity`, `test_habits`, `test_import_hints` | diagnostics, lints, the stack and leak checks, previews, events and the compile-time VM, against the recorded results |
 | `test_codegen`, `test_stack_cache`, `test_ir`, `test_fold_property`, `test_diff_fuzz`, `test_feature_fuzz`, `test_optimizer_mutation` | the optimizer: inlining, random programs at each level, the SSA form, folding, every rule pinned |
 | `test_own_asm`, `test_x86_encoder` | the own assembler against nasm |
 | `test_debug_frame`, `test_debug_info`, `test_gdb`, `test_runtime_checks`, `test_check_overflow`, `test_profiler`, `test_coverage` | `--debug`, `--crash-handler` and the run-time checks, gdb, the profiler and coverage |
@@ -287,6 +284,13 @@ Mersenne Twister, so they make the programs the Python tests made) and
 | `test_matrix` | `tools/matrix/main.sl`'s `--changed` (what is left out and when, in a repository of its own) and `tools/l2test.sl`'s failures and summary |
 | `test_migrate` | `build/l2migrate` (`tools/migrate/main.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |
 | `test_tui` | `stdlib/tui/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |
+| `test_effects`, `test_kinds`, `test_structs`, `test_err`, `test_elif`, `test_is`, `test_fill`, `test_marks`, `test_derive`, `test_modifiers`, `test_metaprogram`, `test_language` and others | the language, each a part of it: what is told of a mistake, and what the code does |
+| `test_memory_check`, `test_maybe`, `test_check_threads`, `test_lock_data`, `test_never`, `test_max_stack`, `test_heap_profile` | `-W memory`, `-W maybe`, `--check-threads`, the promises a word can make, the heap profile |
+| `test_async*`, `test_sqlite*`, `test_git`, `test_peg`, `test_format`, `test_sandbox`, `test_bpf` and others | modules of the standard library |
+| `test_web*`, `test_live_web`, `test_html`, `test_component`, `test_login`, `test_markdown`, `test_highlight` | the web: pages, routes, components, applications, asked by `curl` and by a browser of their own |
+| `test_l2db*`, `test_db_diff`, `test_fail`, `test_l2trace` | the debugger, and what is built on it |
+| `test_lev*`, `test_lsp` | the editor, and the language server |
+| `test_mux`, `test_l2top*`, `test_l2dbview*`, `test_repl*`, `test_live`, `test_rewrite`, `test_l2extract`, `test_merge`, `test_find`, `test_packages`, `test_python`, `test_l2doctor`, `test_l2cache` | the other tools |
 
 The randomized suites take their seeds and sizes from the environment
 (`L2_FUZZ_SEED`, `L2_FUZZ_ITERATIONS`, `L2_FUZZ_PROGRAMS`, `L2_FUZZ_SECONDS`, `L2_STACK_CACHE_SEED`, `L2_STACK_CACHE_N`,
@@ -344,7 +348,7 @@ A new corpus case with stack-effect warnings needs them recorded
 | `test_c_diagnostics` | errors, warnings, notes and help (codes, messages, places, counts) over `tools/l2tests/data/diagnostics` and the cases that must fail |
 | `test_c_stack_check` | the stack-effect and return-stack warnings over the corpus, the examples and `tools/l2tests/data/stack_check`, and the compile-time built-ins' effects against `docs/reference/compile_time_api.md` |
 | `test_c_leak_check` | `--leak-check` reports of `tools/l2tests/data/leak_check` (addresses masked) and of a few of the corpus (that none of it leaks is the corpus's own run) |
-| `test_c_ct_scenarios` | the compile-time scenarios taken once from the Python compiler's `tools/test_ct_*.py` (`tools/l2tests/data/goldens/ct_scenarios.json`): accepted or rejected, as recorded |
+| `test_c_ct_scenarios` | compile-time scenarios (`tools/l2tests/data/goldens/ct_scenarios.json`): accepted or rejected, as recorded |
 | `test_c_vm_parity` | every compile-time word of the library's VM, snippet by snippet |
 | `test_layers` | the layers of l2s's files ([Source layout](selfhost/README.md#source-layout)): a file uses what its own layer and those below it define, and what goes up is in the suite's list with its reason |
 | `test_c_flags`, `test_c_previews`, `test_c_events`, `test_lints`, `test_modules` | the flags, previews, the program's own events, lints and `.l2i` interfaces |
@@ -379,15 +383,10 @@ build/l2migrate --write stdlib                  # the changes made, in place
 build/l2migrate --report r1 --report r2 FILE... # reports collected with other flags
 ```
 
-Its rule `gvars` writes a global's stores and increments with the words
-`lang/gvars.sl` gives it (`NAME swap !` and `NAME CODE !` as `NAME!`, `NAME NAME @ N
-+ !` as `N NAME+!`), where the file declares the global and nothing else in it
-binds the name; it needs no compiler (`--rule gvars`). Its rule `errors` writes what
-follows a call of a library word that can fail for the error such a word leaves on top of
-its values (`open_file dup 0 < if ret end` as `open_file ?ret`, `close drop` as
-`close ignore`, `file_read if` as `file_read 0 == if`), and lists the calls it cannot
-decide. It runs once on a program: it cannot see whether the code after a `file_read` is
-already of the new form (`--rule errors`).
+The other rules, which are for the programs of others too, are in
+[Changes of the language](docs/migrate.md). `gvars` needs no compiler: it writes a global's stores and
+increments with the words of `lang/gvars.sl`, where the file declares the global and nothing else in
+it binds the name.
 
 What it cannot decide (an `else` no report covers, reports that disagree, an
 else-if in a string literal's text) it lists, and leaves for a person; the exit

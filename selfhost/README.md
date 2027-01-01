@@ -3,8 +3,7 @@
 l2s (`l2s.sl`) is L2's compiler. It is written in L2, with the stdlib, and it
 compiles itself. It reads a program (the file named, or stdin), parses it into
 operations, optimizes them, writes x86-64 assembly for Linux and turns that into an
-executable, an object or a library with its own assembler and ELF writer (it needs
-no `nasm`, and `ld` only when a program calls C or is a library). The optimizer
+executable, an object or a library with its own assembler and linker. The optimizer
 (`-O0` to `-O3`, the last with an SSA form), the compile-time machinery (macros,
 immediate words, rewrites, events), the checks and the diagnostics are all in it.
 `l2s --help` lists its options and `l2s --help OPTION` explains one; the language is
@@ -24,7 +23,7 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 | `libl2s_build.sl` | In `libl2s.so` and `libl2s-full.a`: l2s's command line and builds from texts in memory (`l2_cli`, `l2_build_*`), each in a child process. |
 | `libl2s_live.sl` | The library a program built with `--live` compiles its new code with. |
 | `libl2s_vars.sl` | A library session's variables. |
-| `l2s_min.sl` | A compiler for a small subset (about 500 lines), written in that subset: `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin and writes assembly on stdout. |
+| `l2s_min.sl` | A compiler for a small subset (about 600 lines), written in that subset: `word`, `:asm`, `if`/`else`, `while`, decimal integers, strings, comments. It reads the source on stdin and writes assembly on stdout. |
 | `hello.sl` | `import stdlib.sl` and a `main` that prints `hello`. |
 | `tests/` | `features.sl` (each construct `l2s.sl` takes) and `out.sl`, which it imports. |
 | `seed/` | The seed, committed: `l2s`, an executable of l2s, and `l2s.asm`, its assembly ([Building](#building)). |
@@ -49,14 +48,14 @@ A compile goes through these steps (`-v 1` prints the steps' times and counts):
    compile-only words, macros of code, `compile-time`, rewrites, language packs and
    token hooks, and the events the compiler publishes (`ct-event-*`,
    `--events-stream`).
-3. **Checks.** The stack effects against the `[...] -> [...]` comments, the return
+3. **Checks.** The stack effects above the words against their code, the types, the return
    stack (`--check-rstack`), the calls of C functions, the lints and the unknown
    words.
 4. **Optimizing.** In a plain build (not `--debug`, `--coverage`, `--annotate-asm`
    and the like) the ops go through constant folding, the peephole, loop unrolling and the
-   inlining of small words (`-O1`, the default); `-O2` inlines larger words; `-O3`
-   compiles each word it can through an SSA form, with values in registers
-   (`--ir-report` says what came of each word, `--dump-ir` prints the form);
+   inlining of small words (`-O1`); by default the words with loops also go through an SSA
+   form, with values in registers; `-O2` inlines larger words, and `-O3` compiles each
+   word it can through the SSA form (`--ir-report` says what came of each word, `--dump-ir` prints the form);
    `--profile`, `--leak-check`, `--coverage`, `--annotate-asm`,
    `--check-rstack` and `--check-dstack` take `-O3` too.
    `-O0` and `--fast-build` turn it all off; `--no-peephole`, `--no-folding`,
@@ -69,9 +68,10 @@ A compile goes through these steps (`-v 1` prints the steps' times and counts):
 6. **Assembling.** `--backend native`, the default, assembles with l2s's own
    assembler (hand-written cases and a table encoder driven by NASM's instruction
    table) and writes the ELF file itself; programs that call C functions, and
-   libraries, are written as an object that `ld` or `ar` takes. What the own
-   assembler cannot take goes to `nasm`, with a line saying why when native was
-   asked for. `--backend nasm` uses `nasm` and `ld`. `L2_BACKEND` sets the default. The assembly is also written to
+   libraries, are written as an object that l2s's own linker takes (`--linker ld` or `cc` for
+   another). What the own assembler cannot take goes to `nasm`, with a line saying why when
+   native was asked for; what the own linker cannot, to `ld`. `--backend nasm` uses `nasm`.
+   `L2_BACKEND` and `L2_LINKER` set the defaults. The assembly is also written to
    `<temp-dir>/STEM.asm` (`--emit-asm` stops there).
 7. **Output.** `-o`, `--artifact exe|shared|static|obj|module`, `--c-abi`,
    `--run`, `--ct-run-main`, `--script`, `--leak-check`, `--debug` (DWARF written as
@@ -100,7 +100,7 @@ in the wrong file is just moved.
 | | `l2s_kinds`, `l2s_follow`, `l2s_effect` | types, the types on the stack at the place read, stack effects |
 | | `l2s_messages`, `l2s_errors`, `l2s_hints`, `l2s_habits` | errors and warnings at their place, going on after one, and the help for an unknown word |
 | | `l2s_blocks`, `l2s_blockwords`, `l2s_macros`, `l2s_decls`, `l2s_structs`, `l2s_definitions`, `l2s_modifiers`, `l2s_modwords`, `l2s_cimport`, `l2s_rewrite`, `l2s_frontends`, `l2s_fmt`, `l2s_expand` | the forms of the language |
-| | `l2s_ct`, `l2s_ct_body`, `l2s_ct_native`, `l2s_ct_quote`, `l2s_ct_match`, `l2s_ct_frames`, `l2s_ctrun`, `l2s_defs`, `l2s_handles`, `l2s_events`, `l2s_meta`, `l2s_ctdebug`, `l2s_preview` | compile-time code: its values, its compiling and running, its built-ins, events, the program's own handlers, the debugger's side, `--preview` |
+| | `l2s_ct`, `l2s_ct_body`, `l2s_ct_native`, `l2s_ct_quote`, `l2s_ct_match`, `l2s_ct_frames`, `l2s_ctrun`, `l2s_defs`, `l2s_handles`, `l2s_events`, `l2s_meta`, `l2s_replace`, `l2s_ctdebug`, `l2s_preview` | compile-time code: its values, its compiling and running, its built-ins, events, the program's own handlers, the compiler's words that a program may replace, the debugger's side, `--preview` |
 | | `l2s_image`, `l2s_prefix` | the compiler's memory in a file, and the start of a compile kept for the next one |
 | Checking | `l2s_stack`, `l2s_touch`, `l2s_lints`, `l2s_kind_check`, `l2s_infer`, `l2s_memory`, `l2s_maybe` | the operations followed: the two stacks, what an `:asm` word does with memory, the lints, the types, types found, `-W memory`, `-W maybe` |
 | | `l2s_fmt_kinds`, `l2s_show` | what the types found are used for: `%v`, values shown |
@@ -114,7 +114,6 @@ in the wrong file is just moved.
 | | `l2s_repl`, `l2s_session` | the REPL, and its session in a file |
 
 Each file begins with what it is, and has its sections under `# ---- NAME` lines.
-
 
 ### Memory
 
@@ -293,8 +292,7 @@ compiler under test (`L2C`, else `selfhost/l2s`) and its libraries.
 its library, runs the corpus through `selfhost/l2s` in each of its modes (the
 default, `-O0`, `-O2`, `-O3`, `--ct-run-main`, `--script`, `--leak-check` and `-O3
 --leak-check`, `--check-memory` and the return-stack check, both with
-`--check-overflow`, and the nasm backend), and
-every L2 suite. A build that is missing fails there instead of
+`--check-overflow`, `--check-memory=full`, `--check-threads`, and the nasm backend), and every L2 suite. A build that is missing fails there instead of
 skipping.
 
 What the suites about l2s itself check:

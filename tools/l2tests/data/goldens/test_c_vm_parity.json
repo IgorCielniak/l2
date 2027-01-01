@@ -200,6 +200,7 @@
  "ct-plugin-arg": "1\n",
  "ct-program-add-source": "1\n",
  "ct-program-at-start": "1\n",
+ "ct-program-c-functions": "1\n",
  "ct-program-call-lines": "<error>\n",
  "ct-program-code": "1\n",
  "ct-program-code early": "<error>\n",

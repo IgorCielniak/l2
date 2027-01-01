@@ -207,6 +207,14 @@ directive's SourceOrigin at key `source-origin`.
   The program has the tables `__l2_frames`, `__l2_prof_lines` and the label
   `__l2_text_end`, for code that walks the stack. See [What a plugin adds to
   the program's code](compilation.md#what-a-plugin-adds-to-the-programs-code).
+- `ct-program-c-functions` `[*] -> [* | list:any]`\
+  The C functions of a library made with `--emit-header`, in a handler of `program.emitted` or
+  `program.built`: maps `{def name params result}`, `def` the word's handle, `name` the function's name in C.
+  `params` is a list, `result` what it returns (nil: nothing), each such thing a map `{name kind class out?
+  part item}`: `kind` the L2 type's name (nil: none), `class` how C has it (`int`, `float` or `bool`), `out?`
+  whether it is the address an output goes to, and `part` 1 for the address of a text, 2 for its length
+  (else 0), and `item` what the effect says of it, as it is written there (`own t:str`, nil: no effect).
+  nil when no header is made. `plugins/python.sl` writes a Python module from it.
 - `ct-program-call-lines` `[*] -> [*]`\
   The same, and a return address tells the word and the source line of its
   call: the program has its lines, no word is copied into its callers and

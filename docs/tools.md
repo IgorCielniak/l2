@@ -42,6 +42,7 @@ compiler):
 | `l2 test`, `l2 new NAME`, `l2 new --web NAME` | run a project's tests (`tests/*.sl` against `NAME.expected`) and test its [laws](reference/laws.md), [many times](#tests-that-pass-only-sometimes) with `--stress`, in other orders of its threads with `--order`; create a project, or with `--web` a web application |
 | `l2 fuzz [FILE] WORD`, `l2 fuzz --same OLD NEW [FILE]` | inputs that make a word fail, from the kinds in its effect; inputs for which two words differ; see [Fuzzing](reference/fuzz.md) |
 | `l2 fuzz --laws [FILE]` | test the rewrite rules (`law LEFT => RIGHT`) of a program; see [Laws](reference/laws.md) |
+| `l2 python FILE.sl [DIR]` | a Python module of the file's words, with types and exceptions: see [the reference](reference/c.md#a-python-module) |
 | `l2 fmt`, `l2 lsp` | format source files (`tools/fmt/main.sl`); the language server (`tools/lsp/main.sl`) |
 | `l2 live [PID FILE]` | the running programs built with `--live`; FILE's words into one ([below](#changing-a-program-while-it-runs)) |
 | `l2 docs`, `l2 repl`, `l2 explain CODE` | the documentation explorer (`tools/l2docs.sl`), the interactive prompt, a diagnostic code |

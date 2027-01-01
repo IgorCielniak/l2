@@ -2095,7 +2095,7 @@ word ct-builtin-id
         ["token-effect"] => 452
         ["ct-kind-define"] => 373 ["ct-kind-info"] => 374 ["ct-program-type"] => 459 ["ct-kind-top"] => 453 ["ct-parser-local-type"] => 457
         ["ct-def-set-kinds"] => 375 ["ct-def-kinds"] => 376 ["ct-struct-record"] => 377
-        ["ct-kind-fields"] => 378 ["ct-type-words"] => 460 ["ct-address-word"] => 461 ["ct-let-names"] => 462 ["ct-value-law"] => 463 ["ct-optimizer-steps"] => 464 ["ct-optimizer-set-steps"] => 465 ["ct-macro-metadata"] => 379 ["ct-macro-metadata-set"] => 458
+        ["ct-kind-fields"] => 378 ["ct-type-words"] => 460 ["ct-address-word"] => 461 ["ct-let-names"] => 462 ["ct-value-law"] => 463 ["ct-optimizer-steps"] => 464 ["ct-optimizer-set-steps"] => 465 ["ct-program-c-functions"] => 466 ["ct-macro-metadata"] => 379 ["ct-macro-metadata-set"] => 458
         ["nil"] => 120 ["nil?"] => 121 ["gensym"] => 122 ["static-assert"] => 123
         ["map-new"] => 130 ["map-set"] => 131 ["map-get"] => 132 ["map-has?"] => 133
         ["map-length"] => 134 ["map-empty?"] => 135 ["map-clear"] => 136
@@ -5036,7 +5036,7 @@ word ct-builtin
         [361] => 0 b-def-write [362] => 1 b-def-write [363] => 2 b-def-write [364] => 3 b-def-write
         [365] => 4 b-def-write [366] => 5 b-def-write [367] => 6 b-def-write [368] => b-defs-tagged [369] => b-parser-warning
         [401] => b-program-add-source
-        [402] => 0 b-program-model [403] => 1 b-program-model [459] => b-program-type [404] => 2 b-program-model [405] => 3 b-program-model
+        [402] => 0 b-program-model [403] => 1 b-program-model [459] => b-program-type [466] => b-program-c-functions [404] => 2 b-program-model [405] => 3 b-program-model
         [406] => 4 b-program-model [407] => 5 b-program-model [408] => 6 b-program-model [409] => 7 b-program-model
         [410] => b-event-current [411] => b-plugin-arg
         [412] => 0 b-def-tree [413] => 1 b-def-tree [414] => 2 b-def-tree

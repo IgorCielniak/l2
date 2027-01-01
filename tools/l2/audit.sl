@@ -61,44 +61,44 @@ end
 word __au_look
     let project:str trees in
         project path_dir let dir:str in
-        dir "deps/" path_join let deps:str in
-        sandbox_new sandbox_system "/tmp" 1000000000 sandbox_tmpfs
-            root sandbox_show
-            g_compiler @ 0 strlist_get realpath ignore path_dir sandbox_show
-            dir sandbox_show
-            dir "deps" path_join 1000000 sandbox_tmpfs
-        let sb:Sandbox in
-            # (each dependency at its place, the new one where there is one)
-            dir "deps" path_join listdir if drop else let have in
-                have dl_len for i in
-                    have i dl_name let name:str in
-                        trees name __au_tree if 2drop else
-                            2drop sb deps name path_join 2dup sandbox_show_at drop
+            dir "deps/" path_join let deps:str in
+                sandbox_new sandbox_system "/tmp" 1000000000 sandbox_tmpfs
+                root sandbox_show
+                g_compiler @ 0 strlist_get realpath ignore path_dir sandbox_show
+                dir sandbox_show
+                dir "deps" path_join 1000000 sandbox_tmpfs
+                let sb:Sandbox in
+                    # (each dependency at its place, the new one where there is one)
+                    dir "deps" path_join listdir if drop else let have in
+                        have dl_len for i in
+                            have i dl_name let name:str in
+                                trees name __au_tree if 2drop else
+                                    2drop sb deps name path_join 2dup sandbox_show_at drop
+                                end
+                            end
+                        end
+                    end end
+                    trees strlist_len 2 / for i in
+                        sb trees i 2 * 1 + strlist_get deps trees i 2 * strlist_get path_join sandbox_show_at drop
+                    end
+                    g_compiler @ 0 strlist_get realpath ignore cmd_new
+                    project cmd_arg "--check" cmd_arg "--no-cache" cmd_arg "-p" cmd_arg "audit=" deps str_cat cmd_arg
+                    "NO_COLOR" "1" cmd_env dir cmd_cwd 300000 cmd_timeout sb cmd_sandbox
+                    let cmd in
+                        cmd cmd_capture let out:str err:str code in
+                            code 0 < if "l2 audit: the compiler cannot be run locked in: " cmd cmd_error str_cat fail end
+                            AuditReport.size halloc as AuditReport let r:AuditReport in
+                                64 da_new r.lines! err r.errors! code r.code!
+                                out lines let all in
+                                    all strlist_len for i in r all i strlist_get deps __au_read end
+                                end
+                                cmd cmd_free sb sandbox_free
+                                r
+                            end
                         end
                     end
                 end
             end end
-            trees strlist_len 2 / for i in
-                sb trees i 2 * 1 + strlist_get deps trees i 2 * strlist_get path_join sandbox_show_at drop
-            end
-            g_compiler @ 0 strlist_get realpath ignore cmd_new
-                project cmd_arg "--check" cmd_arg "--no-cache" cmd_arg "-p" cmd_arg "audit=" deps str_cat cmd_arg
-                "NO_COLOR" "1" cmd_env dir cmd_cwd 300000 cmd_timeout sb cmd_sandbox
-            let cmd in
-                cmd cmd_capture let out:str err:str code in
-                    code 0 < if "l2 audit: the compiler cannot be run locked in: " cmd cmd_error str_cat fail end
-                    AuditReport.size halloc as AuditReport let r:AuditReport in
-                        64 da_new r.lines! err r.errors! code r.code!
-                        out lines let all in
-                            all strlist_len for i in r all i strlist_get deps __au_read end
-                        end
-                        cmd cmd_free sb sandbox_free
-                        r
-                    end
-                end
-            end
-        end
-        end end
     end
 end
 
@@ -378,46 +378,46 @@ end
 word __au_news
     strlist_new let project:str names tmp:str news in
         project path_dir project all-deps let dir:str deps in
-        deps strlist_len 3 / for i in
-            deps i 3 * strlist_get let name:str in
-                dir "deps/" path_join name str_cat tmp name path_join let at:str to:str in
-                    names strlist_len 0 == names name strlist_contains? or if
-                        at git-in "fetch" strlist_push "--quiet" strlist_push "--tags" strlist_push "origin" strlist_push
-                        git nip nip if "l2: cannot fetch " name str_cat fail end
-                        at deps i 3 * 2 + strlist_get ref-commit not if "l2: " name str_cat ": no '" str_cat deps i 3 * 2 + strlist_get str_cat "'" str_cat fail end
-                        at "HEAD" rev-commit drop let new:str old:str in
-                            new old streq not if
-                                at new to __au_checkout
-                                news name strlist_push to strlist_push new strlist_push news!
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        # (what the new versions need and the project has not)
-        0 let k in
-            while k news strlist_len < do
-                news k 1 + strlist_get "project.sl" path_join dep-lines let more in
-                    more strlist_len 3 / for i in
-                        more i 3 * strlist_get let name:str in
-                            tmp name path_join let to:str in
-                                dir "deps/" path_join name str_cat exists? to exists? or not if
-                                    strlist_new "clone" strlist_push "--quiet" strlist_push "--no-checkout" strlist_push more i 3 * 1 + strlist_get strlist_push to strlist_push
-                                    git nip nip if "l2: cannot clone " more i 3 * 1 + strlist_get str_cat fail end
-                                    to more i 3 * 2 + strlist_get ref-commit not if "l2: " name str_cat ": no '" str_cat more i 3 * 2 + strlist_get str_cat "'" str_cat fail end
-                                    let commit:str in
-                                        to git-in "checkout" strlist_push "--quiet" strlist_push "--detach" strlist_push commit strlist_push git 2drop drop
-                                        news name strlist_push to strlist_push commit strlist_push news!
-                                    end
+            deps strlist_len 3 / for i in
+                deps i 3 * strlist_get let name:str in
+                    dir "deps/" path_join name str_cat tmp name path_join let at:str to:str in
+                        names strlist_len 0 == names name strlist_contains? or if
+                            at git-in "fetch" strlist_push "--quiet" strlist_push "--tags" strlist_push "origin" strlist_push
+                            git nip nip if "l2: cannot fetch " name str_cat fail end
+                            at deps i 3 * 2 + strlist_get ref-commit not if "l2: " name str_cat ": no '" str_cat deps i 3 * 2 + strlist_get str_cat "'" str_cat fail end
+                            at "HEAD" rev-commit drop let new:str old:str in
+                                new old streq not if
+                                    at new to __au_checkout
+                                    news name strlist_push to strlist_push new strlist_push news!
                                 end
                             end
                         end
                     end
                 end
-                3 k+!
             end
-        end
+            # (what the new versions need and the project has not)
+            0 let k in
+                while k news strlist_len < do
+                    news k 1 + strlist_get "project.sl" path_join dep-lines let more in
+                        more strlist_len 3 / for i in
+                            more i 3 * strlist_get let name:str in
+                                tmp name path_join let to:str in
+                                    dir "deps/" path_join name str_cat exists? to exists? or not if
+                                        strlist_new "clone" strlist_push "--quiet" strlist_push "--no-checkout" strlist_push more i 3 * 1 + strlist_get strlist_push to strlist_push
+                                        git nip nip if "l2: cannot clone " more i 3 * 1 + strlist_get str_cat fail end
+                                        to more i 3 * 2 + strlist_get ref-commit not if "l2: " name str_cat ": no '" str_cat more i 3 * 2 + strlist_get str_cat "'" str_cat fail end
+                                        let commit:str in
+                                            to git-in "checkout" strlist_push "--quiet" strlist_push "--detach" strlist_push commit strlist_push git 2drop drop
+                                            news name strlist_push to strlist_push commit strlist_push news!
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    3 k+!
+                end
+            end
         end
         news
     end

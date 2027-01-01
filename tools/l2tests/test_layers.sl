@@ -41,6 +41,8 @@ l2s_effect.sl: kw-unknown-kind
 # nor where a word's label was written: both are noted as they are made.
 l2s_blocks.sl: ssa-ext-note
 l2s_words.sl: ssa-chk-enter
+# What the C functions of a library take and give (ct-program-c-functions) the file that makes them tells.
+l2s_events.sl: b-program-c-functions
 # `pragma flags` in the source gives the options of the command line.
 l2s_modifiers.sl: long-option? long-value value-option?
 "

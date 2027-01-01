@@ -122,6 +122,8 @@ word usage
     l2 stack-depth [OPTIONS] [FILE [WORD]]
                                        how many bytes of the three stacks the program takes: main,
                                        each thread's and task's word (or WORD), and what adds the most
+    l2 python [OPTIONS] FILE.sl [DIR]  a Python module of FILE's words, made in DIR (or here): NAME.py and
+                                       libNAME.so, with types from the words' effects
     l2 lsp                             the language server (LSP on stdin/stdout) for editors
     l2 editor NAME                     L2 support installed in an editor, with the language
                                        server: vim, nvim, emacs, vscode or helix
@@ -1765,6 +1767,35 @@ word cmd-stack-depth
         dup cmd_run swap cmd_free
     end
 end command "stack-depth"
+
+# l2 python [OPTIONS] FILE [DIR]: FILE's words as a Python module in DIR (here), by the plugin python.sl.
+[* | args:ptr] -> [* | code:int]
+word cmd-python
+    let args in
+        args compiler-cmd
+        args split-file 0 < if args options-known "usage: l2 python [OPTIONS] FILE.sl [DIR]" fail end
+        args source-or-project
+        g_rest @ strlist_len 1 > if "usage: l2 python [OPTIONS] FILE.sl [DIR]" fail end
+        g_rest @ strlist_len if g_rest @ 0 strlist_get else "." end g_file @ g_filen @ path_stem str_copy let dir:str name:str in
+            # (a module's name has no `-`)
+            name.len for i in name.ptr i + dup u8@ dup '-' == swap '.' == or if '_' u8! else drop end end
+            dir is_dir? not and-if dir mkdir_p end if "l2 python: cannot make the folder " dir str_cat fail end
+            dir "lib" path_join name str_cat ".so" str_cat "l2-python-" temp_file if "l2 python: cannot make a temporary file" fail end close ignore
+            let lib:str header:str in
+                g_compiler @ da_clone g_file @ g_filen @ strlist_push g_opts @ append
+                "--artifact" strlist_push "shared" strlist_push "--c-abi" strlist_push "--emit-header=" header str_cat strlist_push
+                "-p" strlist_push "python" strlist_push "-o" strlist_push lib strlist_push
+                compiling cmd_capture let out:str err:str code in
+                    header unlink ignore
+                    err ewrite_buf
+                    code if out ewrite_buf code ret end
+                    "made " write_buf dir name path_join write_buf ".py and " write_buf lib puts
+                    0
+                end
+            end
+        end
+    end
+end command "python"
 
 [* | args:ptr] -> [* | code:int]
 word cmd-lsp

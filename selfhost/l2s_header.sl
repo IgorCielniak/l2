@@ -644,6 +644,8 @@ word hd-own?
         e.kind@ dup 0 == swap 2 == or not if 0 ret end
         e.seen@ 0 == e.before@ 0 != or e.flags@ 69 band 0 != or if 0 ret end
         e extern? if 0 ret end
+        # (`preserve` in source that compile-time code made: made for those who call the library)
+        e.flags@ 512 band and-if e lw-rec Def.file@ dup if File.path@ u8@ '<' == end end if 1 ret end
         e lw-rec Def.file@ own-file? not if 0 ret end
         e.name@ e.name_len@ ":" has-text? not e hd-written? and
     end
@@ -900,6 +902,48 @@ word hd-write
             end
             path mark c-header-end
         end
+    end
+end
+
+# ct-program-c-functions [*] -> [* | list:any]: the functions, each a map {def name params result},
+# what one takes and leaves as maps {name kind class out? part item} (nil: no header is made).
+[*] -> [*]
+word b-program-c-functions
+    pg-phase @ 3 < if "[ct-argument-invalid] ct-program-c-functions: the functions are known in a program.emitted or program.built handler" fail-tok end
+    opt-hdr @ not if 7 0 cpush ret end
+    list-make let l in
+        hd-n @ for i in
+            i hd-fn map-make list-make let f:HdFn m ps in
+                m "def" 11 f.entry@ map-sput
+                m "name" 1 f.name@ f.name_len@ ct-str map-sput
+                f.count@ for k in ps 8 f f.pars@ k HdPar.[] 0 hd-par-map list-push end
+                m "params" 2 ps map-sput
+                m "result" f.result@ if 8 f f.result@ 1 hd-par-map else 7 0 end map-sput
+                l 8 m list-push
+            end
+        end
+        2 l cpush
+    end
+end
+
+[*, f:HdFn, par:HdPar | result:bool] -> [* | map:CtMap]
+word hd-par-map
+    map-make let f:HdFn p:HdPar result m in
+        m "name" 1 p.name@ p.name_len@ ct-str map-sput
+        m "kind" p.kind@ if 1 p.kind@ kd-name ct-str else 7 0 end map-sput
+        m "class" 1 p hd-class match [1] => "float" [2] => "bool" [_] => "int" end ct-str map-sput
+        m "out?" 0 p.out@ map-sput
+        m "part" 0 p.part@ map-sput
+        # (the item of the effect, as it is written)
+        m "item" f.sig@ if
+            f.sig@ p.cell@ p.out@ result or if f.ins@ + end kf-cell let c:SigCell in
+                # (with the `own` before it)
+                c.item@ c.item_len@ let a n in
+                    a if n 0 > and-if a 4 - 4 "own " s= end if -4 a+! 4 n+! end 1 a n ct-str else 7 0 end
+                end
+            end
+        else 7 0 end map-sput
+        m
     end
 end
 

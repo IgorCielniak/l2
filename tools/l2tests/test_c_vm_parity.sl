@@ -1078,6 +1078,7 @@ type Kf int\nword kf \"Kf\" \"fw\" ct-kind-fields end\ncompile-only\ncompile-tim
     "ct-program-frame-table" "word pf ct-program-frame-table \"asked\" puts end\nimmediate compile-only" "pf" snip
     "ct-program-code" "word pc drop ct-program-code let a n in n 0 > a u8@ 0 != and end if \"yes\" ct-diagnostic-note end end on-event \"program.emitted\"" "1 puti cr" snip
     "ct-program-code early" "word pc ct-program-code 2drop end\nimmediate compile-only" "pc" snip
+    "ct-program-c-functions" "word pcf drop ct-program-c-functions nil? if \"none\" ct-diagnostic-note end end on-event \"program.emitted\"" "1 puti cr" snip
     "ct-program-call-lines" "word pl ct-program-call-lines end\nimmediate compile-only" "pl" snip
     "ct-program-defs" "word pm drop ct-program-defs list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip
     "ct-program-files" "word pm drop ct-program-files list-length 0 > if \"yes\" ct-diagnostic-note end end on-event \"program.checked\"" "1 puti cr" snip

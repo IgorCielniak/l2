@@ -514,6 +514,7 @@ word verify_ct_word_inventory_coverage
   "ct-program-add-source" ct-def-exists? static-assert
   "ct-program-at-start" ct-def-exists? static-assert
   "ct-program-call-lines" ct-def-exists? static-assert
+  "ct-program-c-functions" ct-def-exists? static-assert
   "ct-program-code" ct-def-exists? static-assert
   "ct-program-defs" ct-def-exists? static-assert
   "ct-program-events?" ct-def-exists? static-assert

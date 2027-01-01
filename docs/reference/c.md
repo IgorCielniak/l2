@@ -202,6 +202,7 @@ parameters, the deepest first (`NULL`: not wanted).
   (`c-header-name`); `--emit-header-prefix P` puts P before every name of the header.
 - An effect that the word's code does not bear out is an error
   (`c-header-effect`).
+- A word that compile-time code added to the program has a function when it is marked `preserve`.
 - Private words, macros and `extern`s have no function. Nor do words that take or leave
   a number of cells that varies, whose effect is not known (a recursive word without an
   effect above it) or that have an `R:` effect: a comment in the header names them.
@@ -211,3 +212,50 @@ parameters, the deepest first (`NULL`: not wanted).
 - Beside the functions, only the weak symbols `dstack`, `dstack_top`, `sys_argc` and
   `sys_argv` are visible from outside, so a program can link several such libraries,
   static ones too.
+
+## A Python module
+
+`l2 python FILE.sl [DIR]` makes a Python module of a library's words: `NAME.py` and `libNAME.so`. With
+the `geo.sl` from above, `l2 python geo.sl` and then
+
+```python
+import geo
+
+geo.area(3, 4)                  # 12.0
+geo.divmod(7, 2)                # (3, 1)
+p = geo.Point(x=3, y=4)
+geo.Point_len2(p)               # 25
+p.len2()                        # the same: a word T.NAME is a method of the class T
+```
+
+The module needs Python 3.8 or later and nothing else; it calls the library through `ctypes`. Each
+function has the types of the word's effect, and the comment above the word is its description
+(`help(geo)`).
+
+| L2 | Python |
+|---|---|
+| `int`, `type Fd int` | an `int`; one that does not fit in 64 bits is an `OverflowError` |
+| `float`, `bool` | `float`, `bool` |
+| `str` | takes a `str` (given as UTF-8) or bytes; gives a `str`. Bytes that are no UTF-8 come through both ways, as `os.fsdecode` has them |
+| `List(int)`, `List(float)`, `List(str)`, ... | a list, copied; when the word changes its list, the one it was given changes too |
+| a struct | a class with its fields: `geo.Point(x=3, y=4)` makes one, and what a word gives is the library's own, not a copy |
+| an enum, bits | an `IntEnum`, an `IntFlag` |
+| `ptr`, a variant, a map | the address, an `int`; `ptr` takes bytes, a `bytearray` and the like too |
+| `Err` as the last output | none: an error is an exception, `FileNotFoundError` and so on for the system's, `L2Error` with its `code` for others |
+| `NAME:T\|0` | `None` for 0 |
+| several outputs | a tuple |
+| a `const` | a name with the value |
+
+- What a word throws ([except.sl](../../stdlib/except.sl)) and does not catch is an exception too. What ends the program,
+  `die`, a division by zero or a bad address, ends Python.
+- A text or a list that is `own` in the effect is freed once it has been read. A struct that is `own` is yours: give it
+  to the word that frees it. A word that takes something `own` takes only what the module gave you: for
+  another it is a `TypeError`, as it is for one given away already.
+- A text or a list is there for the word only while it runs. One that keeps an address of it needs a copy of its own.
+- Names Python has for itself get a `_` at the end (`from_`, `len_`). Words that take or leave code have
+  no function; a comment in the module names them.
+- Python's other threads run while a word does.
+
+The module is written by a plugin, [plugins/python.sl](../../stdlib/plugins/python.sl): `l2s -p python geo.sl
+--artifact shared --c-abi --emit-header`. One for another language can be made the same way, from
+what `ct-program-c-functions` ([compile-time API](compile_time_api.md)) tells of the functions.

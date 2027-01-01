@@ -741,7 +741,8 @@ word memset memset_bytes end
 [*, addr:ptr | len:int] -> [*]
 word memzero 0 memset_bytes end
 
-# for qword values, for byte by byte dumping see memdump_bytes
+# Prints the len cells at addr in decimal, one per line; leaves the address
+# after them.  (For single bytes see memdump_bytes.)
 [*, addr:ptr | len:int] -> [* | addr:ptr]
 word memdump
     for

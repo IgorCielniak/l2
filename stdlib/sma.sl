@@ -118,9 +118,10 @@ end
 [* | size:int] -> [* | ptr]
 word __salloc_locked __sma_lock _tls_lock __salloc __sma_lock _tls_unlock end noinline
 
-ifndef __L2_CHECK_MEMORY
 # (a test and a jump: the locked call a word of its own, so that a
 # caller's code holds no copy of it)
+ifndef __L2_CHECK_MEMORY
+# A block of size bytes; free it with sfree.
 [* | size:int] -> [* | own ptr]
 word salloc
     _threads_on? if __salloc_locked else __salloc end

@@ -582,11 +582,8 @@ inline word _arr_text 16 * + 8 + dup @ as ptr swap 8 + @ end
 
 each-with Arr(str) _arr_texts _arr_text
 
-# callback recieves one argument which is gonna
-# be the addr of the element so to get the
-# element value you need to do @ but this also
-# allows you to modify the original list
-# in place from within the callback: callback
+# Calls callback for each element of the list, first to last, with the
+# element's address: `@` reads the element, `!` changes it in the list.
 [*, list_ptr:ptr | callback:(... item:ptr -> ...)] -> [*]
 word map
     let p:ptr f:ptr in

@@ -559,6 +559,10 @@ test-each "a name past its end, a struct as a word, then, const N = 5 and a clau
     ( "word main\n    3 let n m:int in n puti end\n    # let m in\n    \"let m in\" puts m puti 0\nend" "'m' is a name of the `let` at 3:7" )
     ( "struct P\n    field x int\nend\nword main P drop 0 end" "'P' is a struct, and no word: `P.size alloc` gives the memory for one" )
     ( "word main 5 3 > then 1 puti else 2 puti end 0 end" "`then` is no word here, what an `if` asks stands before it" )
+    ( "word main 5 let x in x++ x puti end 0 end" "`1 x+!` adds one to x" )
+    ( "word main 1.5 putf 0 end" "`fput` writes a float (`import float.sl`)" )
+    ( "word main 5 to_string puts 0 end" "`int>str` makes a text of a number (`import str.sl`)" )
+    ( "word main 5 switch drop 0 end" "a choice by a value is `5 match [1] => CODE [_] => CODE end`" )
     ( "const N = 5\nword main N puti 0 end" "a constant is written without a `=`: `const N 5`" )
     ( "word main\n    5 match\n        1 => 2 puti\n    end\n    0\nend" "a clause is `[1] => CODE`, and `[_] => CODE` is for the rest" )
     let code:str said:str in

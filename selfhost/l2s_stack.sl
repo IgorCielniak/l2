@@ -150,20 +150,40 @@ word fx-tb-loop
     end
 end
 
-# "; `puts` at line 4 takes more than there is", for the first op after which the stack
-# is lower than what the word takes, into ct-tb.
+# The op is a word that stands there in the text (not one of what a `let` or a macro is made of).
+[* | op:LogOp] -> [* | bool]
+word fx-written?
+    let o:LogOp in
+        o.kind@ 3 != o.file@ 0 == or o.line@ 0 <= or if 0 ret end
+        o.a@ o.n@ fx-source-name o.file@ file-abs-path str-text o.line@ source-line let name:str ta tn found in
+            found o.col@ 1 - 0 max name.len + tn <= and o.col@ 0 > and if
+                ta o.col@ + 1 - name.len name s=
+            else 0 end
+        end
+    end
+end
+
+# "; `puts` at line 4 takes more than there is", for the first op that takes from below
+# what the word takes, into ct-tb.
 [*] -> [*]
 word fx-tb-taker
-    fx-lt-ops @ fx-lt-seen @ fx-lt-sdep @ fx-lt-n @ let ops seen sdep n in
+    # (callee-effect has fd-in for the word called)
+    fx-lt-ops @ fx-lt-seen @ fx-lt-sdep @ fx-lt-n @ fd-in @ let ops seen sdep n takes in
         ops 0 == if ret end
         n 1 - 0 max for i in
-            ops i LogOp.[] let o:LogOp in
-                seen i 1 + + u8@ and-if sdep i 1 + 8 * + @ fd-in @ + 0 < end if
+            seen i + u8@ if
+                ops i LogOp.[] let o:LogOp in
+                    # (what it takes, and how deep the stack is after it where that is not known)
+                    sdep i 8 * + @
                     o.kind@ 3 == if
-                        "; `" tb-append o.a@ o.n@ fx-source-name tb-append "` at line " tb-append o.line@ tb-dec
-                        " takes more than there is" tb-append
+                        o.a@ o.n@ fx-entry dup if callee-effect else drop o.a@ o.n@ builtin-effect end if drop - else 2drop end
                     end
-                    ret
+                    seen i 1 + + u8@ if sdep i 1 + 8 * + @ min end
+                    takes + 0 < if
+                        o fx-written? if "; `" tb-append o.a@ o.n@ fx-source-name tb-append "` at line " else "; line " end tb-append
+                        o.line@ tb-dec " takes more than there is" tb-append
+                        ret
+                    end
                 end
             end
         end

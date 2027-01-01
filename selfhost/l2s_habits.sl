@@ -253,11 +253,12 @@ end
 [*, a:ptr | n:int] -> [*, help:str | fix:str]
 word hab-ends
     let a n in
-        a u8@ dup 't' == over 'f' == or over 'e' == or over 'r' == or over 'u' == or over 'l' == or over '+' == or over 'a' == or swap ';' == or not if "" "" ret end
+        a u8@ dup 't' == over 'f' == or over 'e' == or over 'r' == or over 'u' == or over 'l' == or over '+' == or over 'a' == or over 's' == or swap ';' == or not if "" "" ret end
         a n match
             [";"] => "a word ends with `end`" "end"
             ["arena-scope"] => "'arena-scope' is defined in arena.sl: add `import arena.sl`" ""
             ["then"] => "an `if` ends with `end`" "end"
+            ["switch"] => "a choice by a value is `5 match [1] => CODE [_] => CODE end`" ""
             ["endif"] => "an `if` ends with `end`" "end"
             ["fi"] => "an `if` ends with `end`" "end"
             ["repeat"] => "`begin ... while ... repeat` is `while CONDITION do ... end`" ""
@@ -338,6 +339,16 @@ word hab-word
             ["mod"] => "" "%"
             ["_"] => "in a `match`, a clause is `[_] => CODE`" ""
             ["=>"] => "`=>` stands after a clause's pattern in a `match`: `[1] => CODE`" ""
+            ["execute"] => "" "call"
+            ["div"] => "" "/"
+            ["+=" | "-="] => "a local or a global is added to by its name and `+!`: `1 n+!`" ""
+            ["concat" | "strcat" | "str_concat"] => "`str_cat` joins two texts (`import str.sl`)" "str_cat"
+            ["to_string" | "to_str" | "tostring" | "itoa"] => "`int>str` makes a text of a number (`import str.sl`), `puti` writes one" "int>str"
+            ["atoi" | "to_int" | "str>int"] => "`parse_int` reads the number in a text (`import str.sl`)" "parse_int"
+            ["malloc"] => "`100 alloc` gives memory, `ADDRESS 100 free` gives it back" "alloc"
+            ["open" | "fopen"] => "`file_read` and `file_write` read and write a whole file (`import fs.sl`)" ""
+            ["putf" | "putfloat" | "print_float" | "f."] => "`fput` writes a float (`import float.sl`)" "fput"
+            ["case"] => "a choice by a value is `5 match [1] => CODE [_] => CODE end`" ""
             ["negate"] => "" "neg"
             ["invert"] => "" "bnot"
             ["xor"] => "" "bxor"
@@ -881,6 +892,13 @@ word hab-help
         end
         a n "(" s= and-if line col hab-call? end if "what a word takes stands before it, without brackets: `\"hi\" puts`, `1 2 add`" "" line col 1 hab-tell ret end
         n 3 > and-if a u8@ is_digit? a n ".." has-text? and end if "`10 for i in ... end` counts from 0 to 9, `2 5 range i in ... end` from 2 to 4" "" line col n hab-tell ret end
+        n 2 > and-if a n + 2 - 2 2dup "++" s= -rot "--" s= or end if
+            ct-tb-n @ let s in
+                "`1 " tb-append a n 2 - tb-append a n + 1 - u8@ tb-byte "!` " tb-append
+                a n + 1 - u8@ '+' == if "adds one to " else "takes one from " end tb-append a n 2 - tb-append
+                s tb-take str-text "" line col 1 hab-tell ret
+            end
+        end
         a n "." s= if line col hab-dot if 1 ret end end
         a n "&" s= if line col hab-and? if "" "and" line col 2 hab-tell ret end end
         a n hab-base dup if a swap find-name end let e in

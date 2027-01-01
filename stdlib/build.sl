@@ -1161,8 +1161,8 @@ word build-memory
     end
 end
 
-# The memory to count for the compilation: about the most l2s takes for a
-# program of 75,000 lines (220 MB; 890 MB at -O3).
+# The memory to count for the compilation: about what l2s takes for a large
+# program (l2s itself, 165,000 lines: 400 MB, 1 GB at -O3).
 [* | c:ptr] -> [* | bytes:int]
 word __build_needs
     let c in

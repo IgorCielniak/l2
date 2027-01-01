@@ -26,7 +26,7 @@ l2 build DIR -- test -j 4     # the arguments after -- go to the script
 It compiles the script (into the user's cache, `~/.cache/l2s`), runs it in the
 script's directory with the arguments after `--`, and exits with its status. `L2S`
 holds the path of the compiler, which the script's compilations run. A file of any
-other name is compiled as before (`l2 build hello.sl -o hello`). A build script has
+other name is a program to compile (`l2 build hello.sl -o hello`). A build script has
 the trust of any program you run: it can do anything you can.
 
 `l2s --build [DIR|FILE] [-- ARGS]` does the same without the `l2` tool: the compiler
@@ -53,7 +53,7 @@ word main
     "-W all" compilation-flags
     let c in
         c compilation-run                   # the exit status, main's too
-        dup 0 != if c compilation-print end
+        dup if c compilation-print end
         c compilation-free
     end
 end
@@ -137,7 +137,7 @@ runs overlap. One that fails stops none of the others:
 ```
 
 The room for each compilation is counted as 256 MB, 512 with `--debug` and 1 GB at
-`-O3` (l2s's 75,000 lines take 220 MB, 890 at `-O3`; a small program takes under 10).
+`-O3` (a small program takes 10 to 25; l2s itself, 165,000 lines, 400, and 1 GB at `-O3`).
 The memory is what the system has available, or what a container's limit leaves
 (`build-memory`); `L2_BUILD_MEMORY=2000` in the environment sets it, in MB. One
 compilation always runs, and a `-j N` is taken as it is.
@@ -166,7 +166,8 @@ limits.
 
 ## Targets
 
-A target table names the steps of a build and what each one needs:
+A target table names the steps of a build and what each one needs. Here `compile-all` and
+`run-tests` are words of the script (see [examples/build_demo/build.sl](../../examples/build_demo/build.sl)):
 
 ```
 word main

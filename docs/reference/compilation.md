@@ -59,6 +59,13 @@ word main answer puti cr 0 end
 42
 ```
 
+Handlers run in the order they were subscribed. An error in one ends the compile
+with exit status 1 and names the handler and its event; nothing is built, except in
+`program.built`, whose artifact stays. `ct-parser-error`, `ct-diagnostic-warning`
+and `ct-diagnostic-note` report at the call, `ct-lint-warn` at a place of the program.
+`--ct-time-limit` and `--ct-memory-limit` hold in every phase. A build with a `program.built`
+handler is not kept in the build cache, since a cached build would not run it.
+
 ## The program model
 
 In a handler of these events the program can be read. A definition is the handle
@@ -182,6 +189,7 @@ word shift-it
   end
 end compile-only
 
+[* | event:any] -> [*]
 word on-checked
   drop ct-program-defs let defs in
     defs list-length for i in
@@ -219,13 +227,6 @@ the word, macro or struct in the source that made it, for one that is not writte
 in a file; `written` `{file line column}` is then its place in what was expanded
 (`ct-parser-inject-as`), as a template.
 
-Handlers run in the order they were subscribed. An error in one ends the compile
-with exit status 1 and names the handler and its event; nothing is built, except in
-`program.built`, whose artifact stays. `ct-parser-error`, `ct-diagnostic-warning`
-and `ct-diagnostic-note` report at the call. `--ct-time-limit` and
-`--ct-memory-limit` hold in every phase. A build with a `program.built` handler is
-not kept in the build cache, since a cached build would not run it. Code evaluated by
-libl2 or the REPL has no `program.*` events.
 
 ## Lints
 
@@ -258,7 +259,10 @@ is on by default; `-W bare-types` tells each plain `ptr` too. [`List(Person)`](k
 always run: [`and-if`](control.md#and-if-and-or-if) is meant), `kinds`, `implicit-compile-only`,
 `skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was
 meant) and `local-hides-word` (a `NAME!`, `NAME+!` or `NAME-!` that sets a `let` local while a word of that
-name exists too, which it hides: [locals](locals.md)) are on by default and part of the compiler.
+name exists too, which it hides: [locals](locals.md)) are on by default and part of the compiler. So is
+`effect-missing`, a word without an [effect](definitions.md#stack-effects). Libraries have warnings of
+their own, which `-W no-NAME` turns off in the same way: `address-unanswered` (web/routes.sl),
+`lock-guards` (lang/lock_guards.sl).
 
 `-W repeated` tells each piece of code once, with its other places, the stack effect the
 word would have (locals it reads are inputs) and how many tokens it saves:
@@ -305,7 +309,7 @@ away. A program that ends soon after may well do that, so it is not in `-W memor
 
 All but one of these are told without any option: what a loop makes in each round and never
 frees is told only with `-W memory`. `-W no-memory` turns the check off. This check and
-[the next one](#a-result-that-may-be-missing--w-maybe) together take 11 to 15 % of the time a large
+[the next one](#a-result-that-may-be-missing--w-maybe) together take about 7 % of the time a large
 program takes to compile.
 
 At its end `-W memory=all` says how many of the program's words were not followed, so that
@@ -490,13 +494,13 @@ import stdlib.sl
 
 [* | event:any] -> [*]
 word check-all
-  drop ct-program-defs
-  let defs in
-    defs list-length for
-      defs r@ 1 - list-get
-      let h in
+  drop ct-program-defs let defs in
+    defs list-length for i in
+      defs i list-get let h in
         h ct-def-own? if
-          h ct-def-name string-length 40 > if h ct-def-name " is a long name" string-append ct-diagnostic-warning end
+          h ct-def-name let name in
+            name string-length 40 > if "long-name" name " is a long name" string-append h ct-lint-warn end
+          end
         end
       end
     end
@@ -525,6 +529,7 @@ These come with the stdlib:
 
   ```sl
   import test.sl
+  [*] -> [*]
   word adds 2 2 + 4 assert= end test
   ```
 - `registry` makes a table of commands from the words themselves. A program that needs
@@ -532,19 +537,24 @@ These come with the stdlib:
   `command "NAME" ["DOC"]` follows a definition (more than once for more names); the
   program calls `command-find [*, name:any | len:int] -> [*, fn:any | found:any]`, and
   `command-count`, `command-name`, `command-help` and `command-fn` (by index, in the
-  order of the source) for a list.
+  order of the source) for a list: see below.
+- `law` shows what a program's [laws](laws.md#seeing-what-they-do) do.
+- `audit`, `find`, `fuzz`, `python`, `stack-depth` and `trace` are what the `l2` commands of
+  these names load ([the tools](../tools.md)).
 
 ```l2
 import stdlib.sl
 import plugins/registry.sl
 
+[*] -> [*]
 word greet "hello" puts end command "greet" "say hello"
+[*] -> [*]
 word leave "bye" puts end command "leave" "say goodbye" command "quit" "the same"
 
 word main
   "leave" command-find if call else drop end
-  command-count for
-    command-count r@ - dup command-name write_buf ": " write_buf command-help puts
+  command-count for i in
+    i command-name write_buf ": " write_buf i command-help puts
   end
   0
 end
@@ -630,11 +640,13 @@ line runs:
 .path: db "lines.out", 0
 }
 ;
+[* | event:any] -> [*]
 word names
   event-payload "artifact" map-get if
     ".lines" string-append ct-program-points ct-file-write drop
   else drop end
 end compile-only
+[*] -> [*]
 word plugin-init
   "pushfq\ninc qword [rel __l2_points + % * 8]\npopfq" 8 ct-program-point-code
   "start" ct-program-at-start
@@ -645,8 +657,9 @@ end compile-only
 ```sl
 # clock.sl: l2s -p ./clock.sl program.sl
 import stdlib.sl
-import time.sl
+[*] -> [*]
 word started "the program starts" eputs end
+[*] -> [*]
 word plugin-init "started" ct-program-at-start end compile-only
 ```
 

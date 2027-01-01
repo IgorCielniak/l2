@@ -30,6 +30,10 @@ word answer
     end
 end
 
+# What the log says of an address.
+[* | x:HttpExchange] -> [* | path:str]
+word shown req_path 2dup "/key/" starts_with? if 2drop "/key/..." end end
+
 # serve PORT FILE WORKERS MOST QUERY
 [*] -> [* | exit_code:int]
 word serve
@@ -38,6 +42,7 @@ word serve
         s 3 arg http_log_to let l in
             5 arg parse_int drop l.most! 2 l.kept!
             6 arg "query" streq l.query!
+            &shown l.address!
         end
         s http_count
         s 4 arg parse_int drop http_run_workers
@@ -123,8 +128,11 @@ test "a line for each answer"
     "/\"x\\" "User-Agent: a\"b\\c\xff\r\n" get 2drop
     "GARBAGE\r\n\r\n" ask 2drop
     "HEAD / HTTP/1.0\r\n\r\n" ask 2drop
-    5 logged let text:str in
-        text '\n' count_byte 5 assert=
+    "/key/hidden" "" get 2drop
+    6 logged let text:str in
+        text '\n' count_byte 6 assert=
+        text "\"GET /key/... HTTP/1.1\" 200" assert-contains
+        text "hidden" contains? assert-false
         text "127.0.0.1 - - [] \"GET /a HTTP/1.1\" 200 5 \"http://b/\" \"me\"\n" assert-contains
         text "\"GET /no HTTP/1.1\" 404 " assert-contains
         text "secret" contains? assert-false

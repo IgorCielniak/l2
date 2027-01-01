@@ -2215,7 +2215,7 @@ s http_count
 
 | Word | Effect | |
 |---|---|---|
-| `http_log_to` | `[*, s:HttpServer \| path:str] -> [* \| log:HttpLog]` | a line for each answer. Fields of the log: `most`, the bytes after which the file becomes `access.log.1` (10 MB); `kept`, how many old ones stay (5); `query`, whether what follows a `?` is written (0: it may be a secret) |
+| `http_log_to` | `[*, s:HttpServer \| path:str] -> [* \| log:HttpLog]` | a line for each answer. Fields of the log: `most`, the bytes after which the file becomes `access.log.1` (10 MB); `kept`, how many old ones stay (5); `query`, whether what follows a `?` is written (0: it may be a secret); `address`, a word `[* \| x:HttpExchange] -> [* \| path:str]` for the path that is written, when some of yours hold a secret |
 | `http_count` | `[* \| s:HttpServer] -> [*]` | counts the answers, for the two below |
 | `http_numbers` | `[*] -> [* \| own n:HttpNumbers]` | of all processes together: `answers`, `sent` (bytes), `open` (connections), `longest_ns`, `by_class` (how many with a status from 200 on, from 300 on, ...). Free it with `hfree` |
 | `http_took_us` | `[*, n:HttpNumbers \| percent:int] -> [* \| us:int]` | so many percent of the answers took no longer |

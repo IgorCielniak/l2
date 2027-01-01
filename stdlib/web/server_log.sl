@@ -18,7 +18,8 @@
 # A byte that is no plain character, a quote and a backslash are written as
 # \x22, so that no client can make a line of its own.  What follows the '?' of
 # an address is left out (it may be a secret, or what somebody searched for):
-# with `1 log.query!` it is written too.  A line is written when its answer is
+# with `1 log.query!` it is written too.  A path that is a secret itself is left
+# out by a word of yours: `&without-keys log.address!`.  A line is written when its answer is
 # out, at once and as a whole, by each process of the server.
 #
 # When the file is longer than `most` bytes it becomes access.log.1, what was
@@ -51,6 +52,8 @@ struct HttpLog
     field most i64              # bytes of a file (10 MB)
     field kept i64              # old ones that stay (5)
     field query bool            # what follows the '?' is written too
+    field address ptr(HttpExchange -> str)  # gives the path that is written, for a program with
+                                # secrets in some; 0: the one that was sent
     field fd Fd                 # -1: it is not open
     field told bool             # that it cannot be written
     field left i64              # bytes until the file is looked at again
@@ -155,7 +158,7 @@ word __hl_line
             l.line@ strbuf_reset x req_peer strbuf_append " - - [" strbuf_append l.time.addr 26 strbuf_append "] \"" strbuf_append
             # (a request that could not be read has none of these)
             h.method@ nip if
-                h.method@ __hl_sent ' ' strbuf_append_char h.path@ __hl_sent
+                h.method@ __hl_sent ' ' strbuf_append_char l.address@ if x l.address@ call else h.path@ end __hl_sent
                 l.query@ h.query@ nip 0 != and if '?' strbuf_append_char h.query@ __hl_sent end
                 ' ' strbuf_append_char
                 x.conn@ HttpConn.carrier@ let w:HttpCarrier in w if w.version@ elif h.minor@ if "HTTP/1.1" else "HTTP/1.0" end end strbuf_append

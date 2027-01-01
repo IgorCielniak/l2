@@ -71,6 +71,7 @@ var ao-mn-used
 var ao-mcount                   # how many are in the table at its start (AO_MEMO)
 var ao-cur:AsmLine              # the record of the line read (ao-rec)
 var ao-cell-k                   # a data stack cell's offset read
+var ao-asks                     # what a line of the region has for a rule (see ao-ask)
 var ao-chg                      # the changes the rules made to lines, and the regions begun
 var ao-ran 56                   # by rule: that count after it last ran and changed nothing
 var ao-labs:AsmLabel            # the labels, how many, the room
@@ -220,30 +221,66 @@ inline word AO_MEMO 8192 end       # the table's slots (4 bytes each: a record's
 }
 ;
 
+# What the rules ask of a region's lines, each line's together in ao-asks: 1 one that
+# goes (A), 2 a jump (B, D), 4 a label, 8 more labels than one (E).
+[* | rec:AsmLine] -> [*]
+word ao-ask
+    let r:AsmLine in
+        r.class@ 2 == if
+            r.more@ 1 band r.facts@ 9 shr 2 band bor r.mnem.addr u8@ 'j' == 1 shl bor
+        elif r.class@ 1 == if
+            ao-asks @ 1 shl 8 band 4 bor
+        else ret end
+        ao-asks @ bor ao-asks swap !
+    end
+end
+
+# The record of a line with that text that was read before (0: none), and its place
+# in the table.
+[*, addr:ptr | n:int] -> [*, rec:AsmLine|0 | h:int]
+word ao-line-known
+    2dup line-hash
+    let a n h in
+        begin
+            h AO_MEMO 1 - band h!
+            ao-mem @ h 4 * + u32@
+            dup 0 == if h ret end
+            ao-mem @ + as AsmLine
+            dup AsmLine.text@ over AsmLine.text_len@ a n s= if h ret end
+            drop
+            1 h+!
+        again
+    end
+end
+
+# A new one for the text, kept at that place.
+[*, addr:ptr, n:int | h:int] -> [* | rec:AsmLine]
+word ao-line-kept
+    -rot ao-line-new
+    let h rec:AsmLine in
+        # (a full table finds what it has)
+        ao-mcount @ AO_MEMO 3 * 4 / < if
+            ao-mcount ao-mcount @ 1 + !
+            ao-mem @ h 4 * + rec ao-mem @ - u32!
+        end
+        rec
+    end
+end
+
+# The line starts with a blank, or has nothing: no label.
+[*, addr:ptr | n:int] -> [* | bool]
+inline word ao-indented? 0 > if u8@ 33 < else drop 1 end end
+
 # The record of a line with that text.  Code has the same lines over and
 # over: one that starts with a blank (not a label) is found in a table by
 # its text, read once; ao-memo-trim empties it.
 [*, addr:ptr | n:int] -> [* | rec:AsmLine]
 word ao-line-rec
     let a n in
-        n 0 > if a u8@ 33 < else 1 end not if a n ao-line-new ret end
-        a n line-hash
-        let h in
-            begin
-                h AO_MEMO 1 - band h!
-                ao-mem @ h 4 * + u32@
-                dup 0 == if drop break end
-                ao-mem @ + as AsmLine
-                dup AsmLine.text@ over AsmLine.text_len@ a n s= if ret end
-                drop
-                1 h+!
-            again
-            a n ao-line-new
-            # (a full table finds what it has)
-            ao-mcount @ AO_MEMO 3 * 4 / < if
-                ao-mcount ao-mcount @ 1 + !
-                dup ao-mem @ - ao-mem @ h 4 * + swap u32!
-            end
+        a n ao-indented? not if a n ao-line-new ret end
+        a n ao-line-known
+        let r:AsmLine h in
+            r if r else a n h ao-line-kept end
         end
     end
 end
@@ -325,7 +362,7 @@ end
 # Line i's text.
 [*, i:int, addr:ptr | n:int] -> [*]
 word ao-set
-    ao-line-rec ao-l @ rot 8 * + swap !
+    ao-line-rec dup ao-ask ao-l @ rot 8 * + swap !
     ao-chg ao-chg @ 1 + !
 end
 
@@ -1535,8 +1572,12 @@ end
 
 # A line read (ao-l has room for it).
 [*, addr:ptr | n:int] -> [*]
-word ao-push-line
-    ao-line-rec ao-l @ ao-ln @ 8 * + swap !
+word ao-push-line ao-line-rec ao-push-rec end
+
+[* | rec:AsmLine] -> [*]
+word ao-push-rec
+    dup ao-ask
+    ao-l @ ao-ln @ 8 * + swap !
     ao-ln ao-ln @ 1 + !
 end
 
@@ -1583,14 +1624,27 @@ word ao-add-line
         ao-l @ if ao-l @ ao-lcap @ 8 * hrealloc else ao-lcap @ 8 * halloc end
         ao-l swap !
     end
-    over over ao-split-line if 2drop else ao-push-line end
+    let a n in
+        a n ao-indented? if
+            # (one that was read before is no `label: code`)
+            a n ao-line-known
+            let r:AsmLine h in
+                r if r ao-push-rec ret end
+                a n ao-split-line not if a n h ao-line-kept ao-push-rec end
+            end
+        elif a n ao-split-line not if
+            a n ao-line-new ao-push-rec
+        end
+    end
 end
 
-# A rule (A to G: 0 to 6) over the region; nothing where no line changed since it
-# last found nothing to do.
+# A rule (A to G: 0 to 6) over the region; nothing where no line is for it, or none
+# changed since it last found nothing to do.
 [* | rule:int] -> [*]
 word ao-rule
     let k in
+        k match [0] => 1 [1] => 2 [3] => 2 [4] => 8 [_] => -1 end
+        ao-asks @ band 0 == if ret end
         ao-ran k 8 * + @ ao-chg @ == if ret end
         ao-chg @
         k match
@@ -1622,7 +1676,7 @@ word ao-region-run
         obuf @ swap + obuf @ on @ +
         let p e in
             p e >= if ret end
-            ao-ln 0 !
+            ao-ln 0 ! ao-asks 0 !
             ao-memo-trim
             ao-cells@ 0 == if ao-cells 256 AsmCell.size * halloc ! end
             p

@@ -40,7 +40,7 @@ global bc_root
 global bc_root_n
 global bc_tmp
 global bc_tmp_n
-global bc_files    # the benchmark set (a string list)
+global bc_files:List(str)  # the benchmark set
 
 # The repository: the directory above build/, where the executable is.
 [*] -> [*]
@@ -212,7 +212,7 @@ end
 word results
     json_new_object json_new_object 0
     let times obj fs total_ in
-        bc_files @ strlist_len for i in
+        bc_files@ strlist_len for i in
             times i da_get
             dup median
             let t m in
@@ -220,7 +220,7 @@ word results
                 json_new_object "median" m ns>json json_set
                 "min" t da-min ns>json json_set "max" t da-max ns>json json_set
                 let e in
-                    fs bc_files @ i strlist_get e json_set drop
+                    fs bc_files@ i strlist_get e json_set drop
                 end
             end
         end
@@ -250,7 +250,7 @@ end
 [*] -> [* | da:ptr]
 word new-times
     16 da_new
-    bc_files @ strlist_len for 16 da_new da_push end
+    bc_files@ strlist_len for 16 da_new da_push end
 end
 
 # A time added to the file's list (which moves as it grows).
@@ -264,13 +264,13 @@ end
 word run
     new-times
     let runs times in
-        bc_files @ strlist_len for i in
-            bc_root @ bc_root_n @ bc_files @ i strlist_get compile-once drop
+        bc_files@ strlist_len for i in
+            bc_root @ bc_root_n @ bc_files@ i strlist_get compile-once drop
             runs for
-                times i bc_root @ bc_root_n @ bc_files @ i strlist_get compile-once add-time
+                times i bc_root @ bc_root_n @ bc_files@ i strlist_get compile-once add-time
             end
             times i da_get median
-            256 strbuf_new "  " strbuf_append bc_files @ i strlist_get strbuf_append 36 32 strbuf_pad_to
+            256 strbuf_new "  " strbuf_append bc_files@ i strlist_get strbuf_append 36 32 strbuf_pad_to
             " median " strbuf_append swap secs "s" strbuf_append dup strbuf_str puts strbuf_free
         end
         times results
@@ -300,13 +300,13 @@ word run-ab
     new-times new-times
     let ba bn runs btimes times in
         # (the warm-up)
-        bc_files @ strlist_len for j in
-            j bc_files @ swap strlist_get
+        bc_files@ strlist_len for j in
+            j bc_files@ swap strlist_get
             2dup ba bn 2swap ba bn 2swap base-path compile-once drop bc_root @ bc_root_n @ 2swap compile-once drop
         end
         runs for round in
-            bc_files @ strlist_len for i in
-                bc_files @ i strlist_get
+            bc_files@ strlist_len for i in
+                bc_files@ i strlist_get
                 let pa pn in
                     round 2 % 0 == if
                         btimes i ba bn ba bn pa pn base-path compile-once add-time
@@ -463,7 +463,7 @@ word main
             ap "ab" ap_get if
                 let aa an in
                     "Interleaved A/B, base " aa an str_cat " vs this tree, " str_cat
-                    bc_files @ strlist_len int>str str_cat " files, " str_cat runs int>str str_cat
+                    bc_files@ strlist_len int>str str_cat " files, " str_cat runs int>str str_cat
                     " rounds:" str_cat puts
                     aa an realpath ignore runs run-ab
                     let base data in
@@ -475,7 +475,7 @@ word main
                 ret
             end
             2drop
-            "Benchmarking " bc_files @ strlist_len int>str str_cat " files, " str_cat runs int>str str_cat
+            "Benchmarking " bc_files@ strlist_len int>str str_cat " files, " str_cat runs int>str str_cat
             " runs each (median):" str_cat puts
             runs run
             bc_tmp @ bc_tmp_n @ rm_tree ignore

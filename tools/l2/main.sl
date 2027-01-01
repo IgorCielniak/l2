@@ -592,7 +592,7 @@ end
 
 global g_held           # the folder of it that is held (a string), and its descriptor
 global g_heldn
-global g_held_fd
+global g_held_fd:Fd
 
 # The program's folder made and held until this process ends (or runs the
 # program in its place); now and then the cache is cleaned.
@@ -601,7 +601,7 @@ word hold-cache
     let d:str in
         d cache_use let fd err in
             # (l2 watch comes here each time)
-            g_heldn @ if g_held_fd @ syscall.close drop end
+            g_heldn @ if g_held_fd@ syscall.close drop end
             err 0 == if d g_heldn! g_held! fd g_held_fd! else 0 g_heldn! end
         end
         cache_clean_sometimes

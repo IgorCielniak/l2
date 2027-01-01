@@ -178,9 +178,9 @@ const __LP_HINTS 3          # after its tests
 const __LP_END 4            # after its solution
 
 # The page being read.
-global __lp_learn
-global __lp_lesson
-global __lp_ex
+global __lp_learn:Learn
+global __lp_lesson:LearnLesson
+global __lp_ex:LearnExercise
 global __lp_state
 global __lp_line            # the line's number
 global __lp_from            # where the text for the next exercise begins
@@ -199,10 +199,10 @@ global __lp_part            # where the task or the hint began (-1: none)
 [*, what:ptr | len:int] -> [*]
 word __lp_wrong
     let what:str in
-        __lp_learn @ __lp_lesson @
+        __lp_learn@ __lp_lesson@
         let l:Learn s:LearnLesson in
             s.path@ s.pathn@ __lp_line @
-            __lp_ex @ if __lp_ex @ let e:LearnExercise in "exercise " e.name@ e.namen@ str_cat ": " str_cat end else "" str_copy end
+            __lp_ex@ if __lp_ex@ let e in "exercise " e.name@ e.namen@ str_cat ": " str_cat end else "" str_copy end
             what "%s:%d: %s%s" sprintf
             l.wrong@ -rot strlist_push l.wrong!
         end
@@ -214,14 +214,14 @@ end
 word __lp_keep
     while dup 0 > and-if over u8@ 10 == end do 1 - swap 1 + swap end
     rtrim
-    let t:str in __lp_learn @ Learn.ar@ t arena_strdup end
+    let t:str in __lp_learn@ Learn.ar@ t arena_strdup end
 end
 
 # The exercise ends here: what it lacks is said.
 [*] -> [*]
 word __lp_leave
     __lp_state @ __LP_PAGE == if ret end
-    __lp_ex @
+    __lp_ex@
     let e:LearnExercise in
         e.taskn@ not if "no task" __lp_wrong end
         e.start@ not if "no ```l2 start" __lp_wrong end
@@ -238,7 +238,7 @@ end
 [*, page:ptr, start:int, tag:str, text:ptr | len:int] -> [*]
 word __lp_fence
     let page start tag:str text:str in
-        __lp_ex @
+        __lp_ex@
         let e:LearnExercise in
             __lp_state @ __LP_TASK == tag "l2 start" streq and if
                 page __lp_part @ + start __lp_part @ - __lp_keep e.taskn! e.task!
@@ -272,7 +272,7 @@ word __lp_hint
     let page end_ in
         __lp_part @ 0 < if ret end
         page __lp_part @ + end_ __lp_part @ - __lp_keep __lp_dedent
-        __lp_ex @
+        __lp_ex@
         let t:str e:LearnExercise in e.hints@ t strlist_push e.hints! end
         -1 __lp_part!
     end
@@ -286,7 +286,7 @@ word __lp_dedent
         t 10 str_cut not if 2drop ret end
         dedent
         let first:str rest:str in
-            __lp_learn @ Learn.ar@ first "\n" str_cat rest str_cat arena_strdup
+            __lp_learn@ Learn.ar@ first "\n" str_cat rest str_cat arena_strdup
             rest str_free
         end
     end
@@ -309,7 +309,7 @@ end
 word __lp_new
     trim ' ' str_cut drop trim __lp_flagsn! __lp_flags!
     let page at next name:str in
-        __lp_learn @ Learn.ar@ LearnExercise.size arena_zalloc __lp_lesson @
+        __lp_learn@ Learn.ar@ LearnExercise.size arena_zalloc __lp_lesson@
         let e:LearnExercise s:LearnLesson in
             s e.lesson! s.exercises@ da_len e.at! __lp_line @ e.line!
             name __lp_keep e.namen! e.name!
@@ -340,11 +340,11 @@ word __lp_text
         end
         __lp_state @ __LP_CHECK == line "<!-- args: " starts_with? and line " -->" ends_with? and if
             line.ptr 11 + line.len 15 - __lp_keep
-            __lp_ex @ let e:LearnExercise in e.argsn! e.args! end ret
+            __lp_ex@ let e in e.argsn! e.args! end ret
         end
         __lp_state @ __LP_PAGE == if
             line "# " starts_with? if
-                __lp_lesson @
+                __lp_lesson@
                 let s:LearnLesson in s.title@ not if line.ptr 2 + line.len 2 - __lp_keep s.titlen! s.title! end end
             end
             line "### Try it: " starts_with? if line.ptr 12 + line.len 12 - __lp_tryn! __lp_try! at __lp_tryat! end
@@ -370,7 +370,7 @@ word __lp_text
             line "</details>" streq if
                 __lp_part @ 0 >= if
                     page __lp_part @ + at __lp_part @ - __lp_keep
-                    __lp_ex @ let e:LearnExercise in e.keepn! e.keep! end
+                    __lp_ex@ let e in e.keepn! e.keep! end
                     -1 __lp_part!
                 end
                 __lp_leave next __lp_from!
@@ -420,7 +420,7 @@ word __learn_end
             at 0 < if ret end
             page.ptr at + 16 + page.len at - 16 - 10 str_cut drop
             let head:str text:str in
-                __lp_learn @ Learn.ar@ let ar in
+                __lp_learn@ Learn.ar@ let ar in
                     ar head arena_strdup s.end_titlen! s.end_title!
                     ar text trim arena_strdup s.end_textn! s.end_text!
                 end

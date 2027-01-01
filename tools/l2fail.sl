@@ -66,22 +66,22 @@ struct Call
     field last int              # which has the number of the last one here
 end
 
-global g_elf
-global g_lines
-global g_inl
+global g_elf:Elf
+global g_lines:ElfLines
+global g_inl:ElfInlines
 global g_text_lo
 global g_text_hi
 global g_main                   # main's address
 global g_base                   # the native stack's top there
 
-global g_prog                   # the program's arguments (a dyn_arr of C strings, a 0 at its end)
-global g_in                  # what it reads, for each run from its start
-global g_out                 # what it writes
-global g_err
+global g_prog:List(ptr)      # the program's arguments (C strings, a 0 at its end)
+global g_in:Fd               # what it reads, for each run from its start
+global g_out:Fd              # what it writes
+global g_err:Fd
 
-global g_pid
-global g_calls                  # a dyn_arr of Call
-global g_sites                  # those that are the first of their site
+global g_pid:Pid
+global g_calls:List(Call)
+global g_sites:List(Call)       # those that are the first of their site
 sized_global g_regs 224
 sized_global g_info 88
 sized_global g_cell 8
@@ -92,7 +92,7 @@ sized_global g_none 8
 global g_fail                   # the call that fails (0: none)
 global g_how                    # its error, or SHORT
 global g_state                  # 0 before it, 1 in it, 2 done and followed, 3 done
-global g_tid                    # the thread that made it
+global g_tid:Pid                # the thread that made it
 global g_nth
 global g_size                   # SHORT: what it was asked for
 global g_wfd                    # a write that was not all done: to where,
@@ -104,15 +104,15 @@ global g_status
 global g_at                     # where it crashed or hung (a text's address,
 global g_at_len                 # and its length)
 
-[*, request:int, pid:int, addr:any | data:any] -> [* | n:int]
+[*, request:int, pid:Pid, addr:any | data:any] -> [* | n:int]
 word pt syscall.ptrace end
 
 [* | addr:int] -> [* | n:int]
-word peek let a in g_cell 0 ! PT_PEEK g_pid @ a g_cell pt drop g_cell @ end end
+word peek let a in g_cell 0 ! PT_PEEK g_pid@ a g_cell pt drop g_cell @ end end
 
-[* | tid:int] -> [*]
+[* | tid:Pid] -> [*]
 word regs-get PT_GETREGS swap 0 g_regs pt drop end
-[* | tid:int] -> [*]
+[* | tid:Pid] -> [*]
 word regs-set PT_SETREGS swap 0 g_regs pt drop end
 [* | at:int] -> [* | n:int]
 word reg g_regs + @ end
@@ -217,14 +217,14 @@ word how-name dup SHORT == if drop "short" else as Err errno_name end end
 word word-at
     let a in
         -1 0 let best at in
-            g_elf @ elf_sym_count for i in
-                g_elf @ i elf_sym_code? and-if g_elf @ i elf_sym_name elf_word_symbol? end if
-                    g_elf @ i elf_sym_value as int let v in
+            g_elf@ elf_sym_count for i in
+                g_elf@ i elf_sym_code? and-if g_elf@ i elf_sym_name elf_word_symbol? end if
+                    g_elf@ i elf_sym_value as int let v in
                         v a <= v at > and if v at! i best! end
                     end
                 end
             end
-            best 0 < if "?" str_copy else g_elf @ best elf_sym_name elf_word_name end
+            best 0 < if "?" str_copy else g_elf@ best elf_sym_name elf_word_name end
         end
     end
 end
@@ -234,8 +234,8 @@ end
 [*, name:str, file:int, line:int | any:bool] -> [* | own text:str]
 word place-in
     let name:str file line any in
-        file 0 == g_lines @ 0 == or if any if name str_copy else "" str_copy end ret end
-        g_lines @ file elf_line_file let path:str in
+        file 0 == g_lines@ 0 == or if any if name str_copy else "" str_copy end ret end
+        g_lines@ file elf_line_file let path:str in
             path "/stdlib/" contains? any not and if "" str_copy ret end
             64 strbuf_new name strbuf_append " (" strbuf_append path path_base strbuf_append
             ":" strbuf_append line strbuf_append_int ")" strbuf_append strbuf_detach
@@ -248,19 +248,19 @@ end
 [*, address:int | any:bool] -> [* | own text:str]
 word place-at
     let a any in
-        g_lines @ if g_lines @ a elf_line_of else 0 0 end
-        g_inl @ if g_inl @ a elf_inline_at else -1 end
+        g_lines@ if g_lines@ a elf_line_of else 0 0 end
+        g_inl@ if g_inl@ a elf_inline_at else -1 end
         let file line i in
             begin
-                i 0 < if a word-at else g_inl @ i elf_inline_name str_copy end let name:str in
+                i 0 < if a word-at else g_inl@ i elf_inline_name str_copy end let name:str in
                     name file line any place-in name str_free
                 end
                 let text:str in
                     text.len i 0 < or if text ret end
                     text str_free
                 end
-                g_inl @ i elf_inline_call line! file!
-                g_inl @ i elf_inline_in i!
+                g_inl@ i elf_inline_call line! file!
+                g_inl@ i elf_inline_in i!
             again
         end
     end
@@ -324,35 +324,35 @@ word text-of dup 0 0 syscall.lseek drop fd_read_all ignore end
 # The program started, and stopped where main begins; 0 when that fails.
 [*] -> [* | ok:bool]
 word start
-    g_in @ 0 0 syscall.lseek drop
-    g_out @ 0 syscall.ftruncate drop g_out @ 0 0 syscall.lseek drop
-    g_err @ 0 syscall.ftruncate drop g_err @ 0 0 syscall.lseek drop
+    g_in@ 0 0 syscall.lseek drop
+    g_out@ 0 syscall.ftruncate drop g_out@ 0 0 syscall.lseek drop
+    g_err@ 0 syscall.ftruncate drop g_err@ 0 0 syscall.lseek drop
     fork if drop 0 ret end g_pid!
-    g_pid @ 0 == if
+    g_pid@ 0 == if
         PT_TRACEME 0 0 0 pt drop
-        g_in @ 0 syscall.dup2 drop g_out @ 1 syscall.dup2 drop g_err @ 2 syscall.dup2 drop
+        g_in@ 0 syscall.dup2 drop g_out@ 1 syscall.dup2 drop g_err@ 2 syscall.dup2 drop
         2 g_none 0 8 syscall.rt_sigprocmask drop
-        g_prog @ da_data @ as ptr g_prog @ da_data envp execve ignore
+        g_prog@ da_data @ as ptr g_prog@ da_data envp execve ignore
         127 syscall.exit_group drop
     end
-    g_pid @ WAIT_ALL waitpid ignore nip 255 band 127 != if 0 ret end
-    PT_SETOPTIONS g_pid @ 0 OPTIONS pt drop
+    g_pid@ WAIT_ALL waitpid ignore nip 255 band 127 != if 0 ret end
+    PT_SETOPTIONS g_pid@ 0 OPTIONS pt drop
     g_main @ peek let was in
-        PT_POKE g_pid @ g_main @ was 255 bnot band 0xcc bor pt drop
-        PT_CONT g_pid @ 0 0 pt drop
-        g_pid @ WAIT_ALL waitpid ignore nip 255 band 127 != if 0 ret end
-        PT_POKE g_pid @ g_main @ was pt drop
+        PT_POKE g_pid@ g_main @ was 255 bnot band 0xcc bor pt drop
+        PT_CONT g_pid@ 0 0 pt drop
+        g_pid@ WAIT_ALL waitpid ignore nip 255 band 127 != if 0 ret end
+        PT_POKE g_pid@ g_main @ was pt drop
     end
-    g_pid @ regs-get
+    g_pid@ regs-get
     g_regs R_RIP + g_main @ !
-    g_pid @ regs-set
+    g_pid@ regs-set
     R_RSP reg g_base!
     1
 end
 
 # Any thread that says something until then (a time): it and its status; 0 0 when
 # the time is over.
-[* | end_ns:int] -> [*, tid:int | status:int]
+[* | end_ns:int] -> [*, tid:Pid | status:int]
 word next-stop
     16 alloc let end_ns ts in
         begin
@@ -373,18 +373,18 @@ end
 [*] -> [*]
 word hung
     1 g_hung!
-    g_pid @ 19 syscall.kill drop
-    g_pid @ WAIT_ALL waitpid ignore nip 255 band 127 == if g_pid @ regs-get place-now died-at! end
-    g_pid @ 9 syscall.kill drop
-    begin g_pid @ WAIT_ALL waitpid rot drop let status err in err status 255 band 127 != or if break end end again
+    g_pid@ 19 syscall.kill drop
+    g_pid@ WAIT_ALL waitpid ignore nip 255 band 127 == if g_pid@ regs-get place-now died-at! end
+    g_pid@ 9 syscall.kill drop
+    begin g_pid@ WAIT_ALL waitpid rot drop let status err in err status 255 band 127 != or if break end end again
 end
 
 # The first call of the call's site, 0 when it is that itself.
 [* | call:Call] -> [* | first:Call|0]
 word site-of
     let c:Call in
-        g_sites @ da_len for i in
-            g_sites @ i da_get let o:Call in
+        g_sites@ da_len for i in
+            g_sites@ i da_get let o in
                 o.site@ c.site@ == o.nr@ c.nr@ == and if o ret end
             end
         end
@@ -393,7 +393,7 @@ word site-of
 end
 
 # The call the thread is about to make is noted.
-[*, tid:int | nr:int] -> [*]
+[*, tid:Pid | nr:int] -> [*]
 word note
     let tid nr in
         tid regs-get
@@ -407,18 +407,18 @@ word note
             end c.path!
             nr match [2] => R_RSI reg [257] => R_RDX reg [_] => 0 end 3 band 0 != c.writing!
             c site-of dup 0 == if
-                drop c g_sites @ c da_push g_sites!
+                drop c g_sites@ c da_push g_sites!
                 place-now c.place!
             end as Call c.first!
             c.first@ c.n@ Call.last!
             c.first@ Call.place@ c.place!
-            g_calls @ c da_push g_calls!
+            g_calls@ c da_push g_calls!
         end
     end
 end
 
 # The call the thread is about to make fails.
-[*, tid:int | nr:int] -> [*]
+[*, tid:Pid | nr:int] -> [*]
 word fail-it
     let tid nr in
         tid regs-get
@@ -432,7 +432,7 @@ end
 # It is back from it.
 [*] -> [*]
 word failed-it
-    g_tid @ regs-get
+    g_tid@ regs-get
     g_how @ SHORT == if
         R_RAX reg 0 > if g_wrest R_RAX reg +! end
         # (the program has its length as it was)
@@ -440,17 +440,17 @@ word failed-it
     else
         g_regs R_RAX + g_how @ neg !
     end
-    g_tid @ regs-set
+    g_tid@ regs-set
     g_lost @ if 2 else 3 end g_state!
 end
 
 # A system call's start or end.
-[* | tid:int] -> [*]
+[* | tid:Pid] -> [*]
 word at-call
     let tid in
         PT_SYSCALL_INFO tid INFO_BYTES g_info pt drop
         g_info u8@ OP_ENTRY != if
-            g_state @ 1 == tid g_tid @ == and if failed-it end ret
+            g_state @ 1 == tid g_tid@ == and if failed-it end ret
         end
         g_info 24 + @ let nr in
             nr call-errors nip 0 == if ret end
@@ -474,14 +474,14 @@ word run
     0 g_state! 0 g_nth! 0 g_lost! 0 g_hung! 0 g_status! 0 g_tid!
     "" died-at!
     start not if 0 ret end
-    PT_SYSCALL g_pid @ 0 0 pt drop
+    PT_SYSCALL g_pid@ 0 0 pt drop
     monotonic_ns g_limit @ + let end_ns in
         begin
             end_ns next-stop let tid status in
                 tid 0 == if hung 1 ret end
                 tid 0 < if 1 ret end
                 status 255 band 127 != if
-                    tid g_pid @ == if status g_status! 1 ret end
+                    tid g_pid@ == if status g_status! 1 ret end
                     continue
                 end
                 status 8 shr 255 band let sig in
@@ -515,8 +515,8 @@ word verdict
         end
         g_status @ wexitstatus if "" str_copy ret end
         g_lost @ if "exit code 0, but what was not written is lost" str_copy ret end
-        g_out @ text-of let out:str in
-            g_err @ text-of let err:str in
+        g_out@ text-of let out:str in
+            g_err@ text-of let err:str in
                 err trim nip if ""
                 elif same and-if out want streq not end if "exit code 0 and no word about it, but it writes something else"
                 elif writing if "exit code 0 and no word about it, but the file was not opened"
@@ -570,8 +570,8 @@ word try-it
                 why.len if why puts else "ends well (exit code " write_buf g_status @ wexitstatus puti ")" puts end
             end
             always if
-                "its output:" g_out @ text-of show-tail
-                "its stderr:" g_err @ text-of show-tail
+                "its output:" g_out@ text-of show-tail
+                "its stderr:" g_err@ text-of show-tail
             end
             why.len 0 != why str_free
         end
@@ -598,11 +598,11 @@ word usage "usage: l2 db --fail [N:ERROR] FILE.sl [ARGS...]\n" end
 [* | path:str] -> [* | ok:bool]
 word load
     elf_open g_elf!
-    g_elf @ 0 == if 0 ret end
-    g_elf @ ".text" elf_section drop let off size addr in addr as int dup g_text_lo! size as int + g_text_hi! end
-    g_elf @ "w_main" elf_sym_find not if drop 0 ret end as int g_main!
-    g_elf @ elf_lines g_lines!
-    g_lines @ if g_elf @ g_lines @ elf_inlines g_inl! end
+    g_elf@ 0 == if 0 ret end
+    g_elf@ ".text" elf_section drop let off size addr in addr as int dup g_text_lo! size as int + g_text_hi! end
+    g_elf@ "w_main" elf_sym_find not if drop 0 ret end as int g_main!
+    g_elf@ elf_lines g_lines!
+    g_lines@ if g_elf@ g_lines@ elf_inlines g_inl! end
     1
 end
 
@@ -651,20 +651,20 @@ word main
                 g_hung @ if "l2 db --fail: the program does not end in a minute" eputs 2 ret end
                 took 20 * 3000000000 max g_limit!
             end
-            g_status @ g_out @ text-of let status want:str in
+            g_status @ g_out@ text-of let status want:str in
                 only if
-                    g_calls @ da_len only < only 1 < or if
-                        "l2 db --fail: it makes " ewrite_buf g_calls @ da_len int>str ewrite_buf " calls that can fail" eputs 2 ret
+                    g_calls@ da_len only < only 1 < or if
+                        "l2 db --fail: it makes " ewrite_buf g_calls@ da_len int>str ewrite_buf " calls that can fail" eputs 2 ret
                     end
-                    g_calls @ only 1 - da_get as Call how want 1 1 try-it as int ret
+                    g_calls@ only 1 - da_get how want 1 1 try-it as int ret
                 end
                 status if "l2 db --fail: the program does not end with exit code 0 when nothing fails" eputs 2 ret end
                 # (a program that writes the time never writes the same)
-                g_calls @ g_sites @ 16 da_new g_calls! 16 da_new g_sites! 0 0 run drop g_sites! g_calls!
-                g_out @ text-of want streq
+                g_calls@ g_sites@ 16 da_new g_calls! 16 da_new g_sites! 0 0 run drop g_sites! g_calls!
+                g_out@ text-of want streq
                 0 0 let same tried bad in
-                    g_calls @ da_len for i in
-                        g_calls @ i da_get let c:Call in
+                    g_calls@ da_len for i in
+                        g_calls@ i da_get let c in
                             c tried? if
                                 c.nr@ call-errors split_ws let l in
                                     l strlist_len for j in
@@ -681,7 +681,7 @@ word main
                         end
                     end
                     bad if cr end
-                    g_calls @ da_len puti " system calls that can fail, " write_buf tried puti " failures tried, " write_buf
+                    g_calls@ da_len puti " system calls that can fail, " write_buf tried puti " failures tried, " write_buf
                     bad puti " not handled" puts
                     bad if "(one again, with what it writes: l2 db --fail N:ERROR ...)" puts end
                     bad 0 != as int

@@ -46,19 +46,19 @@ Other options go to the compiler (-I DIR, -D NAME, -O2 ...).  The exit status is
 0 when nothing was found, 1 when something was, 2 when it could not be tried."
 end
 
-global g_file           # the program (a path), or 0
+global g_file             # the program (a path), or 0
 global g_filen
-global g_word           # WORD, or OLD,NEW
+global g_word             # WORD, or OLD,NEW
 global g_wordn
 global g_same
 global g_laws
-global g_timed          # --time or --runs was given
+global g_timed            # --time or --runs was given
 global g_save
 global g_fast
 global g_compiler
 global g_compilern
-global g_build          # options for the compiler (a string list)
-global g_run            # options for the program
+global g_build:List(str)  # options for the compiler
+global g_run:List(str)    # options for the program
 
 # The message on stderr, and exit status 2.
 [*, addr:ptr | len:int] -> [*]
@@ -99,17 +99,17 @@ word take-args
                 a n "--save" streq if 1 g_save!
                 elif a n "--fast" streq if 1 g_fast!
                 elif a n "--laws" streq if 1 g_laws! "@laws" g_wordn! g_word!
-                elif a n "--all --throws-fail --leaks --allow-system" 2swap has-word? if g_run @ a n strlist_push g_run!
+                elif a n "--all --throws-fail --leaks --allow-system" 2swap has-word? if g_run@ a n strlist_push g_run!
                 elif a n "--time --runs --seed --range --max-text --limit --memory" 2swap has-word? if
-                    g_run @ a n strlist_push i a n next-arg strlist_push g_run! 1 k+!
+                    g_run@ a n strlist_push i a n next-arg strlist_push g_run! 1 k+!
                     a n is? ["--time" | "--runs"] if 1 g_timed! end
                 elif a n "--compiler" streq if i a n next-arg g_compilern! g_compiler! 1 k+!
                 elif a n "--same" streq if
                     i 2 + argc >= if "--same needs two words: --same OLD NEW" fail end
                     1 g_same! i 1 + arg "," str_cat 2dup i 2 + arg str_cat 2swap str_free g_wordn! g_word! 2 k+!
                 elif a n "-" starts_with? if
-                    g_build @ a n strlist_push g_build!
-                    compiler-values a n has-word? if g_build @ i a n next-arg strlist_push g_build! 1 k+! end
+                    g_build@ a n strlist_push g_build!
+                    compiler-values a n has-word? if g_build@ i a n next-arg strlist_push g_build! 1 k+! end
                 elif g_file @ 0 == a n is_file? a n ".sl" ends_with? or and if n g_filen! a g_file!
                 elif g_word @ 0 == if n g_wordn! a g_word!
                 else a n " is one word too many: l2 fuzz FILE WORD" str_cat fail end
@@ -119,10 +119,10 @@ word take-args
     end
     g_laws @ if
         g_save @ if "--save is for a word: a law is its own test" fail end
-        g_timed @ not if g_run @ "--time" strlist_push "2" strlist_push g_run! end
+        g_timed @ not if g_run@ "--time" strlist_push "2" strlist_push g_run! end
     end
     g_word @ 0 == if
-        g_build @ strlist_len if " (l2 fuzz has no option " g_build @ 0 strlist_get str_cat ", it is for the compiler)" str_cat else "" end
+        g_build@ strlist_len if " (l2 fuzz has no option " g_build@ 0 strlist_get str_cat ", it is for the compiler)" str_cat else "" end
         "no WORD given" 2swap str_cat ": l2 fuzz FILE WORD (l2 fuzz --help tells more)" str_cat fail
     end
 end
@@ -178,7 +178,7 @@ word build-program
         g_file @ g_filen @ path_abs cmd_arg
         "-p" cmd_arg "fuzz=" g_word @ g_wordn @ str_cat cmd_arg
         g_fast @ if "--check-memory" else "--check-memory=full" end cmd_arg "--check-dstack" cmd_arg
-        g_build @ strlist_len for i in g_build @ i strlist_get cmd_arg end
+        g_build@ strlist_len for i in g_build@ i strlist_get cmd_arg end
         "-o" cmd_arg oa on cmd_arg
         cn if ca cn cmd_cwd end
         dup cmd_capture let cmd ta tn ea en code in
@@ -221,7 +221,7 @@ word main
             da dn "fuzz" path_join let pa pn in
                 pa pn ca cn build-program if
                     pa pn cmd_new
-                    g_run @ strlist_len for i in g_run @ i strlist_get cmd_arg end
+                    g_run@ strlist_len for i in g_run@ i strlist_get cmd_arg end
                     g_save @ if "--save" cmd_arg tests-dir cmd_arg "--file" cmd_arg g_file @ g_filen @ path_abs cmd_arg end
                     dup cmd_run swap cmd_free
                 else 2 end

@@ -49,13 +49,13 @@ when something was found, 1 when nothing was, 2 when it could not be tried.
 `l2 rewrite --help`.)"
 end
 
-global g_text           # the examples (strbuf.sl)
-global g_file           # the user's program (a path), or 0
+global g_text             # the examples (strbuf.sl)
+global g_file             # the user's program (a path), or 0
 global g_filen
 global g_compiler
 global g_compilern
-global g_build          # options for the compiler (a string list)
-global g_run            # options for the program
+global g_build:List(str)  # options for the compiler
+global g_run:List(str)    # options for the program
 
 # The message on stderr, and exit status 2.
 [*, addr:ptr | len:int] -> [*]
@@ -82,12 +82,12 @@ word take-args
         while i argc < do
             i arg i 1 + let a n k in
                 a n is? ["--help" | "-h"] if usage puts 0 exit end
-                a n "--words" streq if 1 words! g_run @ a n strlist_push g_run!
-                elif a n "--time --most --show" one-of? if g_run @ a n strlist_push i a n next-arg strlist_push g_run! 1 k+!
+                a n "--words" streq if 1 words! g_run@ a n strlist_push g_run!
+                elif a n "--time --most --show" one-of? if g_run@ a n strlist_push i a n next-arg strlist_push g_run! 1 k+!
                 elif a n "--compiler" streq if i a n next-arg g_compilern! g_compiler! 1 k+!
                 elif a n "-" starts_with? n 1 > and a n "->" streq not and a n parse_int nip not and a n str>float nip not and a n " " contains? not and if
-                    g_build @ a n strlist_push g_build!
-                    a n "-I -D -U -L -l -W -p --plugin" one-of? if g_build @ i a n next-arg strlist_push g_build! 1 k+! end
+                    g_build@ a n strlist_push g_build!
+                    a n "-I -D -U -L -l -W -p --plugin" one-of? if g_build@ i a n next-arg strlist_push g_build! 1 k+! end
                 elif a n ".sl" ends_with? a n "\"" starts_with? not and if
                     g_file @ if a n " is one file too many" str_cat fail end
                     n g_filen! a g_file!
@@ -117,9 +117,9 @@ end
 word program-dir
     65 alloc let hex in
         g_file @ if g_file @ g_filen @ else "" end "\n" str_cat g_compiler @ g_compilern @ str_cat
-        g_build @ strlist_len for i in
+        g_build@ strlist_len for i in
             let before:str in
-                before "\n" str_cat let line:str in line g_build @ i strlist_get str_cat line str_free end
+                before "\n" str_cat let line:str in line g_build@ i strlist_get str_cat line str_free end
                 before str_free
             end
         end
@@ -168,7 +168,7 @@ word build-program
         d "build-" getpid as int int>str str_cat path_join let tmp:str in
             g_compiler @ g_compilern @ cmd_new "L2_COMMAND" "find" cmd_env
             d "words.sl" path_join cmd_arg "-p" cmd_arg "find" cmd_arg
-            g_build @ strlist_len for i in g_build @ i strlist_get cmd_arg end
+            g_build@ strlist_len for i in g_build@ i strlist_get cmd_arg end
             "--temp-dir" cmd_arg tmp cmd_arg "-o" cmd_arg tmp "find" path_join cmd_arg
             cwd nip if cwd cmd_cwd end
             dup cmd_capture let cmd ta tn ea en code in
@@ -206,7 +206,7 @@ word main
                 ok not g_file @ and if d cwd 0 build-program 2drop if 1 ok! end end
                 ok if
                     d "find" path_join cmd_new
-                    g_run @ strlist_len for i in g_run @ i strlist_get cmd_arg end
+                    g_run@ strlist_len for i in g_run@ i strlist_get cmd_arg end
                     "--" cmd_arg g_text @ strbuf_str cmd_arg
                     dup cmd_run swap cmd_free
                 else

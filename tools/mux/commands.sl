@@ -381,7 +381,7 @@ word mux_aimed let k:MuxCall what in k k 't' mux_opt what mux_aim end end
 #  Running them
 # ---------------------------------------------------------------------------
 
-global _mux_commands               # a dyn_arr of MuxCommand
+global _mux_commands:List(MuxCommand)
 
 # Another command (see the top of the file); most -1: any number.
 [*, name:str, short:str, opts:str, usage:str, least:int, most:int | code:ptr(... -> ...)] -> [*]
@@ -389,8 +389,8 @@ word mux_command
     let name:str short:str opts:str usage:str least most code in
         MuxCommand.size halloc dup MuxCommand.size memzero as MuxCommand let q:MuxCommand in
             name q.name! short q.short! opts q.opts! usage q.usage! least q.least! most q.most! code q.code!
-            _mux_commands @ 0 == if 128 da_new _mux_commands! end
-            _mux_commands @ q da_push _mux_commands!
+            _mux_commands@ 0 == if 128 da_new _mux_commands! end
+            _mux_commands@ q da_push _mux_commands!
         end
     end
 end
@@ -400,8 +400,8 @@ end
 word mux_command_named
     let name:str in
         0 0 let found n in
-            _mux_commands @ da_len for i in
-                _mux_commands @ i da_get let q:MuxCommand in
+            _mux_commands@ da_len for i in
+                _mux_commands@ i da_get let q in
                     q.name@ name streq q.short@ name streq or if q ret end
                     # (a script's own only by the whole name: the others keep their short ones)
                     q.script@ 0 == q.name@ name starts_with? and if q found! 1 n+! end
@@ -3172,8 +3172,8 @@ end
 [* | k:MuxCall] -> [*]
 word __do_list_commands
     let k:MuxCall in
-        _mux_commands @ da_len for i in
-            _mux_commands @ i da_get let q:MuxCommand in
+        _mux_commands@ da_len for i in
+            _mux_commands@ i da_get let q in
                 64 strbuf_new q.name@ strbuf_append
                 q.short@ let s:str in s.len if " (" strbuf_append s strbuf_append ')' strbuf_append_char end end
                 26 ' ' strbuf_pad_to ' ' strbuf_append_char q.script@ if "# " strbuf_append end q.usage@ strbuf_append let sb in k sb strbuf_str mux_say sb strbuf_free end
@@ -3286,7 +3286,7 @@ end
 [* | m:Mux] -> [*]
 word mux_commands
     let m:Mux in
-        _mux_commands @ 0 == if
+        _mux_commands@ 0 == if
             "new-session" "new" "AdPc:F:n:s:x:y:" "[-AdP] [-c dir] [-n window] [-s name] [-x cols] [-y rows] [command]" 0 -1 &__do_new_session mux_command
             "attach-session" "attach" "dt:" "[-d] [-t session]" 0 0 &__do_attach mux_command
             "detach-client" "detach" "as:" "[-a] [-s session]" 0 0 &__do_detach mux_command

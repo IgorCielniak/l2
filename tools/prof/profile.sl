@@ -36,30 +36,30 @@ const __LP_MAGIC_LINES 0x0300464f5250324c
 # returns to code outside it), and the walk's stops.
 const __LP_COMPLETE 0
 
-global __lp_out         # the report (a strbuf)
-global __lp_names       # each name (a string list of copies); a name's id is its index
-global __lp_ids         # name -> id
-global __lp_saddr       # the code symbols' addresses, in order
-global __lp_ssym        # their names (a string list)
-global __lp_sid         # the id of each one's word name
-global __lp_slide       # where the program ran, less where nm says
-global __lp_flat        # every sample's words (ids), innermost first, one after the other
-global __lp_addrs       # and where in each of them it was (a call's last byte)
-global __lp_data        # l2prof.out's bytes
-global __lp_off         # where each sample's words start in __lp_flat
-global __lp_len         # how many words each sample has
-global __lp_end         # why each sample's chain ends
-global __lp_first       # each sample's address (where it ran)
-global __lp_walked      # whether the samples have call chains
-global __lp_base        # where the program loaded __l2_install_profiler (walked)
-global __lp_self        # samples per name id taken in its own code
-global __lp_incl        # samples per name id taken in it or its callees
-global __lp_stamp       # per name id, the last sample counted for it (+1)
-global __lp_count       # counts the comparators read (per id)
-global __lp_kids        # the call tree: each node's children (a da, or 0)
-global __lp_nname       # each node's name id
-global __lp_ncount      # each node's samples
-global __lp_child       # (node, name) -> node
+global __lp_out                 # the report (a strbuf)
+global __lp_names:List(str)     # each name (copies); a name's id is its index
+global __lp_ids:Map(str int)    # name -> id
+global __lp_saddr:List(int)     # the code symbols' addresses, in order
+global __lp_ssym:List(str)      # their names
+global __lp_sid:List(int)       # the id of each one's word name
+global __lp_slide               # where the program ran, less where nm says
+global __lp_flat:List(int)      # every sample's words (ids), innermost first, one after the other
+global __lp_addrs:List(int)     # and where in each of them it was (a call's last byte)
+global __lp_data                # l2prof.out's bytes
+global __lp_off:List(int)       # where each sample's words start in __lp_flat
+global __lp_len:List(int)       # how many words each sample has
+global __lp_end:List(int)       # why each sample's chain ends
+global __lp_first:List(int)     # each sample's address (where it ran)
+global __lp_walked              # whether the samples have call chains
+global __lp_base                # where the program loaded __l2_install_profiler (walked)
+global __lp_self:List(int)      # samples per name id taken in its own code
+global __lp_incl:List(int)      # samples per name id taken in it or its callees
+global __lp_stamp:List(int)     # per name id, the last sample counted for it (+1)
+global __lp_count:List(int)     # counts the comparators read (per id)
+global __lp_kids                # the call tree: each node's children (or 0)
+global __lp_nname:List(int)     # each node's name id
+global __lp_ncount:List(int)    # each node's samples
+global __lp_child:Map(int int)  # (node, name) -> node
 
 [*] -> [*, addr:ptr | len:int]
 word __lp_usage
@@ -195,7 +195,7 @@ word __lp_row
 end
 
 [* | id:int] -> [*, addr:ptr | len:int]
-word __lp_name __lp_names @ swap strlist_get end
+word __lp_name __lp_names@ swap strlist_get end
 
 # A line on stderr (the report so far first on stdout).
 [*, addr:ptr | len:int] -> [*]
@@ -209,13 +209,13 @@ word __lp_say_err __lp_flush eputs end
 [*, addr:ptr | len:int] -> [* | id:any]
 word __lp_intern
     let a n in
-        __lp_ids @ a n smap_find if ret end
+        __lp_ids@ a n smap_find if ret end
         drop
         a n str_copy
         let ca cn in
-            __lp_names @ strlist_len
-            __lp_names @ ca cn strlist_push __lp_names!
-            __lp_ids @ ca cn 3 pick smap_set __lp_ids!
+            __lp_names@ strlist_len
+            __lp_names@ ca cn strlist_push __lp_names!
+            __lp_ids@ ca cn 3 pick smap_set __lp_ids!
         end
     end
 end
@@ -248,13 +248,13 @@ word __lp_symbols
                                     ta u8@ 116 == ta u8@ 84 == or if
                                         f 2 strlist_get elf_word_symbol? if
                                             f 0 strlist_get parse_hex drop
-                                            __lp_saddr @ swap da_push __lp_saddr!
+                                            __lp_saddr@ swap da_push __lp_saddr!
                                             f 2 strlist_get str_copy
                                             let sa sn in
-                                                __lp_ssym @ sa sn strlist_push __lp_ssym!
+                                                __lp_ssym@ sa sn strlist_push __lp_ssym!
                                                 # (past the program's code: a C library, the kernel's clock)
                                                 sa sn "__l2_text_end" streq if "[outside]" str_copy else sa sn elf_word_name end 2dup __lp_intern -rot str_free
-                                                __lp_sid @ swap da_push __lp_sid!
+                                                __lp_sid@ swap da_push __lp_sid!
                                             end
                                         end
                                     end
@@ -275,13 +275,13 @@ end
 # The index of the last symbol at or before the address, or -1.
 [* | address:int] -> [* | index:int]
 word __lp_find
-    __lp_saddr @ da_len 0
+    __lp_saddr@ da_len 0
     let x hi lo in
         # (bisect_right, then one back)
         while lo hi < do
             lo hi + 2 /
             let mid in
-                x __lp_saddr @ mid da_get < if mid hi! else mid 1 + lo! end
+                x __lp_saddr@ mid da_get < if mid hi! else mid 1 + lo! end
             end
         end
         lo 1 -
@@ -292,14 +292,14 @@ end
 [* | index:int] -> [*, addr:ptr | len:int]
 word __lp_sym
     dup 0 < if drop "?" ret end
-    __lp_ssym @ swap strlist_get
+    __lp_ssym@ swap strlist_get
 end
 
 # The name id of the symbol at the index.
 [* | index:int] -> [* | id:any]
 word __lp_id_of
     dup 0 < if drop "?" __lp_intern ret end
-    __lp_sid @ swap da_get
+    __lp_sid@ swap da_get
 end
 
 # Whether OUTER (the caller in a chain) is wr_NAME and INNER w_NAME: the
@@ -318,24 +318,24 @@ end
 [*, addr:ptr, n:int | end:int] -> [*]
 word __lp_add_chain
     let a n e in
-        __lp_first @ a @ da_push __lp_first!
-        __lp_end @ e da_push __lp_end!
-        __lp_off @ __lp_flat @ da_len da_push __lp_off!
+        __lp_first@ a @ da_push __lp_first!
+        __lp_end@ e da_push __lp_end!
+        __lp_off@ __lp_flat@ da_len da_push __lp_off!
         0 -1 0
         let k prev count_ in
             while k n < do
                 a k 8 * + @ k if 1 - end __lp_slide @ - __lp_find
                 let idx in
                     k 0 > idx prev __lp_same_word? and not if
-                        __lp_flat @ idx __lp_id_of da_push __lp_flat!
-                        __lp_addrs @ a k 8 * + @ k if 1 - end da_push __lp_addrs!
+                        __lp_flat@ idx __lp_id_of da_push __lp_flat!
+                        __lp_addrs@ a k 8 * + @ k if 1 - end da_push __lp_addrs!
                         1 count_+!
                     end
                     idx prev!
                 end
                 1 k+!
             end
-            __lp_len @ count_ da_push __lp_len!
+            __lp_len@ count_ da_push __lp_len!
         end
     end
 end
@@ -419,9 +419,9 @@ word __lp_base_slide
     0 __lp_slide!
     __lp_walked @ not if ret end
     0
-    while dup __lp_ssym @ strlist_len < do
-        __lp_ssym @ over strlist_get "__l2_install_profiler" streq if
-            __lp_base @ __lp_saddr @ rot da_get - __lp_slide! ret
+    while dup __lp_ssym@ strlist_len < do
+        __lp_ssym@ over strlist_get "__l2_install_profiler" streq if
+            __lp_base @ __lp_saddr@ rot da_get - __lp_slide! ret
         end
         1 +
     end
@@ -468,11 +468,11 @@ end
 # What l2prof_load read given back.
 [*] -> [*]
 word l2prof_free
-    __lp_names @ if __lp_names @ strlist_free 0 __lp_names! end
-    __lp_ids @ if __lp_ids @ smap_free 0 __lp_ids! end
-    __lp_ssym @ if __lp_ssym @ strlist_free __lp_saddr @ da_free __lp_sid @ da_free 0 __lp_ssym! end
-    __lp_flat @ if
-        __lp_flat @ da_free __lp_off @ da_free __lp_len @ da_free __lp_end @ da_free __lp_first @ da_free __lp_addrs @ da_free
+    __lp_names@ if __lp_names@ strlist_free 0 __lp_names! end
+    __lp_ids@ if __lp_ids@ smap_free 0 __lp_ids! end
+    __lp_ssym@ if __lp_ssym@ strlist_free __lp_saddr@ da_free __lp_sid@ da_free 0 __lp_ssym! end
+    __lp_flat@ if
+        __lp_flat@ da_free __lp_off@ da_free __lp_len@ da_free __lp_end@ da_free __lp_first@ da_free __lp_addrs@ da_free
         0 __lp_flat!
     end
     __lp_data @ if __lp_data @ hfree 0 __lp_data! end
@@ -485,7 +485,7 @@ word l2prof_samples __lp_nsamples end
 
 # How many words the sample was in, each in the next one's.
 [* | sample:int] -> [* | n:int]
-word l2prof_frames __lp_len @ swap da_get end
+word l2prof_frames __lp_len@ swap da_get end
 
 # The k-th of them (0: where it ran) by its name, and the key of the source
 # line it was at (as l2prof_line_keys makes it; 0: not known, or the
@@ -494,7 +494,7 @@ word l2prof_frames __lp_len @ swap da_get end
 word l2prof_frame
     let s k in
         s k __lp_word __lp_name
-        __lp_addrs @ __lp_off @ s da_get k + da_get __lp_line_key
+        __lp_addrs@ __lp_off@ s da_get k + da_get __lp_line_key
     end
 end
 
@@ -570,11 +570,11 @@ word __lp_trim
 end
 
 [*] -> [* | n:int]
-word __lp_nsamples __lp_len @ da_len end
+word __lp_nsamples __lp_len@ da_len end
 
 # Word k (from the innermost) of the sample.
 [*, sample:int | k:int] -> [* | id:any]
-word __lp_word swap __lp_off @ swap da_get + __lp_flat @ swap da_get end
+word __lp_word swap __lp_off@ swap da_get + __lp_flat@ swap da_get end
 
 # What stands for the callers a chain the walk did not finish lacks.
 [* | end:any] -> [* | id:any]
@@ -587,21 +587,21 @@ end
 # An array of a 0 per name id.
 [*] -> [* | da:ptr]
 word __lp_zeros
-    __lp_names @ strlist_len 64 + dup da_new swap
+    __lp_names@ strlist_len 64 + dup da_new swap
     for 0 da_push end
 end
 
 # The ids by their counts in __lp_count, most first.
 [*, a:int | b:int] -> [* | order:any]
 word __lp_cmp_count
-    __lp_count @ swap da_get swap __lp_count @ swap da_get -
+    __lp_count@ swap da_get swap __lp_count@ swap da_get -
 end
 
 # The ids by their counts, most first, then by their names.
 [*, a:int | b:int] -> [* | order:any]
 word __lp_cmp_incl
     let a b in
-        __lp_count @ b da_get __lp_count @ a da_get -
+        __lp_count@ b da_get __lp_count@ a da_get -
         dup 0 != if ret end
         drop a __lp_name b __lp_name strcmp
     end
@@ -622,20 +622,20 @@ word __lp_tally
     64 da_new 0
     let order_ s in
         while s __lp_nsamples < do
-            __lp_len @ s da_get 0 > if
+            __lp_len@ s da_get 0 > if
                 s 0 __lp_word
                 let w in
-                    __lp_self @ w da_get 0 == if order_ w da_push order_! end
-                    __lp_self @ w __lp_self @ w da_get 1 + da_set_at
+                    __lp_self@ w da_get 0 == if order_ w da_push order_! end
+                    __lp_self@ w __lp_self@ w da_get 1 + da_set_at
                 end
             end
             0
-            while dup __lp_len @ s da_get < do
+            while dup __lp_len@ s da_get < do
                 s over __lp_word
                 let w in
-                    __lp_stamp @ w da_get s 1 + != if
-                        __lp_stamp @ w s 1 + da_set_at
-                        __lp_incl @ w __lp_incl @ w da_get 1 + da_set_at
+                    __lp_stamp@ w da_get s 1 + != if
+                        __lp_stamp@ w s 1 + da_set_at
+                        __lp_incl@ w __lp_incl@ w da_get 1 + da_set_at
                     end
                 end
                 1 +
@@ -676,13 +676,13 @@ word __lp_busiest
             while dup order top __lp_take < do
                 order over da_get
                 let w in
-                    __lp_self @ w da_get total over __lp_row
+                    __lp_self@ w da_get total over __lp_row
                     w __lp_name width __lp_left
                     __lp_walked @ if
-                        "  " __lp_append __lp_incl @ w da_get total 6 __lp_pctw
+                        "  " __lp_append __lp_incl@ w da_get total 6 __lp_pctw
                     end
                     chart if
-                        "  " __lp_append __lp_out @ chart __lp_self @ w da_get __lp_self @ order 0 da_get da_get 20 chart_gauge drop
+                        "  " __lp_append __lp_out @ chart __lp_self@ w da_get __lp_self@ order 0 da_get da_get 20 chart_gauge drop
                     end
                     "" __lp_put
                 end
@@ -725,17 +725,17 @@ word __lp_totals
         "total%" 6 __lp_right " " __lp_append "samples" 8 __lp_right "  word (in it or its callees)" __lp_put
         64 da_new 0
         let ids_ w in
-            while w __lp_incl @ da_len < do
-                __lp_incl @ w da_get 0 > if ids_ w da_push ids_! end
+            while w __lp_incl@ da_len < do
+                __lp_incl@ w da_get 0 > if ids_ w da_push ids_! end
                 1 w+!
             end
-            __lp_incl @ __lp_count!
+            __lp_incl@ __lp_count!
             ids_ q( __lp_cmp_incl ) da_sort_by drop
             0
             while dup ids_ top __lp_take < do
                 ids_ over da_get
                 let i in
-                    __lp_incl @ i da_get total over __lp_row i __lp_name __lp_put
+                    __lp_incl@ i da_get total over __lp_row i __lp_name __lp_put
                 end
                 1 +
             end
@@ -758,7 +758,7 @@ word __lp_related
             while s __lp_nsamples < do
                 0 0
                 let k found in
-                    while k __lp_len @ s da_get < do
+                    while k __lp_len@ s da_get < do
                         s k __lp_word w == if
                             1 found!
                             k step +
@@ -766,8 +766,8 @@ word __lp_related
                                 j 0 < if
                                     "(self)" __lp_intern
                                 else
-                                    j __lp_len @ s da_get >= if
-                                        __lp_end @ s da_get
+                                    j __lp_len@ s da_get >= if
+                                        __lp_end@ s da_get
                                         dup __LP_COMPLETE == if drop "(root)" __lp_intern else __lp_outer end
                                     else
                                         s j __lp_word
@@ -793,7 +793,7 @@ word __lp_related
                 ta tn __lp_append " of " __lp_append wa wn __lp_append ": no samples in it" __lp_put ret
             end
             ta tn __lp_append " of " __lp_append wa wn __lp_append " (" __lp_append
-            __lp_self @ w da_get total 2 __lp_pct __lp_append "% of the samples in it, " __lp_append
+            __lp_self@ w da_get total 2 __lp_pct __lp_append "% of the samples in it, " __lp_append
             within total 2 __lp_pct __lp_append "% with its callees)" __lp_put
             "%" 6 __lp_right " " __lp_append "of all" 7 __lp_right " " __lp_append "samples" 8 __lp_right
             "  " __lp_append ta tn 1 - __lp_put
@@ -813,9 +813,9 @@ word __lp_related
     end
 end
 
-global __lp_keys        # a counter's strings (a string list of copies), in the order they came
-global __lp_kcount      # each one's count
-global __lp_kmap        # string -> its index
+global __lp_keys:List(str)     # a counter's strings (copies), in the order they came
+global __lp_kcount:List(int)   # each one's count
+global __lp_kmap:Map(str int)  # string -> its index
 
 # A new, empty counter of strings.
 [*] -> [*]
@@ -827,29 +827,29 @@ end
 [*, addr:ptr | len:int] -> [*]
 word __lp_count_str
     let a n in
-        __lp_kmap @ a n smap_find if
-            __lp_kcount @ over da_get 1 + swap __lp_kcount @ -rot swap da_set_at ret
+        __lp_kmap@ a n smap_find if
+            __lp_kcount@ over da_get 1 + swap __lp_kcount@ -rot swap da_set_at ret
         end
         drop
         a n str_copy
         let ca cn in
-            __lp_kmap @ ca cn __lp_keys @ strlist_len smap_set __lp_kmap!
-            __lp_keys @ ca cn strlist_push __lp_keys!
-            __lp_kcount @ 1 da_push __lp_kcount!
+            __lp_kmap@ ca cn __lp_keys@ strlist_len smap_set __lp_kmap!
+            __lp_keys@ ca cn strlist_push __lp_keys!
+            __lp_kcount@ 1 da_push __lp_kcount!
         end
     end
 end
 
 [*, a:int | b:int] -> [* | order:any]
-word __lp_cmp_kcount __lp_kcount @ swap da_get swap __lp_kcount @ swap da_get - end
+word __lp_cmp_kcount __lp_kcount@ swap da_get swap __lp_kcount@ swap da_get - end
 
 [*, a:int | b:int] -> [* | order:int]
-word __lp_cmp_key __lp_keys @ swap strlist_get rot __lp_keys @ swap strlist_get 2swap strcmp end
+word __lp_cmp_key __lp_keys@ swap strlist_get rot __lp_keys@ swap strlist_get 2swap strcmp end
 
 # The counter's indexes, sorted by the comparator (stable).
 [* | cmp:Quot] -> [* | ids:ptr]
 word __lp_kindex
-    __lp_keys @ strlist_len dup da_new swap 0
+    __lp_keys@ strlist_len dup da_new swap 0
     while 2dup > do rot over da_push -rot 1 + end
     2drop swap da_sort_by
 end
@@ -865,17 +865,17 @@ word __lp_chains
                 __lp_counter
                 0
                 while dup __lp_nsamples < do
-                    dup __lp_len @ swap da_get 0 > if
+                    dup __lp_len@ swap da_get 0 > if
                         dup 0 __lp_word w == if
-                            dup dup __lp_len @ swap da_get 64 strbuf_new 0
+                            dup dup __lp_len@ swap da_get 64 strbuf_new 0
                             let s n sb k in
                                 while k n < k depth <= and do
                                     k if sb " <- " strbuf_append drop end
                                     sb s k __lp_word __lp_name strbuf_append drop
                                     1 k+!
                                 end
-                                n depth <= __lp_end @ s da_get __LP_COMPLETE != and if
-                                    sb " <- " strbuf_append __lp_end @ s da_get __lp_outer __lp_name strbuf_append drop
+                                n depth <= __lp_end@ s da_get __LP_COMPLETE != and if
+                                    sb " <- " strbuf_append __lp_end@ s da_get __lp_outer __lp_name strbuf_append drop
                                 end
                                 sb strbuf_data sb strbuf_len __lp_count_str
                                 sb strbuf_free
@@ -886,7 +886,7 @@ word __lp_chains
                 end
                 drop
                 "" __lp_put
-                __lp_self @ w da_get
+                __lp_self@ w da_get
                 let c in
                     w __lp_name __lp_append ": " __lp_append c total 2 __lp_pct __lp_append
                     "% of the samples, by its callers" __lp_put
@@ -896,11 +896,11 @@ word __lp_chains
                         while dup ids 5 __lp_take < do
                             ids over da_get
                             let i in
-                                __lp_kcount @ i da_get
+                                __lp_kcount@ i da_get
                                 let m in
                                     m c 6 __lp_pctw " " __lp_append m 8 __lp_int "  " __lp_append
                                 end
-                                __lp_keys @ i strlist_get __lp_put
+                                __lp_keys@ i strlist_get __lp_put
                             end
                             1 +
                         end
@@ -920,11 +920,11 @@ end
 [*, sample:int | sb:ptr] -> [*]
 word __lp_rooted
     let s sb in
-        __lp_end @ s da_get __LP_COMPLETE != if
-            sb __lp_end @ s da_get __lp_outer __lp_name strbuf_append drop
-            __lp_len @ s da_get if sb 59 strbuf_append_char drop end
+        __lp_end@ s da_get __LP_COMPLETE != if
+            sb __lp_end@ s da_get __lp_outer __lp_name strbuf_append drop
+            __lp_len@ s da_get if sb 59 strbuf_append_char drop end
         end
-        __lp_len @ s da_get
+        __lp_len@ s da_get
         while dup 0 > do
             1 -
             sb s 2 pick __lp_word __lp_name strbuf_append drop
@@ -939,16 +939,16 @@ end
 [*, parent:int | name:int] -> [* | node:any]
 word __lp_node
     let p nm in
-        __lp_child @ p 2097152 * nm + 1 + hm_find if ret end
+        __lp_child@ p 2097152 * nm + 1 + hm_find if ret end
         drop
-        __lp_nname @ da_len
+        __lp_nname@ da_len
         let n in
-            __lp_nname @ nm da_push __lp_nname!
-            __lp_ncount @ 0 da_push __lp_ncount!
+            __lp_nname@ nm da_push __lp_nname!
+            __lp_ncount@ 0 da_push __lp_ncount!
             __lp_kids @ 0 da_push __lp_kids!
             __lp_kids @ p da_get dup 0 == if drop 4 da_new end
             n da_push __lp_kids @ p rot da_set_at
-            __lp_child @ p 2097152 * nm + 1 + n hm_set __lp_child!
+            __lp_child@ p 2097152 * nm + 1 + n hm_set __lp_child!
             n
         end
     end
@@ -957,11 +957,11 @@ end
 # The child with the name, its count one more.
 [*, node:int | name:int] -> [* | node:int]
 word __lp_step
-    __lp_node dup __lp_ncount @ swap da_get 1 + over __lp_ncount @ -rot swap da_set_at
+    __lp_node dup __lp_ncount@ swap da_get 1 + over __lp_ncount@ -rot swap da_set_at
 end
 
 [*, a:int | b:int] -> [* | order:any]
-word __lp_cmp_node __lp_ncount @ swap da_get swap __lp_ncount @ swap da_get - end
+word __lp_cmp_node __lp_ncount@ swap da_get swap __lp_ncount@ swap da_get - end
 
 # The node's children, busiest first (those with less than MINIMUM percent
 # of the samples left out), each with the children of its own below it.
@@ -975,11 +975,11 @@ word __lp_show
             while dup kids da_len < do
                 kids over da_get
                 let c in
-                    __lp_ncount @ c da_get
+                    __lp_ncount@ c da_get
                     let n in
                         n int>float 100 int>float f* total int>float f/ minimum f< not if
                             n total n __lp_row indent 2 * __lp_spaces
-                            __lp_nname @ c da_get __lp_name __lp_put
+                            __lp_nname@ c da_get __lp_name __lp_put
                             c indent 1 + total minimum __lp_show
                         end
                     end
@@ -1002,8 +1002,8 @@ word __lp_tree
         while dup __lp_nsamples < do
             let s in
                 0
-                __lp_end @ s da_get __LP_COMPLETE != if __lp_end @ s da_get __lp_outer __lp_step end
-                __lp_len @ s da_get
+                __lp_end@ s da_get __LP_COMPLETE != if __lp_end@ s da_get __lp_outer __lp_step end
+                __lp_len@ s da_get
                 while dup 0 > do
                     1 - swap s 2 pick __lp_word __lp_step swap
                 end
@@ -1042,8 +1042,8 @@ word __lp_collapsed
             while dup ids da_len < do
                 ids over da_get
                 let i in
-                    sb __lp_keys @ i strlist_get strbuf_append 32 strbuf_append_char
-                    __lp_kcount @ i da_get int>str strbuf_append 10 strbuf_append_char sb!
+                    sb __lp_keys@ i strlist_get strbuf_append 32 strbuf_append_char
+                    __lp_kcount@ i da_get int>str strbuf_append 10 strbuf_append_char sb!
                 end
                 1 +
             end
@@ -1064,7 +1064,7 @@ word __lp_lines
         "" __lp_put
         "%" 6 __lp_right " " __lp_append "samples" 8 __lp_right "  source line" __lp_put
         # (the distinct addresses, in order)
-        __lp_first @ da_clone da_sort
+        __lp_first@ da_clone da_sort
         let sorted in
             64 da_new 0
             let distinct i in
@@ -1086,9 +1086,9 @@ word __lp_lines
                 let where in
                     __lp_counter
                     0 i!
-                    while i __lp_first @ da_len < do
+                    while i __lp_first@ da_len < do
                         # (the line of the address: its index among the distinct ones)
-                        __lp_first @ i da_get __lp_slide @ -
+                        __lp_first@ i da_get __lp_slide @ -
                         0 distinct da_len
                         let x lo hi in
                             while lo hi < do
@@ -1108,8 +1108,8 @@ word __lp_lines
                         while dup ids top __lp_take < do
                             ids over da_get
                             let k in
-                                __lp_kcount @ k da_get total over __lp_row
-                                __lp_keys @ k strlist_get __lp_put
+                                __lp_kcount@ k da_get total over __lp_row
+                                __lp_keys@ k strlist_get __lp_put
                             end
                             1 +
                         end
@@ -1131,7 +1131,7 @@ word __lp_hot
             while i order da_len < do
                 order i da_get
                 let w in
-                    __lp_self @ w da_get int>float 100 int>float f* total int>float f/ minimum f< not
+                    __lp_self@ w da_get int>float 100 int>float f* total int>float f/ minimum f< not
                     w __lp_name "_" starts_with? w __lp_name "[" starts_with? or not and if
                         sb w __lp_name strbuf_append 10 strbuf_append_char sb!
                         1 n+!
@@ -1255,14 +1255,14 @@ word l2prof_run
                 end
                 st if 1 ret end
             end
-            __lp_tally __lp_self @ __lp_most
+            __lp_tally __lp_self@ __lp_most
             __lp_nsamples 0 __lp_opt @
             let order total top in
                 total int>str __lp_append " samples (" __lp_append total int>str __lp_append " ms of CPU time)" __lp_append
                 __lp_walked @ if
                     0 0
                     while dup total < do
-                        __lp_end @ over da_get __LP_COMPLETE == if swap 1 + swap end
+                        __lp_end@ over da_get __LP_COMPLETE == if swap 1 + swap end
                         1 +
                     end
                     drop

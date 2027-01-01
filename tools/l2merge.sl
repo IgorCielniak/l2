@@ -81,16 +81,16 @@ struct Side
     field added ptr         # for each gap between BASE's items those put there (arrays)
 end
 
-global base_side
-global our_side
-global their_side
-global g_out            # the result (a strbuf)
-global g_conflicts      # how many conflicts it has
-global o_marker         # --marker-size
+global base_side:Side
+global our_side:Side
+global their_side:Side
+global g_out               # the result (a strbuf)
+global g_conflicts         # how many conflicts it has
+global o_marker            # --marker-size
 global o_marker_len
-global o_path           # --path, for messages
+global o_path              # --path, for messages
 global o_path_len
-global o_labels         # what the markers name: ours, base, theirs (a string list)
+global o_labels:List(str)  # what the markers name: ours, base, theirs
 
 # ---------------------------------------------------------------------------
 #  Lines
@@ -444,7 +444,7 @@ word tell-apart
             s items for i in
                 s i item let m:Item in
                     m.class@ DEFINITION != if continue end
-                    base_side @ m.key@ m.key_len@ key-count our_side @ m.key@ m.key_len@ key-count their_side @ m.key@ m.key_len@ key-count
+                    base_side@ m.key@ m.key_len@ key-count our_side@ m.key@ m.key_len@ key-count their_side@ m.key@ m.key_len@ key-count
                     let b o t in
                         b o max t max 2 < if continue end
                         m.named@ not b o != or o t != or if
@@ -529,7 +529,7 @@ end
 [*, side:Side, gone:ptr, added:ptr | class:int] -> [*]
 word pair-texts
     let s:Side gone added class in
-        base_side @ gone class of-class s added class of-class
+        base_side@ gone class of-class s added class of-class
         let g a in
             g da_len a da_len != if ret end
             g da_len for i in s a i da_get g i da_get same-item end
@@ -558,7 +558,7 @@ end
 [* | side:Side] -> [*]
 word match-items
     let s:Side in
-        base_side @ full-items s full-items
+        base_side@ full-items s full-items
         let bl bk l k in
             bk k diff_lines 0 0 let edits i n in
                 edits diff_len for e in
@@ -578,8 +578,8 @@ end
 [*, side:Side | i:int] -> [* | own:any]
 word next-match
     let s:Side i in
-        while i base_side @ items < and-if s.at@ i da_get 0 < end do 1 i+! end
-        i base_side @ items < if s.at@ i da_get else s items end
+        while i base_side@ items < and-if s.at@ i da_get 0 < end do 1 i+! end
+        i base_side@ items < if s.at@ i da_get else s items end
     end
 end
 
@@ -588,13 +588,13 @@ end
 word match-blanks
     let s:Side in
         s 0 next-match 0 let limit own in
-            base_side @ items for i in
+            base_side@ items for i in
                 s.at@ i da_get 0 >= if
                     s.at@ i da_get 1 + own!
                     s i 1 + next-match limit!
                     continue
                 end
-                base_side @ i item Item.class@ BLANK != if continue end
+                base_side@ i item Item.class@ BLANK != if continue end
                 while own limit < and-if s own item Item.class@ BLANK != end do 1 own+! end
                 own limit < if s own i same-item 1 own+! end
             end
@@ -607,7 +607,7 @@ end
 [* | side:Side] -> [*]
 word align
     let s:Side in
-        base_side @ items 1 + let n in
+        base_side@ items 1 + let n in
             n da_new n for -1 da_push end s.at!
             n da_new n for 4 da_new da_push end s.added!
             s match-items s match-blanks
@@ -631,8 +631,8 @@ end
 [*, i:int | k:int] -> [* | bool]
 word blank-pair?
     let i k in
-        k base_side @ items >= if 0 ret end
-        base_side @ i item Item.class@ BLANK == base_side @ k item Item.class@ BLANK == and
+        k base_side@ items >= if 0 ret end
+        base_side@ i item Item.class@ BLANK == base_side@ k item Item.class@ BLANK == and
     end
 end
 
@@ -643,7 +643,7 @@ word gone-blank
     let s:Side i in
         i
         while dup 0 > and-if
-            base_side @ over 1 - item Item.class@ BLANK == s.at@ 2 pick 1 - da_get 0 >= and s.added@ 2 pick da_get da_len 0 == and
+            base_side@ over 1 - item Item.class@ BLANK == s.at@ 2 pick 1 - da_get 0 >= and s.added@ 2 pick da_get da_len 0 == and
         end do 1 - end
         let first in
             first is? [i | 0] if ret end
@@ -659,13 +659,13 @@ end
 [* | side:Side] -> [*]
 word slide
     let s:Side in
-        base_side @ items for i in
+        base_side@ items for i in
             # (removed: from I to K)
             s.at@ i da_get 0 >= if
                 # (added before I: its first line is as I)
                 s.added@ i da_get let l in
                     l da_len 0 == if continue end
-                    s l 0 da_get item Item.class@ BLANK == base_side @ i item Item.class@ BLANK == and not if continue end
+                    s l 0 da_get item Item.class@ BLANK == base_side@ i item Item.class@ BLANK == and not if continue end
                     s.added@ i 1 + da_get let next in
                         next da_len if continue end
                         1 l da_len range k in next l k da_get da_push next! end
@@ -679,10 +679,10 @@ word slide
                 continue
             end
             i
-            while dup base_side @ items < and-if s.at@ over da_get 0 < s.added@ 2 pick da_get da_len 0 == and end do 1 + end
+            while dup base_side@ items < and-if s.at@ over da_get 0 < s.added@ 2 pick da_get da_len 0 == and end do 1 + end
             let k in
                 k i == if continue end
-                k i 1 + == base_side @ i item Item.class@ BLANK == and if s i gone-blank s.at@ i da_get 0 >= if continue end end
+                k i 1 + == base_side@ i item Item.class@ BLANK == and if s i gone-blank s.at@ i da_get 0 >= if continue end end
                 i k blank-pair? not if continue end
                 s.at@ k da_get 0 < s.added@ k da_get da_len or if continue end
                 s s.at@ k da_get i same-item
@@ -721,7 +721,7 @@ word git-merge
         b bn t tn streq if o on 0 ret end
         "git" cmd_new "merge-file" cmd_arg "-p" cmd_arg "-q" cmd_arg p pn cmd_arg
         "--marker-size=" o_marker @ o_marker_len @ str_cat cmd_arg
-        3 for i in "-L" cmd_arg o_labels @ i strlist_get cmd_arg end
+        3 for i in "-L" cmd_arg o_labels@ i strlist_get cmd_arg end
         "ours" o on tmp-file cmd_arg "base" b bn tmp-file cmd_arg "theirs" t tn tmp-file cmd_arg
         cmd_output
         dup 0 < over 127 > or if "l2merge: git merge-file failed" eputs 129 exit end
@@ -957,18 +957,18 @@ end
 word side-item dup 0 < if 2drop 0 else item end end
 
 [* | side:Side] -> [* | side:Side]
-word other-side our_side @ == if their_side @ else our_side @ end end
+word other-side our_side@ == if their_side@ else our_side@ end end
 
 # One that the side put somewhere: new, or moved.
 [*, side:Side | item:Item] -> [*]
 word put-definition
     let s:Side m:Item in
-        base_side @ dup m by-key side-item
+        base_side@ dup m by-key side-item
         s other-side dup m by-key side-item
         let b other in
             # (moved as it was, and removed by the other side: git keeps it)
             other 0 == b 0 != and if b item-text m item-text streq if m item-text put ret end end
-            s our_side @ == if b m other else b other m end put-merged
+            s our_side@ == if b m other else b other m end put-merged
         end
     end
 end
@@ -1006,9 +1006,9 @@ end
 word same-number?
     let o t in
         o da_len for i in
-            our_side @ o i da_get item const-value let v in
+            our_side@ o i da_get item const-value let v in
                 v 0 == if continue end
-                t da_len for k in their_side @ t k da_get item const-value v == if 1 ret end end
+                t da_len for k in their_side@ t k da_get item const-value v == if 1 ret end end
             end
         end
         0
@@ -1021,25 +1021,25 @@ word how-many of-class da_len end
 # There are lines outside definitions: an `ifdef` holds for what comes after
 # it, so what the other side put there may not stand beside it.
 [*, ours:ptr | theirs:ptr] -> [* | bool]
-word code-in? their_side @ swap CODE how-many swap our_side @ swap CODE how-many or end
+word code-in? their_side@ swap CODE how-many swap our_side@ swap CODE how-many or end
 
 # What both put at one place, with nothing in common.
 [*, ours:ptr | theirs:ptr] -> [*]
 word put-both
     let o t in
-        o da_len our_side @ o BLANK how-many == if
-            t da_len o da_len < t da_len their_side @ t BLANK how-many == and if our_side @ o else their_side @ t end put-items ret
+        o da_len our_side@ o BLANK how-many == if
+            t da_len o da_len < t da_len their_side@ t BLANK how-many == and if our_side@ o else their_side@ t end put-items ret
         end
-        t da_len their_side @ t BLANK how-many == if our_side @ o put-items ret end
-        our_side @ o DEFINITION how-many 0 == their_side @ t DEFINITION how-many 0 == or
+        t da_len their_side@ t BLANK how-many == if our_side@ o put-items ret end
+        our_side@ o DEFINITION how-many 0 == their_side@ t DEFINITION how-many 0 == or
         o t same-number? or o t code-in? or if
-            "" our_side @ o items-text their_side @ t items-text merge-text put ret
+            "" our_side@ o items-text their_side@ t items-text merge-text put ret
         end
         # (words go before the other side's new section)
-        our_side @ o COMMENT how-many 0 != their_side @ t COMMENT how-many 0 == and if
-            their_side @ t put-items our_side @ o put-items ret
+        our_side@ o COMMENT how-many 0 != their_side@ t COMMENT how-many 0 == and if
+            their_side@ t put-items our_side@ o put-items ret
         end
-        our_side @ o put-items their_side @ t put-items
+        our_side@ o put-items their_side@ t put-items
     end
 end
 
@@ -1051,7 +1051,7 @@ word text-keys
         strlist_new
         l da_len for i in
             s l i da_get item let m:Item in
-                m.class@ BLANK == if s our_side @ == if "o" else "t" end i int>str str_cat else m item-text end strlist_push
+                m.class@ BLANK == if s our_side@ == if "o" else "t" end i int>str str_cat else m item-text end strlist_push
             end
         end
     end
@@ -1063,14 +1063,14 @@ word moved-comment?
     let m:Item in
         m.class@ COMMENT != if 0 ret end
         0 let found in
-            our_side @ items for i in
-                our_side @ i item let o:Item in
+            our_side@ items for i in
+                our_side@ i item let o:Item in
                     o.class@ COMMENT == o.base@ 0 < and if o item-text m item-text streq if 1 found! end end
                 end
             end
             found not if 0 ret end
         end
-        base_side @ items for i in base_side @ i item item-text m item-text streq if 1 ret end end
+        base_side@ items for i in base_side@ i item item-text m item-text streq if 1 ret end end
         0
     end
 end
@@ -1081,9 +1081,9 @@ end
 word left-out?
     let s:Side m:Item in
         m.done@ if 1 ret end
-        s our_side @ == if 0 ret end
+        s our_side@ == if 0 ret end
         m moved-comment? if 1 ret end
-        our_side @ dup m by-key side-item let o in o and-if o Item.base@ 0 < end end
+        our_side@ dup m by-key side-item let o in o and-if o Item.base@ 0 < end end
     end
 end
 
@@ -1121,12 +1121,12 @@ end
 [* | gap:int] -> [*]
 word put-gap
     let gap in
-        our_side @ dup Side.added@ gap da_get left
-        their_side @ dup Side.added@ gap da_get left
+        our_side@ dup Side.added@ gap da_get left
+        their_side@ dup Side.added@ gap da_get left
         let o t in
-            o da_len 0 == t da_len 0 == or if our_side @ o put-items their_side @ t put-items ret end
+            o da_len 0 == t da_len 0 == or if our_side@ o put-items their_side@ t put-items ret end
             o t code-in? if o t put-both ret end
-            our_side @ o text-keys their_side @ t text-keys diff_lines 0 0 4 da_new 4 da_new
+            our_side@ o text-keys their_side@ t text-keys diff_lines 0 0 4 da_new 4 da_new
             let edits i k ho ht in
                 edits diff_len for e in
                     edits e diff_kind
@@ -1135,7 +1135,7 @@ word put-gap
                         [DIFF_ADD] => ht t k da_get da_push ht! 1 k+!
                         [_] =>
                             ho ht put-both
-                            0 da_new o i da_get da_push let one in our_side @ one put-items one da_free end
+                            0 da_new o i da_get da_push let one in our_side@ one put-items one da_free end
                             ho da_clear ho! ht da_clear ht!
                             1 i+! 1 k+!
                     end
@@ -1151,8 +1151,8 @@ end
 [*, i:int, ours:Item | theirs:Item] -> [* | bool]
 word blank-after-added?
     let i o t in
-        base_side @ i item Item.class@ BLANK != if 0 ret end
-        o if our_side @ else their_side @ end let s:Side in
+        base_side@ i item Item.class@ BLANK != if 0 ret end
+        o if our_side@ else their_side@ end let s in
             s.added@ i da_get let l in
                 l da_len and-if s l da_last item Item.class@ BLANK != end
             end
@@ -1164,18 +1164,18 @@ end
 [* | i:int] -> [*]
 word put-kept
     let i in
-        base_side @ i item
-        our_side @ dup Side.at@ i da_get side-item
-        their_side @ dup Side.at@ i da_get side-item
+        base_side@ i item
+        our_side@ dup Side.at@ i da_get side-item
+        their_side@ dup Side.at@ i da_get side-item
         let b o t in
             o 0 == t 0 == bxor if i o t blank-after-added? if b item-text put ret end end
             o 0 == if
                 # (removed; or moved, and put there)
                 t 0 == if ret end
-                our_side @ b by-key 0 >= if ret end
+                our_side@ b by-key 0 >= if ret end
                 t item-text b item-text streq if ret end
             elif t 0 == if
-                their_side @ b by-key 0 >= if ret end
+                their_side@ b by-key 0 >= if ret end
                 o item-text b item-text streq if ret end
             end
             b o t put-merged
@@ -1189,7 +1189,7 @@ end
 [*, side:Side | i:int] -> [*]
 word renamed
     let s:Side i in
-        base_side @ i item let b:Item in
+        base_side@ i item let b:Item in
             b.class@ DEFINITION != s.at@ i da_get 0 >= or if ret end
             s b by-key 0 >= if ret end
             s other-side let x:Side in
@@ -1203,7 +1203,7 @@ word renamed
                         before da_len 1 != if ret end
                         before 0 da_get let own in
                             s own item let m:Item in
-                                base_side @ m by-key 0 >= x m by-key 0 >= or if ret end
+                                base_side@ m by-key 0 >= x m by-key 0 >= or if ret end
                                 g_conflicts @
                                 b item-text m item-text t item-text merge-text 2drop
                                 g_conflicts @ over g_conflicts! == if
@@ -1221,14 +1221,14 @@ end
 
 [*] -> [*, text:ptr | len:int]
 word merge-items
-    our_side @ align their_side @ align
-    our_side @ slide their_side @ slide
-    base_side @ items for i in our_side @ i renamed their_side @ i renamed end
-    our_side @ Side.len@ their_side @ Side.len@ + 16 + strbuf_new g_out!
+    our_side@ align their_side@ align
+    our_side@ slide their_side@ slide
+    base_side@ items for i in our_side@ i renamed their_side@ i renamed end
+    our_side@ Side.len@ their_side@ Side.len@ + 16 + strbuf_new g_out!
     0 g_conflicts!
-    base_side @ items 1 + for i in
+    base_side@ items 1 + for i in
         i put-gap
-        i base_side @ items < if i put-kept end
+        i base_side@ items < if i put-kept end
     end
     g_out @ strbuf_str
 end
@@ -1284,7 +1284,7 @@ word all-rows rows drop end
 # sides' changes to BASE say.
 [*, text:ptr | len:int] -> [* | bool]
 word kept?
-    all-rows base_side @ side-text all-rows our_side @ side-text all-rows their_side @ side-text all-rows
+    all-rows base_side@ side-text all-rows our_side@ side-text all-rows their_side@ side-text all-rows
     let r rn b bn o on t tn in
         r rn line-counts b bn line-counts o on line-counts t tn line-counts
         let rc bc oc tc in
@@ -1335,7 +1335,7 @@ end
 [*, text:ptr | len:int] -> [* | bool]
 word text-doubled?
     side-new dup read-items
-    dup text-counts base_side @ text-counts our_side @ text-counts their_side @ text-counts
+    dup text-counts base_side@ text-counts our_side@ text-counts their_side@ text-counts
     let r:Side rc bc oc tc in
         r items for i in
             r i item let m:Item in
@@ -1362,7 +1362,7 @@ word doubled
                 m item-code "import" starts_with? if continue end
                 dup m.key@ m.key_len@ strlist_contains? if continue end
                 r m.key@ m.key_len@ key-count
-                our_side @ m.key@ m.key_len@ key-count their_side @ m.key@ m.key_len@ key-count max
+                our_side@ m.key@ m.key_len@ key-count their_side@ m.key@ m.key_len@ key-count max
                 > if m.key@ m.key_len@ strlist_push end
             end
         end
@@ -1373,17 +1373,17 @@ end
 word merge
     side-new their_side! side-new our_side! side-new base_side!
     0 g_conflicts!
-    base_side @ side-text our_side @ side-text their_side @ side-text "-q" git-merge
+    base_side@ side-text our_side@ side-text their_side@ side-text "-q" git-merge
     let g gn gc in
-        base_side @ read-items our_side @ read-items their_side @ read-items
-        base_side @ count-keys our_side @ count-keys their_side @ count-keys
+        base_side@ read-items our_side@ read-items their_side@ read-items
+        base_side@ count-keys our_side@ count-keys their_side@ count-keys
         gc if strlist_new else g gn doubled end
         let twice in
             gc 0 == twice strlist_len 0 == and and-if g gn text-doubled? not end if g gn 0 ret end
-            base_side @ tell-apart our_side @ tell-apart their_side @ tell-apart
-            base_side @ index-items our_side @ index-items their_side @ index-items
-            base_side @ Side.unclear@ our_side @ Side.unclear@ or their_side @ Side.unclear@ or
-            base_side @ side-text "\n<<<<<<<" contains? or not if
+            base_side@ tell-apart our_side@ tell-apart their_side@ tell-apart
+            base_side@ index-items our_side@ index-items their_side@ index-items
+            base_side@ Side.unclear@ our_side@ Side.unclear@ or their_side@ Side.unclear@ or
+            base_side@ side-text "\n<<<<<<<" contains? or not if
                 merge-items let r rn in
                     r rn kept? g_conflicts @ or-if r rn doubled strlist_len r rn text-doubled? or 0 == end and if
                         gc 0 == twice strlist_len 0 != and if r rn g_conflicts @ ret end
@@ -1538,7 +1538,7 @@ end
 [*, name:any, len:int | i:int] -> [*]
 word set-label
     let a n at in
-        strlist_new 3 for i in i at == if a n else o_labels @ i strlist_get end strlist_push end o_labels!
+        strlist_new 3 for i in i at == if a n else o_labels@ i strlist_get end strlist_push end o_labels!
     end
 end
 

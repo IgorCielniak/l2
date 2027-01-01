@@ -48,7 +48,7 @@ type Pane int
 
 const MUX_SCRIPT_S 5            # so long a piece of it may run
 
-global __fd                     # the socket
+global __fd:Fd                  # the socket
 global __loop
 global __quots                  # what keys, commands and clocks run: a dyn_arr, by number
 global __waiting                # calls that came while an answer was awaited: their messages
@@ -80,7 +80,7 @@ word __lost 0 exit end
 word __send
     strbuf_str let s:str in
         while s.len do
-            __fd @ s.ptr s.len 0x4000 0 0 syscall.sendto let n in
+            __fd@ s.ptr s.len 0x4000 0 0 syscall.sendto let n in
                 n EINTR neg == if continue end
                 n 0 <= if __lost end
                 s.ptr n + s.len n - s!
@@ -96,7 +96,7 @@ word __begin let kind in __out @ strbuf_reset kind mux_wire_begin let sb at in s
 [*] -> [*]
 word __receive
     4096 halloc let b in
-        begin __fd @ b 4096 syscall.read let n in n EINTR neg == if continue end n 0 <= if __lost end __in @ b n strbuf_append __in! break end again
+        begin __fd@ b 4096 syscall.read let n in n EINTR neg == if continue end n 0 <= if __lost end __in @ b n strbuf_append __in! break end again
         b hfree
     end
 end
@@ -653,7 +653,7 @@ word mux-end
         MuxWire.ready __begin let sb at in sb stays mux_wire_int at end mux_wire_end __send
         stays not if ret end
     end
-    __loop @ __fd @ as Fd EPOLLIN q( drop __receive __serve_calls ) ev_on_fd ignore drop
+    __loop @ __fd@ EPOLLIN q( drop __receive __serve_calls ) ev_on_fd ignore drop
     # (some may have come already)
     __serve_calls
     begin

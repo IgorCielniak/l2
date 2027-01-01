@@ -61,9 +61,9 @@ struct Reducer
     field pass str          # what is being tried
 end
 
-global __r              # the reduction (a Reducer)
-global __seen           # the texts that did not do (a smap of their SHA-256)
-global __extra          # what an import of the path counts more (a smap)
+global __r:Reducer           # the reduction
+global __seen:Map(str int)   # the texts that did not do (by their SHA-256)
+global __extra:Map(str int)  # what an import of the path counts more
 
 # ---------------------------------------------------------------------------
 #  The text in pieces
@@ -74,19 +74,19 @@ global __extra          # what an import of the path counts more (a smap)
 # was taken changes only this, so the places of a pass stay right until it
 # ends.
 
-global __base           # the text the pieces are of
+global __base             # the text the pieces are of
 global __base_n
 global __np
-global __from           # the pieces' starts, ends (dyn_arrs)
-global __to
-global __alive          # 1: it is there
-global __put            # the text before it, 2 cells each (0 0: none)
-global __piece          # the token's first piece (one more: the number of pieces)
+global __from:List(int)   # the pieces' starts, ends
+global __to:List(int)
+global __alive:List(int)  # 1: it is there
+global __put              # the text before it, 2 cells each (0 0: none)
+global __piece:List(int)  # the token's first piece (one more: the number of pieces)
 
 [*, from:any | to:any] -> [*]
 word __add_piece
     let a b in
-        __from @ a da_push __from! __to @ b da_push __to! __alive @ 1 da_push __alive!
+        __from@ a da_push __from! __to@ b da_push __to! __alive@ 1 da_push __alive!
         __put @ 0 da_push 0 da_push __put! 1 __np+!
     end
 end
@@ -94,12 +94,12 @@ end
 # The pieces of the document as it is analysed.
 [*] -> [*]
 word __pieces
-    __from @ if __from @ da_free __to @ da_free __alive @ da_free __put @ da_free __piece @ da_free end
+    __from@ if __from@ da_free __to@ da_free __alive@ da_free __put @ da_free __piece@ da_free end
     0 _ll_ftext __base_n! __base!
     64 da_new __from! 64 da_new __to! 64 da_new __alive! 64 da_new __put! 64 da_new __piece! 0 __np!
     0 _ll_ftoks let t in
         t ll_ntoks for i in
-            __piece @ __np @ da_push __piece!
+            __piece@ __np @ da_push __piece!
             t i 0 ll_tok t i 1 ll_tok let a b in
                 t i 4 ll_tok LK_ASM == if
                     # (its lines)
@@ -117,7 +117,7 @@ word __pieces
             end
         end
     end
-    __piece @ __np @ da_push __piece!
+    __piece@ __np @ da_push __piece!
 end
 
 # How many spaces the line of the offset begins with.
@@ -151,7 +151,7 @@ word __render
     let alive put in
         __base_n @ 64 + strbuf_new -1 -1 let sb last lasti in
             __np @ for i in
-                __from @ i da_get let at in
+                __from@ i da_get let at in
                     put i 2 * 1 + da_get let k in
                         k if
                             sb last at 0 __space
@@ -161,7 +161,7 @@ word __render
                         alive i da_get if
                             k if sb " " strbuf_append drop
                             else sb last at i 1 - lasti == __space end
-                            sb __base @ at + __to @ i da_get dup last! at - strbuf_append drop
+                            sb __base @ at + __to@ i da_get dup last! at - strbuf_append drop
                             i lasti!
                         end
                     end
@@ -180,15 +180,15 @@ end
 # go, and the text S (2 cells) comes there; with B = A it only comes, before
 # A.  Of an edit whose tokens are gone already nothing is done.
 
-global __changes        # those of the pass being made (a dyn_arr)
-global __texts          # the texts made for them (a string list)
+global __changes          # those of the pass being made (a dyn_arr)
+global __texts:List(str)  # the texts made for them
 
 [*, c:ptr, a:int, b:int | s:str] -> [* | c:ptr]
 word __edit let c a b s:str in c a da_push b da_push s.ptr da_push s.len da_push end end
 
 # A new string that the pass frees when it ends.
 [* | s:str] -> [* | s:str]
-word __own 2dup __texts @ -rot strlist_push __texts! end
+word __own 2dup __texts@ -rot strlist_push __texts! end
 
 # One more change to try (none without edits).
 [* | c:ptr] -> [*]
@@ -205,7 +205,7 @@ word __apply
     let c alive put in
         0 let any in
             c da_len 4 / for i in
-                __piece @ c i 4 * da_get da_get __piece @ c i 4 * 1 + da_get da_get
+                __piece@ c i 4 * da_get da_get __piece@ c i 4 * 1 + da_get da_get
                 c i 4 * 2 + da_get c i 4 * 3 + da_get let a b s n in
                     a b == if
                         a __np @ < if alive a da_get else 0 end n and if
@@ -236,7 +236,7 @@ end
 # The file beside the program that an import names (a new string, or 0 0);
 # not one of the library.
 [* | path:str] -> [*, file:str | found:int]
-word __local __r @ let r:Reducer in r.path@ path_dir end __local_from end
+word __local __r@ let r in r.path@ path_dir end __local_from end
 
 # As __local, for an import in a file of that folder.
 [*, path:str | dir:str] -> [*, file:str | found:int]
@@ -264,14 +264,14 @@ global __w_dirn
 [* | path:str] -> [* | w:any]
 word __file_weight
     let p:str in
-        __extra @ p smap_find if ret end drop
-        __extra @ p 0 smap_set __extra!
+        __extra@ p smap_find if ret end drop
+        __extra@ p 0 smap_set __extra!
         p file_read if 2drop 0 ret end
         let t:str in
             # (what it imports is named from its own folder)
             __w_dir @ __w_dirn @ p path_dir __w_dirn! __w_dir!
             t __weight -rot __w_dirn! __w_dir!
-            let w in __extra @ p w smap_set __extra! t str_free w end
+            let w in __extra@ p w smap_set __extra! t str_free w end
         end
     end
 end
@@ -280,7 +280,7 @@ end
 word __import_weight
     let p:str in
         p __w_dirn @ if __w_dir @ __w_dirn @ __local_from else __local end if 2dup __file_weight -rot str_free ret end 2drop
-        __r @ Reducer.pull@ if 1000000 else 80 end
+        __r@ Reducer.pull@ if 1000000 else 80 end
     end
 end
 
@@ -332,11 +332,11 @@ struct __Try
     field text str
 end
 
-global __tries          # those that run or wait for one before them, in order (a dyn_arr)
-global __size           # what the text measures now
-global __once           # 1: the first change that holds ends the pass
-global __gone           # 1: a change was taken in this pass
-global __any            # ... in this round
+global __tries:List(__Try)  # those that run or wait for one before them, in order
+global __size               # what the text measures now
+global __once               # 1: the first change that holds ends the pass
+global __gone               # 1: a change was taken in this pass
+global __any                # ... in this round
 
 [*, text:str | out:ptr] -> [*]
 word __key sha256 end
@@ -344,7 +344,7 @@ word __key sha256 end
 # Whether to end.
 [*] -> [* | bool]
 word __over?
-    __r @ let r:Reducer in
+    __r@ let r in
         r.stop@ if 1 ret end
         r.until@ and-if monotonic_ns r.until@ > end
     end
@@ -356,7 +356,7 @@ word __start
     let i s:str in
         __Try.size halloc let t:__Try in
             i t.at! s t.text! -1 t.holds!
-            __r @ let r:Reducer in
+            __r@ let r in
                 1 r.runs+!
                 fork let pid err in
                     err if "l2 reduce: cannot start a process\n" ewrite_buf 2 exit end
@@ -370,7 +370,7 @@ word __start
                     pid t.pid!
                 end
             end
-            __tries @ t da_push __tries!
+            __tries@ t da_push __tries!
         end
     end
 end
@@ -385,7 +385,7 @@ end
 
 [*] -> [*]
 word __drop_tries
-    __tries @ let l in l da_len for i in l i da_get __drop_try end l da_clear drop end
+    __tries@ let l in l da_len for i in l i da_get __drop_try end l da_clear drop end
 end
 
 # Waits until one of the children has ended (or the search is over).
@@ -393,7 +393,7 @@ end
 word __look
     begin
         0 let done in
-            __tries @ let l in
+            __tries@ let l in
                 l da_len for i in
                     l i da_get let t:__Try in
                         t.pid@ if
@@ -413,7 +413,7 @@ word __look
 end
 
 [*] -> [*]
-word __tell __r @ let r:Reducer in r.shown@ if r.shown@ qcall end end end
+word __tell __r@ let r in r.shown@ if r.shown@ qcall end end end
 
 # Tries the pass's changes one after the other, and keeps those with which it
 # still holds.
@@ -423,16 +423,16 @@ word __try_all
         0 __gone!
         begin
             # (as many as may run)
-            while k n < and-if __tries @ da_len __r @ Reducer.jobs@ < __over? not and end do
-                __alive @ da_clone __put @ da_clone let alive put in
+            while k n < and-if __tries@ da_len __r@ Reducer.jobs@ < __over? not and end do
+                __alive@ da_clone __put @ da_clone let alive put in
                     __changes @ k da_get alive put __apply if
                         alive put __render let s:str in
                             s __measure __size @ >= if s str_free
                             else
                                 32 halloc let key in
                                     s key __key
-                                    __seen @ key 32 smap_contains? key hfree if
-                                        __r @ let r:Reducer in 1 r.known+! end s str_free
+                                    __seen@ key 32 smap_contains? key hfree if
+                                        __r@ let r in 1 r.known+! end s str_free
                                     else k s __start end
                                 end
                             end
@@ -442,22 +442,22 @@ word __try_all
                 end
                 1 k+!
             end
-            __tries @ da_len 0 == __over? or if break end
+            __tries@ da_len 0 == __over? or if break end
             __look
             begin
-                __tries @ da_len 0 == if break end
-                __tries @ 0 da_get let t:__Try in
+                __tries@ da_len 0 == if break end
+                __tries@ 0 da_get let t in
                     t.holds@ -1 == if break end
                     t.holds@ if
-                        __changes @ t.at@ da_get __alive @ __put @ __apply drop
+                        __changes @ t.at@ da_get __alive@ __put @ __apply drop
                         __once @ if n else t.at@ 1 + end k! 1 __gone! 1 __any!
-                        __r @ let r:Reducer in r.text@ str_free t.text@ str_copy r.text! end
+                        __r@ let r in r.text@ str_free t.text@ str_copy r.text! end
                         t.text@ __measure __size!
                         __drop_tries __tell
                         break
                     end
-                    32 halloc let key in t.text@ key __key __seen @ key 32 1 smap_set __seen! key hfree end
-                    __tries @ 0 da_remove drop drop t __drop_try
+                    32 halloc let key in t.text@ key __key __seen@ key 32 1 smap_set __seen! key hfree end
+                    __tries@ 0 da_remove drop drop t __drop_try
                 end
             again
         again
@@ -496,12 +496,12 @@ end
 
 # Begins a pass.
 [* | name:str] -> [*]
-word __pass __r @ let r:Reducer in r.pass! end 64 da_new __changes! strlist_new __texts! end
+word __pass __r@ let r in r.pass! end 64 da_new __changes! strlist_new __texts! end
 
 # The smallest text read: its pieces, definitions and blocks.
 [*] -> [*]
 word __read
-    __r @ let r:Reducer in
+    __r@ let r in
         r.path@ r.text@ str_copy __set_text
         __pieces __blocks
     end
@@ -528,7 +528,7 @@ word __do
     __over? not if __tell __try_all else 0 __gone! end
     __changes @ let l in l da_len for i in l i da_get da_free end l da_free end
     __gone @ if __read end
-    __texts @ let l in l strlist_len for i in l i strlist_get str_free end l strlist_free end
+    __texts@ let l in l strlist_len for i in l i strlist_get str_free end l strlist_free end
 end
 
 # ---------------------------------------------------------------------------
@@ -586,18 +586,18 @@ struct __Loop
     field cond_to int
 end
 
-global __mem            # what the tree is made of, freed together
-global __runs           # every run of the program (a dyn_arr)
-global __nodes          # every node with runs in it, and every call
-global __loops
-global __names          # the locals in scope: 3 cells each: name, cells
-global __at             # the token being read
-global __end            # the end of the body
-global __mine           # the program's own definitions by their names (a smap)
-global __eff            # what each definition takes and leaves, 2 cells (-1: not known)
+global __mem:List(ptr)       # what the tree is made of, freed together
+global __runs:List(__Run)    # every run of the program
+global __nodes:List(__Node)  # every node with runs in it, and every call
+global __loops:List(__Loop)
+global __names               # the locals in scope: 3 cells each: name, cells
+global __at                  # the token being read
+global __end                 # the end of the body
+global __mine:Map(str int)   # the program's own definitions by their names
+global __eff:List(int)       # what each definition takes and leaves, 2 cells (-1: not known)
 
 [* | size:int] -> [* | p:ptr]
-word __new halloc dup __mem @ swap da_push __mem! end
+word __new halloc dup __mem@ swap da_push __mem! end
 
 # A dyn_arr of the tree's.  (It may move as it grows: it is freed by its owner.)
 [*] -> [* | l:ptr]
@@ -605,11 +605,11 @@ word __new_da 4 da_new end
 
 [*] -> [*]
 word __free_tree
-    __mem @ 0 == if ret end
-    __nodes @ let l in l da_len for i in l i da_get let d:__Node in d.runs@ if d.runs@ da_free end end end l da_free end
-    __runs @ let l in l da_len for i in l i da_get __Run.nodes@ da_free end l da_free end
-    __mem @ let l in l da_len for i in l i da_get hfree end l da_free end
-    __loops @ da_free __names @ da_free __eff @ da_free 0 __mem!
+    __mem@ 0 == if ret end
+    __nodes@ let l in l da_len for i in l i da_get let d in d.runs@ if d.runs@ da_free end end end l da_free end
+    __runs@ let l in l da_len for i in l i da_get __Run.nodes@ da_free end l da_free end
+    __mem@ let l in l da_len for i in l i da_get hfree end l da_free end
+    __loops@ da_free __names @ da_free __eff@ da_free 0 __mem!
 end
 
 global __file           # the file whose tokens are read (0: the program)
@@ -625,11 +625,11 @@ word __word? let i a n in i __file @ _ll_ftoks ll_ntoks >= if 0 ret end i __tk a
 [* | def:int] -> [*, ins:any | outs:any]
 word __effect
     let d in
-        __eff @ d 2 * da_get dup -2 != if __eff @ d 2 * 1 + da_get ret end drop
+        __eff@ d 2 * da_get dup -2 != if __eff@ d 2 * 1 + da_get ret end drop
         d ll_effect d ll_def_name _ll_items let a b ok in
             ok if a strlist_len b strlist_len a strlist_free b strlist_free else -1 -1 end
         end
-        let a b in __eff @ d 2 * a da_set_at __eff @ d 2 * 1 + b da_set_at a b end
+        let a b in __eff@ d 2 * a da_set_at __eff@ d 2 * 1 + b da_set_at a b end
     end
 end
 
@@ -727,7 +727,7 @@ word __run_new
         __Run.size __new let w:__Run in
             w __Run.size 0 memset
             __at @ w.from! __new_da w.nodes! 1 w.known! level w.level!
-            __runs @ w da_push __runs!
+            __runs@ w da_push __runs!
             w
         end
     end
@@ -835,7 +835,7 @@ word __loop
     let d:__Node a b in
         __Loop.size __new let l:__Loop in
             d.from@ l.from! d.to@ l.to! a l.cond_from! b l.cond_to!
-            __loops @ l da_push __loops!
+            __loops@ l da_push __loops!
         end
     end
 end
@@ -959,7 +959,7 @@ word __node
                 __names @ up da_truncate __names!
             end
             __at @ d.to!
-            d.runs@ d.kind@ NK_CALL == or if __nodes @ d da_push __nodes! end
+            d.runs@ d.kind@ NK_CALL == or if __nodes@ d da_push __nodes! end
             d
         end
     end
@@ -973,7 +973,7 @@ word __blocks
     __free_tree
     ll_ndefs 2 * 1 max da_new ll_ndefs 2 * for -2 da_push end
     64 smap_new ll_ndefs for d in d 3 ll_def 0 == if d ll_def_name d smap_set end end let eff mine in
-        __mine @ if __mine @ smap_free end
+        __mine@ if __mine@ smap_free end
         6 for turn in
             turn if __free_tree end
             eff da_clone __eff! mine __mine! 0 let more in
@@ -984,7 +984,7 @@ word __blocks
                         __at @ __end @ < if 0 __run else 0 end let w:__Run in
                             w __at @ __end @ >= and if
                                 # (its only run is the whole body)
-                                w.known@ w.leaves@ not and __eff @ d 2 * da_get 0 < and if
+                                w.known@ w.leaves@ not and __eff@ d 2 * da_get 0 < and if
                                     d __effect drop -1 == if
                                         eff d 2 * w.dip@ da_set_at eff d 2 * 1 + w.dip@ w.net@ + 0 max da_set_at 1 more!
                                     end
@@ -1043,8 +1043,8 @@ word __p_comments
     end
 end
 
-global __units          # the definitions and what else stands outside of them: 2 cells
-                        # each, its first token and the one after its last
+global __units:List(int)  # the definitions and what else stands outside of them: 2 cells
+                          # each, its first token and the one after its last
 
 # A word that belongs to the definition before it.
 [* | s:str] -> [* | bool]
@@ -1070,7 +1070,7 @@ end
 
 [*] -> [*]
 word __find_units
-    __units @ if __units @ da_free end
+    __units@ if __units@ da_free end
     32 da_new __file @ _ll_ftoks ll_ntoks -1 let l n first in
         n for i in
             i __starts? if
@@ -1091,7 +1091,7 @@ end
 [* | i:int] -> [* | u:int]
 word __unit_of
     let i in
-        __units @ let l in
+        __units@ let l in
             0 l da_len 2 / let lo hi in
                 while lo hi < do
                     lo hi + 2 / let m in l m 2 * 1 + da_get i <= if m 1 + lo! else m hi! end end
@@ -1116,7 +1116,7 @@ word __def_in
     let a n in
         n 1 > and-if a u8@ '&' == end if 1 a+! -1 n+! end
         begin
-            __mine @ a n smap_find if ret end drop
+            __mine@ a n smap_find if ret end drop
             n 1 > not if break end
             a n + 1 - u8@ is? ['@' | '!' | '*' | '+'] if -1 n+!
             else
@@ -1164,16 +1164,16 @@ end
 [* | all?:int] -> [*]
 word __unreached
     let all in
-        __units @ da_len 2 / let n in
+        __units@ da_len 2 / let n in
             n 1 max 8 * halloc 16 da_new n 1 max 8 * halloc let live todo has in
                 live n 8 * 0 memset has n 8 * 0 memset
                 ll_ndefs for d in
                     d 3 ll_def 0 == if d __def_unit let u in u 0 >= if has u 8 * + 1 ! end end end
                 end
-                __mine @ "main" smap_find if live swap todo swap __reach todo! else drop end
+                __mine@ "main" smap_find if live swap todo swap __reach todo! else drop end
                 n for u in
                     has u 8 * + @ not if
-                        __units @ u 2 * da_get let a in
+                        __units@ u 2 * da_get let a in
                             all if a "import" __word? else a "compile-time" __word? not end if live u 8 * + 1 ! todo u da_push todo! end
                         end
                     end
@@ -1181,7 +1181,7 @@ word __unreached
                 begin
                     todo da_len 0 == if break end
                     todo da_pop let u in drop
-                        __units @ u 2 * 1 + da_get __units @ u 2 * da_get let to from in
+                        __units@ u 2 * 1 + da_get __units@ u 2 * da_get let to from in
                             to from - for k in
                                 0 from k + _ll_tok_kind is? [LK_WORD | LK_COMMENT] if live todo from k + __tk __reach_text todo! end
                             end
@@ -1190,7 +1190,7 @@ word __unreached
                 again
                 16 da_new let c in
                     n for u in
-                        __units @ u 2 * da_get __units @ u 2 * 1 + da_get let a b in
+                        __units@ u 2 * da_get __units@ u 2 * 1 + da_get let a b in
                             live u 8 * + @ not a "compile-time" __word? a 1 + b < and and if
                                 a 1 + __named_def dup 0 >= if __def_unit let v in v 0 >= if live v 8 * + @ if live u 8 * + 1 ! end end end else drop end
                             end
@@ -1221,7 +1221,7 @@ word __p_units
     let imports in
         imports if "imports" else "definitions and imports" end __pass
         __find_units
-        __units @ let l in
+        __units@ let l in
             # (the last first: what is defined there is used by less)
             l da_len 2 / for i in
                 l da_len i 1 + 2 * - let u in
@@ -1367,8 +1367,8 @@ end
 [*, a:int, b:int | whole?:int] -> [* | bool]
 word __loop_ends?
     let a b whole in
-        __r @ Reducer.loops@ not if 0 ret end
-        __loops @ let l in
+        __r@ Reducer.loops@ not if 0 ret end
+        __loops@ let l in
             l da_len for i in
                 l i da_get let p:__Loop in
                     p.from@ a <= b p.to@ <= and p.from@ a == b p.to@ == and not and if
@@ -1409,7 +1409,7 @@ const __REACH 400       # how many nodes a statement has at most
 word __p_statements
     let level in
         "statements" __pass
-        __runs @ let l in
+        __runs@ let l in
             l da_len for i in
                 l i da_get let w:__Run in
                     w.level@ level == if
@@ -1440,7 +1440,7 @@ end
 
 [*] -> [* | n:int]
 word __levels
-    0 let n in __runs @ let l in l da_len for i in l i da_get __Run.level@ 1 + n max n! end end n end
+    0 let n in __runs@ let l in l da_len for i in l i da_get __Run.level@ 1 + n max n! end end n end
 end
 
 # The bodies of words: what does the same to the stack in their place.
@@ -1468,7 +1468,7 @@ end
 [*] -> [*]
 word __p_entry
     "what main calls" __pass
-    __mine @ "main" smap_find not if drop -1 end let m in
+    __mine@ "main" smap_find not if drop -1 end let m in
         m 0 >= if m ll_body else 0 0 end let a b in
             a b < if
                 ll_ndefs for d in
@@ -1500,7 +1500,7 @@ word __edit_out "" __edit end
 [*] -> [*]
 word __p_blocks
     "blocks" __pass
-    __nodes @ let l in
+    __nodes@ let l in
         l da_len for x in
             # (the outer ones first)
             l l da_len 1 - x - da_get let d:__Node in
@@ -1607,7 +1607,7 @@ end
 word __p_expressions
     "expressions" __pass
     64 da_new let spans in
-        __runs @ let l in
+        __runs@ let l in
             l da_len for i in
                 l i da_get let w:__Run in
                     w.nodes@ da_len let n in
@@ -1675,14 +1675,14 @@ word __p_calls
             d 3 ll_def 0 == d 2 ll_def is? [LD_WORD | LD_ASM] and d ll_def_name "main" streq not and if
                 d __effect d __def_unit let i o u in
                     u 0 >= if
-                        __units @ u 2 * da_get __units @ u 2 * 1 + da_get 8 da_new 0 -1 let a b c calls at in
+                        __units@ u 2 * da_get __units@ u 2 * 1 + da_get 8 da_new 0 -1 let a b c calls at in
                             nt for t in
                                 t a < t b >= or if d ll_def_name t __mentions if
                                     # (outside of the words, as `compile-time NAME`: all of that)
                                     t __unit_of let v in
                                         v 0 < if continue end
-                                        __units @ v 2 * da_get "compile-time" __word? if
-                                            c __units @ v 2 * da_get __units @ v 2 * 1 + da_get __edit_out c!
+                                        __units@ v 2 * da_get "compile-time" __word? if
+                                            c __units@ v 2 * da_get __units@ v 2 * 1 + da_get __edit_out c!
                                         else
                                             t __tk d ll_def_name streq if 1 calls+! t at! i 0 >= if c t t 1 + i o i - __stub __edit c! end
                                             else c t t 1 + "0" __edit c! end
@@ -1714,7 +1714,7 @@ end
 
 # Whether a call may become a 0 (in a loop it may be what ends it).
 [*] -> [* | bool]
-word __calls_ok? __r @ Reducer.loops@ not __loops @ da_len 0 == or end
+word __calls_ok? __r@ Reducer.loops@ not __loops@ da_len 0 == or end
 
 # Up to three tokens or lines of assembly, whatever they are.
 [*] -> [*]
@@ -1737,7 +1737,7 @@ end
 word __p_lines
     "lines of definitions" __pass
     __find_units
-    __units @ let l in
+    __units@ let l in
         l da_len 2 / for u in
             l u 2 * da_get l u 2 * 1 + da_get let a b in
                 while a b < and-if 0 a _ll_tok_kind LK_COMMENT == end do 1 a+! end
@@ -1799,7 +1799,7 @@ end
 [*] -> [*]
 word __p_unread
     "names that are not read" __pass
-    __nodes @ let l in
+    __nodes@ let l in
         l da_len for x in
             l x da_get let d:__Node in
                 d.kind@ NK_LET != if continue end
@@ -1980,7 +1980,7 @@ word __add_name
         n for i in a i + u8@ __part_end? if l ret end end
         a n "main" streq a n _ll_number? or if l ret end
         l a n strlist_contains? if l ret end
-        __r @ Reducer.keep@ dup if a n strlist_contains? if l ret end else drop end
+        __r@ Reducer.keep@ dup if a n strlist_contains? if l ret end else drop end
         l a n strlist_push
     end
 end
@@ -2056,7 +2056,7 @@ end
 [* | path:str] -> [* | f:int]
 word __file_named
     let p:str in
-        ll_paths @ let l in l strlist_len for f in l f strlist_get p streq if f ret end end end
+        ll_paths@ let l in l strlist_len for f in l f strlist_get p streq if f ret end end end
         -1
     end
 end
@@ -2070,7 +2070,7 @@ word __import_order
         f _ll_ftoks ll_ntoks for i in
             f i "import" _ll_tok_is? and-if f _ll_ftoks i 3 ll_tok 0 == end if
                 f f i _ll_next _ll_tok_text let p:str in
-                    ll_paths @ f strlist_get path_dir p path_from let r:str in r realpath r str_free end let q:str err in
+                    ll_paths@ f strlist_get path_dir p path_from let r:str in r realpath r str_free end let q:str err in
                         q __file_named err if drop -1 end q str_free
                     end
                     dup 0 < if drop ll_root @ ll_root_n @ "stdlib" path_join 2dup p path_from 2swap str_free 2dup __file_named -rot str_free end
@@ -2087,11 +2087,11 @@ end
 [*] -> [*]
 word __p_pull
     "words of the library" __pass
-    ll_paths @ strlist_len ll_ndefs 0 0 let nf nd live todo in
+    ll_paths@ strlist_len ll_ndefs 0 0 let nf nd live todo in
         nd 1 max 8 * halloc live! live nd 8 * 0 memset 64 da_new todo!
         nf 8 * halloc nf 8 * halloc nd 1 max 8 * halloc let units seen du in
             seen nf 8 * 0 memset
-            nf for f in f __file! 0 __units! __find_units units f 8 * + __units @ ! end
+            nf for f in f __file! 0 __units! __find_units units f 8 * + __units@ ! end
             nd for d in d 3 ll_def __file! units d 3 ll_def 8 * + @ __units! du d 8 * + d 3 ll_def d 5 ll_def ll_tok_index __unit_of ! end
             0 __file! units @ __units!
             0 _ll_ftoks ll_ntoks for i in
@@ -2274,9 +2274,9 @@ word rd_run
         r.text@ l2fmt_format let t:str in
             __over? not t r.text@ streq not and if
                 "layout" r.pass! 0 t str_copy __start __look
-                __tries @ da_len if __tries @ 0 da_get __Try.holds@ 1 == if r.text@ str_free t r.text! else t str_free end __drop_tries end
+                __tries@ da_len if __tries@ 0 da_get __Try.holds@ 1 == if r.text@ str_free t r.text! else t str_free end __drop_tries end
             end
         end
-        __seen @ smap_free __extra @ smap_free __tries @ da_free
+        __seen@ smap_free __extra@ smap_free __tries@ da_free
     end
 end

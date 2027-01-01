@@ -46,14 +46,14 @@ What you write and what is done is in ~/.local/share/l2-learn ($XDG_DATA_HOME).
 Exit status: 0 when all that was checked passes, 1 when not, 2 for an error."
 end
 
-global g_learn
+global g_learn:Learn
 global g_compiler
 global g_compiler_n
 global g_docs
 global g_docs_n
 global g_color
 global g_hints          # how many of the exercise's hints were shown
-global g_in             # stdin, a buffered reader
+global g_in:BufReader   # stdin
 
 [*, message:ptr | len:int] -> [*]
 word fail "l2learn: " ewrite_buf eputs 2 exit end
@@ -86,7 +86,7 @@ word show-text width learn_render 2dup puts str_free end
 word show-list
     0 0 0
     let done all part in
-        g_learn @ Learn.lessons@ foreach
+        g_learn@ Learn.lessons@ foreach
             let s:LearnLesson in
                 s.project@ part != if
                     s.project@ part!
@@ -145,7 +145,7 @@ end
 word show-done
     let e:LearnExercise in
         cr "Worth keeping: " e.keep@ e.keepn@ str_cat let k:str in k show-text k str_free end
-        g_learn @ e learn_path let p:str in p file_read ignore p str_free end
+        g_learn@ e learn_path let p:str in p file_read ignore p str_free end
         let t:str in
             e t learn_other_way
             let way:str shorter in
@@ -187,7 +187,7 @@ end
 [* | exercise:LearnExercise] -> [* | result:any]
 word check-file
     let e in
-        g_learn @ e learn_work let p:str err in
+        g_learn@ e learn_work let p:str err in
             err if p err strerror "cannot write %s: %s" sprintf fail end
             p file_read ignore
             let t:str in e t p g_compiler @ g_compiler_n @ learn_check t str_free end
@@ -202,8 +202,8 @@ word each-of
     let what:str q in
         0
         let n in
-            what.len what '/' index_of_byte 0 < and if g_learn @ what learn_find not if what "there is no lesson %s (l2 learn --list)" sprintf fail end end
-            g_learn @ Learn.lessons@ foreach
+            what.len what '/' index_of_byte 0 < and if g_learn@ what learn_find not if what "there is no lesson %s (l2 learn --list)" sprintf fail end end
+            g_learn@ Learn.lessons@ foreach
                 let s:LearnLesson in
                     s.exercises@ foreach
                         let e:LearnExercise in
@@ -236,7 +236,7 @@ word check-one
         e check-file
         let r:LearnResult in
             r.ok@ if "ok  " SGR_GREEN else "--  " SGR_RED 1 g_bad! end say e full-name cr
-            r.ok@ if g_learn @ e LEARN_DONE learn_mark ignore else r show-result end
+            r.ok@ if g_learn@ e LEARN_DONE learn_mark ignore else r show-result end
             r learn_result_free
         end
     end
@@ -246,7 +246,7 @@ end
 word take-one
     let e:LearnExercise in
         e.lesson@ LearnLesson.project@ not if "--take: only a project has a program to take" fail end
-        g_learn @ e learn_take ignore
+        g_learn@ e learn_take ignore
     end
 end
 
@@ -330,8 +330,8 @@ word stamp let p:str in p file_mtime_ns ignore p file_size ignore 1000003 * + en
 [* | ms:int] -> [*, line:ptr, len:int | came:int]
 word answer
     let ms in
-        g_in @ br_buffered not if 0 POLLIN ms wait_fd ignore not if "" 0 ret end end
-        g_in @ br_line not if 2drop "q" end trim 1
+        g_in@ br_buffered not if 0 POLLIN ms wait_fd ignore not if "" 0 ret end end
+        g_in@ br_line not if 2drop "q" end trim 1
     end
 end
 
@@ -360,7 +360,7 @@ end
 word work-on
     let e:LearnExercise in
         e show-exercise
-        g_learn @ e learn_work let p:str err in
+        g_learn@ e learn_work let p:str err in
             err if p err strerror "cannot write %s: %s" sprintf fail end
             "Edit this file and save it: " write_buf p SGR_BOLD say cr
             show-help cr
@@ -376,7 +376,7 @@ word work-on
                             r learn_result_free
                         end
                         good if
-                            g_learn @ e LEARN_DONE learn_mark ignore
+                            g_learn@ e LEARN_DONE learn_mark ignore
                             e show-done
                             "\nAll green. Enter: the next one." SGR_GREEN say cr
                         end
@@ -390,13 +390,13 @@ word work-on
                             ["s" | "solution"] => e show-solution
                             ["t" | "task"] => e show-exercise
                             ["l" | "list"] => show-list
-                            ["r" | "reset"] => g_learn @ e learn_reset ignore "The file is as it was at the start: load it again in your editor." puts
-                            ["p" | "take"] => g_learn @ e learn_take ignore "The file has the page's program of the step before: load it again in your editor." puts
-                            ["b" | "back"] => g_learn @ e learn_before dup if p str_free ret end drop "This is the first one." puts
+                            ["r" | "reset"] => g_learn@ e learn_reset ignore "The file is as it was at the start: load it again in your editor." puts
+                            ["p" | "take"] => g_learn@ e learn_take ignore "The file has the page's program of the step before: load it again in your editor." puts
+                            ["b" | "back"] => g_learn@ e learn_before dup if p str_free ret end drop "This is the first one." puts
                             ["n" | "next"] =>
-                                good not if g_learn @ e LEARN_SKIPPED learn_mark ignore end
+                                good not if g_learn@ e LEARN_SKIPPED learn_mark ignore end
                                 p str_free
-                                g_learn @ e learn_next dup not if drop "That was the last one." puts show-list 0 end
+                                g_learn@ e learn_next dup not if drop "That was the last one." puts show-list 0 end
                                 ret
                             ["q" | "quit"] => p str_free 0 ret
                             [_] => show-help
@@ -411,13 +411,13 @@ end
 [*, what:ptr | len:int] -> [*]
 word plain
     let what:str in
-        what.len if g_learn @ what learn_find else g_learn @ learn_current end
+        what.len if g_learn@ what learn_find else g_learn@ learn_current end
         let e in
             e not what.len and if what "there is no exercise %s (l2 learn --list)" sprintf fail end
             e not if "Everything is done." puts show-list ret end
             0 4096 br_new g_in!
             while e do e work-on e! end
-            g_in @ br_free
+            g_in@ br_free
         end
     end
 end
@@ -454,22 +454,22 @@ word main
             "L2_ROOT" getenv over 0 > and not if 2drop "/proc/self/exe" realpath ignore path_dir path_dir end "docs" path_join g_docs_n! g_docs!
         end
         learn_dir let d:str in g_docs @ g_docs_n @ d learn_open g_learn! d str_free end
-        g_learn @ Learn.lessons@ da_len not if g_docs @ g_docs_n @ "there are no lessons in %s" sprintf fail end
+        g_learn@ Learn.lessons@ da_len not if g_docs @ g_docs_n @ "there are no lessons in %s" sprintf fail end
         mode match
             ["--list"] => show-list
             ["--check"] => what q( check-one ) each-of
             ["--reset"] =>
                 what.len not if "--reset needs a LESSON or LESSON/EXERCISE" fail end
-                what q( g_learn @ swap learn_reset ignore ) each-of
+                what q( g_learn@ swap learn_reset ignore ) each-of
             ["--take"] =>
                 what.len not if "--take needs a PROJECT/STEP" fail end
                 what q( take-one ) each-of
             ["--verify"] =>
-                g_learn @ Learn.wrong@ foreach puts 1 g_bad! end
+                g_learn@ Learn.wrong@ foreach puts 1 g_bad! end
                 what q( verify-one ) each-of
             [_] => what plain
         end
-        g_learn @ learn_free
+        g_learn@ learn_free
         g_bad @
     end
 end

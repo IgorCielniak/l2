@@ -12,7 +12,7 @@ import bpf/packets.sl
 
 # What each process had sent and received at the read before.
 make NetHad Map(Pid NetUse)
-global __net_had
+global __net_had:NetHad
 
 # From now on the Top knows it, when the kernel lets us: that takes root, Linux
 # 6.3, tracefs, and no process numbers of a container's own.
@@ -36,7 +36,7 @@ end
 [*, pid:Pid, sent:int | received:int] -> [*, sent:int | received:int]
 word __net_grew
     let pid sent received in
-        __net_had @ as NetHad dup pid NetHad.find let had:NetUse known in
+        __net_had@ dup pid NetHad.find let had:NetUse known in
             known not if
                 NetUse.size halloc as NetUse had! had NetUse.size memzero
                 pid had NetHad.set
@@ -53,7 +53,7 @@ end
 word __net_ended
     let pid in
         pid net_forget
-        __net_had @ as NetHad dup pid NetHad.find if hfree else drop end
+        __net_had@ dup pid NetHad.find if hfree else drop end
         pid NetHad.remove drop __net_had swap !
     end
 end

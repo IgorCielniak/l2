@@ -25,21 +25,21 @@ import lang/is.sl
 
 global __af_root
 global __af_root_n
-global __af_files        # a List: the paths, below the root
-global __af_index        # a smap: path -> number
-global __af_named        # a smap: last part of a path -> a dyn_arr of numbers
-global __af_users        # a dyn_arr: for each file a dyn_arr of those that use it
-global __af_embeds       # ... that have it in them as text: what it uses is not theirs
-global __af_folders      # a List of "SUITE FOLDER/"
-global __af_hit          # a dyn_arr: 1 for each file that is affected
+global __af_files:List(str)     # the paths, below the root
+global __af_index:Map(str int)  # path -> number
+global __af_named               # a smap: last part of a path -> a dyn_arr of numbers
+global __af_users               # a dyn_arr: for each file a dyn_arr of those that use it
+global __af_embeds              # ... that have it in them as text: what it uses is not theirs
+global __af_folders:List(str)   # each "SUITE FOLDER/"
+global __af_hit:List(int)       # 1 for each file that is affected
 global __af_all
 
 [* | i:int] -> [* | path:str]
-word __af_path __af_files @ swap strlist_get end
+word __af_path __af_files@ swap strlist_get end
 
 # The file's number, or -1.
 [* | path:str] -> [* | i:int]
-word __af_find __af_index @ -rot smap_find not if drop -1 end end
+word __af_find __af_index@ -rot smap_find not if drop -1 end end
 
 [*, dir:str | name:str] -> [* | i:int]
 word __af_find_in
@@ -115,7 +115,7 @@ word __af_word
         while name "/" ends_with? do -1 name.len+! end
         name is? ["tests" | "examples" | "extra_tests" | "stdlib" | "docs" | "tools" | "selfhost"]
         or-if name '/' index_of_byte 0 > and-if __af_root @ __af_root_n @ name path_join is_dir? end end if
-            __af_folders @ user __af_path " " str_cat name str_cat "/" str_cat strlist_push __af_folders!
+            __af_folders@ user __af_path " " str_cat name str_cat "/" str_cat strlist_push __af_folders!
         end
     end
 end
@@ -180,12 +180,12 @@ word affected_read
     "ls-files --cached --others --exclude-standard -- *.sl *.md *.json *.h *.c *.js *.css *.sh" split_ws __af_git __af_files!
     strlist_new __af_folders!  0 __af_all!
     4096 smap_new __af_index!  4096 smap_new __af_named!
-    __af_files @ strlist_len let n in
+    __af_files@ strlist_len let n in
         n da_new __af_users!  n da_new __af_embeds!  n da_new __af_hit!
         n for i in
-            __af_index @ i __af_path i smap_set drop
+            __af_index@ i __af_path i smap_set drop
             __af_users @ 2 da_new da_push __af_users!  __af_embeds @ 2 da_new da_push __af_embeds!
-            __af_hit @ 0 da_push __af_hit!
+            __af_hit@ 0 da_push __af_hit!
             i __af_path path_base let base:str in
                 __af_named @ base smap_find not if drop 2 da_new end i da_push let l in __af_named @ base l smap_set drop end
             end
@@ -214,8 +214,8 @@ end
 word __af_mark
     let i in
         i 0 < if ret end
-        __af_hit @ i da_get if ret end
-        __af_hit @ i 1 da_set_at
+        __af_hit@ i da_get if ret end
+        __af_hit@ i 1 da_set_at
         __af_users @ i da_get let l in l da_len for k in l k da_get __af_mark end end
     end
 end
@@ -234,8 +234,8 @@ end
 word __af_changed
     let p:str in
         p __af_everything? if 1 __af_all! ret end
-        __af_folders @ strlist_len for k in
-            __af_folders @ k strlist_get ' ' cut_char let suite:str folder:str in
+        __af_folders@ strlist_len for k in
+            __af_folders@ k strlist_get ' ' cut_char let suite:str folder:str in
                 p folder starts_with? if suite __af_find __af_mark end
             end
         end
@@ -273,7 +273,7 @@ end
 word __af_beside
     0 let p:str found in
         2 for round in
-            __af_files @ strlist_len for i in
+            __af_files@ strlist_len for i in
                 i __af_path let f:str in
                     f ".sl" ends_with? and-if f path_dir p path_dir streq end and-if
                         round or-if p path_base f path_stem __af_called? end
@@ -288,7 +288,7 @@ end
 # What the changed files can make fail, in place of what an earlier call said: then ask affected?.
 [* | changed:List(str)] -> [*]
 word affected_from
-    0 __af_all!  __af_hit @ da_len for i in __af_hit @ i 0 da_set_at end
+    0 __af_all!  __af_hit@ da_len for i in __af_hit@ i 0 da_set_at end
     let changed in changed strlist_len for i in changed i strlist_get __af_changed end end
     "selfhost/l2s.sl" affected? if 1 __af_all! end
 end
@@ -301,7 +301,7 @@ word affected_all? __af_all @ end
 word affected?
     __af_all @ if 2drop 1 ret end
     __af_find dup 0 < if drop 1 ret end
-    __af_hit @ swap da_get
+    __af_hit@ swap da_get
 end
 
 # The files that differ from the commit, also those git does not know yet.
@@ -316,4 +316,4 @@ end
 
 # All paths of the repository that it knows.
 [*] -> [* | paths:List(str)]
-word affected_files __af_files @ end
+word affected_files __af_files@ end

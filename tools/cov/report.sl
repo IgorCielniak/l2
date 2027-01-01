@@ -24,14 +24,14 @@ import dyn_arr.sl
 import lang/short_circuit.sl
 import lang/is.sl
 
-global __lc_points      # the points: path, path length, line, word, word length, ran (6 cells each)
-global __lc_files       # path -> file index
-global __lc_paths       # each file's path (a string list)
-global __lc_maxl        # each file's highest line
-global __lc_state       # each file's lines: a byte each, 0 none, 1 not run, 2 run
-global __lc_words       # word -> whether it ran
-global __lc_out         # the report
-global __lc_trace       # the same lines as an LCOV file, 0 when none is asked for
+global __lc_points:List(int)    # the points: path, path length, line, word, word length, ran (6 cells each)
+global __lc_files:Map(str int)  # path -> file index
+global __lc_paths:List(str)     # each file's path
+global __lc_maxl:List(int)      # each file's highest line
+global __lc_state:List(ptr)     # each file's lines: a byte each, 0 none, 1 not run, 2 run
+global __lc_words:Map(str int)  # word -> whether it ran
+global __lc_out                 # the report
+global __lc_trace               # the same lines as an LCOV file, 0 when none is asked for
 
 [*] -> [*, addr:ptr | len:int]
 word __lc_usage
@@ -107,7 +107,7 @@ end
 
 # A cell at the end of the points.
 [* | any] -> [*]
-word __lc_push __lc_points @ swap da_push __lc_points! end
+word __lc_push __lc_points@ swap da_push __lc_points! end
 
 # The points of PROGRAM.covmap, each run or not as COUNTS says; 0 (the
 # error said) when a file cannot be read.
@@ -138,7 +138,7 @@ word __lc_load
                                     line __lc_push
                                     f 2 strlist_get str_copy swap __lc_push __lc_push
                                     # (the index is the point's, among the points)
-                                    __lc_points @ da_len 6 / dup bn < if ba + u8@ 0 != else drop 0 end
+                                    __lc_points@ da_len 6 / dup bn < if ba + u8@ 0 != else drop 0 end
                                     __lc_push
                                 end
                             end
@@ -156,7 +156,7 @@ end
 
 # Cell k of point i.
 [*, i:int | k:int] -> [* | any]
-word __lc_point swap 6 * + __lc_points @ swap da_get end
+word __lc_point swap 6 * + __lc_points@ swap da_get end
 
 # The points of the program's .covmap, each run or not (the counts:
 # l2cov.out), for another program (lev shows them beside the text); 0
@@ -165,7 +165,7 @@ word __lc_point swap 6 * + __lc_points @ swap da_get end
 word l2cov_load 256 strbuf_new __lc_out! __lc_load end
 
 [*] -> [* | n:int]
-word l2cov_points __lc_points @ da_len 6 / end
+word l2cov_points __lc_points@ da_len 6 / end
 
 # Point i: its file, its line (from 1) and whether it ran.
 [* | i:int] -> [*, path:ptr, path_len:int, line:any | ran:any]
@@ -175,9 +175,9 @@ end
 
 [*] -> [*]
 word l2cov_free
-    __lc_points @ if
+    __lc_points@ if
         l2cov_points for i in i 0 __lc_point i 1 __lc_point str_free i 3 __lc_point i 4 __lc_point str_free end
-        __lc_points @ da_free 0 __lc_points!
+        __lc_points@ da_free 0 __lc_points!
     end
     __lc_out @ if __lc_out @ strbuf_free 0 __lc_out! end
 end
@@ -185,7 +185,7 @@ end
 # The file index of point i.
 [* | i:int] -> [* | file:any]
 word __lc_file_of
-    __lc_files @ over 0 __lc_point 2 pick 1 __lc_point smap_find drop nip
+    __lc_files@ over 0 __lc_point 2 pick 1 __lc_point smap_find drop nip
 end
 
 # The files (their paths, highest lines and lines' states) and the words
@@ -196,27 +196,27 @@ word __lc_index
     strlist_new __lc_paths!
     16 da_new __lc_maxl!
     64 smap_new_borrowed __lc_words!
-    __lc_points @ da_len 6 / 0
+    __lc_points@ da_len 6 / 0
     let n i in
         while i n < do
             i 0 __lc_point i 1 __lc_point
             let a l in
-                __lc_files @ a l smap_find nip not if
-                    __lc_files @ a l __lc_paths @ strlist_len smap_set __lc_files!
-                    __lc_paths @ a l strlist_push __lc_paths!
-                    __lc_maxl @ 0 da_push __lc_maxl!
+                __lc_files@ a l smap_find nip not if
+                    __lc_files@ a l __lc_paths@ strlist_len smap_set __lc_files!
+                    __lc_paths@ a l strlist_push __lc_paths!
+                    __lc_maxl@ 0 da_push __lc_maxl!
                 end
             end
             i __lc_file_of
             let fi in
-                __lc_maxl @ i 2 __lc_point __lc_maxl @ fi da_get max fi swap da_set_at
+                __lc_maxl@ i 2 __lc_point __lc_maxl@ fi da_get max fi swap da_set_at
             end
             # (a word ran when any of its points did)
             i 3 __lc_point i 4 __lc_point
             let a l in
-                __lc_words @ a l smap_find drop i 5 __lc_point or
+                __lc_words@ a l smap_find drop i 5 __lc_point or
                 let v in
-                    __lc_words @ a l v smap_set __lc_words!
+                    __lc_words@ a l v smap_set __lc_words!
                 end
             end
             1 i+!
@@ -224,13 +224,13 @@ word __lc_index
         # (each file's lines: a byte each, 0 none, 1 not run, 2 run)
         16 da_new __lc_state!
         0 i!
-        while i __lc_paths @ strlist_len < do
-            __lc_state @ __lc_maxl @ i da_get 2 + alloc da_push __lc_state!
+        while i __lc_paths@ strlist_len < do
+            __lc_state@ __lc_maxl@ i da_get 2 + alloc da_push __lc_state!
             1 i+!
         end
         0 i!
         while i n < do
-            __lc_state @ i __lc_file_of da_get i 2 __lc_point
+            __lc_state@ i __lc_file_of da_get i 2 __lc_point
             dup 0 >= if
                 + dup u8@ i 5 __lc_point if 2 else 1 end max u8!
             else
@@ -244,7 +244,7 @@ end
 # Two files by their paths.
 [*, a:int | b:int] -> [* | order:int]
 word __lc_cmp
-    let a b in __lc_paths @ a strlist_get __lc_paths @ b strlist_get strcmp end
+    let a b in __lc_paths@ a strlist_get __lc_paths@ b strlist_get strcmp end
 end
 
 # Whether there is a byte i and it is whitespace.
@@ -332,7 +332,7 @@ word __lc_never
             starts j 3 * da_get starts j 3 * 1 + da_get starts j 3 * 2 + da_get
             let num na nl in
                 na nl "main" streq
-                __lc_words @ na nl smap_find drop or not if
+                __lc_words@ na nl smap_find drop or not if
                     j 1 + starts da_len 3 / < if
                         starts j 1 + 3 * da_get
                     else
@@ -388,7 +388,7 @@ end
 [*, file:int, stdlib:ptr, stdlib_len:int, all:int, only:ptr | only_len:int] -> [*, ran:any | total:any]
 word __lc_file
     let f sa sn all oa on in
-        __lc_paths @ f strlist_get __lc_state @ f da_get __lc_maxl @ f da_get
+        __lc_paths@ f strlist_get __lc_state@ f da_get __lc_maxl@ f da_get
         let pa pn st mx in
             all not if
                 pa pn sa sn __lc_under? if 0 0 ret end
@@ -496,7 +496,7 @@ word l2cov_run
         end
         __lc_stdlib
         # (the files in order of their paths)
-        __lc_paths @ strlist_len dup da_new 0
+        __lc_paths@ strlist_len dup da_new 0
         let sa sn nf order_ k in
             while k nf < do order_ k da_push order_! 1 k+! end
             order_ q( __lc_cmp ) da_sort_by drop

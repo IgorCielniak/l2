@@ -104,14 +104,14 @@ enum Result same 1 diff skip end
 const DIFF_LINES 20
 const LOG_LINES 8
 
-global g_jobs          # the builds run at once
-global g_timeout       # a build's time limit, in seconds
+global g_jobs             # the builds run at once
+global g_timeout          # a build's time limit, in seconds
 global g_verbose
-global g_dce           # 1 for --dce
-global g_flags         # --flags' words (a string list)
-global g_tmp           # the run's directory (a string), and its length
+global g_dce              # 1 for --dce
+global g_flags:List(str)  # --flags' words
+global g_tmp              # the run's directory (a string), and its length
 global g_tmpn
-global g_root0         # the old side's tree, its compiler; then the new side's
+global g_root0            # the old side's tree, its compiler; then the new side's
 global g_root0n
 global g_cc0
 global g_cc0n
@@ -119,23 +119,23 @@ global g_root1
 global g_root1n
 global g_cc1
 global g_cc1n
-global g_build0        # where each side's builds run: its tree, or a copy of it
-global g_build0n       # (--old's and --new's trees are copied unless they are one)
+global g_build0           # where each side's builds run: its tree, or a copy of it
+global g_build0n          # (--old's and --new's trees are copied unless they are one)
 global g_build1
 global g_build1n
-global g_in_place      # 1 for --in-place: no copies
-global g_code          # 1 for --code: comments and spacing are no difference
-global g_labels        # 1 for --labels: how a block's label is called is no difference
-global g_messages      # 1 for --messages: a build's output compared too
-global g_progs         # the programs (Prog records), how many
+global g_in_place         # 1 for --in-place: no copies
+global g_code             # 1 for --code: comments and spacing are no difference
+global g_labels           # 1 for --labels: how a block's label is called is no difference
+global g_messages         # 1 for --messages: a build's output compared too
+global g_progs            # the programs (Prog records), how many
 global g_n
-global g_builds        # each program's two builds (Build records: old, new)
-global g_order         # the builds to start, in order (2 * program + side)
-global g_live          # the builds running (2 * program + side)
+global g_builds           # each program's two builds (Build records: old, new)
+global g_order:List(int)  # the builds to start, in order (2 * program + side)
+global g_live:List(int)   # the builds running (2 * program + side)
 global g_running
-global g_next          # the first program whose result is not printed yet
-global g_null          # /dev/null, the builds' stdin
-global g_stop          # set by SIGINT and SIGTERM
+global g_next             # the first program whose result is not printed yet
+global g_null:Fd          # /dev/null, the builds' stdin
+global g_stop             # set by SIGINT and SIGTERM
 
 struct Prog
     field path         # relative to the trees
@@ -596,8 +596,8 @@ end
 word flags-push
     "--fast-build" strlist_contains?
     let fast in
-        g_flags @ strlist_len for j in
-            j g_flags @ swap strlist_get
+        g_flags@ strlist_len for j in
+            j g_flags@ swap strlist_get
             let a n in
                 fast a n opt-level? and not if a n cmd_arg end
             end
@@ -647,7 +647,7 @@ end
 word spawn
     let i s fd in
         i s build-cmd
-        dup g_null @ fd fd cmd_spawn_fds
+        dup g_null@ fd fd cmd_spawn_fds
         rot cmd_free
     end
 end
@@ -673,7 +673,7 @@ word start
                     why if b why as int Build.code! i s ended ret end
                     b pid Build.pid!
                 end
-                g_live @ i 2 * s + da_push g_live!
+                g_live@ i 2 * s + da_push g_live!
                 1 g_running+!
             end
         end
@@ -737,8 +737,8 @@ end
 word live-index
     -1 swap
     let pid in
-        g_live @ da_len for j in
-            g_live @ j da_get k-build Build.pid@ pid == if drop j end
+        g_live@ da_len for j in
+            g_live@ j da_get k-build Build.pid@ pid == if drop j end
         end
     end
 end
@@ -752,8 +752,8 @@ word reap
         pid live-index
         let j in
             j 0 < if 1 ret end
-            g_live @ j da_get
-            g_live @ j da_swap_remove drop g_live!
+            g_live@ j da_get
+            g_live@ j da_swap_remove drop g_live!
             -1 g_running+!
             let k in
                 k k-build st exit_code Build.code!
@@ -769,8 +769,8 @@ end
 word check-time
     monotonic_ns
     let now in
-        g_live @ da_len for j in
-            j g_live @ swap da_get k-build
+        g_live@ da_len for j in
+            j g_live@ swap da_get k-build
             let b:Build in
                 b.late@ not now b.start@ - g_timeout @ 1000000000 * > and if
                     1 b.late!
@@ -784,7 +784,7 @@ end
 # Interrupted: the builds killed, the run's directory removed, exit 130.
 [*] -> [*]
 word stop-all
-    g_live @ da_len for j in j g_live @ swap da_get k-build Build.pid@ SIGKILL kill ignore end
+    g_live@ da_len for j in j g_live@ swap da_get k-build Build.pid@ SIGKILL kill ignore end
     begin -1 0 waitpid nip nip if break end again
     g_tmp @ g_tmpn @ rm_tree ignore
     "asm_same: interrupted" eputs 130 exit
@@ -795,12 +795,12 @@ end
 word run-all
     0
     let next in
-        while next g_order @ da_len < g_running @ 0 > or do
+        while next g_order@ da_len < g_running @ 0 > or do
             g_stop @ if stop-all end
             0 while reap do drop 1 end
             check-time
-            while next g_order @ da_len < g_running @ g_jobs @ < and do
-                g_order @ next da_get dup 2 / swap 2 % start
+            while next g_order@ da_len < g_running @ g_jobs @ < and do
+                g_order@ next da_get dup 2 / swap 2 % start
                 1 next+!
             end
             not if 2 sleep_ms end
@@ -1502,7 +1502,7 @@ word build-order
             i prog Prog.result@ 0 == if
                 g_root0 @ g_root0n @ i prog-path path_join 2dup file_size ignore -rot str_free
                 100000 >= pass 0 == == if
-                    g_order @ i 2 * da_push i 2 * 1 + da_push g_order!
+                    g_order@ i 2 * da_push i 2 * 1 + da_push g_order!
                 end
             end
         end

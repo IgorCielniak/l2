@@ -275,20 +275,20 @@ global g_examples
 global g_examplesn
 global g_build
 global g_buildn
-global g_build_rel          # the build directory under the root ("" when not under it)
+global g_build_rel              # the build directory under the root ("" when not under it)
 global g_build_reln
-global g_build_default      # the build directory is root/build
+global g_build_default          # the build directory is root/build
 global g_docdir
 global g_docdirn
-global g_compiler           # the compiler's path
+global g_compiler               # the compiler's path
 global g_compilern
-global g_qemu               # the emulator programs run under on an ARM host, or 0
+global g_qemu                   # the emulator programs run under on an ARM host, or 0
 global g_qemun
-global g_flags              # --flags, split (a string list)
-global g_patterns
-global g_affected           # --affected: a smap of the sources to run, or 0
-global g_run_example
-global g_extra
+global g_flags:List(str)        # --flags, split
+global g_patterns:List(str)
+global g_affected:Map(str int)  # --affected: the sources to run, or 0
+global g_run_example:List(str)
+global g_extra:List(str)
 global g_list
 global g_update
 global g_stop
@@ -300,11 +300,11 @@ global g_timeout_ms
 global g_verbose
 global g_jobs
 global g_color
-global g_durations          # --durations N: the N slowest cases are listed
-global g_base_env           # the environment, a string list of "NAME=value"
-global g_rstack_env         # L2_CHECK_RSTACK is set
-global g_build_us           # the CPU time of the case's compiler, cc and ar runs, in microseconds
-global g_run_us             # and of its program's (the summary adds the cases')
+global g_durations              # --durations N: the N slowest cases are listed
+global g_base_env:List(str)     # the environment, each "NAME=value"
+global g_rstack_env             # L2_CHECK_RSTACK is set
+global g_build_us               # the CPU time of the case's compiler, cc and ar runs, in microseconds
+global g_run_us                 # and of its program's (the summary adds the cases')
 
 # ---------------------------------------------------------------------------
 #  Cases
@@ -365,7 +365,7 @@ end
 
 enum Status passed updated skipped failed end
 
-global g_cases              # a dynamic array of cases
+global g_cases:List(Case)
 
 [* | c:Case] -> [*, addr:ptr | len:int]
 word c-name dup Case.name@ swap Case.name_len@ end
@@ -558,10 +558,10 @@ word read-meta-skip-flags
                 e i json_key_at
                 let k kn in
                     g_leak @ k kn "--leak-check" streq and
-                    g_flags @ if
-                        g_flags @ k kn strlist_index_of 0 >= or
-                        g_flags @ strlist_len for
-                            g_flags @ dup strlist_len r@ - strlist_get k kn strip_prefix if "=" starts_with? else 2drop 0 end or
+                    g_flags@ if
+                        g_flags@ k kn strlist_index_of 0 >= or
+                        g_flags@ strlist_len for
+                            g_flags@ dup strlist_len r@ - strlist_get k kn strip_prefix if "=" starts_with? else 2drop 0 end or
                         end
                     end
                     if
@@ -645,7 +645,7 @@ end
 #  Documentation examples
 # ---------------------------------------------------------------------------
 
-global g_doc_outputs        # string list: example source, its output, ...
+global g_doc_outputs:List(str)  # example source, its output, ...
 
 # _looks_like_l2_example: a keyword of L2, no <placeholder>, not a shell
 # command.
@@ -734,7 +734,7 @@ word md-examples
                                 doc-source if
                                     let s sn in
                                         ore t me + tn me - regex_search if
-                                            g_doc_outputs @ s sn strlist_push
+                                            g_doc_outputs@ s sn strlist_push
                                             ore t me + 1 group strlist_push g_doc_outputs!
                                         end
                                         sl s sn strlist_push
@@ -758,11 +758,11 @@ end
 word doc-output
     let s sn in
         0 0 0
-        g_doc_outputs @ strlist_len 2 / for
-            g_doc_outputs @ strlist_len 2 / r@ - 2 *
+        g_doc_outputs@ strlist_len 2 / for
+            g_doc_outputs@ strlist_len 2 / r@ - 2 *
             let i in
-                g_doc_outputs @ i strlist_get s sn streq if
-                    drop 2drop g_doc_outputs @ i 1 + strlist_get 1
+                g_doc_outputs@ i strlist_get s sn streq if
+                    drop 2drop g_doc_outputs@ i 1 + strlist_get 1
                 end
             end
         end
@@ -894,8 +894,8 @@ end
 [* | c:Case] -> [* | bool]
 word run-example?
     dup Case.runex@ if drop 1 ret end
-    g_run_example @ strlist_len 0 == if drop 0 ret end
-    c-name g_run_example @ matches-any?
+    g_run_example@ strlist_len 0 == if drop 0 ret end
+    c-name g_run_example@ matches-any?
 end
 
 # The case of a source file (_case_from_source).
@@ -962,8 +962,8 @@ word discover
         doc-cases
     end
     let sl in
-        strlist_new extra-defaults g_extra @ strlist_len for
-            g_extra @ g_extra @ strlist_len r@ - strlist_get strlist_push
+        strlist_new extra-defaults g_extra@ strlist_len for
+            g_extra@ g_extra@ strlist_len r@ - strlist_get strlist_push
         end
         let extra in
             extra strlist_len for
@@ -996,15 +996,15 @@ word discover
     # by name (insertion sort, stable)
     1
     let i in
-        while i g_cases @ da_len < do
+        while i g_cases@ da_len < do
             i
             let j in
                 while
                     j 0 > and-if
-                        g_cases @ j da_get c-name g_cases @ j 1 - da_get c-name strcmp 0 <
+                        g_cases@ j da_get c-name g_cases@ j 1 - da_get c-name strcmp 0 <
                     end
                 do
-                    g_cases @ da_data j 8 * +
+                    g_cases@ da_data j 8 * +
                     let q in q @ q 8 - @ q swap ! q 8 - swap ! end
                     -1 j+!
                 end
@@ -1085,7 +1085,7 @@ end
 word find-program
     let p pn in
         p pn "/" contains? if p pn 1 ret end
-        g_base_env @ "PATH" env-get not if 2drop 0 0 0 ret end
+        g_base_env@ "PATH" env-get not if 2drop 0 0 0 ret end
         ':' split_char
         let dirs in
             0 0 0
@@ -1156,13 +1156,13 @@ word errno-text
 end
 
 #g_child                the pid of the command this process runs (0: none)
-global g_child
+global g_child:Pid
 
 # Ctrl-C or SIGTERM: the command's whole tree is killed, and this process
 # ends.
 [* | sig:int] -> [*]
 word on-interrupt
-    g_child @ if g_child @ SIGKILL kill_tree ignore end
+    g_child@ if g_child@ SIGKILL kill_tree ignore end
     128 + syscall.exit_group drop
 end
 callback void on-interrupt(int sig)
@@ -1903,7 +1903,7 @@ end
 [* | c:Case] -> [* | env:any]
 word case-env
     let c:Case in
-        g_base_env @
+        g_base_env@
         c.env@ strlist_len 2 / for
             c.env@ strlist_len 2 / r@ - 2 *
             let i in
@@ -1973,12 +1973,12 @@ end
 [*, sl:List(str) | c:Case] -> [* | sl:List(str)]
 word flags-push
     let sl c in
-        g_flags @ strlist_len 0 == if c asm-case? if sl "-O1" strlist_push sl! end end
+        g_flags@ strlist_len 0 == if c asm-case? if sl "-O1" strlist_push sl! end end
         c Case.cargs@ "--fast-build" strlist_index_of 0 >=
         c Case.cargs@ "--artifact" strlist_index_of 0 >=
         let fast lib in
-            g_flags @ strlist_len for
-                g_flags @ g_flags @ strlist_len r@ - strlist_get
+            g_flags@ strlist_len for
+                g_flags@ g_flags@ strlist_len r@ - strlist_get
                 let a n in
                     fast a n "-O" starts_with? and a n "-O0" streq not and lib a n "--pie" streq and or not if
                         sl a n strlist_push sl!
@@ -2392,12 +2392,12 @@ word run-case
                 end
                 # (of a plain build: under L2_CHECK_RSTACK every word gets
                 # the check, and l2s writes each word's code as it is)
-                ctexec g_rstack_env @ or g_flags @ strlist_len or not if
+                ctexec g_rstack_env @ or g_flags@ strlist_len or not if
                     c check-asm-forbid Status.failed == if c "asm" fail-check ret end
                     c check-asm-require Status.failed == if c "asm" fail-check ret end
                 end
                 c ".asm.golden" c-file exists
-                ctexec g_rstack_env @ or g_flags @ strlist_len or c ctrm? or not and if
+                ctexec g_rstack_env @ or g_flags@ strlist_len or c ctrm? or not and if
                     g_build @ g_buildn @ c c-stub ".asm" str_cat path_join slurp not if 2drop "" end
                     c c-src slurp drop golden-asm
                     let g gn in c "asm" c ".asm.golden" c-file g gn 1 0 compare end
@@ -2480,21 +2480,21 @@ word nob-check
     end
 end
 
-global g_requirements       # string list: a requirement's name, "1" or "0" (whether it is met), ...
+global g_requirements:List(str)  # a requirement's name, "1" or "0" (whether it is met), ...
 
 # Whether the library a case requires is there: libNAME.a or libNAME.so in
 # the root's tools/vendor, or libNAME.so in the system's library directories.  The answer is kept.
 [*, name:ptr | namen:int] -> [* | bool]
 word requirement-met?
     let m mn in
-        g_requirements @ 0 == if strlist_new g_requirements! end
-        -1 g_requirements @ strlist_len 2 / for
-            g_requirements @ strlist_len 2 / r@ - 2 *
+        g_requirements@ 0 == if strlist_new g_requirements! end
+        -1 g_requirements@ strlist_len 2 / for
+            g_requirements@ strlist_len 2 / r@ - 2 *
             let i in
-                g_requirements @ i strlist_get m mn streq if drop i end
+                g_requirements@ i strlist_get m mn streq if drop i end
             end
         end
-        dup 0 >= if g_requirements @ swap 1 + strlist_get "1" streq ret end drop
+        dup 0 >= if g_requirements@ swap 1 + strlist_get "1" streq ret end drop
         0
         "lib" m mn str_cat
         let ln lnn in
@@ -2505,7 +2505,7 @@ word requirement-met?
             "/usr/lib" ln lnn ".so" str_cat path_join exists or
             "/usr/local/lib" ln lnn ".so" str_cat path_join exists or
         end
-        dup g_requirements @ m mn str_copy strlist_push rot if "1" else "0" end strlist_push g_requirements!
+        dup g_requirements@ m mn str_copy strlist_push rot if "1" else "0" end strlist_push g_requirements!
     end
 end
 
@@ -2784,7 +2784,7 @@ word build-libl2
         end
         if 0 ret end
         strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/scripts/build_libl2s.sh" path_join strlist_push
-        g_base_env @ 0 -1 -1 run
+        g_base_env@ 0 -1 -1 run
     end
 end
 
@@ -3040,13 +3040,13 @@ end
 [* | c:Case] -> [* | bool]
 word is-affected?
     let c:Case in
-        g_affected @ not if 1 ret end
+        g_affected@ not if 1 ret end
         c c-src let src:str in
-            src g_root @ g_rootn @ under? if g_affected @ src.ptr g_rootn @ + 1 + src.len g_rootn @ - 1 - smap_contains? if 1 ret end end
+            src g_root @ g_rootn @ under? if g_affected@ src.ptr g_rootn @ + 1 + src.len g_rootn @ - 1 - smap_contains? if 1 ret end end
         end
         c Case.desc@ c Case.desc_len@ let about:str in
             about " (" last_index_of 2 + about ":L" last_index_of let from to in
-                to from > if g_affected @ about.ptr from + to from - smap_contains? else 0 end
+                to from > if g_affected@ about.ptr from + to from - smap_contains? else 0 end
             end
         end
     end
@@ -3095,11 +3095,11 @@ word parse-args
         ap "runtime-timeout" ap_get if parse-secs g_timeout_ms! else 2drop end
         ap "durations" ap_get if parse-int-arg g_durations! else 2drop end
         ap "run-example" ap_get_all
-        let sl in sl strlist_len for g_run_example @ sl sl strlist_len r@ - strlist_get strlist_push g_run_example! end end
+        let sl in sl strlist_len for g_run_example@ sl sl strlist_len r@ - strlist_get strlist_push g_run_example! end end
         ap "extra" ap_get_all
-        let sl in sl strlist_len for g_extra @ sl sl strlist_len r@ - strlist_get strlist_push g_extra! end end
+        let sl in sl strlist_len for g_extra@ sl sl strlist_len r@ - strlist_get strlist_push g_extra! end end
         ap ap_pos_len for
-            g_patterns @ ap ap ap_pos_len r@ - ap_pos strlist_push g_patterns!
+            g_patterns@ ap ap ap_pos_len r@ - ap_pos strlist_push g_patterns!
         end
     end
     g_rdn @ if
@@ -3116,7 +3116,7 @@ end
 # Whether the variable is set to something other than "", 0, false or no.
 [*, name:ptr | namen:int] -> [* | bool]
 word env-flag
-    g_base_env @ -rot env-get not if 2drop 0 ret end
+    g_base_env@ -rot env-get not if 2drop 0 ret end
     trim to_lower
     let v vn in
         v vn is? ["" | "0" | "false" | "no"] not
@@ -3146,7 +3146,7 @@ word setup
     end
     # the compiler: --compiler, else $L2C, else selfhost/l2s
     g_compiler @ not if
-        g_base_env @ "L2C" env-get if dup 0 == if 2drop "selfhost/l2s" end else 2drop "selfhost/l2s" end
+        g_base_env@ "L2C" env-get if dup 0 == if 2drop "selfhost/l2s" end else 2drop "selfhost/l2s" end
         g_compilern! g_compiler!
     end
     g_compiler @ g_compilern @ resolve g_compilern! g_compiler!
@@ -3154,13 +3154,13 @@ word setup
     65 6 * alloc dup syscall.uname drop 260 + dup strlen
     let m mn in
         m mn to_lower 2dup "arm" starts_with? -rot "aarch" starts_with? or if
-            g_base_env @ "L2_QEMU" env-get not if 2drop "qemu-x86_64" end
+            g_base_env@ "L2_QEMU" env-get not if 2drop "qemu-x86_64" end
             g_qemun! g_qemu!
         end
     end
     "L2_CHECK_RSTACK" env-flag g_rstack_env!
     g_jobs @ 0 == if cpu_count g_jobs! end
-    1 isatty g_base_env @ "NO_COLOR" env-get nip nip not and g_color!
+    1 isatty g_base_env@ "NO_COLOR" env-get nip nip not and g_color!
 end
 
 word main
@@ -3178,12 +3178,12 @@ word main
     end
     discover
     64 da_new
-    g_cases @ da_len for
-        g_cases @ g_cases @ da_len r@ - da_get
-        dup c-name g_patterns @ matches-any? and-if dup is-affected? end if da_push else drop end
+    g_cases@ da_len for
+        g_cases@ g_cases@ da_len r@ - da_get
+        dup c-name g_patterns@ matches-any? and-if dup is-affected? end if da_push else drop end
     end
     let sel in
-        sel da_len 0 == g_affected @ 0 != and if "nothing here uses what has changed" puts 0 ret end
+        sel da_len 0 == g_affected@ 0 != and if "nothing here uses what has changed" puts 0 ret end
         sel da_len 0 == if "no tests matched the provided filters" eputs 1 ret end
         g_list @ if sel sel da_len print-listing 0 ret end
         sel ensure-libl2

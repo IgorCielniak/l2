@@ -145,19 +145,19 @@ end
 #  macros, | ^ & << >> + - * % ~ and parentheses; UINT64_C(x) is x)
 # ---------------------------------------------------------------------------
 
-global gx_k          # smap: constant -> value
-global gx_defs       # smap: define -> index in gx_bodies
-global gx_bodies     # strlist: the defines' bodies
-global gx_macs       # smap: macro -> index in gx_mparams and gx_mbodies
-global gx_mparams    # dynamic array of strlists: each macro's parameters
-global gx_mbodies    # strlist: the macros' bodies
-global gx_busy       # smap: the defines being evaluated
-global gx_dnames     # strlist: the defines' names, as read
+global gx_k:Map(str int)     # constant -> value
+global gx_defs:Map(str int)  # define -> index in gx_bodies
+global gx_bodies:List(str)   # the defines' bodies
+global gx_macs:Map(str int)  # macro -> index in gx_mparams and gx_mbodies
+global gx_mparams            # dynamic array of strlists: each macro's parameters
+global gx_mbodies:List(str)  # the macros' bodies
+global gx_busy:Map(str int)  # the defines being evaluated
+global gx_dnames:List(str)   # the defines' names, as read
 
-global ev_a          # the text being evaluated
+global ev_a                 # the text being evaluated
 global ev_n
 global ev_i
-global ev_env        # smap: the parameters' values (0: none)
+global ev_env:Map(str int)  # the parameters' values (0: none)
 global ev_fail
 
 # The text without its /* ... */ comments (a new string).
@@ -204,7 +204,7 @@ word read-defines
             re 0 regex_group nip
             let na nn ps pe ba bn next in
                 ps 0 >= if
-                    gx_macs @ na nn gx_mparams @ da_len smap_set drop
+                    gx_macs@ na nn gx_mparams @ da_len smap_set drop
                     a ps + pe ps - 44 split_char
                     strlist_new
                     let raw params in
@@ -215,11 +215,11 @@ word read-defines
                         gx_mparams @ params da_push gx_mparams!
                         raw strlist_free
                     end
-                    gx_mbodies @ ba bn strlist_push gx_mbodies!
+                    gx_mbodies@ ba bn strlist_push gx_mbodies!
                 else
-                    gx_defs @ na nn gx_bodies @ strlist_len smap_set drop
-                    gx_bodies @ ba bn strlist_push gx_bodies!
-                    gx_dnames @ na nn strlist_push gx_dnames!
+                    gx_defs@ na nn gx_bodies@ strlist_len smap_set drop
+                    gx_bodies@ ba bn strlist_push gx_bodies!
+                    gx_dnames@ na nn strlist_push gx_dnames!
                 end
                 next
             end
@@ -296,7 +296,7 @@ end
 # evaluator's state is kept around it.
 [*, addr:ptr, len:int | env:ptr] -> [*, value:any | ok:bool]
 word ev-text
-    ev_a @ ev_n @ ev_i @ ev_env @ ev_fail @
+    ev_a @ ev_n @ ev_i @ ev_env@ ev_fail @
     let ta tn env sa sn si se sf in
         ta ev_a! tn ev_n! 0 ev_i! env ev_env! 0 ev_fail!
         ev-expr ev-skip
@@ -320,7 +320,7 @@ word ev-call
             na nn "OP_GENVAL" streq nargs 3 == and if
                 args 0 da_get 1 args 1 da_get shl 1 - band args 2 da_get shl ret
             end
-            gx_macs @ na nn smap_find not if drop ev-bad ret end
+            gx_macs@ na nn smap_find not if drop ev-bad ret end
             let m in
                 gx_mparams @ m da_get
                 let ps in
@@ -330,7 +330,7 @@ word ev-call
                         nargs for i in
                             env ps i strlist_get args i da_get smap_set drop
                         end
-                        gx_mbodies @ m strlist_get env ev-text
+                        gx_mbodies@ m strlist_get env ev-text
                         not if drop ev-bad end
                         env smap_free
                     end
@@ -344,14 +344,14 @@ end
 [*, name:ptr | name_len:int] -> [*, value:any | ok:bool]
 word ev-define
     let na nn in
-        gx_k @ na nn smap_find if 1 ret end
+        gx_k@ na nn smap_find if 1 ret end
         drop
-        gx_defs @ na nn smap_find not if drop 0 0 ret end
-        gx_busy @ na nn smap_contains? if drop 0 0 ret end
-        gx_busy @ na nn 1 smap_set drop
-        gx_bodies @ swap strlist_get 0 ev-text
-        gx_busy @ na nn smap_remove 2drop
-        dup if gx_k @ na nn 4 pick smap_set drop end
+        gx_defs@ na nn smap_find not if drop 0 0 ret end
+        gx_busy@ na nn smap_contains? if drop 0 0 ret end
+        gx_busy@ na nn 1 smap_set drop
+        gx_bodies@ swap strlist_get 0 ev-text
+        gx_busy@ na nn smap_remove 2drop
+        dup if gx_k@ na nn 4 pick smap_set drop end
     end
 end
 
@@ -372,8 +372,8 @@ word ev-name
             end
             ret
         end
-        ev_env @ if
-            ev_env @ na nn smap_find if ret end
+        ev_env@ if
+            ev_env@ na nn smap_find if ret end
             drop
         end
         na nn ev-define not if drop ev-bad end
@@ -451,7 +451,7 @@ end
 # The constant's value; a name it lacks ends the run.
 [*, name:ptr | name_len:int] -> [* | value:any]
 word k
-    2dup gx_k @ -rot smap_find if nip nip ret end
+    2dup gx_k@ -rot smap_find if nip nip ret end
     drop "no constant " 2swap str_cat fail-run
 end
 
@@ -467,9 +467,9 @@ word read-constants
         sa sn "include/nasm.h" path_join file_read if "cannot read include/nasm.h" fail-run end
         read-defines
         # (every define, as Python's passes over them do)
-        gx_dnames @ strlist_len for j in j gx_dnames @ swap strlist_get ev-define 2drop end
-        gx_k @ "RM_K" "RM_OPMASK" k smap_set drop
-        gx_k @ "KREG" "OPMASKREG" k smap_set drop
+        gx_dnames@ strlist_len for j in j gx_dnames@ swap strlist_get ev-define 2drop end
+        gx_k@ "RM_K" "RM_OPMASK" k smap_set drop
+        gx_k@ "KREG" "OPMASKREG" k smap_set drop
     end
 end
 
@@ -477,10 +477,10 @@ end
 #  insns.dat, as NASM's insns.pl reads it
 # ---------------------------------------------------------------------------
 
-global gx_table      # strbuf: the table's lines
-global gx_codes      # dynamic array: the template's bytecode
-global gx_oppos      # dynamic array of 256: each operand letter's position
-global gx_where      # the line's number
+global gx_table            # strbuf: the table's lines
+global gx_codes:List(int)  # the template's bytecode
+global gx_oppos:List(int)  # each operand letter's position (256)
+global gx_where            # the line's number
 
 [*, addr:ptr | len:int] -> [*]
 word where-fail "insns.dat:" gx_where @ int>str str_cat ": " str_cat 2swap str_cat fail-run end
@@ -506,14 +506,14 @@ end
 # The position of operand letter C; one it lacks ends the run.
 [* | c:int] -> [* | pos:any]
 word op
-    gx_oppos @ swap da_get dup ABSENT == if drop "an operand letter is missing" where-fail end
+    gx_oppos@ swap da_get dup ABSENT == if drop "an operand letter is missing" where-fail end
 end
 
 [* | c:int] -> [* | bool]
-word op? gx_oppos @ swap da_get ABSENT != end
+word op? gx_oppos@ swap da_get ABSENT != end
 
 [* | byte:int] -> [*]
-word code gx_codes @ swap da_push gx_codes! end
+word code gx_codes@ swap da_push gx_codes! end
 
 # The fields of a vex.SUB... (xop., evex.) token's subcodes.
 [*, tok:ptr, tok_len:int | evex:int] -> [*, m:int, w:int, l:int | p:int]
@@ -572,8 +572,8 @@ end
 [*, text:ptr, text_len:int | relax:int] -> [*]
 word byte-code
     let ta tn relax in
-        gx_codes @ 0 da_truncate drop
-        256 for j in j gx_oppos @ swap ABSENT da_set_at end
+        gx_codes@ 0 da_truncate drop
+        256 for j in j gx_oppos@ swap ABSENT da_set_at end
         # ("OPR:TUPLE:" or "OPR:" before the codes)
         0
         while dup tn < and-if ta over + u8@ dup is_space? swap 58 == or not end do 1 + end
@@ -612,7 +612,7 @@ word byte-code
                                 else
                                     rx 1 band if -1 opn+! end
                                     rx 1 sar rx!
-                                    gx_oppos @ c opn da_set_at
+                                    gx_oppos@ c opn da_set_at
                                     1 opn+!
                                 end
                             end
@@ -638,14 +638,14 @@ word byte-code
                                         sa sn parse_hex drop
                                         let v in
                                             litix 0 >= and-if
-                                                litix gx_codes @ litix da_get + 1 + gx_codes @ da_len ==
-                                                gx_codes @ litix da_get 4 < and
+                                                litix gx_codes@ litix da_get + 1 + gx_codes@ da_len ==
+                                                gx_codes@ litix da_get 4 < and
                                             end
                                             if
-                                                gx_codes @ litix gx_codes @ litix da_get 1 + da_set_at
+                                                gx_codes@ litix gx_codes@ litix da_get 1 + da_set_at
                                                 v code
                                             else
-                                                gx_codes @ da_len litix!
+                                                gx_codes@ da_len litix!
                                                 1 code v code
                                             end
                                         end
@@ -930,8 +930,8 @@ word form
                 ca cn "vex." contains? ca cn "xop." contains? or if 1 IF_VEX shl bor end
             end
             strbuf_append_hex 32 strbuf_append_char
-            gx_codes @ da_len for j in
-                j gx_codes @ swap da_get dup 16 < if swap 48 strbuf_append_char swap end strbuf_append_hex
+            gx_codes@ da_len for j in
+                j gx_codes@ swap da_get dup 16 < if swap 48 strbuf_append_char swap end strbuf_append_hex
             end
             10 strbuf_append_char drop
         end
@@ -1230,7 +1230,7 @@ word main
         let sa sn in
             sa sn read-constants
             65536 strbuf_new gx_table! 64 da_new gx_codes! 256 da_new gx_oppos!
-            256 for gx_oppos @ ABSENT da_push drop end
+            256 for gx_oppos@ ABSENT da_push drop end
             sa sn read-table
             ap "print" ap_flag? if gx_table @ strbuf_str write_buf 0 ret end
             sa sn table-text

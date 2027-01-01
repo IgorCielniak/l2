@@ -70,19 +70,19 @@ global m_copts_n
 global m_verbose
 
 # The suites, by index:
-global m_names     # their names (a string list)
-global m_cmds      # their commands (a string list each)
-global m_pre       # 1 for a build that runs first, alone
-global m_state     # 0 waiting, 1 running, 2 done
-global m_pid
-global m_start     # monotonic_ns when it started
-global m_ns        # how long it ran
-global m_code      # its exit code
-global m_err       # why it could not start (an Err), else 0
-global m_late      # 1 when it ran past the time limit and was killed
-global m_out       # its output (a string), and its length
-global m_out_n
-global m_commit    # a tiered suite's commit to record when it passes (a string), else 0
+global m_names:List(str)   # their names
+global m_cmds              # their commands (a string list each)
+global m_pre:List(int)     # 1 for a build that runs first, alone
+global m_state:List(int)   # 0 waiting, 1 running, 2 done
+global m_pid:List(Pid)
+global m_start:List(int)   # monotonic_ns when it started
+global m_ns:List(int)      # how long it ran
+global m_code:List(int)    # its exit code
+global m_err:List(Err)     # why it could not start, else 0
+global m_late:List(int)    # 1 when it ran past the time limit and was killed
+global m_out:List(ptr)     # its output (a string), and its length
+global m_out_n:List(int)
+global m_commit:List(ptr)  # a tiered suite's commit to record when it passes (a string), else 0
 
 global m_env       # an L2_ variable that changes what is tested (a string), or 0
 global m_nasm      # the PATH with the nasm cache first (a string), or 0
@@ -119,9 +119,9 @@ end
 [*, name:ptr, name_len:int, cmd:ptr | pre:int] -> [*]
 word add-suite
     let na nn cmd pre in
-        m_names @ na nn strlist_push m_names!
+        m_names@ na nn strlist_push m_names!
         m_cmds @ cmd da_push m_cmds!
-        m_pre @ pre da_push m_pre!
+        m_pre@ pre da_push m_pre!
     end
 end
 
@@ -257,14 +257,14 @@ end
 # Suite i's build directory, build/matrix/SLUG (a new string).
 [* | i:int] -> [*, addr:ptr | len:int]
 word build-dir
-    m_names @ swap strlist_get slug
+    m_names@ swap strlist_get slug
     let sa sn in "build/matrix/" sa sn str_cat sa sn str_free end
 end
 
 # Where suite i's output goes, build/matrix/logs/SLUG.log (a new string).
 [* | i:int] -> [*, addr:ptr | len:int]
 word log-path
-    m_names @ swap strlist_get slug
+    m_names@ swap strlist_get slug
     let sa sn in
         "build/matrix/logs/" sa sn str_cat
         2dup ".log" str_cat 2swap str_free
@@ -295,7 +295,7 @@ end
 word only
     let texts in
         texts strlist_len 0 == if ret end
-        m_names @ m_cmds @ m_pre @
+        m_names@ m_cmds @ m_pre@
         strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
         let names cmds pres in
             names strlist_len for i in
@@ -418,15 +418,15 @@ end
 [* | i:int] -> [*]
 word note-commit
     let i in
-        m_commit @ i 0 da_set_at
-        m_names @ i strlist_get tier-paths
+        m_commit@ i 0 da_set_at
+        m_names@ i strlist_get tier-paths
         let p pn in
             pn 0 == m_env @ or if ret end
             "rev-parse --verify --quiet HEAD" "" git not if 2drop ret end
             rtrim
             let c cn in
                 c cn p pn differs nip 0 == if
-                    l2s-current? if m_commit @ c cn str_copy drop i swap da_set_at end
+                    l2s-current? if m_commit@ c cn str_copy drop i swap da_set_at end
                 end
             end
         end
@@ -445,7 +445,7 @@ word record-as
             let r rn in
                 rn 0 == if ret end
                 i pass? not if m_env @ not if r rn unlink ignore end ret end
-                m_commit @ i da_get
+                m_commit@ i da_get
                 let c in
                     c 0 == if ret end
                     c dup strlen p pn differs nip if ret end
@@ -464,9 +464,9 @@ end
 [* | i:int] -> [*]
 word record
     let i in
-        i m_names @ i strlist_get record-as
+        i m_names@ i strlist_get record-as
         # (with test_own_asm its largest objects, when it had them)
-        m_names @ i strlist_get OWN_ASM_SUITE streq and-if m_cmds @ i da_get NO_LARGE strlist_contains? not end if i LARGE_OBJECTS record-as end
+        m_names@ i strlist_get OWN_ASM_SUITE streq and-if m_cmds @ i da_get NO_LARGE strlist_contains? not end if i LARGE_OBJECTS record-as end
     end
 end
 
@@ -550,7 +550,7 @@ end
 # objects, and the corpus what does not use a changed file.
 [*] -> [*]
 word only-changed
-    m_names @ m_cmds @ m_pre @
+    m_names@ m_cmds @ m_pre@
     strlist_new m_names! 16 da_new m_cmds! 16 da_new m_pre!
     let names cmds pres in
         names strlist_len for i in
@@ -584,9 +584,9 @@ end
 word record-whole
     m_whole @ m_env @ not and not if ret end
     0 let commit:ptr in
-        m_names @ strlist_len for i in
+        m_names@ strlist_len for i in
             i pass? not if ret end
-            m_pre @ i da_get not if m_commit @ i da_get dup 0 == if drop ret end as ptr commit! end
+            m_pre@ i da_get not if m_commit@ i da_get dup 0 == if drop ret end as ptr commit! end
         end
         commit if "every suite" record-path commit dup strlen file_write ignore end
     end
@@ -617,9 +617,9 @@ end
 [* | i:int] -> [*, addr:ptr | len:int]
 word status
     let i in
-        m_late @ i da_get if "TIMEOUT" ret end
-        m_err @ i da_get if "ERROR" ret end
-        m_code @ i da_get 0 == if "PASS" else "FAIL" end
+        m_late@ i da_get if "TIMEOUT" ret end
+        m_err@ i da_get if "ERROR" ret end
+        m_code@ i da_get 0 == if "PASS" else "FAIL" end
     end
 end
 
@@ -635,10 +635,10 @@ word secs 5000000 + 10000000 / 2 strbuf_append_fixed end
 word error-text
     let i in
         64 strbuf_new
-        m_late @ i da_get if
+        m_late@ i da_get if
             "timed out after " strbuf_append m_timeout @ strbuf_append_int "s" strbuf_append
         else
-            m_err @ i da_get if m_err @ i da_get strerror strbuf_append end
+            m_err@ i da_get if m_err@ i da_get strerror strbuf_append end
         end
         strbuf_detach
     end
@@ -656,22 +656,22 @@ end
 [* | i:int] -> [*]
 word finished
     let i in
-        m_state @ i 2 da_set_at
-        m_ns @ monotonic_ns m_start @ i da_get - i swap da_set_at
+        m_state@ i 2 da_set_at
+        m_ns@ monotonic_ns m_start@ i da_get - i swap da_set_at
         i log-path
         let la ln in
             # (one that did not start has none: an old one may be there)
-            m_err @ i da_get if 0 0 0 else la ln file_read 0 == end
+            m_err@ i da_get if 0 0 0 else la ln file_read 0 == end
             if
-                m_out @ rot i swap da_set_at m_out_n @ i rot da_set_at
+                m_out@ rot i swap da_set_at m_out_n@ i rot da_set_at
             else
-                2drop m_out @ "" str_copy drop i swap da_set_at m_out_n @ i 0 da_set_at
+                2drop m_out@ "" str_copy drop i swap da_set_at m_out_n@ i 0 da_set_at
             end
             128 strbuf_new "[" strbuf_append i status strbuf_append 6 32 strbuf_pad_to
-            "] " strbuf_append m_names @ i strlist_get strbuf_append " (" strbuf_append
-            m_ns @ i da_get secs "s)\n" strbuf_append
+            "] " strbuf_append m_names@ i strlist_get strbuf_append " (" strbuf_append
+            m_ns@ i da_get secs "s)\n" strbuf_append
             dup strbuf_str write_buf strbuf_free
-            m_out @ i da_get m_out_n @ i da_get
+            m_out@ i da_get m_out_n@ i da_get
             let oa on in
                 m_verbose @ if oa on print-output end
                 i pass? not on 0 > and if
@@ -698,8 +698,8 @@ end
 [*] -> [* | bool]
 word corpus-jobs?
     0
-    m_names @ strlist_len for j in
-        j m_names @ swap strlist_get
+    m_names@ strlist_len for j in
+        j m_names@ swap strlist_get
         2dup "l2s runtime suite" streq -rot "l2s nasm backend" streq or +
     end
     2 ==
@@ -709,10 +709,10 @@ end
 [* | i:int] -> [*]
 word start
     let i in
-        "[RUN ] " m_names @ i strlist_get str_cat 2dup puts str_free
-        m_state @ i 1 da_set_at
+        "[RUN ] " m_names@ i strlist_get str_cat 2dup puts str_free
+        m_state@ i 1 da_set_at
         i note-commit
-        m_start @ monotonic_ns i swap da_set_at
+        m_start@ monotonic_ns i swap da_set_at
         "build/matrix/logs" mkdir_p ignore
         i log-path
         let la ln in
@@ -720,7 +720,7 @@ word start
             # (no log, no run: what it says would be lost, or in between the others' lines)
             dup if nip
                 "cannot write " write_buf la ln write_buf ": " write_buf dup strerror puts
-                m_err @ i rot da_set_at la ln str_free i finished ret
+                m_err@ i rot da_set_at la ln str_free i finished ret
             end
             drop
             la ln str_free
@@ -738,7 +738,7 @@ word start
             m_root @ m_root_n @ cmd_cwd "L2_REQUIRE_TARGET" "1" cmd_env
             m_corpus @ if "L2_CORPUS_JOBS" "1" cmd_env else "L2_CORPUS_JOBS" cmd_unset_env end
             m_changed @ if "L2_CHANGED" "1" cmd_env else "L2_CHANGED" cmd_unset_env end
-            m_nasm @ m_pre @ i da_get not and if
+            m_nasm @ m_pre@ i da_get not and if
                 "PATH" m_nasm @ m_nasm_n @ cmd_env
                 "L2_NASM_CACHE_DIR" m_store @ m_store_n @ cmd_env
             end
@@ -746,9 +746,9 @@ word start
             rot cmd_free
             fd close ignore
             dup if
-                m_err @ i rot da_set_at drop i finished
+                m_err@ i rot da_set_at drop i finished
             else
-                drop m_pid @ i rot da_set_at
+                drop m_pid@ i rot da_set_at
             end
         end
     end
@@ -757,7 +757,7 @@ end
 # The suites running now.
 [*] -> [* | n:int]
 word running
-    0 m_state @ da_len for j in j m_state @ swap da_get 1 == if 1 + end end
+    0 m_state@ da_len for j in j m_state@ swap da_get 1 == if 1 + end end
 end
 
 # A suite that ended finished (1), or 0 when none had.
@@ -766,9 +766,9 @@ word reap
     -1 WNOHANG waitpid ignore
     let pid st in
         pid 0 <= if 0 ret end
-        m_pid @ da_len for i in
-            m_pid @ i da_get pid == m_state @ i da_get 1 == and if
-                m_code @ st exit_code i swap da_set_at
+        m_pid@ da_len for i in
+            m_pid@ i da_get pid == m_state@ i da_get 1 == and if
+                m_code@ st exit_code i swap da_set_at
                 i finished
             end
         end
@@ -781,11 +781,11 @@ end
 word check-time
     monotonic_ns
     let now in
-        m_state @ da_len for i in
-            m_state @ i da_get 1 == m_late @ i da_get not and if
-                now m_start @ i da_get - m_timeout @ 1000000000 * > if
-                    m_late @ i 1 da_set_at
-                    m_pid @ i da_get SIGKILL kill ignore
+        m_state@ da_len for i in
+            m_state@ i da_get 1 == m_late@ i da_get not and if
+                now m_start@ i da_get - m_timeout @ 1000000000 * > if
+                    m_late@ i 1 da_set_at
+                    m_pid@ i da_get SIGKILL kill ignore
                 end
             end
         end
@@ -804,19 +804,19 @@ end
 [* | jobs:int] -> [*]
 word run-all
     let jobs in
-        m_names @ strlist_len for i in
-            m_pre @ i da_get if
+        m_names@ strlist_len for i in
+            m_pre@ i da_get if
                 i start
-                while m_state @ i da_get 2 != do wait-some end
+                while m_state@ i da_get 2 != do wait-some end
             end
         end
         0
         let next in
             while
-                while next m_names @ strlist_len < and-if m_pre @ next da_get end do 1 next+! end
-                next m_names @ strlist_len < running 0 > or
+                while next m_names@ strlist_len < and-if m_pre@ next da_get end do 1 next+! end
+                next m_names@ strlist_len < running 0 > or
             do
-                next m_names @ strlist_len < running jobs < and if
+                next m_names@ strlist_len < running jobs < and if
                     next start 1 next+!
                 else
                     wait-some
@@ -1062,19 +1062,19 @@ word print-table
                 " SECONDS  DETAIL" strbuf_append tw print-line
                 tw strbuf_new tw 45 strbuf_pad_to tw print-line
                 0
-                m_names @ strlist_len for i in
+                m_names@ strlist_len for i in
                     i pass? if 1 + end
                     i error-text
                     dup 0 == if
-                        str_free m_out @ i da_get m_out_n @ i da_get detail-of
+                        str_free m_out@ i da_get m_out_n@ i da_get detail-of
                         2dup flatten 2swap str_free
                     end
                     2dup dw cut 2swap str_free
-                    m_names @ i strlist_get nw cut
+                    m_names@ i strlist_get nw cut
                     let da dn na nn in
                         256 strbuf_new na nn strbuf_append nw 32 strbuf_pad_to "  " strbuf_append
                         i status strbuf_append nw 9 + 32 strbuf_pad_to "  " strbuf_append
-                        64 strbuf_new m_ns @ i da_get secs
+                        64 strbuf_new m_ns@ i da_get secs
                         let ts in
                             dup strbuf_len 8 + ts strbuf_len - 32 strbuf_pad_to ts strbuf_str strbuf_append
                             ts strbuf_free
@@ -1083,7 +1083,7 @@ word print-table
                         da dn str_free na nn str_free
                     end
                 end
-                "\nOverall: " write_buf puti "/" write_buf m_names @ strlist_len puti " suites passed" write_buf
+                "\nOverall: " write_buf puti "/" write_buf m_names@ strlist_len puti " suites passed" write_buf
                 m_skipped @ if ", " write_buf m_skipped @ puti " left out (--changed)" write_buf end cr
             end
         end
@@ -1093,8 +1093,8 @@ end
 # --list: each suite and its command, quoted for the shell.
 [*] -> [*]
 word list-all
-    m_names @ strlist_len for i in
-        256 strbuf_new m_names @ i strlist_get strbuf_append ":" strbuf_append
+    m_names@ strlist_len for i in
+        256 strbuf_new m_names@ i strlist_get strbuf_append ":" strbuf_append
         m_cmds @ i da_get
         let sl in
             sl strlist_len for j in
@@ -1125,15 +1125,15 @@ end
 # Each suite's state and results, empty.
 [*] -> [*]
 word new-results
-    m_names @ strlist_len
+    m_names@ strlist_len
     let n in
         n da_new m_state! n da_new m_pid! n da_new m_start!
         n da_new m_ns! n da_new m_code! n da_new m_err!
         n da_new m_commit! n da_new m_late! n da_new m_out! n da_new m_out_n!
         n for
-            m_state @ 0 da_push drop m_pid @ 0 da_push drop m_start @ 0 da_push drop
-            m_ns @ 0 da_push drop m_code @ 0 da_push drop m_err @ 0 da_push drop
-            m_commit @ 0 da_push drop m_late @ 0 da_push drop m_out @ 0 da_push drop m_out_n @ 0 da_push drop
+            m_state@ 0 da_push drop m_pid@ 0 da_push drop m_start@ 0 da_push drop
+            m_ns@ 0 da_push drop m_code@ 0 da_push drop m_err@ 0 da_push drop
+            m_commit@ 0 da_push drop m_late@ 0 da_push drop m_out@ 0 da_push drop m_out_n@ 0 da_push drop
         end
     end
 end
@@ -1192,7 +1192,7 @@ word main
                 jobs run-all
                 print-table
                 record-whole
-                0 m_names @ strlist_len for j in j pass? not or end
+                0 m_names@ strlist_len for j in j pass? not or end
             end
         end
     end

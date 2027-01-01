@@ -86,10 +86,10 @@ global g_build                  # --build's line (a string)
 global g_buildn
 global g_bench                  # --bench's file, an absolute path
 global g_benchn
-global g_flags                  # --flags' words (a strlist)
+global g_flags:List(str)        # --flags' words
 global g_test
 global g_testn
-global g_cmd                    # COMMAND (a strlist)
+global g_cmd:List(str)          # COMMAND
 
 global g_repo                   # the user's repository
 global g_repon
@@ -105,7 +105,7 @@ global g_goodn
 global g_bad
 global g_badn
 global g_seen                   # 3 cells each: a commit (a string), how much slower it is
-global g_perf                   # the descriptor that counts instructions, or -1
+global g_perf:Fd                # the descriptor that counts instructions, or -1
 global g_by_instr               # 1: they decide
 global g_limit                  # slower than this (in millionths) is bad
 global g_same                   # --bench: 1 when the program is GOOD's own, 2 when BAD's
@@ -418,12 +418,12 @@ end
 word user-cmd
     let t tn in
         g_testn @ if t tn test-cmd ret end
-        g_cmd @ strlist_len 1 == and-if g_cmd @ 0 strlist_get " " contains? end if
-            g_cmd @ 0 strlist_get shell-cmd
+        g_cmd@ strlist_len 1 == and-if g_cmd@ 0 strlist_get " " contains? end if
+            g_cmd@ 0 strlist_get shell-cmd
         else
             # (a path in the tree: found from the directory it runs in)
-            g_cmd @ 0 strlist_get cmd_new
-            g_cmd @ strlist_len 1 - for i in g_cmd @ i 1 + strlist_get cmd_arg end
+            g_cmd@ 0 strlist_get cmd_new
+            g_cmd@ strlist_len 1 - for i in g_cmd@ i 1 + strlist_get cmd_arg end
         end
         t tn work-dir cmd_cwd
     end
@@ -452,8 +452,8 @@ end
 
 [*] -> [* | n:int]
 word instructions
-    g_perf @ 0 < if 0 ret end
-    8 alloc let b in g_perf @ b 8 syscall.read drop b @ b 8 free end
+    g_perf@ 0 < if 0 ret end
+    8 alloc let b in g_perf@ b 8 syscall.read drop b @ b 8 free end
 end
 
 # A side's command, built once: GOOD's and the step's.
@@ -613,7 +613,7 @@ word bench-exe
         let p pn inside in
             inside if t tn p pn copy-over t tn p pn path_join pn! p! end
             t tn l2s-exe cmd_new p pn cmd_arg "--no-cache" cmd_arg "-o" cmd_arg na nn dir-path cmd_arg
-            g_flags @ strlist_len for i in g_flags @ i strlist_get cmd_arg end
+            g_flags@ strlist_len for i in g_flags@ i strlist_get cmd_arg end
             t tn cmd_cwd run-logged nip 0 ==
         end
     end
@@ -839,7 +839,7 @@ word slower-by
     let d e in
         g_failed @ if g_failed @ g_failedn @ fail end
         # (the instructions, when they show it too)
-        g_perf @ 0 >= g_ins @ g_threshold @ >= and g_us @ 0 > and if 1 g_by_instr! g_ins @ d! 1000 e! end
+        g_perf@ 0 >= g_ins @ g_threshold @ >= and g_us @ 0 > and if 1 g_by_instr! g_ins @ d! 1000 e! end
         g_bad @ g_badn @ V_BAD d e numbers
         g_by_instr @ if ", " str_cat g_us @ percent str_cat " time" str_cat end
         d g_threshold @ < d e 3 * < or if
@@ -981,7 +981,7 @@ word options
                             eq 0 < if i value-of vn! va! 1 i+! end
                         elif eq 0 >= if a n " takes no value" str_cat wrong end
                         a n "--" streq if
-                            argc i - 1 - for k in g_cmd @ i 1 + k + arg strlist_push g_cmd! end
+                            argc i - 1 - for k in g_cmd@ i 1 + k + arg strlist_push g_cmd! end
                             revs ret
                         elif a n is? ["--help" | "-h"] if usage puts 0 exit
                         elif a n "--time" streq if BY_TIME g_by!
@@ -1050,7 +1050,7 @@ word main
     let revs in
         "git" which nip nip not if "git is needed" fail end
         revs strlist_len 1 < revs strlist_len 2 > or if usage eputs 2 exit end
-        g_cmd @ strlist_len 0 != g_benchn @ 0 != + g_testn @ 0 != + 1 != if "one of -- COMMAND, --bench FILE and --test PATTERN" wrong end
+        g_cmd@ strlist_len 0 != g_benchn @ 0 != + g_testn @ 0 != + 1 != if "one of -- COMMAND, --bench FILE and --test PATTERN" wrong end
         set-repo
         g_testn @ g_l2s @ not and if "--test is for the L2 repository's own tests: -- l2 test" wrong end
         revs 0 strlist_get commit-of g_goodn! g_good!

@@ -26,13 +26,13 @@ import process.sl
 import time.sl
 import lang/is.sl
 
-global t_root      # the repository (the directory above bin/), a string
+global t_root               # the repository (the directory above bin/), a string
 global t_root_n
-global t_exe       # this program's file, a string
+global t_exe                # this program's file, a string
 global t_exe_n
-global t_targets   # the compilers whose matrix runs (a string list: l2s)
-global t_pass      # the options passed to the matrix (a string list)
-global t_build     # 0 for --no-build
+global t_targets:List(str)  # the compilers whose matrix runs (l2s)
+global t_pass:List(str)     # the options passed to the matrix
+global t_build              # 0 for --no-build
 
 # A path in the repository (a new string).
 [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
@@ -177,7 +177,7 @@ word parse-args
                 elif aa an "--target=" starts_with? if
                     aa 9 + an 9 - set-target
                 else
-                    t_pass @ aa an strlist_push t_pass!
+                    t_pass@ aa an strlist_push t_pass!
                 end
             end
             1 i+!
@@ -199,7 +199,7 @@ word run-matrix
         cr
         "[test] the matrix with " write_buf ta tn puts
         "build/l2matrix" root-path cmd_new
-        t_pass @ strlist_len for j in j t_pass @ swap strlist_get cmd_arg end
+        t_pass@ strlist_len for j in j t_pass@ swap strlist_get cmd_arg end
         t_root @ t_root_n @ cmd_cwd
         cmd_run
     end
@@ -217,8 +217,8 @@ word main
     monotonic_ns
     strlist_new
     let start results in
-        t_targets @ strlist_len for j in
-            j t_targets @ swap strlist_get
+        t_targets@ strlist_len for j in
+            j t_targets@ swap strlist_get
             2dup run-matrix
             let ta tn code in
                 code 0 == if ta tn " passed" str_cat else ta tn code "%s FAILED (exit %d)" sprintf end

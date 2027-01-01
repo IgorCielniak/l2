@@ -419,7 +419,7 @@ word __take_back
             m s.id@ mux_parts_drop
             all if m s.undo@ "" mux_undo_all s.undo!
             else s.id@ "call-script %d " sprintf let only:str in m s.undo@ only mux_undo_all s.undo! only str_free end end
-            _mux_commands @ let l in
+            _mux_commands@ let l in
                 0 let i in
                     while i l da_len < do
                         l i da_get let q:MuxCommand in
@@ -766,8 +766,8 @@ end
 word __define
     let s:MuxScript name:str q in
         name.len 0 == name '-' index_of_byte 0 == or name __plain? not or if name " is no name for a command" __no ret end
-        _mux_commands @ da_len for i in
-            _mux_commands @ i da_get let o:MuxCommand in
+        _mux_commands@ da_len for i in
+            _mux_commands@ i da_get let o in
                 o.name@ name streq o.short@ name streq o.short@ nip and or if
                     o.script@ s.id@ == if q o.quotation! __ok ret end
                     "there is a command already: " name __no ret
@@ -775,7 +775,7 @@ word __define
             end
         end
         name str_copy "" "" s __script_name str_copy 0 -1 &__do_script_command mux_command
-        _mux_commands @ dup da_len 1 - da_get let o:MuxCommand in s.id@ o.script! q o.quotation! end
+        _mux_commands@ dup da_len 1 - da_get let o in s.id@ o.script! q o.quotation! end
         __ok
     end
 end
@@ -797,8 +797,8 @@ word __document
                         mine str_free
                     end
                 else
-                    _mux_commands @ da_len for i in
-                        _mux_commands @ i da_get let o:MuxCommand in
+                    _mux_commands@ da_len for i in
+                        _mux_commands@ i da_get let o in
                             o.script@ s.id@ == if o.name@ name streq if o MuxCommand.usage.addr doc mux_reset_str 1 found! end end
                         end
                     end

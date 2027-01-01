@@ -54,7 +54,7 @@ global g_branch
 global g_branchn
 global g_commit                 # the installed commit (with -dirty when it had changes)
 global g_commitn
-global g_files                  # its files outside of SHARE (paths in PREFIX, a strlist)
+global g_files:List(str)        # its files outside of SHARE (paths in PREFIX)
 global g_dir                    # ~/.cache/l2/upgrade
 global g_dirn
 
@@ -411,7 +411,7 @@ word rollback
     previous "share" path_join is_dir? not if "no version before this one is kept" fail end
     may-write
     1 hold
-    previous previous "files" path_join strlist_new -rot "" files-under g_files @ swap union swap-with
+    previous previous "files" path_join strlist_new -rot "" files-under g_files@ swap union swap-with
     let a n in n if a n fail end end
     g_share @ g_sharen @ version-of " is installed again; the one before it is kept (l2 upgrade --rollback goes back)" str_cat puts
 end
@@ -464,7 +464,7 @@ word install-commit
                 if nw nwn rm_tree ignore "cannot copy the new version beside the old one: the old one stays" fail end
                 sh shn "tools/l2upgrade" path_join is_file? not if "(that version has no l2 upgrade: going back needs ./build.sh install)" puts end
                 1 hold
-                g_files @ fl union
+                g_files@ fl union
                 let all in
                     nw nwn all swap-with
                     let a n in n if nw nwn rm_tree ignore a n ": the old version stays" str_cat fail end end

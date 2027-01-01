@@ -98,22 +98,22 @@ const H_LATE 5          # not told: it did not end, but the machine was busy
 const H_REFUSED 6       # it was not run: nothing keeps it from doing harm
 
 global g_ask
-global g_code           # --error's
+global g_code             # --error's
 global g_coden
-global g_left           # --differs' options (string lists)
-global g_right
-global g_cmd            # COMMAND, or the program's arguments (a string list)
-global g_flags          # the compiler's (a string list)
-global g_l2s            # the compiler
+global g_left:List(str)   # --differs' options
+global g_right:List(str)
+global g_cmd:List(str)    # COMMAND, or the program's arguments
+global g_flags:List(str)  # the compiler's
+global g_l2s              # the compiler
 global g_l2sn
-global g_fine           # --fine-with's
+global g_fine             # --fine-with's
 global g_finen
-global g_with           # (a string list)
-global g_stdin          # the program's input
+global g_with:List(str)
+global g_stdin            # the program's input
 global g_stdinn
 global g_tries
-global g_limit          # seconds of CPU time
-global g_memory         # MB
+global g_limit            # seconds of CPU time
+global g_memory           # MB
 global g_unsafe
 global g_network
 global g_verbose
@@ -121,7 +121,7 @@ global g_jobs
 global g_time
 global g_pull
 global g_out_file
-global g_size           # how many tokens FILE and its own files have
+global g_size             # how many tokens FILE and its own files have
 global g_out_filen
 
 global g_file           # FILE, an absolute path
@@ -137,7 +137,7 @@ global g_place          # where a try writes what it builds
 global g_placen
 global g_source         # the text's path in the try
 global g_sourcen
-global g_r              # the Reducer
+global g_r:Reducer
 global g_shown_at       # when progress was shown last
 global g_tty
 
@@ -149,12 +149,12 @@ struct Told
     field codes 2048        # the errors and warnings of the compiler
     field saw 1024          # what happened instead, when it did not fail so
 end
-global g_told
+global g_told:Told
 
-global g_reason         # how the whole program fails
+global g_reason           # how the whole program fails
 global g_reasonn
-global g_chain          # the words that it is always in (a string list)
-global g_codes          # its errors and warnings: CODE CODE ... (a string list)
+global g_chain:List(str)  # the words that it is always in
+global g_codes:List(str)  # its errors and warnings: CODE CODE ...
 
 [* | s:str] -> [*]
 word fail let s:str in "l2 reduce: " ewrite_buf s eputs end cleanup 1 exit end
@@ -349,8 +349,8 @@ word settle
             g_place @ g_placen @ "src" path_join let d:str in
                 d mkdir_p ignore
                 t g_dir @ g_dirn @ d copy_locals
-                g_with @ strlist_len for i in
-                    g_with @ i strlist_get let w:str in
+                g_with@ strlist_len for i in
+                    g_with@ i strlist_get let w:str in
                         w path_abs d w path_abs g_dir @ g_dirn @ path_relative path_join copy_in
                     end
                 end
@@ -443,7 +443,7 @@ word run
                         end
                     again
                     fd close ignore
-                    cpu g_told @ Told.ms@ max g_told @ swap Told.ms!
+                    cpu g_told@ Told.ms@ max g_told@ swap Told.ms!
                 end
             end
             # (what it left running; -1 is every process there is, so only as the
@@ -460,8 +460,8 @@ end
 # in a folder of its own then, that of the local files beside it.
 [*] -> [* | bool]
 word compile-time?
-    g_flags @ strlist_len for i in
-        "--ct-run-main --script --build -p --plugin" g_flags @ i strlist_get _ll_word_in? if 1 ret end
+    g_flags@ strlist_len for i in
+        "--ct-run-main --script --build -p --plugin" g_flags@ i strlist_get _ll_word_in? if 1 ret end
     end
     g_source @ g_sourcen @ path_dir folder-ct?
 end
@@ -518,7 +518,7 @@ end
 word start-program
     "the program" g_whon! g_who!
     harmless? not if H_REFUSED g_how! ret end
-    built cmd_new g_cmd @ strlist_len for i in g_cmd @ i strlist_get cmd_arg end run
+    built cmd_new g_cmd@ strlist_len for i in g_cmd@ i strlist_get cmd_arg end run
 end
 
 # ---------------------------------------------------------------------------
@@ -571,7 +571,7 @@ word look-at-messages
                         s "code" json-text let c:str in
                             codes c strbuf_append " " strbuf_append codes!
                             c g_code @ g_coden @ streq msg.len 0 == and if s "message" json-text without-numbers msg.len! msg.ptr! end
-                            g_codes @ if g_codes @ c strlist_contains? not s "\"severity\":\"error\"" contains? g_ask @ ASK_ERROR != or and if 1 new! end end
+                            g_codes@ if g_codes@ c strlist_contains? not s "\"severity\":\"error\"" contains? g_ask @ ASK_ERROR != or and if 1 new! end end
                         end
                     # (the assembler's or the linker's: those have no code)
                     elif msg.len 0 == g_coden @ 0 > and s "error" contains? and s g_code @ g_coden @ contains? and if
@@ -579,7 +579,7 @@ word look-at-messages
                     end
                 end
             end
-            g_told @ Told.codes.addr 2048 codes strbuf_str keep_text
+            g_told@ Told.codes.addr 2048 codes strbuf_str keep_text
             codes strbuf_free
             msg new
         end
@@ -630,23 +630,23 @@ end
 [*, reason:str | chain:str] -> [*]
 word say-reason
     let r:str c:str in
-        g_told @ Told.reason.addr 2048 r keep_text g_told @ Told.chain.addr 6144 c keep_text
+        g_told@ Told.reason.addr 2048 r keep_text g_told@ Told.chain.addr 6144 c keep_text
     end
 end
 
 # Whether the reason said is the whole program's (any, before that is known).
 [*] -> [* | bool]
 word same-reason?
-    g_told @ Told.reason.addr kept_text let r:str in
+    g_told@ Told.reason.addr kept_text let r:str in
         r.len 0 == if 0 ret end
         g_reason @ 0 == if 1 ret end
         r g_reason @ g_reasonn @ streq not if 0 ret end
         # (and in the same word)
-        g_told @ Told.chain.addr kept_text split_ws let l in
-            g_chain @ strlist_len 0 == if 1 ret end
+        g_told@ Told.chain.addr kept_text split_ws let l in
+            g_chain@ strlist_len 0 == if 1 ret end
             g_ask @ ASK_CRASH == if
-                l strlist_len and-if l 0 strlist_get g_chain @ 0 strlist_get streq end
-            else l g_chain @ 0 strlist_get strlist_contains? end
+                l strlist_len and-if l 0 strlist_get g_chain@ 0 strlist_get streq end
+            else l g_chain@ 0 strlist_get strlist_contains? end
         end
     end
 end
@@ -656,14 +656,14 @@ end
 word fine?
     g_finen @ 0 == if 1 ret end
     g_ask @ ASK_DIFFERS == if
-        g_fine @ g_finen @ g_left @ build-and-run drop g_how @ g_status @ g_out @ g_outn @ let how st a:str in
+        g_fine @ g_finen @ g_left@ build-and-run drop g_how @ g_status @ g_out @ g_outn @ let how st a:str in
             how H_EXIT != if 0 ret end
-            g_fine @ g_finen @ g_right @ build-and-run drop
+            g_fine @ g_finen @ g_right@ build-and-run drop
             how g_how @ == st g_status @ == and a g_out @ g_outn @ streq and
         end
         ret
     end
-    g_fine @ g_finen @ g_flags @ g_ask @ ASK_ERROR != compile
+    g_fine @ g_finen @ g_flags@ g_ask @ ASK_ERROR != compile
     g_how @ H_EXIT == g_status @ 0 == and not if 0 ret end
     g_ask @ ASK_ERROR == if 1 ret end
     start-program g_how @ H_EXIT ==
@@ -682,14 +682,14 @@ global g_made           # 1: --error's comes only when the program is made
 
 [*] -> [*]
 word ask-error
-    g_l2s @ g_l2sn @ g_flags @ g_made @ compile
+    g_l2s @ g_l2sn @ g_flags@ g_made @ compile
     look-at-messages let m:str new in
         # (one that only comes when the program is made)
         m.len 0 == g_reason @ 0 == and g_how @ H_EXIT == and g_status @ 0 == and if
-            g_l2s @ g_l2sn @ g_flags @ 1 compile look-at-messages new! m.len! m.ptr!
-            g_told @ Told.chain.addr 6144 "made" keep_text
+            g_l2s @ g_l2sn @ g_flags@ 1 compile look-at-messages new! m.len! m.ptr!
+            g_told@ Told.chain.addr 6144 "made" keep_text
         end
-        m.len new not and if "error[" g_code @ g_coden @ str_cat "] " str_cat m str_cat g_told @ Told.chain.addr kept_text say-reason
+        m.len new not and if "error[" g_code @ g_coden @ str_cat "] " str_cat m str_cat g_told@ Told.chain.addr kept_text say-reason
         elif g_how @ H_REFUSED == if "the compiler is not run" "" say-reason end
     end
 end
@@ -704,7 +704,7 @@ end
 # --crash and --hangs.
 [*] -> [*]
 word ask-ends
-    g_l2s @ g_l2sn @ g_flags @ "--crash-handler" with-flags 1 compile
+    g_l2s @ g_l2sn @ g_flags@ "--crash-handler" with-flags 1 compile
     g_how @ H_REFUSED == bad-end? or if "the compiler" how-text "" say-reason ret end
     look-at-messages nip nip if ret end
     g_how @ H_EXIT == g_status @ 0 == and if
@@ -718,14 +718,14 @@ word ends-text not if "the compiler" else "the program" end how-text end
 
 [*] -> [*]
 word ask-differs
-    g_l2s @ g_l2sn @ g_left @ build-and-run let ok in
+    g_l2s @ g_l2sn @ g_left@ build-and-run let ok in
         g_how @ H_REFUSED == if ok ends-text "" say-reason ret end
         ok not if ret end
         g_how @ H_EXIT != g_how @ H_SIGNAL != and if ret end
         ok ends-text g_how @ g_status @ g_out @ g_outn @ let ends:str how st out:str in
             # (the same each time, or it is no difference between the two)
             start-program g_how @ how == g_status @ st == and g_out @ g_outn @ out streq and not if ret end
-            g_l2s @ g_l2sn @ g_right @ build-and-run let ok2 in
+            g_l2s @ g_l2sn @ g_right@ build-and-run let ok2 in
                 g_how @ H_MEMORY == g_how @ H_LATE == or if ret end
                 g_how @ how == g_status @ st == and let same in
                     same g_out @ g_outn @ out streq and if ret end
@@ -735,7 +735,7 @@ word ask-differs
                                 start-program g_how @ how2 == g_status @ st2 == and g_out @ g_outn @ out2 streq and not if ret end
                             end
                             sound? not if ret end
-                            "with " g_left @ " " join str_cat " " str_cat ends str_cat ", with " str_cat g_right @ " " join str_cat " " str_cat
+                            "with " g_left@ " " join str_cat " " str_cat ends str_cat ", with " str_cat g_right@ " " join str_cat " " str_cat
                             same if "it prints something else" else ends2 end str_cat
                             "" say-reason
                         end
@@ -753,18 +753,18 @@ global g_unsound        # 1: the checks find something in the whole program, too
 [*] -> [* | bool]
 word sound?
     g_unsound @ if 1 ret end
-    g_l2s @ g_l2sn @ g_left @ "--check-memory --check-dstack" with-flags build-and-run
+    g_l2s @ g_l2sn @ g_left@ "--check-memory --check-dstack" with-flags build-and-run
     look-at-messages nip nip not and
     g_how @ H_EXIT == g_how @ H_SIGNAL == g_status @ 6 != and or and
     g_err @ g_errn @ "l2: " contains? not and
-    dup not g_reason @ 0 == and if g_told @ Told.chain.addr 6144 "unsound" keep_text drop 1 end
+    dup not g_reason @ 0 == and if g_told@ Told.chain.addr 6144 "unsound" keep_text drop 1 end
 end
 
 [*] -> [*]
 word ask-command
     "the command" g_whon! g_who!
     harmless? not if "the command is not run" "" say-reason ret end
-    g_cmd @ let l in
+    g_cmd@ let l in
         l strlist_len 1 == and-if l 0 strlist_get " " contains? end if
             "/bin/sh" cmd_new "-c" cmd_arg l 0 strlist_get in-place let one:str in one cmd_arg one str_free end
         else
@@ -782,15 +782,15 @@ word in-place "{}" g_source @ g_sourcen @ replace end
 
 [*] -> [*]
 word ask
-    g_told @ Told.reason.addr 0 !
+    g_told@ Told.reason.addr 0 !
     g_ask @ match
         [ASK_COMMAND] => ask-command
         [ASK_ERROR] => ask-error
         [ASK_DIFFERS] => ask-differs
         [_] => ask-ends
     end
-    g_told @ Told.reason.addr @ 0 == if
-        g_told @ Told.saw.addr 1024 g_who @ g_whon @ how-text first-complaint str_cat keep_text
+    g_told@ Told.reason.addr @ 0 == if
+        g_told@ Told.saw.addr 1024 g_who @ g_whon @ how-text first-complaint str_cat keep_text
     end
 end
 
@@ -873,7 +873,7 @@ word first-look
                             l d.reason.addr kept_text strlist_push l! d.ms@ ms max ms!
                         end
                     end
-                    tries g_tries! g_told @ ms Told.ms! l tolds
+                    tries g_tries! g_told@ ms Told.ms! l tolds
                 end
             end
         end
@@ -881,10 +881,10 @@ word first-look
 end
 
 [*] -> [*]
-word check-stop g_r @ let r:Reducer in r.stop@ if "interrupted" fail end end end
+word check-stop g_r@ let r in r.stop@ if "interrupted" fail end end end
 
 [* | sig:any] -> [*]
-word on-stop drop g_r @ dup if 1 Reducer.stop! else drop end end
+word on-stop drop g_r@ dup if 1 Reducer.stop! else drop end end
 callback void on-stop(int sig)
 
 # The words that it was in each time, the innermost first.
@@ -946,7 +946,7 @@ word options
     1 let i in
         while i argc < do
             i argv@ dup strlen let a:str in
-                g_rest @ if g_cmd @ a strlist_push g_cmd! 1 i+! continue end
+                g_rest @ if g_cmd@ a strlist_push g_cmd! 1 i+! continue end
                 a match
                     ["--"] => 1 g_rest!
                     ["-h" | "--help"] => usage puts 0 exit
@@ -964,7 +964,7 @@ word options
                     ["--time"] => i a next-number g_time! 1 i+!
                     ["--limit"] => i a next-number g_limit! 1 i+!
                     ["--memory"] => i a next-number g_memory! 1 i+!
-                    ["--with"] => g_with @ i a next-arg strlist_push g_with! 1 i+!
+                    ["--with"] => g_with@ i a next-arg strlist_push g_with! 1 i+!
                     ["-o"] => i a next-arg g_out_filen! g_out_file! 1 i+!
                     ["--pull"] => 1 g_pull!
                     ["--network"] => 1 g_network!
@@ -972,10 +972,10 @@ word options
                     ["-v" | "--verbose"] => 1 g_verbose!
                     [_] =>
                         a "-" starts_with? if
-                            g_flags @ a strlist_push g_flags!
+                            g_flags@ a strlist_push g_flags!
                             # (those that take a value of their own)
                             "-I -D -U -L -l -W -p --plugin --stack-size --rstack-size --cc" a _ll_word_in? if
-                                g_flags @ i a next-arg strlist_push g_flags! 1 i+!
+                                g_flags@ i a next-arg strlist_push g_flags! 1 i+!
                             end
                         elif g_filen @ if a " is one file too many" str_cat wrong
                         else a g_filen! g_file! end
@@ -986,11 +986,11 @@ word options
     end
     g_filen @ 0 == if
         # (an option that is not one of these is the compiler's)
-        g_flags @ strlist_len if "which program? " g_flags @ 0 strlist_get str_cat " is no option of l2 reduce (the compiler would get it), and no FILE.sl is given" str_cat wrong end
+        g_flags@ strlist_len if "which program? " g_flags@ 0 strlist_get str_cat " is no option of l2 reduce (the compiler would get it), and no FILE.sl is given" str_cat wrong end
         usage eputs 2 exit
     end
     g_ask @ -1 == if
-        g_cmd @ strlist_len 0 == if "what shall stay as it is? A command after --, or --error, --crash, --hangs or --differs" wrong end
+        g_cmd@ strlist_len 0 == if "what shall stay as it is? A command after --, or --error, --crash, --hangs or --differs" wrong end
         ASK_COMMAND g_ask!
         g_finen @ if "--fine-with is for --error, --crash, --hangs and --differs (a command can ask that itself)" wrong end
     end
@@ -1011,7 +1011,7 @@ end
 # How far it is, on a line of the terminal or with -v.
 [*] -> [*]
 word progress
-    g_r @ let r:Reducer in
+    g_r@ let r in
         g_tty @ g_verbose @ or not if ret end
         monotonic_ns let now in
             g_verbose @ not now g_shown_at @ - 100000000 < and if ret end
@@ -1031,7 +1031,7 @@ word count-text let n one:str in n int>str " " str_cat one str_cat n 1 != if "s"
 # The names in the reason: they do not get shorter.
 [*] -> [* | l:ptr]
 word names-kept
-    strlist_new g_chain @ strlist_extend
+    strlist_new g_chain@ strlist_extend
     g_reason @ g_reasonn @ str_copy let s:str in
         s.len for i in s.ptr i + u8@ dup is_alnum? over '_' == or over '-' == or over '?' == or swap 127 > or not if s.ptr i + ' ' u8! end end
         s split_ws strlist_extend
@@ -1099,7 +1099,7 @@ word main
     let t:str in
         "l2-reduce-" scratch_dir if "cannot make a temporary folder" fail end g_basen! g_base!
         g_file @ g_filen @ t &still-fails? quot rd_new g_r!
-        g_r @ let r:Reducer in
+        g_r@ let r in
             SIGINT on-stop.cb signal_handle ignore SIGTERM on-stop.cb signal_handle ignore SIGHUP on-stop.cb signal_handle ignore
             g_unsafe @ not if boxed? g_boxed! end
             2 as Fd isatty g_tty!
@@ -1108,9 +1108,9 @@ word main
             g_limit @ let given in
                 given not if 20 g_limit! end
                 t set-reason
-                given not if g_told @ Told.ms@ 250 / 1 + 2 max g_limit! end
+                given not if g_told@ Told.ms@ 250 / 1 + 2 max g_limit! end
             end
-            "l2 reduce: " g_reason @ g_reasonn @ str_cat g_chain @ strlist_len if " in " str_cat g_chain @ 0 strlist_get str_cat end eputs
+            "l2 reduce: " g_reason @ g_reasonn @ str_cat g_chain@ strlist_len if " in " str_cat g_chain@ 0 strlist_get str_cat end eputs
             g_jobs @ r.jobs! g_pull @ r.pull! g_ask @ ASK_HANGS == r.loops! names-kept r.keep! &progress quot r.shown!
             monotonic_ns let start in
                 g_time @ if start g_time @ 1000000000 * + r.until! end

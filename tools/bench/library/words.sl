@@ -40,16 +40,16 @@ import lang/short_circuit.sl
 
 # ---- What the cases work on: the same in words.c
 
-global WORDS        # eight short texts
-global SAME         # ... and copies of them
-global LINES        # eight lines
-global NUMBERS      # eight numbers as text
-global REALS        # eight with a fraction
-global KEYS         # a thousand keys
-global INTS         # a thousand numbers in no order
-global TEXT         # the lines, 64 times
+global WORDS:List(str)    # eight short texts
+global SAME:List(str)     # ... and copies of them
+global LINES:List(str)    # eight lines
+global NUMBERS:List(str)  # eight numbers as text
+global REALS:List(str)    # eight with a fraction
+global KEYS:List(str)     # a thousand keys
+global INTS:List(int)     # a thousand numbers in no order
+global TEXT               # the lines, 64 times
 global TEXT_LEN
-global ROOM         # as large, and more
+global ROOM               # as large, and more
 global DOC
 global DOC_LEN
 global FILE
@@ -62,7 +62,7 @@ word eight strlist_new end
 word prepare
     eight "a" strlist_push "beta" strlist_push "gamma ray" strlist_push "delta wing 4" strlist_push
     "epsilon" strlist_push "zeta function" strlist_push "eta" strlist_push "a theta of some length" strlist_push WORDS!
-    eight 8 for i in WORDS @ i strlist_get str_copy strlist_push end SAME!
+    eight 8 for i in WORDS@ i strlist_get str_copy strlist_push end SAME!
     eight
     "the quick brown fox jumps over the lazy dog near item17" strlist_push
     "  some words with room around them, and a needle inside   " strlist_push
@@ -79,7 +79,7 @@ word prepare
     eight 1000 for i in i "key%d" sprintf strlist_push end KEYS!
     1000 da_new 1 1000 for i in 6364136223846793005 * 1442695040888963407 + dup 33 shr rot swap da_push swap end drop INTS!
     8192 strbuf_new
-    512 for i in LINES @ i 7 band strlist_get strbuf_append 10 strbuf_append_char end
+    512 for i in LINES@ i 7 band strlist_get strbuf_append 10 strbuf_append_char end
     "zebra" strbuf_append "\x01" strbuf_append
     strbuf_detach TEXT_LEN! TEXT!
     1 20 shl halloc ROOM!
@@ -89,13 +89,13 @@ word prepare
 end
 
 [* | i:int] -> [* | s:str]
-inline word word-at 7 band WORDS @ swap strlist_get end
+inline word word-at 7 band WORDS@ swap strlist_get end
 [* | i:int] -> [* | s:str]
-inline word same-at 7 band SAME @ swap strlist_get end
+inline word same-at 7 band SAME@ swap strlist_get end
 [* | i:int] -> [* | s:str]
-inline word line-at 7 band LINES @ swap strlist_get end
+inline word line-at 7 band LINES@ swap strlist_get end
 [* | i:int] -> [* | s:str]
-inline word key-at 1000 u% KEYS @ swap strlist_get end
+inline word key-at 1000 u% KEYS@ swap strlist_get end
 [*] -> [*, addr:ptr | len:int]
 inline word text TEXT @ TEXT_LEN @ end
 
@@ -132,9 +132,9 @@ word b-replace let n in 0 n for i in text i 3 band - "the" "that" replace dup ro
 [* | n:int] -> [* | x:int]
 word b-to_lower let n in 0 n for i in i line-at to_lower over u8@ rot rot str_free + end end end
 [* | n:int] -> [* | x:int]
-word b-parse_int let n in 0 n for i in NUMBERS @ i 7 band strlist_get parse_int drop + end end end
+word b-parse_int let n in 0 n for i in NUMBERS@ i 7 band strlist_get parse_int drop + end end end
 [* | n:int] -> [* | x:int]
-word b-int>str let n in 0 n for i in INTS @ i 1000 u% da_get int>str nip + end end end
+word b-int>str let n in 0 n for i in INTS@ i 1000 u% da_get int>str nip + end end end
 [* | n:int] -> [* | x:int]
 word b-utf8_valid? let n in 0 n for i in text i 3 band - utf8_valid? + end end end
 
@@ -148,13 +148,13 @@ word b-strbuf_append let n in 0 n for 16 strbuf_new 100 for i in i word-at strbu
 word b-strbuf_append_char let n in 0 n for 16 strbuf_new 1000 for i in i 63 band 32 + strbuf_append_char end dup strbuf_len swap strbuf_free + end end end
 # (a hundred numbers)
 [* | n:int] -> [* | x:int]
-word b-strbuf_append_int let n in 0 n for 16 strbuf_new 100 for i in INTS @ i da_get strbuf_append_int end dup strbuf_len swap strbuf_free + end end end
+word b-strbuf_append_int let n in 0 n for 16 strbuf_new 100 for i in INTS@ i da_get strbuf_append_int end dup strbuf_len swap strbuf_free + end end end
 [* | n:int] -> [* | x:int]
 word b-sprintf let n in 0 n for i in i 7 band i word-at "%d of %s" sprintf dup rot rot str_free + end end end
 [* | n:int] -> [* | x:int]
 word b-sprintf_float let n in 0 n for i in i 1000 u% int>float 8.0 f/ "%.3f" sprintf dup rot rot str_free + end end end
 [* | n:int] -> [* | x:int]
-word b-str>float let n in 0 n for i in REALS @ i 7 band strlist_get str>float drop float>int 255 band + end end end
+word b-str>float let n in 0 n for i in REALS@ i 7 band strlist_get str>float drop float>int 255 band + end end end
 
 # ---- Arrays
 
@@ -162,12 +162,12 @@ word b-str>float let n in 0 n for i in REALS @ i 7 band strlist_get str>float dr
 [* | n:int] -> [* | x:int]
 word b-da_push let n in 0 n for 0 da_new 1000 for i in i da_push end dup da_len swap da_free + end end end
 [* | n:int] -> [* | x:int]
-word b-da_get let n in 0 n for r in INTS @ let a in 0 1000 for i in a i da_get + end end r bxor 1023 band + end end end
+word b-da_get let n in 0 n for r in INTS@ let a in 0 1000 for i in a i da_get + end end r bxor 1023 band + end end end
 [* | n:int] -> [* | x:int]
 word b-sort
     let n in
         0 n for
-            ROOM @ INTS @ da_data 8000 memcpy 2drop ROOM @ 1000 sort
+            ROOM @ INTS@ da_data 8000 memcpy 2drop ROOM @ 1000 sort
             ROOM @ 4000 + @ 1023 band +
         end
     end
@@ -178,25 +178,25 @@ word falling swap cmp end
 word b-sort_by
     let n in
         0 n for
-            ROOM @ INTS @ da_data 8000 memcpy 2drop ROOM @ 1000 q( falling ) sort_by
+            ROOM @ INTS@ da_data 8000 memcpy 2drop ROOM @ 1000 q( falling ) sort_by
             ROOM @ 4000 + @ 1023 band +
         end
     end
 end
 [* | n:int] -> [* | x:int]
 word b-lower_bound
-    ROOM @ INTS @ da_data 8000 memcpy 2drop ROOM @ 1000 sort
-    let n in 0 n for i in ROOM @ 1000 INTS @ i 1000 u% da_get lower_bound + end end
+    ROOM @ INTS@ da_data 8000 memcpy 2drop ROOM @ 1000 sort
+    let n in 0 n for i in ROOM @ 1000 INTS@ i 1000 u% da_get lower_bound + end end
 end
 
 # ---- Maps and sets
 
 [* | n:int] -> [* | x:int]
-word b-hm_set let n in 0 n for 0 hm_new 1000 for i in INTS @ i da_get i hm_set end dup hm_len swap hm_free + end end end
+word b-hm_set let n in 0 n for 0 hm_new 1000 for i in INTS@ i da_get i hm_set end dup hm_len swap hm_free + end end end
 [* | n:int] -> [* | x:int]
 word b-hm_find
-    0 hm_new 1000 for i in INTS @ i da_get i hm_set end
-    let n m in 0 n for i in m INTS @ i 1000 u% da_get hm_find drop + end m hm_free end
+    0 hm_new 1000 for i in INTS@ i da_get i hm_set end
+    let n m in 0 n for i in m INTS@ i 1000 u% da_get hm_find drop + end m hm_free end
 end
 [* | n:int] -> [* | x:int]
 word b-smap_set let n in 0 n for 0 smap_new 1000 for i in i key-at i smap_set end dup smap_len swap smap_free + end end end
@@ -206,16 +206,16 @@ word b-smap_find
     let n m in 0 n for i in m i key-at smap_find drop + end m smap_free end
 end
 [* | n:int] -> [* | x:int]
-word b-iset_add let n in 0 n for 0 iset_new 1000 for i in INTS @ i da_get iset_add drop end dup iset_len swap iset_free + end end end
+word b-iset_add let n in 0 n for 0 iset_new 1000 for i in INTS@ i da_get iset_add drop end dup iset_len swap iset_free + end end end
 [* | n:int] -> [* | x:int]
-word b-sm_set let n in 0 n for sm_new 1000 for i in INTS @ i da_get i sm_set end dup sm_len swap sm_free + end end end
+word b-sm_set let n in 0 n for sm_new 1000 for i in INTS@ i da_get i sm_set end dup sm_len swap sm_free + end end end
 [* | n:int] -> [* | x:int]
 word b-sm_find
-    sm_new 1000 for i in INTS @ i da_get i sm_set end
-    let n m in 0 n for i in m INTS @ i 1000 u% da_get sm_find drop + end m sm_free end
+    sm_new 1000 for i in INTS@ i da_get i sm_set end
+    let n m in 0 n for i in m INTS@ i 1000 u% da_get sm_find drop + end m sm_free end
 end
 [* | n:int] -> [* | x:int]
-word b-pq let n in 0 n for pq_new 1000 for i in INTS @ i da_get i pq_push end 0 swap 1000 for pq_pop swap drop rot + swap end pq_free + end end end
+word b-pq let n in 0 n for pq_new 1000 for i in INTS@ i da_get i pq_push end 0 swap 1000 for pq_pop swap drop rot + swap end pq_free + end end end
 [* | n:int] -> [* | x:int]
 word b-deque let n in 0 n for 0 dq_new 1000 for i in i dq_push_back end 0 swap 1000 for dq_pop_front rot + swap end dq_free + end end end
 

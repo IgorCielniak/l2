@@ -490,6 +490,8 @@ word ft-word
                         dup SW-SIZE >= swap SW-COUNT <= and if 0 ft-push else ft-field kf-field-sig ft-field ft-call end ret
                     end
                     drop
+                    # (the block of a `q( ... )`, a global that is defined at the text's end)
+                    a n "_qb" ends_with? if 0 ft-push ret end
                     ft-forget
                     a n fx-noret? if ft-live 0 ! end
                     ret

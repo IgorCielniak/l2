@@ -32,8 +32,9 @@ result. `da_get`, `da_len` and the other `_len` words take the container.
 
 ## An array that grows
 
-`da_push` (`[*, arr:ptr | any] -> [* | arr:ptr]`) adds at the end. When the array is full it
-moves to a larger block, so keep the address that `da_push` returns:
+`da_push` (`[*, arr:List(a) | a] -> [* | arr:List(a)]`) adds at the end. `List(a)` is an array
+whose elements are of the type `a`. When the array is full it moves to a larger block, so keep
+the address that `da_push` leaves:
 
 ```l2
 import stdlib.sl
@@ -45,10 +46,10 @@ word main
     6 for i in list i i * da_push list! end
     list da_len puti " numbers" puts
     list 3 da_get puti cr           # index 3
-    list foreach puti 32 putc end cr
-    list da_pop puti cr drop        # [* | arr:a] -> [*, arr:a | any]
-    list 0 100 da_set_at            # [*, arr, i | x]
-    list da_sort foreach puti 32 putc end cr
+    list foreach puti ' ' putc end cr
+    list da_pop puti cr drop        # leaves the array and the element
+    list 0 100 da_set_at            # index 0 is 100 now
+    list da_sort foreach puti ' ' putc end cr
     list da_free
   end
   0
@@ -65,17 +66,16 @@ end
 
 The usual mistake is to forget the `list!`. The program then goes on with the
 old block, which has been freed. `da_get` does not check the index either.
-`da_get_or` (`[*, arr:ptr, i:int | default:any] -> [* | any]`) does, and gives the default when
+`da_get_or` (`[*, arr:List(a), i:int | default:a] -> [* | a]`) does, and gives the default when
 the index is outside.
 
 `foreach BODY end` runs the body with each element on the stack. A name before
 `in` is the index: `list foreach i in ... end`.
 
-`foreach` goes over every kind of list: these arrays, `[1 2 3]`, lists of strings
-(two values for each) and generators, and over maps, sets and queues. It knows which one it has from the type. A word
-that takes a list says so in its effect, `[* | list:List(int)]`, and the compiler
-checks what goes in and knows what comes out. Where the type is not known, say it:
-`list as List(int) foreach`.
+`foreach` goes over every kind of list: these arrays, `[1 2 3]`, lists of strings, maps, sets
+and queues, and the lines of a file. It knows which one it has from the type. A word that takes
+a list says so in its effect, `[* | list:List(int)]`, and the compiler checks what goes in and
+knows what comes out. Where the type is not known, say it: `list as List(int) foreach`.
 
 ## Say what is in it: `List(Person)`
 
@@ -86,32 +86,30 @@ so, and the compiler keeps you to it:
 import stdlib.sl
 import str.sl
 import dyn_arr.sl
+import lang/fill.sl
 
 struct Person
   field name str
   field age int
 end
 
-[*, name:str | age:int] -> [* | p:Person]
+[*, name:str | age:int] -> [* | own p:Person]
 word person
-  let name:str age in
-    Person.size alloc as Person
-    let p:Person in name p.name! age p.age! p end
-  end
+  let name:str age in Person.size alloc Person{ name: name  age: age } end
 end
 
 [* | people:List(Person)] -> [* | sum:int]
 word ages
-  0 swap foreach let p:Person in p.age@ + end end
+  0 swap foreach let p in p.age@ + end end
 end
 
 word main
   2 da_new as List(Person)
   "Ada" 36 person da_push
   "Bo" 7 person da_push
-  let people:List(Person) in
-    people foreach i in let p:Person in i 1 + puti ". " write_buf p.name@ puts end end
-    people 0 da_get Person.age@ puti cr
+  let people in
+    people foreach i in let p in i 1 + puti ". " write_buf p.name@ puts end end
+    people 0 da_get let first in first.age@ puti cr end
     people ages puti cr
     people foreach Person.size free end
     people da_free
@@ -127,8 +125,8 @@ end
 43
 ```
 
-`people 0 da_get` leaves a `Person`: nobody had to say it again. And something else does not get
-in:
+The type is said once, where the array is made. From there the compiler knows that `p` and
+`first` are a `Person`. And something else does not get in:
 
 <!-- file: adopt.sl -->
 
@@ -257,7 +255,7 @@ is there, but empty.
 import stdlib.sl
 import dyn_arr.sl
 
-[* | n:int] -> [* | arr:ptr]
+[* | n:int] -> [* | own arr:List(int)]
 word squares
   4 da_new
   let n arr in
@@ -301,7 +299,7 @@ end
 import stdlib.sl
 import dyn_arr.sl
 
-[* | n:int] -> [* | arr:ptr]
+[* | n:int] -> [* | own arr:List(int)]
 word squares
   4 da_new
   let n arr in
@@ -328,7 +326,7 @@ There is only the effect yet. Write the whole word.
 import stdlib.sl
 import dyn_arr.sl
 
-[* | arr:any] -> [* | int]
+[* | arr:List(int)] -> [* | int]
 ```
 
 ```l2 tests
@@ -385,46 +383,42 @@ A task is more than one cell. The array holds pointers to records:
 ```l2
 # docs:skip-check (a part of examples/tutorials/planner.sl)
 struct Task
-  field name ptr
-  field len
-  field priority          # 0: not described yet
-  field waits             # how many needs are not done
-  field users ptr         # the ids of the tasks that need this one
+  field name str
+  field priority int = 0  # 0: not described yet
+  field waits int = 0     # how many needs are not done
+  field users List(int)   # the ids of the tasks that need this one
 end
 ```
 
-`struct` defines a word to read each field (`Task.waits@`) and one to write it
-(`Task.waits!`, `[*, task:any | value:any] -> [*]`). The index of a task in the array is
-its id. Other containers hold ids. An id stays right when the array moves, and
-it is easy to print.
+The index of a task in the array is its id. Other containers hold ids. An id stays right when
+the array moves, and it is easy to print.
 
 ## Finding a task by name
 
 A task may be needed before its own line comes. So the program makes the record
 the first time it sees the name, and finds it by name later. `smap.sl` maps
-strings to cells. `smap_find` is `[*, sm:ptr, key:ptr | key_len:int] -> [*, value:any | found:bool]`:
+strings to cells. `smap_find` is `[*, sm:Map(str v) | key:str] -> [*, value:v | found:bool]`:
 
 ```l2
 import stdlib.sl
 import smap.sl
 
 word main
-  16 smap_new
-  "apples" 3 smap_set
-  "pears" 5 smap_set
-  dup "apples" smap_find puti " " write_buf puti cr    # found, then the value
-  dup "plums" smap_find puti " " write_buf puti cr
-  "pears" 1 smap_set                              # a new value
-  dup smap_len puti " keys" puts
-  dup foreach let key:str count in count puti " " write_buf key puts end end
-  smap_free
+  16 smap_new "apples" 3 smap_set "pears" 5 smap_set let stock:Map(str int) in
+    defer stock smap_free end
+    stock "apples" smap_find if puti cr else drop "no apples" puts end
+    stock "plums" smap_find if puti cr else drop "no plums" puts end
+    stock "pears" 1 smap_set drop                   # a new value
+    stock smap_len puti " keys" puts
+    stock foreach let key:str count in count puti " " write_buf key puts end end
+  end
   0
 end
 ```
 
 ```output
-1 3
-0 0
+3
+no plums
 2 keys
 3 apples
 1 pears
@@ -439,22 +433,21 @@ index is stored:
 ```l2
 # docs:skip-check (a part of examples/tutorials/planner.sl)
 # The id of the name, a new one the first time it is seen.
-[*, addr:ptr | len:int] -> [* | id:any]
+[* | name:str] -> [* | id:int]
 word task-id
   let name:str in
-    ids @ name smap_find if ret end
+    ids@ name smap_find if ret end
     drop
-    Task.size alloc
-    let t in
-      name str_copy t swap Task.len! t swap Task.name!
-      t 4 da_new Task.users!
-      tasks @ t da_push tasks!
+    all-tasks Task.size alloc Task{ name: name str_copy  users: 4 da_new } da_push tasks!
+    all-tasks da_len 1 - let id in
+      ids@ name id smap_set drop
+      id
     end
-    tasks @ da_len 1 -
-    ids @ name 3 pick smap_set drop
   end
 end
 ```
+
+`all-tasks` leaves the array, which is in the global `tasks`.
 
 `hashmap.sl` is the same for integer keys. Counting is its typical use. A key
 that is missing gives 0, so the first count needs no special case:
@@ -464,20 +457,19 @@ import stdlib.sl
 import arr.sl
 import hashmap.sl
 
-[*, hm:ptr | any] -> [* | hm:ptr]
+[*, counts:Map(int int) | x:int] -> [* | counts:Map(int int)]
 word count-it
-  let x in dup x hm_find drop 1 + x swap hm_set end
+  let counts x in
+    counts x  counts x hm_find drop 1 +  hm_set
+  end
 end
 
 word main
-  [ 3 1 4 1 5 1 ]
-  let numbers in
-    16 hm_new
-    numbers foreach count-it end
-    dup 1 hm_find drop puti " ones" puts
-    dup 7 hm_contains? puti " sevens" puts
-    hm_free
-    numbers arr_free
+  16 hm_new [ 3 1 4 1 5 1 ] let counts numbers in
+    defer counts hm_free numbers arr_free end
+    numbers foreach counts swap count-it counts! end
+    counts 1 hm_find drop puti " ones" puts
+    counts 7 hm_contains? puti " sevens" puts
   end
   0
 end
@@ -499,7 +491,7 @@ a name the map does not have.
 import stdlib.sl
 import smap.sl
 
-[*, prices:ptr | name:str] -> [* | n:int]
+[*, prices:Map(str int) | name:str] -> [* | n:int]
 word cost
   smap_find
   # now the stack is: price, found
@@ -510,7 +502,7 @@ end
 ```l2 tests
 import test.sl
 
-[*] -> [* | prices:any]
+[*] -> [* | own prices:Map(str int)]
 word shop 8 smap_new "tea" 3 smap_set "coffee" 5 smap_set end
 
 test "coffee costs 5"
@@ -537,7 +529,7 @@ end
 import stdlib.sl
 import smap.sl
 
-[*, prices:ptr | name:str] -> [* | n:int]
+[*, prices:Map(str int) | name:str] -> [* | n:int]
 word cost
   smap_find
   # now the stack is: price, found
@@ -553,8 +545,8 @@ value.
 ## Seen it before: sets
 
 A line may name the same need twice: `test 2 : build build`. It must count once,
-or `test` would wait for ever. `iset_add` (`[*, set:ptr | any] -> [*, set:ptr | added:bool]`) says
-whether the number was new:
+or `test` would wait for ever. `iset_add` (`[*, set:Set(a) | x:a] -> [*, set:Set(a) | added:bool]`)
+says whether the number was new:
 
 ```l2
 import stdlib.sl
@@ -562,14 +554,14 @@ import set.sl
 
 word main
   8 iset_new
-  5 iset_add puti 32 putc
-  7 iset_add puti 32 putc
+  5 iset_add puti ' ' putc
+  7 iset_add puti ' ' putc
   5 iset_add puti cr            # it was there already
   dup iset_len puti cr
   iset_free
 
   8 sset_new                    # the same for strings
-  "red" sset_add puti 32 putc
+  "red" sset_add puti ' ' putc
   "red" sset_add puti cr
   sset_free
   0
@@ -667,8 +659,8 @@ word main
   5 100 pq_push
   1 200 pq_push
   5 300 pq_push
-  while dup pq_len 0 > do
-    pq_pop                      # [* | pq:ptr] -> [*, pq:ptr, priority:any | value:any]
+  while dup pq_len do
+    pq_pop                      # leaves the queue, the priority and the value
     puti " (priority " write_buf puti ")" puts
   end
   pq_free
@@ -689,39 +681,36 @@ that waited for it. A task that waits for nothing more goes into the queue:
 ```l2
 # docs:skip-check (a part of examples/tutorials/planner.sl)
 # The task is done: those that waited only for it can start.
-[*, ready:ptr | id:int] -> [* | ready:ptr]
+[*, ready:PriorityQueue(int) | id:int] -> [* | ready:PriorityQueue(int)]
 word finish
-  task Task.users@ as List foreach
+  task Task.users@ foreach
     let user in
-      user task
-      let t in
-        t t Task.waits@ 1 - Task.waits!
-        t Task.waits@ 0 == if t Task.priority@ user pq_push end
+      user task let t in
+        1 t.waits-!
+        t.waits@ 0 == if t.priority@ user pq_push end
       end
     end
   end
 end
 
 # Prints the tasks in order: how many there were.
-[*] -> [* | done:any]
+[*] -> [* | done:int]
 word plan
-  0 pq_new
-  let done ready in
-    tasks @ as List foreach i in
+  0 pq_new let done ready in
+    defer ready pq_free end
+    all-tasks foreach id in
       let t in
-        t Task.waits@ 0 == if ready t Task.priority@ i pq_push drop end
+        t.waits@ 0 == if ready t.priority@ id pq_push drop end
       end
     end
-    while ready pq_len 0 > do
-      ready pq_pop
-      let priority id in
+    while ready pq_len do
+      ready pq_pop let priority id in
         drop
         1 done+!
-        done id task-name priority "%d. %s (priority %d)\n" printf
+        done id task Task.name@ priority "%d. %s (priority %d)\n" printf
         ready id finish drop
       end
     end
-    ready pq_free
     done
   end
 end
@@ -740,15 +729,13 @@ containers, so it runs on every way out:
 # Gives back the records with what they point to, the array and the map.
 [*] -> [*]
 word free-tasks
-  tasks @ as List foreach
-    let t in
-      t Task.name@ t Task.len@ str_free
-      t Task.users@ da_free
-      t Task.size free
-    end
-  end
-  tasks @ da_free
-  ids @ smap_free
+  all-tasks foreach let t in
+    t.name@ str_free
+    t.users@ da_free
+    t Task.size free
+  end end
+  tasks@ da_free
+  ids@ smap_free
 end
 ```
 
@@ -862,36 +849,37 @@ exit 1
 
 ## Sorting
 
-`da_sort` sorts numbers. `da_sort_by` (`[*, arr:ptr | cmp:Quot] -> [* | arr:ptr]`) sorts by a
-quotation that compares two elements: negative when the first goes first. `cmp`
-(math.sl) compares two numbers this way:
+`da_sort` sorts numbers. `da_sort_by` sorts by code that compares two elements and leaves a
+number: negative when the first one goes first. `q( ... )` is code as a value, here of a word
+that compares two players. `cmp` (math.sl) compares two numbers this way:
 
 ```l2
 import stdlib.sl
 import dyn_arr.sl
 import math.sl
+import lang/fill.sl
 
 struct Player
-  field id
-  field score
+  field id int
+  field score int
 end
 
-[*, id:int | score:int] -> [* | player:ptr]
+[*, id:int | score:int] -> [* | own p:Player]
 word player
-  Player.size alloc
-  let id score p in p id Player.id! p score Player.score! p end
+  let id score in Player.size alloc Player{ id: id  score: score } end
 end
 
 [*, a:Player | b:Player] -> [* | n:int]
-word higher-score Player.score@ swap Player.score@ cmp end
+word higher-score let a b in b.score@ a.score@ cmp end end
 
 word main
-  4 da_new
+  4 da_new as List(Player)
   1 30 player da_push 2 50 player da_push 3 40 player da_push
-  q( higher-score ) da_sort_by
-  dup foreach dup Player.id@ puti ": " write_buf Player.score@ puti cr end
-  dup foreach Player.size free end         # the records, then the array
-  da_free
+  q( higher-score ) da_sort_by let players in
+    players foreach let p in p.id@ puti ": " write_buf p.score@ puti cr end end
+    players foreach Player.size free end         # the records, then the array
+    players da_free
+  end
   0
 end
 ```
@@ -912,7 +900,7 @@ import sortedmap.sl
 word main
   sm_new
   30 300 sm_set 10 100 sm_set 20 200 sm_set
-  dup foreach let key value in key puti "=" write_buf value puti 32 putc end end cr
+  dup foreach let key value in key puti "=" write_buf value puti ' ' putc end end cr
   dup 15 sm_lower sm_node_key puti cr       # the first key >= 15
   sm_free
   0
@@ -1029,7 +1017,7 @@ import deque.sl
 word main
   8 dq_new
   1 dq_push_back 2 dq_push_back 3 dq_push_back
-  while dup dq_empty? not do dq_pop_front puti 32 putc end cr
+  while dup dq_empty? not do dq_pop_front puti ' ' putc end cr
   dq_free
   0
 end
@@ -1137,8 +1125,8 @@ end
 2
 ```
 
-It takes nothing from the heap, and each word is a few instructions. Its size is not looked at in a
-normal build. With `--debug` the program stops and says so when the stack is full or empty.
+It takes nothing from the heap, and each word is a few instructions. Its size is not looked at
+in a normal build. With `--debug` the program stops and says so when the stack is full or empty.
 
 ### Try it: the brackets
 
@@ -1248,20 +1236,21 @@ writes words for just that type. A map can then have a struct as its key.
 import stdlib.sl
 import containers.sl
 import lang/derive.sl
+import lang/fill.sl
 
 struct Point field x i32 field y i32 end derive eq hash
 
 make Points Vec(Point)
 make Labels Map(Point int)
 
-[*, int | y:int] -> [* | p:Point]
-word point let x y in Point.size alloc as Point let p in p x Point.x! p y Point.y! p end end end
+[*, x:int | y:int] -> [* | own p:Point]
+word point let x y in Point.size alloc Point{ x: x  y: y } end end
 
 word main
   2 Points.new 3 4 point Points.push 5 6 point Points.push
   8 Labels.new 3 4 point 40 Labels.set
   let ps names in
-    ps foreach Point.y@ puti 32 putc end cr
+    ps foreach Point.y@ puti ' ' putc end cr
     names 3 4 point let key in
       key Labels.find if puti else drop "none" write_buf end cr
       key Point.size free
@@ -1288,13 +1277,122 @@ in it, not by its address: that is what `derive eq hash` is for. With
 ```
 
 the compiler says ``'Points.push' takes x:Point, but gets a Labels``. The others are
-`Queue`, `StrMap`, `Set` and `PriorityQueue`, and `foreach` goes over all of them. [structs.md](structs.md#templates-one-text-for-many-types)
-shows how to write a template of your own.
+`Queue`, `StrMap`, `Set` and `PriorityQueue`, and `foreach` goes over all of them.
+[structs.md](structs.md#templates-one-text-for-many-types) shows how to write a template of
+your own.
+
+## `foreach` over a type of your own
+
+A type of yours can be a list too. `each-with TYPE LEN GET` names two words: LEN leaves how many
+elements a value has, and GET the one with an index.
+
+```l2
+import stdlib.sl
+import lang/fill.sl
+import lang/foreach.sl
+
+# The numbers from one to another, both of them in it.
+struct Span field from int field to int end
+
+[* | s:Span] -> [* | n:int]
+word Span.len let { from to }:Span in to from - 1 + 0 max end end
+
+[*, s:Span | i:int] -> [* | n:int]
+word Span.get let s i in s.from@ i + end end
+
+each-with Span Span.len Span.get
+
+const WEEKEND Span{ from: 6  to: 7 }
+
+word main
+  WEEKEND foreach puti ' ' putc end cr
+  WEEKEND foreach i in i puti ": " write_buf puti cr end
+  0
+end
+```
+
+```output
+6 7 
+0: 6
+1: 7
+```
+
+For a type without numbered places, a tree or a linked list, there are other ways to say how to
+go on: see [the reference](../reference/control.md#a-type-of-your-own-each-with).
+
+### Try it: a countdown
+
+<!-- exercise: countdown -->
+
+A `Countdown` has only its start: one from 3 is 3, 2, 1. Both words are there, but `foreach` does
+not know them yet, and one of them counts in the wrong direction.
+
+```l2 start
+import stdlib.sl
+import lang/fill.sl
+import lang/foreach.sl
+
+struct Countdown field start int end
+
+[* | c:Countdown] -> [* | n:int]
+word Countdown.len let c in c.start@ end end
+
+[*, c:Countdown | i:int] -> [* | n:int]
+word Countdown.get let c i in i 1 + end end
+
+# say here how foreach goes over it
+```
+
+```l2 tests
+import test.sl
+
+const THREE Countdown{ start: 3 }
+const ZERO Countdown{ start: 0 }
+
+test "from 3 it is 3 2 1"
+  capture-stdout ( THREE foreach puti end ) "321" assert-str=
+end
+
+test "from 0 there is nothing"
+  capture-stdout ( ZERO foreach puti end ) "" assert-str=
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The line for `foreach` is like the one of `Span`, with the names of this type.
+2. Number 0 is the start itself, number 1 one less: `c.start@ i -`.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import lang/fill.sl
+import lang/foreach.sl
+
+struct Countdown field start int end
+
+[* | c:Countdown] -> [* | n:int]
+word Countdown.len let c in c.start@ end end
+
+[*, c:Countdown | i:int] -> [* | n:int]
+word Countdown.get let c i in c.start@ i - end end
+
+each-with Countdown Countdown.len Countdown.get
+```
+
+Worth keeping: two words and a line `each-with`, and `foreach` goes over a type of yours.
+
+</details>
 
 ## Exercises
 
 1. Find the first number that comes twice in a list. Write `first-twice`
-   (`[* | list:any] -> [*, any | found:any]`) for a `[ ... ]` list, with a set.
+   (`[* | list:Arr(int)] -> [*, n:int | found:bool]`) for a `[ ... ]` list, with a set.
 2. Write `group-by-length`: given a string list, print the strings grouped by
    their length, shortest first. Use a sorted map from a length to a `dyn_arr` of
    indexes.
@@ -1313,16 +1411,13 @@ import dyn_arr.sl
 import set.sl
 import sortedmap.sl
 
-[* | list:Arr(int)] -> [*, any | found:int]
+[* | list:Arr(int)] -> [*, n:int | found:bool]
 word first-twice
-  8 iset_new
-  let list seen in
-    list foreach
-      let x in
-        seen x iset_add nip not if seen iset_free x 1 ret end
-      end
-    end
-    seen iset_free
+  8 iset_new let list seen in
+    defer seen iset_free end
+    list foreach let x in
+      seen x iset_add nip not if x 1 ret end
+    end end
   end
   0 0
 end
@@ -1353,7 +1448,7 @@ word group-by-length
 end
 
 word main
-  [ 4 8 1 8 4 ] dup first-twice puti 32 putc puti cr arr_free
+  [ 4 8 1 8 4 ] dup first-twice puti ' ' putc puti cr arr_free
   "to be or not to be that is" split_ws
   dup group-by-length strlist_free
   0
@@ -1373,14 +1468,14 @@ so it is multiplied, and the number of users is taken off. In `finish` and in
 
 ```l2
 # docs:skip-check (an addition to examples/tutorials/planner.sl)
-[* | task:any] -> [* | n:int]
+[* | t:Task] -> [* | n:int]
 word rank
-  dup Task.priority@ 1000 * swap Task.users@ da_len -
+  let t in t.priority@ 1000 * t.users@ da_len - end
 end
 ```
 
 ## Next steps
 
-- [data.md](data.md): structs in depth, JSON, regular expressions, quotations.
+- [data.md](data.md): regular expressions, quotations and JSON.
 - [memory.md](memory.md#containers-in-an-allocator): containers in an arena.
 - [errors.md](errors.md): what to do when something fails.

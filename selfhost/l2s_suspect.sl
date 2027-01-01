@@ -1496,6 +1496,8 @@ end
 # The op at pc, which no way comes to, right after one that goes elsewhere.
 [* | pc:int] -> [*]
 word su-check-reached
+    # (the lint `unreachable` tells of it too, and of more)
+    lint-want @ if lint-want @ "unreachable" list-index-text 0 >= if drop ret end end
     dup 1 - let pc q in
         # (past the label after a loop that nothing leaves)
         while q 0 > and-if su-seen @ q + u8@ not end and-if su-ops @ q LogOp.[] LogOp.kind@ 6 == end do -1 q+! end

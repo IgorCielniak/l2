@@ -2,4 +2,5 @@ TAP version 13
 ok 1 - https/headers and bodies, safe and in the open
 ok 2 - https/long answers and ones in pieces
 ok 3 - https/what does not work is told
-1..3
+ok 4 - https/a program that calls only what the whole net can have
+1..4

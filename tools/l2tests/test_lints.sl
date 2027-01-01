@@ -86,7 +86,9 @@ end
 test "the lints are off by default"
     "lints.sl" case " --no-artifact --no-cache" str_cat lint
     "off by default" recorded
-    err "warning[warning-" assert-not-contains
+    # (what has the right types and yet cannot be meant is told always: -W suspicious)
+    err "warning[" count_of 1 assert=
+    err "warning[warning-suspicious]: this is never reached: `ret`" assert-contains
 end
 
 test "each lint reports"
@@ -96,6 +98,8 @@ test "each lint reports"
     let sl in
         sl "warning-self-recursion" count-of 1 assert=
         sl "warning-unreachable" count-of 3 assert=
+        # (not told twice)
+        sl "warning-suspicious" count-of 0 assert=
         sl "warning-idiom" count-of 5 assert=
         sl "warning-exit-code" count-of 2 assert=
         sl "warning-main-effect" count-of 1 assert=
@@ -146,7 +150,8 @@ test "one lint"
         sl "warning-idiom" count-of 0 assert>
         sl strlist_len for
             sl sl strlist_len r@ - strlist_get
-            dup if "warning-idiom" assert-str= else 2drop end
+            # (-W suspicious is on without being asked for)
+            dup 0 == or-if 2dup "warning-suspicious" streq end if 2drop else "warning-idiom" assert-str= end
         end
     end
 end

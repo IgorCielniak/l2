@@ -8,6 +8,7 @@
 import stdlib.sl
 import core/mem.sl
 import net.sl
+import str.sl
 
 #puts [*, addr:ptr | len:int] -> [*]
 # Prints the string and a newline.
@@ -207,4 +208,22 @@ word udp
     end
 end
 
-word main addresses binding ipv6 options udp 0 end
+# Addresses that the whole net can have, and the ones of a network of one's own.
+word public
+    SOCKADDR_SIZE alloc let sa in
+        # the texts, each with a 1 or a 0 behind it
+        "8.8.8.8 100.63.255.255 100.128.0.1 172.15.0.1 172.32.0.1 192.167.1.1 169.253.1.1 198.17.0.1 198.20.0.1 223.255.255.255 2606:4700::1111 2002:808:808::1 ::ffff:8.8.8.8 64:ff9b::808:808 "
+        "0.0.0.0 10.1.2.3 127.0.0.1 127.255.0.1 100.64.0.1 100.127.255.255 169.254.169.254 172.16.0.1 172.31.255.255 192.168.1.206 192.0.0.1 192.0.2.1 198.18.0.1 198.19.255.255 198.51.100.1 203.0.113.9 224.0.0.1 255.255.255.255 :: ::1 ::ffff:10.0.0.1 ::ffff:127.0.0.1 ::192.168.1.1 64:ff9b::a00:1 fe80::1 fc00::1 fd12::1 ff02::1 2001:db8::1 2002:a00:1::1 2002:c0a8:101::1 "
+        2 for
+            while dup do
+                ' ' cut_char 2swap let text:str in
+                    sa text 80 sockaddr_ip! if sa sockaddr_public? as int puti else "?" write_buf text write_buf end
+                end
+            end
+            2drop cr
+        end
+        sa SOCKADDR_SIZE free
+    end
+end
+
+word main addresses binding ipv6 options udp public 0 end

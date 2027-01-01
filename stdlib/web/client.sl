@@ -524,6 +524,21 @@ word _http_request_text
     end
 end
 
+# What a request gives whose host is at an address that http_only_to refused.
+const E_HTTP_REACH -1141
+
+global __http_reach
+
+# Asks the word about each address before a request is sent there (its socket address; 0: do
+# not), the same one that is then connected to: what a name leads to cannot change in between.
+# `&sockaddr_public? http_only_to` is for a server that calls addresses which others typed: it
+# reaches no machine of its own network.  0: every address, as at the start.
+[* | may:ptr(ptr -> bool)] -> [*]
+word http_only_to __http_reach! end
+
+[*, sa:ptr | may:ptr(ptr -> bool)] -> [* | bool]
+word __reach_asked call end
+
 # A connection to the URL's host, each receive and send of which may take
 # ms.
 [*, url:ptr | ms:int] -> [*, fd:Fd | err:Err]
@@ -532,6 +547,7 @@ word _http_dial
         defer sa hfree end
         url url_host url url_port sa dns_resolve_sa ?ret
         not if DNS_E_NAME fail-ret end
+        __http_reach @ if sa __http_reach @ as ptr __reach_asked not if E_HTTP_REACH fail-ret end end
         sa tcp_connect_sa ?ret
         # (without the limit, a refused option: it only waits longer)
         dup ms sock_set_timeout ignore 0

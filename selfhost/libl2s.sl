@@ -966,10 +966,14 @@ global heap-hint        # where the next region is mapped (0: anywhere)
 word lib-no-map 2 "[error] eval: cannot map memory\n" write-all 1 exit end
 noreturn
 
+# The address range of a context: l2s's tables, stacks, code and data, and 4 GiB for what
+# compile-time code maps (l2s itself has 16 there), which costs nothing until it is used.
+const LIB_REGION 0x49f800000
+
 # l2s's region mapped (private: no helper shares it).
 [*] -> [*]
 word lib-heap-init
-    heap-hint @ dup 0 == if drop 0x20000000 end 0x39f800000 0 0x4022 -1 0 syscall.mmap
+    heap-hint @ dup 0 == if drop 0x20000000 end LIB_REGION 0 0x4022 -1 0 syscall.mmap
     dup 0 < if lib-no-map end
     let r in
         l2s-base r !
@@ -978,8 +982,9 @@ word lib-heap-init
         r 0x34f800000 3 0x4032 -1 0 syscall.mmap r ==
         r 0x34f800000 + 0x10000000 7 0x4032 -1 0 syscall.mmap r 0x34f800000 + == and
         r 0x35f800000 + 0x40000000 3 0x4032 -1 0 syscall.mmap r 0x35f800000 + == and
-        not if r 0x39f800000 syscall.munmap drop lib-no-map end
-        mem-fd -1 !
+        r 0x39f800000 + 0x100000000 3 0x4032 -1 0 syscall.mmap r 0x39f800000 + == and
+        not if r LIB_REGION syscall.munmap drop lib-no-map end
+        mem-fd -1 ! cth-room 0x100000000 !
         helper-hook &lib-helper !
         tables-guard
     end
@@ -2144,6 +2149,7 @@ struct Snap
     field cells ptr
     field names ptr         # ev-names then
     field code_end ptr      # ev-code-end then
+    field heap_next ptr     # where the memory that compile-time code maps goes on (cth-next)
 end
 
 # Those now (halloc'd).
@@ -2161,6 +2167,7 @@ word ev-snap
         sr-n @ b.nstructs! sf-n @ b.nfields! lp-n @ b.npacks! fv-n @ b.nfmt! err-exits-n @ b.nexits! njit @ b.njit! ct-failed-n @ b.nfailed!
         pool-free @ b.pool_free! lg-mtn @ b.lg_mtn! ct-nlocs @ b.ct_nlocs! ains-n @ b.ains_n!
         ao-n @ b.ao_n! ao-lo @ b.ao_lo! ao-hi @ b.ao_hi! so-used @ b.so_used! labels @ b.labels! pv-lab @ b.pv_lab! ssa-next @ b.ssa_next!
+        cth-next @ b.heap_next!
         asm-ready @ b.ready! ct-ran-n @ b.ran! ct-asm-n @ b.ran_asm! ct-held-n @ b.held! 0 b.rules! 0 b.cells! 0 b.names!
         b
     end
@@ -2175,6 +2182,28 @@ word snap-same?
             8 a+! 8 b+!
         end
         1
+    end
+end
+
+# The words of struct fields that compile-time code ran (sw-lates), made since its memory
+# ended at that address, gone: their names
+# and bodies are in what is given back.
+[* | from:ptr] -> [*]
+word sw-lates-cut
+    sw-lates @ 0 == if drop ret end
+    let from in
+        256 for i in
+            sw-lates @ i 8 * +
+            let at:ptr in
+                begin
+                    at @ as Entry let e:Entry in
+                        e not if break end
+                        e.name@ from >= if at e.next@ ! e hfree else e.next.addr at! end
+                    end
+                again
+            end
+        end
+        late-gen 1 +!
     end
 end
 
@@ -2218,6 +2247,7 @@ word ev-reclaim
             end
         end
         nwords a.nwords@ ! lg-n a.lg_n@ ! kd-notes-cut ncalls a.ncalls@ ! a.nrefs@ refs-cut
+        ct-ran-n @ a.ran@ != if a.ct_free@ sw-lates-cut end
         code-next a.code_next@ ! nfiles a.nfiles@ ! src-free a.src_free@ ! a.ct_free@ ct-give-back
         # (the literal read last and the reader's record were the eval's)
         a.ptop_n@ ptop-drop
@@ -2282,20 +2312,40 @@ word cells-point?
     end
 end
 
-# Something compile-time code had before the eval (its values, its
-# variables, what it mapped) points at something of the eval's.
-[* | before:Snap] -> [* | bool]
-word ev-pointed?
+# Where the memory starts that compile-time code maps.
+[*] -> [* | at:ptr]
+inline word cth-start l2s-base @ 0x39f800000 + end
+
+# Where what stays of that memory ends when the eval is undone: where it ended
+# before it, or where it ends now when something from before the eval points at
+# what its compile-time code mapped.
+[* | before:Snap] -> [* | at:ptr]
+word ev-heap-end
     let b:Snap in
+        b.heap_next@ dup 0 == if drop cth-start end cth-next @ let from to in
+            to from <= if to ret end
+            ct-heap b.ct_free@ from as int to as int cell-within b.ct_free@ < if to ret end
+            asm-data-base 1056968 + b.data_next@ from as int to as int cell-within b.data_next@ < if to ret end
+            # (looked at when it is little, as in ev-pointed?)
+            from cth-start - 0x1000000 > if to ret end
+            cth-start from from as int to as int cell-within from < if to else from end
+        end
+    end
+end
+
+# Something compile-time code had before the eval (its values, its
+# variables, what it mapped up to there) points at something of the eval's.
+[*, before:Snap | heap-end:ptr] -> [* | bool]
+word ev-pointed?
+    let b:Snap he in
         b ev-from!
         ct-heap b.ct_free@ cells-point? if 1 ret end
         # (from after the stacks of its :asm words, nothing of which is live)
         asm-data-base 1056968 + b.data_next@ cells-point? if 1 ret end
         cth-block @ if
             # (what it mapped: looked at when it is little)
-            cth-next @ l2s-base @ 0x39f800000 + -
-            dup 0x1000000 > if drop 1 ret end
-            l2s-base @ 0x39f800000 + dup rot + cells-point? ret
+            he cth-start - 0x1000000 > if 1 ret end
+            cth-start he cells-point? ret
         end
         0
     end
@@ -2333,7 +2383,7 @@ word ev-told?
         lg-buf b.lg_n@ +
         let o:LogOp in
             while o lg-buf lg-n @ + < do
-                o.kind@ 1 == if o.a@ ev-between? if 1 ret end end
+                o.kind@ 1 == if o.a@ dup ev-between? swap dup b.heap_next@ >= swap cth-next @ < and or if 1 ret end end
                 LogOp.size o+!
             end
         end
@@ -2406,7 +2456,13 @@ word ev-release
         # (nor with what compile-time code runs on, made once)
         ct-calls @ 0 != ct-held-n @ b.held@ != or asm-ready @ b.ready@ != or if ret end
         ran syscall-put @ b.syscall_put@ != and if ret end
-        ct-ran-n @ b.ran@ != if b ev-pointed? if ret end end
+        ct-ran-n @ b.ran@ != if
+            cth-block @ if b ev-heap-end else 0 end let he in
+                b he ev-pointed? if ret end
+                # (what its compile-time code mapped, unless the host may have an address there)
+                he if he cth-next @ < and-if ran not or-if b ev-told? not end end if he as int cth-next @ he - cth-give end end
+            end
+        end
         ran if
             # (its variables and literals stay, the next text with one of a
             # name or value takes it; its code when an address in it was
@@ -2447,6 +2503,7 @@ word ev-release
         end
         # (its names and values)
         ran not st-n @ b.st_n@ != and if b.ct_free@ 0 st-cut drop end
+        ct-ran-n @ b.ran@ != if b.ct_free@ sw-lates-cut end
         src-free b.src_free@ ! pool-free b.pool_free@ ! b.ct_free@ ct-give-back
         texts-forget
     end
@@ -2987,7 +3044,7 @@ word ctx-unmap
             drop
         end
         c st-tab ctx-cell dup if c st-cap ctx-cell NameAt.size * syscall.munmap end drop
-        c l2s-base ctx-cell 0x39f800000 syscall.munmap drop
+        c l2s-base ctx-cell LIB_REGION syscall.munmap drop
     end
 end
 

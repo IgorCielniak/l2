@@ -495,6 +495,41 @@ word sock_send 0 sock_sendto end
 ;
 must-use
 
+# Whether an address of IPv4 (in the host's order) is one that the whole net can have: not of
+# this machine, of a network of one's own, or for a purpose of its own.
+[* | ip:int] -> [* | bool]
+word __ip4_public?
+    let ip in
+        ip 24 shr let a in
+            a 0 == a 10 == or a 127 == or a 224 >= or if 0 ret end
+            # (100.64/10: a provider's own network; 169.254/16: this cable)
+            ip 22 shr 0x191 == if 0 ret end
+            ip 16 shr 0xA9FE == ip 16 shr 0xC0A8 == or ip 20 shr 0xAC1 == or if 0 ret end
+            # (192.0.0/24, 198.18/15 and the three for examples)
+            ip 8 shr dup 0xC00000 == over 0xC00002 == or over 0xC63364 == or swap 0xCB0071 == or ip 17 shr 0x6309 == or not
+        end
+    end
+end
+
+# Whether the socket address is one that the whole net can have, and no machine of one's own
+# network: see web/client.sl's http_only_to.
+[* | sa:ptr] -> [* | bool]
+word sockaddr_public?
+    let sa in
+        sa sockaddr_family AF_INET == if sa 4 + be32@ __ip4_public? ret end
+        sa sockaddr_family AF_INET6 != if 0 ret end
+        sa 8 + let a in
+            # (an address of IPv4 in one of IPv6: ::ffff:a.b.c.d, ::a.b.c.d and 64:ff9b::a.b.c.d)
+            a be32@ 0 == a 4 + be32@ 0 == and a 8 + be32@ dup 0 == swap 0xFFFF == or and
+            a be32@ 0x64FF9B == a 4 + be32@ 0 == and a 8 + be32@ 0 == and or if a 12 + be32@ __ip4_public? ret end
+            # (the public ones are 2000::/3; of these 2001:db8::/32 is for examples, 2002::/16 has one of IPv4 in it)
+            a be32@ 0x20010DB8 == if 0 ret end
+            a be32@ 16 shr 0x2002 == if a 2 + be32@ __ip4_public? ret end
+            a u8@ 5 shr 1 ==
+        end
+    end
+end
+
 # Receives a datagram (waiting for one) into buf: its length, with the
 # sender's address written to sa (SOCKADDR_SIZE bytes; 0: not wanted).
 [*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [*, n:int | err:Err]

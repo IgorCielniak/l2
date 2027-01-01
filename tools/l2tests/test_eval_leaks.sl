@@ -352,6 +352,19 @@ test "failing imports of modules that rename the library's words or change the r
     out "done\n" assert-str=
 end
 
+# What compile-time code maps itself (`alloc`, a large block of the heap), and the words
+# it has for a struct's fields, go with the eval too.
+@timeout 600000
+test "a failing eval whose compile-time code maps memory or reads structs keeps none"
+    grow-host cmd_new "import stdlib.sl" cmd_arg "20" cmd_arg "60" cmd_arg "300" cmd_arg
+    "word zz 9000 alloc 9000 1 memset end compile-time zz nosuch" cmd_arg
+    # (the heap itself is the eval's: one from before it would keep the block)
+    "import hma.sl word zz 3000000 halloc 3000000 1 memset end compile-time zz nosuch" cmd_arg
+    "struct Q9 field a int field b int end word zz 4096 alloc as Q9 let q:Q9 in 1 q.a! q.a@ q.b! end end compile-time zz nosuch" cmd_arg 290000 cmd_timeout run
+    code 0 assert=
+    out "done\n" assert-str=
+end
+
 test "a word a failed eval gave another name has its own again"
     "    run(\"word fa 1 end word fb 2 end word fa 3 end fa\");
     run(\"word ren \\\"fa\\\" \\\"fz\\\" ct-def-rename \\\"fa\\\" \\\"fy\\\" ct-def-rename \\\"fb\\\" \\\"fa\\\" ct-def-rename end compile-only compile-time ren word fb 9 end nosuch\");

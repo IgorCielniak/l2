@@ -101,6 +101,7 @@ end
 word https_error
     let e in
         e E_HTTPS_TLS == if "no safe connection: its certificate is not trusted, or it speaks no TLS"
+        elif e E_HTTP_REACH == if "that address may not be called from here"
         elif e DNS_E_NAME == if "there is no such host"
         elif e -1000 < if "the host's address cannot be found"
         else e strerror end

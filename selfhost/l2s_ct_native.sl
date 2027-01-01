@@ -532,6 +532,7 @@ end
 
 var cth-vars HeapVars           # (HeapVars)
 var cth-pid                     # the process the heap is served in
+var cth-room                    # the heap's size where it is another than 16 GiB (libl2s's contexts)
 var cth-tmp 24                  # cth-fork's and cth-private's
 
 [*] -> [* | ptr]
@@ -649,7 +650,8 @@ word cth-mmap
         len 4095 + -4096 band
         let n in
             n cth-take
-            dup 0 == if drop -12 1 ret end
+            # (a small heap that is full: the kernel's then)
+            dup 0 == if drop cth-room @ if 0 0 else -12 1 end ret end
             prot 3 != if dup n prot syscall.mprotect drop end
             1
         end
@@ -714,7 +716,7 @@ word cth-syscall
                 nr CTH_SHARE == nr 10 == or nr 9 == a2 3 != and or if mem-share end
             end
             nr CTH_SHARE == if 0 1 ret end
-            nr 10 == mem-fd @ -1 == or cth-block @ 0 == or if 0 0 ret end
+            nr 10 == mem-fd @ -1 == cth-room @ 0 == and or cth-block @ 0 == or if 0 0 ret end
             # (a process compile-time code forked maps memory of its own: the
             # heap's list is this process's)
             syscall.getpid cth-pid @ != if 0 0 ret end
@@ -868,7 +870,7 @@ word cth-init
         cth-block 0x60000 zero-pages !
         cth-free "cth-free" grow-table !
         cth-nfree 0 !
-        l2s-base @ 0x39f800000 + dup cth-next swap ! 0x400000000 + cth-end swap !
+        l2s-base @ 0x39f800000 + dup cth-next swap ! cth-room @ dup 0 == if drop 0x400000000 end + cth-end swap !
         syscall.getpid cth-pid swap !
     end
     # (in each region: libl2s's contexts have one each, their labels too)

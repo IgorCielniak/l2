@@ -82,3 +82,15 @@ test "what does not work is told"
     "GET" "http://127.0.0.1:1/" "" "" 3000 https_ask nip ECONNREFUSED neg assert=
     "GET" "nothing" "" "" 3000 https_ask nip 0 assert<
 end
+
+test "a program that calls only what the whole net can have"
+    &sockaddr_public? http_only_to
+    # (the server is there, by either name of this machine)
+    "GET" "/who" safe "" "" 3000 https_ask nip let e in e E_HTTP_REACH assert= e https_error "may not be called" assert-contains end
+    "GET" "/who" open_ "" "" 3000 https_ask nip E_HTTP_REACH assert=
+    "GET" plain_port @ "http://127.0.0.1:%d/" sprintf "" "" 3000 https_ask nip E_HTTP_REACH assert=
+    "GET" plain_port @ "http://[::ffff:127.0.0.1]:%d/" sprintf "" "" 3000 https_ask nip E_HTTP_REACH assert=
+    "GET" plain_port @ "http://127.1:%d/" sprintf "" "" 3000 https_ask nip 0 assert!=
+    0 as ptr http_only_to
+    "GET" "/who" open_ "" "" 3000 https_ask 0 assert= assert-found http_resp_free
+end

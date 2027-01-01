@@ -7,6 +7,9 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `http_only_to` (web/client.sl): a program asks a word of its own about each address before a request goes there; with net.sl's new `sockaddr_public?` a server that calls addresses others typed reaches no machine of its own network.
+- Fixed: libl2: an eval that fails gives back what its compile-time code mapped (`alloc`, large blocks) and the words it had for structs' fields; an `import` of a file with a `table` that failed kept 50 KB each time.
+- `-W unreachable` and `--lint` no longer tell of code after `ret` twice (`-W suspicious`, which is on, tells of it too).
 - **An `end` too few or too many is looked for**: the error at the end of the file names the `end` that stands further left than the block it closes (``the `end` at 5:1 closes the `if` at 3:5``), and an `end` that closes nothing names the one that ended the definition before. Where a block begins and ends on one line, or all `end`s stand right, nothing is guessed.
 - `puts("hi")`, `0..10 for`, `True` and `n 1 + n =` are answered with how it is written here; "redefining word" says where; a text given to `putc` is told once; a word outside of a definition is marked whole.
 - The compiler asks the kernel for its memory in large pieces, and code run at compile time no longer makes it share its memory unless it calls a C function or starts a thread: large programs (lev, the compiler itself) compile about a tenth faster, and a saved state of the imports can now be used after such code too.

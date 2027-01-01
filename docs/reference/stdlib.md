@@ -154,7 +154,7 @@ More about some of them, further down:
 | `web/multipart.sl` | forms with files (`multipart/form-data`), read piece by piece: `multipart_open`, `multipart_next`, `multipart_read`, `multipart_text` |
 | `web/client_tls.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [*, own resp:ptr\|0 \| err:Err]` |
 | `web/websocket_client.sl`, `web/websocket_client_tls.sl` | the client's end of a WebSocket at `ws://` (`ws_connect`) and `wss://` (`wss_connect`) addresses (see [A WebSocket client](#a-websocket-client)) |
-| `web/client.sl`, `web/client_async.sl` | the small HTTP toolkit: requests read with their headers and bodies, responses written, and a client (`http_get`, `http_fetch`: chunked bodies, no TLS); the server words also for `async.sl`'s tasks |
+| `web/client.sl`, `web/client_async.sl` | the small HTTP toolkit: requests read with their headers and bodies, responses written, and a client (`http_get`, `http_fetch`: chunked bodies, no TLS; `http_only_to` says which addresses may be called); the server words also for `async.sl`'s tasks |
 | `web/metrics_page.sl` | a server's `/metrics`, from `metrics.sl` (see [Metrics](#metrics-metricssl)) |
 | `web/markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-webmarkdownsl)) |
 | `web/highlight.sl` | source code as HTML with its keywords, strings, comments and more in spans, for 31 languages and those a program adds in some lines; which language a file is in (see [Source code as HTML](#source-code-as-html-webhighlightsl)) |

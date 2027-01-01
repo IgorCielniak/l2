@@ -50,7 +50,7 @@ word run drop w end
 [*] -> [* | int]
 word main &run 0 thread_spawn ignore thread_free 0 end
 " str_cat write-scratch 2drop
-        scratch l2s-in "p.sl" cmd_arg "--check --no-cache" args run
+        scratch l2s-in "p.sl" cmd_arg "--check --no-cache -W no-suspicious" args run
         code if "does not compile:\n" out+err str_cat fail-test end
     end
 end

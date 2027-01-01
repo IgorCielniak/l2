@@ -162,6 +162,15 @@ struct File
     field alias_len int
 end
 
+# The text of a file as it was read, before its names were changed (file-raws, as files).
+struct FileRaw
+    field start ptr         # 0: not kept
+    field end ptr
+    field seen ptr          # where the line asked for last is in it, and its number (0: none)
+    field seen_line int
+    field seen_len int      # how long it is
+end
+
 # A word used before its definition (refs), and other checks left to the end.
 struct Ref
     field name ptr

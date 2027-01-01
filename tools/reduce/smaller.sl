@@ -1897,7 +1897,7 @@ word __p_numbers
     "numbers" __pass
     0 _ll_ftoks ll_ntoks let n in
         n for i in
-            0 i _ll_tok_kind LK_WORD == if i __tk parse_int swap 1 band drop else 0 end
+            0 i _ll_tok_kind LK_WORD == if i __tk parse_int nip else 0 end
             0 i _ll_tok_kind LK_CHAR == or if
                 i i 1 + 0 __loop_ends? not if 4 da_new i i 1 + "0" __edit __change end
             end

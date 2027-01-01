@@ -437,6 +437,16 @@ word utf8-len
     end
 end
 
+# The text of the file as it was read.
+[* | file:File] -> [* | raw:FileRaw]
+inline word file-raw files - File.size / FileRaw.size * file-raws + as FileRaw end
+
+[*, file:File, start:ptr | stop:ptr] -> [*]
+word file-raw-is let f start stop in f file-raw let r:FileRaw in start r.start! stop r.end! 0 r.seen_line! 0 r.seen! end end end
+
+[* | file:File] -> [*]
+word file-raw-none 0 0 file-raw-is end
+
 # The code points.
 [*, addr:ptr | n:int] -> [* | count:int]
 word cp-count

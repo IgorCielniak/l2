@@ -1,0 +1,240 @@
+# -W suspicious: what has the right types and yet cannot be meant, and the code that looks
+# like it and is fine.
+#
+#   selfhost/l2s tools/l2tests/test_suspicious.sl -o build/l2tests/test_suspicious
+#   build/l2tests/test_suspicious
+
+import ./support.sl
+
+const SU_LIB "import stdlib.sl
+import str.sl
+import hma.sl
+import except.sl
+import lang/on_failure.sl
+import lang/is.sl
+import lang/short_circuit.sl
+struct Three
+    field first int
+    field second int
+    field third int
+end
+[*, start:int, stop:int | step:int] -> [* | n:int]
+word steps let start stop step in stop start - step / end end
+"
+
+# What the compiler says of the words with -W OPTION: "LINE:COLUMN MESSAGE" each.
+[*, option:ptr, option_len:int, text:ptr | text_len:int] -> [*, addr:ptr | len:int]
+word told
+    let o on a n in
+        "lib.sl" SU_LIB write-scratch 2drop
+        "import lib.sl\n" a n str_cat "\nword main 0 end\n" str_cat let t tn in
+            "suspicious.sl" t tn write-scratch 2drop
+        end
+        scratch l2s-in "suspicious.sl --no-cache --check -W " o on str_cat args run
+    end
+    256 strbuf_new err lines let sb sl in
+        sl strlist_len for i in
+            sl i strlist_get let a n in
+                a n "[warning-suspicious]: " index_of let k in
+                    k 0 >= if
+                        sl i 1 + strlist_get ':' split_char let at in
+                            sb at 1 strlist_get strbuf_append ":" strbuf_append at 2 strlist_get strbuf_append
+                            " " strbuf_append a k 22 + + n k 22 + - strbuf_append "\n" strbuf_append drop
+                        end
+                    end
+                end
+            end
+        end
+        sb strbuf_detach
+    end
+end
+
+[*, text:ptr | text_len:int] -> [*]
+word silent "suspicious" 2swap told "" assert-str= code 0 assert= end
+
+test "a test that is always true or always false"
+    "suspicious" "[* | p:ptr] -> [* | r:bool]
+word t u8@ 256 == end"
+    told "3:16 this is always false: what is read there is from 0 to 255
+" assert-str=
+    "suspicious" "[* | p:ptr] -> [* | r:bool]
+word t u8@ 0 < end"
+    told "3:14 this is always false: what is read there is from 0 to 255
+" assert-str=
+    "suspicious" "[* | n:int] -> [* | r:bool]
+word t 4 band 1 == end"
+    told "3:17 never equal: `band` with 4 leaves none of the other bits of 1
+" assert-str=
+    "suspicious" "[* | n:int] -> [* | r:bool]
+word t let n in n 1 != n 2 != or end end"
+    told "3:31 `or` of these two is always true: a value is one or the other
+" assert-str=
+    "suspicious" "[* | n:int] -> [* | r:bool]
+word t let n in n 1 == n 2 == and end end"
+    told "3:31 `and` of these two is never true: one value cannot be both
+" assert-str=
+    "[* | p:ptr] -> [* | r:bool]
+word t u8@ 255 == end" silent
+    "[* | n:int] -> [* | r:bool]
+word t 4 band 4 == end" silent
+    "[* | n:int] -> [* | r:bool]
+word t let n in n 1 == n 2 == or end end" silent
+    "[* | n:int] -> [* | r:bool]
+word t let n in n 1 > n 9 < and end end" silent
+    "const DEBUG 1
+[*] -> [* | n:int]
+word t DEBUG 1 == if 1 else 2 end end" silent
+end
+
+test "a test that one before it has settled"
+    "suspicious" "[* | n:int] -> [* | n:int]
+word t let a in a 3 == if 1 elif a 4 == if 2 elif a 3 == if 3 else 0 end end end"
+    told "3:58 this test is always false here: the one on this line has settled it
+" assert-str=
+    "[* | n:int] -> [* | n:int]
+word t let a in a 3 == if 1 elif a 4 == if 2 elif a 5 == if 3 else 0 end end end" silent
+    "[* | n:int] -> [* | n:int]
+word t let a in a 3 == if 5 a! end a 3 == if 1 else 0 end end end" silent
+    "[* | p:ptr] -> [* | n:int]
+word t let p in p @ 3 == if p puti_it end p @ 3 == if 1 else 0 end end end
+[* | p:ptr] -> [*]
+word puti_it 0 ! end" silent
+end
+
+test "the same on both sides"
+    "suspicious" "[*, a:int | b:int] -> [* | r:bool]
+word t let a b in a a == b 0 > and end end"
+    told "3:23 both sides of `==` are the same value
+" assert-str=
+    "suspicious" "[*, a:int | b:int] -> [* | r:bool]
+word t let a b in a 3 == a 3 == or b 0 > and end end"
+    told "3:33 both sides of `or` are the same
+" assert-str=
+    "suspicious" "[* | n:int] -> [* | n:int]
+word t let a in a 3 == if a 1 + else a 1 + end end end"
+    told "3:24 both sides of this `if` do the same
+" assert-str=
+    "[*, a:int | b:int] -> [* | r:bool]
+word t let a b in a b == b a == and a 3 == or end end" silent
+    "[* | n:int] -> [* | n:int]
+word t let a in a 3 == if a 1 + else a 2 + end end end" silent
+    "[* | n:int] -> [*, a:ptr | n:int]
+word t if \"  \" else \"   \" end end" silent
+end
+
+test "`and` with a number, and a number that does not fit"
+    "suspicious" "const A 4
+[* | n:int] -> [* | r:bool]
+word t A and end"
+    told "4:10 `and` takes yes or no, and 4 is always yes: the bits are `band`
+" assert-str=
+    "suspicious" "global g
+[*] -> [*]
+word t g 300 u8! end"
+    told "4:14 300 does not fit in 1 byte: the rest of it is lost
+" assert-str=
+    "suspicious" "[* | n:int] -> [* | n:int]
+word t 64 shl end"
+    told "3:11 a shift by 64: only 0 to 63 are meant (the machine takes the lowest 6 bits)
+" assert-str=
+    "const A 4
+[* | n:int] -> [* | r:bool]
+word t A band end" silent
+    "global g
+[*] -> [*]
+word t g 255 u8! g -1 u8! end" silent
+    "[* | n:int] -> [* | n:int]
+word t 63 shl end" silent
+end
+
+test "work for nothing"
+    "suspicious" "[*, a:int | b:int] -> [*]
+word t + drop end"
+    told "3:10 the result of `+` is thrown away
+" assert-str=
+    "suspicious" "[* | n:int] -> [* | n:int]
+word t 0 let n m in n 2 * m! n end end"
+    told "3:27 'm' is set here, and nothing reads it
+" assert-str=
+    "suspicious" "[* | n:int] -> [* | n:int]
+word t let n in n n! n end end"
+    told "3:19 a local stored in itself
+" assert-str=
+    "suspicious" "[* | n:int] -> [* | n:int]
+word t 1 let n m in n 2 * m! n 3 * m! m end end"
+    told "3:36 'm' is set again here, and nothing has read what it got on this line
+" assert-str=
+    "[* | n:int] -> [* | n:int]
+word t 0 let n m in n 2 * m! m end end" silent
+    "[* | n:int] -> [* | n:int]
+word t 0 let n m in n if n 2 * m! end m end end" silent
+    "[* | n:int] -> [* | n:int]
+word t 0 let n m in 0 m! n 3 * m! m end end" silent
+    "[* | n:int] -> [* | n:int]
+word t let n in n 1 + n! n end end" silent
+end
+
+test "what an error thrown in between leaves is not known"
+    "[*] -> [* | n:int]
+word t 1 let r in try 5 r! 3 throw catch drop r 1 == if 7 r! end end r end end" silent
+    "[*] -> [*]
+word t 1 let waiting in defer on-failure waiting if 5 puti end end 3 puti 0 waiting! end end" silent
+end
+
+test "a loop that cannot end"
+    "suspicious" "[* | n:int] -> [* | n:int]
+word t 0 let n i in while i n < do i puti end i end end"
+    told "3:33 this loop ends by its test alone, and nothing in it changes what the test looks at
+" assert-str=
+    "[* | n:int] -> [* | n:int]
+word t 0 let n i in while i n < do i puti 1 i+! end i end end" silent
+    "[* | n:int] -> [* | n:int]
+word t 0 let n i in while i n < do i 5 > if break end i puti 1 i+! end i end end" silent
+    "[* | p:ptr] -> [*]
+word t let p in while p @ do end end end" silent
+end
+
+test "memory"
+    "suspicious" "[*] -> [*]
+word t 16 halloc let p in p 16 + 5 ! p hfree end end"
+    told "3:36 8 bytes written at 16 of a block of 16 bytes on this line
+" assert-str=
+    "suspicious" "[*] -> [*]
+word t 16 halloc as Three let p:Three in 1 p.third! p hfree end end"
+    told "3:44 8 bytes written at 16 of a block of 16 bytes on this line
+" assert-str=
+    "suspicious" "[*] -> [* | n:int]
+word t 16 halloc let p in p @ p hfree end end"
+    told "3:29 read before anything was written there: `halloc` on this line gives memory with what was in it before
+" assert-str=
+    "suspicious" "[*] -> [*]
+word t 4096 alloc let p in p 0 ! p 8 free end end"
+    told "3:38 freed as 8 bytes, and `alloc` on this line made it of 4096
+" assert-str=
+    "[*] -> [*]
+word t 16 halloc let p in p 8 + 5 ! p hfree end end" silent
+    "[*] -> [*]
+word t 24 halloc as Three let p:Three in 1 p.third! p hfree end end" silent
+    "[*] -> [* | n:int]
+word t 144 halloc let st in \"/tmp\" drop st syscall.stat 0 == if st 8 + @ else 0 end st hfree end end" silent
+    "[*] -> [*]
+word t 4096 alloc let p in p 0 ! p 4096 free end end" silent
+end
+
+test "two arguments in each other's places"
+    "suspicious" "[*, start:int | stop:int] -> [* | n:int]
+word t let start stop in stop start 2 steps end end"
+    told "3:39 'start' and 'stop' are in each other's places: 'steps' takes start stop step
+" assert-str=
+    "[*, start:int | stop:int] -> [* | n:int]
+word t let start stop in start stop 2 steps end end" silent
+    "[*, a:int | b:int] -> [* | n:int]
+word t let a b in b a 2 steps end end" silent
+    "[*, start:int | stop:int] -> [* | n:int]
+word t let start stop in start stop 2 steps stop start 2 steps + end end" silent
+end
+
+test "-W no-suspicious tells nothing"
+    "no-suspicious" "[*, a:int | b:int] -> [*]
+word t + drop end" told "" assert-str=
+end

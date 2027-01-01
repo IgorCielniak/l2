@@ -1547,14 +1547,14 @@ end
 [*] -> [* | ok:bool]
 word dbg-write
     g_dbg_built @ if 1 ret end
-    0 1
-    let n ok in
+    1
+    let ok in
         g_bufs @ da_len for i in
             g_bufs @ i da_get
             let b in
                 b git-file? if b l2-file? b Buf.tb@ tb_modified? and if
                     # (a file not of this program: left alone)
-                    b dbg-file? if b buf-write not if 0 ok! else 1 n+! end end
+                    b dbg-file? if b buf-write not if 0 ok! end end
                 end end
             end
         end

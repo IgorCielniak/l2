@@ -1609,7 +1609,6 @@ word __tui_wrap_line
                         end
                     end
                     p le >= if
-                        sp 0 < if le else p end p!
                         le p!
                     elif sp 0 >= if
                         sp p!

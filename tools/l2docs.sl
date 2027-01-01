@@ -934,8 +934,8 @@ end
 # does not.
 [*, i:int | terms:ptr] -> [* | score:any]
 word ent-score
-    0 0 0
-    let i terms score npos nfield in
+    0 0
+    let i terms score nfield in
         terms strlist_len for j in
             j terms swap strlist_get
             let t tn in
@@ -952,7 +952,6 @@ word ent-score
                         continue
                     end
                 end
-                1 npos+!
                 i t tn lib-term-score
                 dup 0 == if drop -1 ret end
                 score+!

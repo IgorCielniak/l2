@@ -417,8 +417,8 @@ global g_dap_argv               # the program and its arguments (a JSON array)
 [*, fd:Fd | seq:int] -> [* | pid:int]
 word dap-helper
     let fd seq in
-        monotonic_ns 0 32 alloc
-        let t0 answered b in
+        monotonic_ns 32 alloc
+        let t0 b in
             begin
                 fd POLLIN 20 wait_fd ignore 0 > if
                     fd b 32 syscall.read let n in b n 0 max trim parse_int not if drop -1 end end ret
@@ -432,7 +432,7 @@ word dap-helper
                             m "success" json_get json_bool not if
                                 "the editor could not start the program in a terminal: " put m "message" json_get json_str say m json_free -1 ret
                             end
-                            1 answered! m json_free
+                            m json_free
                         else m "command" json_get json_str "disconnect" streq if m dap-disconnect end g_dap_held @ m da_push g_dap_held! end
                     end
                 again

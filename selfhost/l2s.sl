@@ -175,6 +175,7 @@ import l2s_stack.sl             # the two stacks
 import l2s_lints.sl             # the lints and the calls of C functions
 import l2s_kind_check.sl        # the kinds
 import l2s_infer.sl             # types found in the code
+import l2s_suspect.sl           # -W suspicious
 import l2s_memory.sl            # -W memory
 import l2s_maybe.sl             # -W maybe
 import l2s_fmt_kinds.sl         # the word that prints each value of a %v
@@ -299,7 +300,7 @@ word l2s-main
     out-fd 1 !
     rec-limit 8 !
     # (must-use, the one lint on by default)
-    lint-on 768 !
+    lint-on 1792 !
     # (memory freed twice or used after it, and results that may be none)
     24 mz-on! 1 may-on!
     # (a `List` or a `Map` that does not say what it holds)

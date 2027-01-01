@@ -434,7 +434,7 @@ word long-option?
         a n "--docs" s= if docs-option end
         a n "--libc" s= if opt-libc 1 ! 1 ret end
         a n "--check-integrity" s= if check-integrity end
-        a n "--lint" s= if warn-redef 1 ! lint-on 1023 ! lint-ask-all 1 ret end
+        a n "--lint" s= if warn-redef 1 ! lint-on 2047 ! lint-ask-all 1 ret end
         a n "--check-references" s= if opt-chkref 1 ! 1 ret end
         a n "--Werror" s= if opt-werror 1 ! 1 ret end
         a n "--no-effects" s= if 2 ef-miss! 1 ret end

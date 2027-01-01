@@ -2529,11 +2529,40 @@ word lint-file
     end
 end
 
+# The line of a file whose text is kept, found from the one asked for last.
+[*, file:File | line:int] -> [*, addr:ptr, n:int | bool]
+word file-line
+    swap file-raw let ln f:FileRaw in
+        ln 1 < if 0 0 0 ret end
+        ln f.seen_line@ == if f.seen@ f.seen_len@ 1 ret end
+        f.start@ f.end@ f.seen@ f.seen_line@ let from stop p at in
+            at 0 == ln 2 * at < or if from p! 1 at! end
+            while at ln < do
+                while p stop < and-if p u8@ '\n' != end do 1 p+! end
+                p stop >= if 0 0 0 ret end
+                1 p+! 1 at+!
+            end
+            while at ln > do
+                -1 p+!
+                while p from > and-if p 1 - u8@ '\n' != end do -1 p+! end
+                -1 at+!
+            end
+            p f.seen! at f.seen_line!
+            0 let k in
+                while p k + stop < and-if p k + u8@ '\n' != end do 1 k+! end
+                k 0 > and-if p k + 1 - u8@ '\r' == end if -1 k+! end
+                k f.seen_len!
+                p k 1
+            end
+        end
+    end
+end
+
 # The token at the place in the source (0 bytes: there is none).
 [*, file:File|0, line:int | column:int] -> [*, addr:ptr | n:int]
 word place-token
     let f ln c in
-        f file-abs-path str-text ln source-line not if ret end
+        f and-if f file-raw FileRaw.start@ end if f ln file-line else f file-abs-path str-text ln source-line end not if ret end
         c 1 -
         let a n k in
             # (a column counts characters)

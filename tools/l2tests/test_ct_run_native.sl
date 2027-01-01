@@ -377,6 +377,40 @@ test "an async HTTP server runs under --script"
     end
 end
 
+test "memory compile-time code maps: kept for a C function called later, and a fork has its own"
+    "mapped.sl" "import stdlib/stdlib.sl
+import stdlib/core/linux.sl
+extern long strnlen(const char* s, long max)
+[*] -> [*]
+word go
+    # memory mapped before anything needs it shared, kept as it is for a C function
+    3000000 alloc let p in
+        3000000 for i in p i + 'x' u8! end
+        p 2999999 + 0 u8!
+        8192 alloc let q in
+            q 7 !
+            # a process of its own has a copy
+            syscall.fork let pid in
+                pid 0 == if q 8 ! 4096 alloc 1 ! q @ 8 == if 3 else 4 end syscall.exit_group drop end
+                pid q 8 + 0 0 syscall.wait4 drop q 8 + @ 8 shr 255 band puti cr
+            end
+            q @ puti cr
+            p 9000000 strnlen puti cr
+            # mapped and given back after it
+            q 8192 free 8192 alloc dup @ puti cr 8192 free
+            p 9000000 strnlen puti cr
+        end
+        p 3000000 free
+    end
+end
+compile-time go
+word main 0 end
+" write-scratch 2drop
+    "mapped.sl" "-o /dev/null --no-cache" ct-cmd 20000 cmd_timeout run
+    code 0 assert=
+    out "3\n7\n2999999\n0\n2999999\n" assert-contains
+end
+
 # Writes threads.sl: a compile-time word starts a thread with the body
 # (its argument 7), then the text of then, with the thread's handle.
 [*, body:ptr, body_len:int, then:ptr | then_len:int] -> [*]

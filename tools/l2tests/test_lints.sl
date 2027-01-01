@@ -542,7 +542,7 @@ test-each "local-hides-word: NAME! sets a local where a word NAME! is"
     ( "a local of no word's name" "word f let tally in 1 tally! tally end end\nword tally 1 end\nword tally@ 1 end" "" )
     let what whatn t tn want wantn in
         "lw.sl" "import stdlib.sl\n" t tn str_cat "\nword main 0 end\n" str_cat write-scratch 2drop
-        scratch "lw.sl --no-cache --no-artifact" lint-in
+        scratch "lw.sl --no-cache --no-artifact -W no-suspicious" lint-in
         code 0 assert=
         strlist_new
         let places in
@@ -556,10 +556,10 @@ test-each "local-hides-word: NAME! sets a local where a word NAME! is"
         end
         wantn if
             err "` here; name it otherwise if the word is meant" assert-contains
-            scratch "lw.sl --no-cache --no-artifact -W no-local-hides-word" lint-in
+            scratch "lw.sl --no-cache --no-artifact -W no-suspicious -W no-local-hides-word" lint-in
             code 0 assert=
             err "" assert-str=
-            scratch "lw.sl --no-cache --no-artifact --Werror" lint-in
+            scratch "lw.sl --no-cache --no-artifact -W no-suspicious --Werror" lint-in
             code 1 assert=
         end
     end

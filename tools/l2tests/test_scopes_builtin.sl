@@ -130,7 +130,7 @@ test "a store in a defer that hides a word is told of as in the native ones"
     "selfhost/l2s" root-path "the compiler (tools/scripts/build_l2_lib.sh)" require
     0 lib 1 lib
     "[* | int] -> [*] word n! drop end [*] -> [*]
-word f 1 let n in defer 10 n! n puti 10 n+! end n 5 > if ret end 3 n+! defer n puti 4 n! end end end
+word f 1 let n in defer 10 n! n puti 10 n+! end n 5 > if ret end 3 n+! defer n puti 4 n! n puti end end end
 [* | int] -> [*] word n+! drop end
 word main f 0 end" "" same
     let t tn in

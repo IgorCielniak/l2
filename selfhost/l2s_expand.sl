@@ -165,7 +165,7 @@ word form-read
         File.size ct-alloc
         let f:File in
             f File.size 0 fill-bytes
-            a f.path! n f.path_len! start f.start! src-free @ f.end!
+            a f.path! n f.path_len! start f.start! f file-raw-none src-free @ f.end!
             file f !
         end
         start src-free @ what call

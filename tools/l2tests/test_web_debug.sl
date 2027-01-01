@@ -33,7 +33,7 @@ end
 [* | script:str] -> [* | text:str]
 word sh
     "U=$1; L=$2; h() { curl -s $U/login | grep -o '<h1>[^<]*'; }
-     log() { for i in $(seq 700); do test $(grep -c \"$1\" $L) -ge ${2:-1} && return; sleep 0.05; done; echo \"never said: $1\"; tail -n 30 $L; }
+     log() { for i in $(seq 700); do n=$(grep -c \"$1\" $L 2>/dev/null); test ${n:-0} -ge ${2:-1} && return; sleep 0.05; done; echo \"never said: $1\"; tail -n 30 $L; }
      " 2swap str_cat let script:str in
         "sh" cmd_new "-c" cmd_arg script cmd_arg "sh" cmd_arg base cmd_arg "log" scratch-path cmd_arg "app" scratch-path cmd_cwd 110000 cmd_timeout run
         script str_free

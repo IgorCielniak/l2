@@ -440,7 +440,7 @@ word live-compile-text
             live-line @ 1 - 0 max for src-free @ '\n' u8! src-free src-free @ 1 + ! end
             live-text @ src-free @ live-text-n @ copy-bytes
             src-free src-free @ live-text-n @ + !
-            src-free @ rec.end! start rec.start!
+            src-free @ rec.end! start rec.start! rec file-raw-none
             file rec !
             alias rec.alias@ ! alias-len rec.alias_len@ !
             start src-free @ old live-rename-file drop

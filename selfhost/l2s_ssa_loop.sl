@@ -448,7 +448,7 @@ word lv-look
                 val.a@ lv-scalar? val.b@ lv-scalar? and ret
             end
             val.kind@ 35 == if v val lv-count-op ret end
-            val.kind@ dup 3 < over 13 > and over 16 != and over 21 != and over 38 != and over 39 != and swap 16 > val.kind@ 21 != and val.kind@ 38 != and val.kind@ 39 != and or if 0 ret end
+            val.kind@ let k in k 3 < k 16 > k is? [21 | 38 | 39] not and or if 0 ret end end
             val.a@ lv-class val.b@ lv-class
             let x y in
                 x LV_SUM == y LV_SUM == and if 0 ret end

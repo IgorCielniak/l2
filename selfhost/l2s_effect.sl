@@ -1502,13 +1502,13 @@ end
 [*, effect:Effect | side:int] -> [*, at:ptr | n:int]
 word ef-side-text
     let e:Effect side in
-        e.text@ e.text@ e.text_len@ + e.text@ 0
-        let p stop from:ptr to in
+        e.text@ e.text@ e.text_len@ + e.text@
+        let p stop from:ptr in
             begin
                 p stop ef-next-item let a b k in
                     k 2 == a 2 "->" s= and if
                         side 1 == if from a over - fx-trim ret end
-                        b from! from to!
+                        b from!
                     elif k 3 == if
                         from a over - fx-trim ret
                     end

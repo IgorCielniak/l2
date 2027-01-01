@@ -520,7 +520,7 @@ word compile-source
                 nfiles @ files entry
                 let g:File in
                     f.path@ g.path! f.path_len@ g.path_len! 0 g.dev! 0 g.ino! 0 g.alias! 0 g.alias_len!
-                    re g.end! ra g.start!
+                    re g.end! ra g.start! g file-raw-none
                     nfiles nfiles @ 1 + !
                     file g !
                 end
@@ -640,7 +640,7 @@ word file-text
         fd syscall.close drop
         src-free @ stop!
         stop rec.end!
-        start rec.start!
+        start rec.start! rec start stop file-raw-is
         rec pi-source? if start stop pi-read end
         alias-len @ 0 > if
             rec start stop fe-header if

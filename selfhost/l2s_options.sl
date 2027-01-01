@@ -95,6 +95,8 @@ word lint-bit
     let a n in
         a n "must-use" s= if 256 ret end
         a n "null-read" s= if 512 ret end
+        a n "suspicious" s= if 1024 ret end
+        a n "suspicious=all" s= if 3072 ret end
         0
     end
 end

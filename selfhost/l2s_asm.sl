@@ -4788,7 +4788,8 @@ word oa-layout
                     oa-obj @ oa-inmem @ or e.sect@ 1 != and e.flags@ 1 band 0 == or if
                         c 0xff band 0x10000 bor c 0xff band if 6 else 5 end 8 shl bor c!
                     else
-                        e.flags@ 1 band if c 0x20000 bor c! end
+                        # (an exported one)
+                        c 0x20000 bor c!
                     end
                     oa-obj @ not e.flags@ 1 band 0 == and if c 0xff band 2 8 shl bor c! end
                     c it.c!

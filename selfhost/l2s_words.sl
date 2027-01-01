@@ -2172,10 +2172,8 @@ word isc-text
                                                             end
                                                         end
                                                     else
-                                                        d 1 + u8@ 'l' != if
-                                                            -1 nc+!
-                                                            conds nc 8 * + @ not if -1 inactive+! end
-                                                        end
+                                                        -1 nc+!
+                                                        conds nc 8 * + @ not if -1 inactive+! end
                                                     end
                                                 end
                                             end

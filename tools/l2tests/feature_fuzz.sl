@@ -1748,7 +1748,7 @@ word run-stmt
                 n nx r-var swap !
             [S_LET] =>
                 n nz for i in
-                    n i kid run-expr r-st @ if drop n nz neg i + drop i drops-r ret end
+                    n i kid run-expr r-st @ if drop i drops-r ret end
                     r-top @ ff-env t! 1 r-top+!
                 end
                 n nz neg r-top+!

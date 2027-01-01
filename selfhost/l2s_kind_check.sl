@@ -1647,6 +1647,7 @@ word kd-walk
     mz-on @ and-if fv-seeing @ not end if kw-nin @ mz-walk may-on @ if kw-nin @ may-walk end mz-only @ kd-off @ cp-n @ 0 == and or if ret end end
     # (the words a struct makes: right as they are)
     kw-e @ sw-own? if ret end
+    lint-on @ 1024 band and-if fv-seeing @ not end if su-walk end
     kw-e @ kf-of dup 100 >= if dup kq-own @ 0xffffffff band else drop 0 end kw-nin @ max kw-nin swap !
     kw-wn0 kw-wn @ !
     kw-n @

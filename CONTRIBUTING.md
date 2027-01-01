@@ -285,7 +285,7 @@ The suites and what they check, by their subjects. The head of each file says mo
 | `test_migrate` | `build/l2migrate` (`tools/migrate/main.sl`) and its rule `elif` on fixtures, with `selfhost/l2s`'s reports |
 | `test_tui` | `stdlib/tui/tui.sl` (keys, the screen, wrapping, the widgets) and `l2 docs` (its listing, its screens driven by `--keys`, a pseudo-terminal run) |
 | `test_effects`, `test_kinds`, `test_structs`, `test_err`, `test_elif`, `test_is`, `test_fill`, `test_marks`, `test_derive`, `test_modifiers`, `test_metaprogram`, `test_language` and others | the language, each a part of it: what is told of a mistake, and what the code does |
-| `test_memory_check`, `test_maybe`, `test_check_threads`, `test_lock_data`, `test_never`, `test_max_stack`, `test_heap_profile` | `-W memory`, `-W maybe`, `--check-threads`, the promises a word can make, the heap profile |
+| `test_memory_check`, `test_maybe`, `test_suspicious`, `test_check_threads`, `test_lock_data`, `test_never`, `test_max_stack`, `test_heap_profile` | `-W memory`, `-W maybe`, `-W suspicious`, `--check-threads`, the promises a word can make, the heap profile |
 | `test_async*`, `test_sqlite*`, `test_git`, `test_peg`, `test_format`, `test_sandbox`, `test_bpf` and others | modules of the standard library |
 | `test_web*`, `test_live_web`, `test_html`, `test_component`, `test_login`, `test_markdown`, `test_highlight` | the web: pages, routes, components, applications, asked by `curl` and by a browser of their own |
 | `test_l2db*`, `test_db_diff`, `test_fail`, `test_l2trace` | the debugger, and what is built on it |

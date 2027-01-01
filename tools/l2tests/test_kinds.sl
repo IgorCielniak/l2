@@ -13,7 +13,7 @@ word build
     let n nn s sn a an in
         n nn ".sl" str_cat "import stdlib.sl\n" s sn str_cat write-scratch
         let p pn in
-            scratch l2s-in p pn cmd_arg a an args "-o" cmd_arg n nn cmd_arg run
+            scratch l2s-in p pn cmd_arg "-W no-suspicious" args a an args "-o" cmd_arg n nn cmd_arg run
         end
     end
 end

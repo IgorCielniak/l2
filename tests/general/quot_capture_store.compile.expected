@@ -18,5 +18,10 @@ warning[quotation-capture-store]: 'i!' changes this call's copy only; the word's
      |
   10 | word index 2 for i in q( i | i puti cr 1 i! ) let q in q qcall q qfree end end end
      |                                          ^^
+warning[warning-suspicious]: 'n' is set here, and nothing reads it
+  --> quot_capture_store.sl:19:53
+     |
+  19 | word again-named 3 let n in q( n | 5 let n:int in 6 n! end n as int puti cr ) qcall end end
+     |                                                     ^^
 
-4 warning(s) emitted
+5 warning(s) emitted

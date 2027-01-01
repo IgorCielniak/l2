@@ -31,7 +31,7 @@ word warn-option
         a n "maybe=all" s= if mz-on @ 8 bor mz-on! may-on @ 3 bor may-on! end
         a n "maybe=count" s= if mz-on @ 8 bor mz-on! may-on @ 7 bor may-on! end
         a n "all" s= if
-            lint-on 1023 ! lint-ask-all
+            lint-on 2047 ! lint-ask-all
         elif a n lint-bit if
             lint-on lint-on @ a n lint-bit bor !
         elif a n warn-name? not if

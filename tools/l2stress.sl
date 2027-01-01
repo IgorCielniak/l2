@@ -139,7 +139,7 @@ end
 word stress
     let program:str test:str in
         test 3 - ".expected" str_cat file_read 0 == let want:str wanted in
-            0 0 0 60000 let bad first one_ns limit in
+            0 0 60000 let bad first limit in
                 "" "" "" let why:str out:str err:str in
                     g_runs @ for run in
                         run loaded? load! run place
@@ -147,7 +147,7 @@ word stress
                             cmd cmd_capture let o:str e:str code in
                                 monotonic_ns began - let took in
                                     unplace 0 load!
-                                    run 0 == if took one_ns! took 20000 / 10000 max limit! end
+                                    run 0 == if took 20000 / 10000 max limit! end
                                 end
                                 cmd cmd_free
                                 code o want wanted why-failed let w:str in

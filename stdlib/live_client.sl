@@ -48,11 +48,10 @@ word __live_connect
                 sa 9 + pn __live_digits dup ' ' u8! 1 +
                 line __live_digits dup ' ' u8! 1 +
                 tn __live_digits dup '\n' u8! 1 +
-                fd sa rot sa - __live_put_all
-                fd path pn __live_put_all and
-                fd text tn __live_put_all and
                 # (one that answers early, to refuse it, is still read)
-                drop
+                fd sa rot sa - __live_put_all ignore
+                fd path pn __live_put_all ignore
+                fd text tn __live_put_all ignore
                 fd as Fd 0
             end
         end

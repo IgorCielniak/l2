@@ -238,8 +238,7 @@ end
 # `Ctrl+W`; in a query (typed) also `C-w`, `^W`, `ctrl w`.
 [*, ix:SearchIndex, addr:ptr, len:int, pos:int | typed:int] -> [* | end:int]
 word __search_key
-    0 0 0 0 0 let ix:SearchIndex a n i typed angle c alt shift from in
-        i from!
+    0 0 0 0 let ix:SearchIndex a n i typed angle c alt shift in
         i n >= if -1 ret end
         # (^W)
         typed a i + u8@ 94 == and i 1 + n < and if
@@ -775,7 +774,6 @@ word __search_bits
     0 let n b in
         n 0 <= if 0 ret end
         while n 2 >= n 1048576 < and do
-            n 2 < if break end
             n 16 < if break end
             n 2 / n! 8 b+!
         end

@@ -196,10 +196,8 @@ word sc-block
                             sb part "v" +s cell +n drop
                             1 d+!
                         else
-                            d 1 >= if
-                                sb part "v" +s cell +n "!" +s drop
-                                -1 d+!
-                            end
+                            sb part "v" +s cell +n "!" +s drop
+                            -1 d+!
                         end
                     end
                 elif c_ 0.80 f< if

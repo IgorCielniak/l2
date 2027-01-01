@@ -824,7 +824,7 @@ end
 word compile-text
     let a n na nn in
         nfiles @ files entry
-        dup na File.path! dup nn File.path_len! dup 0 File.dev! dup pg-file-rec @ as int File.ino! dup 0 File.alias! dup 0 File.alias_len!
+        dup na File.path! dup nn File.path_len! dup 0 File.dev! dup pg-file-rec @ as int File.ino! dup file-raw-none dup 0 File.alias! dup 0 File.alias_len!
         nfiles nfiles @ 1 + !
         # (a 0 before it: a column is counted from its own line's start, not
         # from the text before it, as a file's)

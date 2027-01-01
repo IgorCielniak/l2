@@ -258,7 +258,7 @@ is on by default; `-W bare-types` tells each plain `ptr` too. [`List(Person)`](k
 `null-read` (a pointer tested and read by the two sides of one `and` or `or`, which both
 always run: [`and-if`](control.md#and-if-and-or-if) is meant), `kinds`, `implicit-compile-only`,
 `skipped-else` (an `else` where [`elsedef`](programs.md#define-ifdef-ifndef-elsedef-endif) was
-meant) and `local-hides-word` (a `NAME!`, `NAME+!` or `NAME-!` that sets a `let` local while a word of that
+meant), [`suspicious`](#what-cannot-be-meant--w-suspicious) and `local-hides-word` (a `NAME!`, `NAME+!` or `NAME-!` that sets a `let` local while a word of that
 name exists too, which it hides: [locals](locals.md)) are on by default and part of the compiler. So is
 `effect-missing`, a word without an [effect](definitions.md#stack-effects). Libraries have warnings of
 their own, which `-W no-NAME` turns off in the same way: `address-unanswered` (web/routes.sl),
@@ -280,6 +280,26 @@ Only code that can be cut out is told: whole blocks, without a `ret`, a `break` 
 around it, a macro, the return stack or a local that is set; of 12 tokens or more, when 14
 or more are saved. [`l2 extract --repeated`](../tools.md#repeated-code-made-a-word) and lev's
 `:repeated` make it a word.
+
+### What cannot be meant: `-W suspicious`
+
+The types fit, and yet the code cannot be what was meant. The compiler follows each value of a word (this
+local as it was, that number, a byte that was read, a block of 16 bytes) and tells where that is certain:
+
+| Told | For example |
+|---|---|
+| a test that is always true or always false | `p u8@ 256 ==`, `n 1 == n 2 == and`, `n 1 != n 2 != or`, `n 4 band 1 ==` |
+| a test that one before it has settled | `n 3 == if 1 elif n 4 == if 2 elif n 3 == if 3 else 0 end` |
+| the same on both sides | `a a ==`, `a 3 == a 3 == or`, `if a 1 + else a 1 + end` |
+| `and`, `or` with a number | `flags 4 and`: they take yes or no, the bits are `band` and `bor` |
+| a number that does not fit | `p 300 u8!`, `n 64 shl` |
+| work for nothing | `a b + drop`, a local that is set and never read, set again before it was read, `n n!` |
+| a loop that cannot end | `while i n < do i puti end` |
+| memory | 8 bytes written at 16 of a block of 16, a read of what `halloc` gave before anything was written there, `4096 alloc` freed as 8 bytes |
+| arguments in each other's places | locals `stop start` given to a word that takes `start stop` (names of three letters and more, the word called once) |
+
+What a `const` on both sides decides (`DEBUG 1 ==`) is not told, and neither is a value that a call may have changed. It
+looks at the program's files; `-W suspicious=all` looks at the library too, `-W no-suspicious` turns it off.
 
 ### Memory: `-W memory`
 

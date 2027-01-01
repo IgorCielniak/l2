@@ -696,8 +696,8 @@ a loop never frees (memory=all: more of it; neither is in
 all); -W no-NAME turns one off (bare-types: a List or
 Map that does not say of what, memory: freed twice or
 used after, maybe: a result that may be 0 or an error,
-used without a test, must-use, null-read, kinds,
-implicit-compile-only, skipped-else and local-hides-word
+used without a test, must-use, null-read, suspicious,
+kinds, implicit-compile-only, skipped-else and local-hides-word
 are on by default)" option_short
         "turn a warning on, or off with -W no-NAME" option_everyday
         "-W NAME
@@ -711,7 +711,9 @@ off: memory (memory freed twice, used after it was freed, or not freed on one
 way through a word), maybe (a result that may be 0 or an error, `T|0` or
 `T|Err` in its word's effect, used without a test), must-use (a dropped
 result of a word marked so, or that may be an error), kinds (a value of another
-kind than the word called takes) and implicit-compile-only are on by default.
+kind than the word called takes), suspicious (a test that is always true, a
+loop that cannot end, a read past the end of a block and more that cannot be
+meant) and implicit-compile-only are on by default.
 Repeatable; also -WNAME.
 examples:
   %c app.sl -W no-must-use

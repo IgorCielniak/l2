@@ -597,7 +597,8 @@ word cth-give
     let a n in
         n 0 <= if ret end
         a n 3 syscall.mprotect drop
-        a n 9 syscall.madvise drop
+        # (its pages dropped: MADV_DONTNEED, of a memfd MADV_REMOVE)
+        a n mem-fd @ 0 < if 4 else 9 end syscall.madvise drop
         a a n +
         let lo hi in
             # (the ranges it touches or overlaps, merged into it)
@@ -694,25 +695,35 @@ word cth-mremap
     end
 end
 
+# The trap asks with it for shared memory alone: no system call's number.
+const CTH_SHARE 1000000
+
 # mmap, munmap or mremap compile-time code makes, served by the heap
 # (handled 1, the call's result) when it is one of its (else 0: made as
 # it is).
 [*, nr:int, a0:int, a1:int, a2:int, a3:int, a4:int | a5:int] -> [*, result:any | handled:any]
 word cth-syscall
     let nr a0 a1 a2 a3 a4 a5 in
-        mem-fd @ 0 < cth-block @ 0 == or if 0 0 ret end
-        # (a process compile-time code forked maps memory of its own: the
-        # heap's list is this process's)
-        syscall.getpid cth-pid @ != if 0 0 ret end
-        nr 9 == if a0 a1 a2 a3 cth-mmap ret end
-        nr 11 == if a0 a1 cth-munmap ret end
-        nr 25 == if a0 a1 a2 a3 cth-mremap ret end
         # (a process of its own: fork, a clone without CLONE_VM)
         nr 57 == nr 56 == and-if a0 0x100 band 0 == end or
-        nr 435 == and-if a0 as ptr @ 0x100 band 0 == end or if
-            nr a0 a1 a2 a3 a4 a5 cth-fork ret
+        nr 435 == and-if a0 as ptr @ 0x100 band 0 == end or let forks in
+            mem-fd @ -2 == if
+                # (l2s's memory is private: a fork's copy is one.  A thread and a mapping
+                # that not every read or write reaches have it shared before)
+                forks if a0 a1 a2 a3 a4 a5 6 nr syscall dup 0 == if syscall.getpid cth-pid swap ! end 1 ret end
+                nr CTH_SHARE == nr 10 == or nr 9 == a2 3 != and or if mem-share end
+            end
+            nr CTH_SHARE == if 0 1 ret end
+            nr 10 == mem-fd @ -1 == or cth-block @ 0 == or if 0 0 ret end
+            # (a process compile-time code forked maps memory of its own: the
+            # heap's list is this process's)
+            syscall.getpid cth-pid @ != if 0 0 ret end
+            nr 9 == if a0 a1 a2 a3 cth-mmap ret end
+            nr 11 == if a0 a1 cth-munmap ret end
+            nr 25 == if a0 a1 a2 a3 cth-mremap ret end
+            forks if nr a0 a1 a2 a3 a4 a5 cth-fork ret end
+            0 0
         end
-        0 0
     end
 end
 
@@ -807,16 +818,18 @@ word cth-trap
     let d in
         ct-tb-n @
         let s in
-            "    cmp rax, 9\n    je .mm\n    cmp rax, 11\n    je .mm\n    cmp rax, 25\n    je .mm\n" tb-append
+            "    cmp rax, 9\n    je .mm\n    cmp rax, 11\n    je .mm\n    cmp rax, 25\n    je .mm\n    cmp rax, 10\n    je .mm\n" tb-append
             "    cmp rax, 57\n    je .mm\n    cmp rax, 56\n    je .clone\n    cmp rax, 435\n    je .clone3\n" tb-append
             "    syscall\n    ret\n" tb-append
             # (a child on a stack of its own returns there: the return address in it
             # where systrap-line has it, the kernel given the stack 136 bytes lower)
-            ".clone:\n    test rsi, rsi\n    jz .mm\n    mov rcx, [rsp]\n    mov [rsi - 136], rcx\n    sub rsi, 136\n" tb-append
+            ".clone:\n    test rsi, rsi\n    jz .mm\n    call .share\n    mov rcx, [rsp]\n    mov [rsi - 136], rcx\n    sub rsi, 136\n" tb-append
             "    syscall\n    lea rsi, [rsi + 136]\n    ret\n" tb-append
-            ".clone3:\n    mov rcx, [rdi + 40]\n    test rcx, rcx\n    jz .mm\n    add rcx, [rdi + 48]\n" tb-append
+            ".clone3:\n    mov rcx, [rdi + 40]\n    test rcx, rcx\n    jz .mm\n    call .share\n    add rcx, [rdi + 48]\n" tb-append
             "    mov r11, [rsp]\n    mov [rcx - 136], r11\n    sub qword [rdi + 48], 136\n    syscall\n" tb-append
             "    test rax, rax\n    jz .c3\n    add qword [rdi + 48], 136\n.c3:\n    ret\n" tb-append
+            # (a thread made: the memory is shared before it runs)
+            ".share:\n    push rax\n    mov rax, " tb-append CTH_SHARE tb-dec "\n    call .mm\n    pop rax\n    ret\n" tb-append
             ".mm:\n    pushfq\n    push rbx\n    push rcx\n    push rdx\n    push rsi\n" tb-append
             "    push rdi\n    push rbp\n    push r8\n    push r9\n    push r10\n    push r11\n    push r12\n" tb-append
             "    push r13\n    push r14\n    push r15\n    push rax\n    mov rbx, " tb-append cth-lock tb-dec
@@ -851,7 +864,6 @@ end
 # trap (at code-limit + 0x200).
 [*] -> [*]
 word cth-init
-    mem-share
     cth-block @ 0 == if
         cth-block 0x60000 zero-pages !
         cth-free "cth-free" grow-table !

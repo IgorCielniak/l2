@@ -9,6 +9,7 @@ l2c's said `(l2c)`).
 
 - **An `end` too few or too many is looked for**: the error at the end of the file names the `end` that stands further left than the block it closes (``the `end` at 5:1 closes the `if` at 3:5``), and an `end` that closes nothing names the one that ended the definition before. Where a block begins and ends on one line, or all `end`s stand right, nothing is guessed.
 - `puts("hi")`, `0..10 for`, `True` and `n 1 + n =` are answered with how it is written here; "redefining word" says where; a text given to `putc` is told once; a word outside of a definition is marked whole.
+- The compiler asks the kernel for its memory in large pieces, and code run at compile time no longer makes it share its memory unless it calls a C function or starts a thread: large programs (lev, the compiler itself) compile about a tenth faster, and a saved state of the imports can now be used after such code too.
 - -O3: a word that calls itself last and only adds to the result, or multiplies it, is a loop with a running sum: `fib` has one call less (8 % faster), `dup 1 - total +` has none and no longer fills the stack. The optimizer's step is `ir_loop_recursion`. A word marked `noinline` keeps its calls, so `-p trace` still shows each.
 - A wrong effect names the loop that leaves something each time round, or the word that takes more than there is; `import string.sl` and others say which file of the library has it.
 - Answered with what to write: the name of a `for` or `let` after its `end`, a struct's name used as a word, `COND then`, `const N = 5`, a `match` clause without brackets, `x++`, `+=`, `execute`, `div`, `concat`, `to_string`, `malloc`, `open`, `putf` and `switch`.
@@ -57,6 +58,9 @@ l2c's said `(l2c)`).
   - A mark that is not so is an error: an `:asm` word marked `pure` that stores or makes a system call, a `known-as` of a word with other cells.
   - `l2s --emit-touches FILE` lists what was read off the `:asm` words a program calls.
   - Address 0 given to an `:asm` word of your own, and memory it uses after it was freed, are told as for the library's.
+  - New, on by default: `warning-suspicious`, what has the right types and yet cannot be meant: a test that is always true or
+    false, both sides of an operator or an `if` the same, `and` with a mask, a local nothing reads, a loop that cannot end, a
+    block read or written past its end or read before it was written, two arguments in each other's places.
   - `p 0 n memset`, C's order, is told: `memset` takes [addr len value], and with the length 0 it fills nothing.
   - An input that a word frees needs `own` in its effect for `-W memory=marks`, whatever the word is called: names ending in `_free` say nothing any more. The library's have it.
 - **`text:ptr in sb`**: a result's effect says in which input's memory it lives ([reference](docs/reference/definitions.md#memory-that-lives-in-another-in)). The compiler warns where it is used or returned after that was freed, also by a `defer`, and where it is freed on its own. `strbuf_str`, `da_data`, `arena_alloc`, `json_get`, `sq_text` and 25 more words of the library have it.

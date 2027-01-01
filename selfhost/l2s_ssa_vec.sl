@@ -1086,9 +1086,9 @@ end
 # The value is a vector.
 [* | v:int] -> [* | bool]
 word ir_simd?
-    g_ir_fcls @ 0 == if drop 0 ret end
+    g_ir_fcls@ 0 == if drop 0 ret end
     dup 0 < if drop 0 ret end
-    g_ir_fcls @ + u8@ 2 ==
+    g_ir_fcls@ + u8@ 2 ==
 end
 
 # The place of a vector of the word's (written after its code).

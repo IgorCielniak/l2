@@ -946,7 +946,7 @@ word write-c-header
         path c-header-begin
         let mark in
             hdr-n @ for
-                hdr-names @ hdr-n @ r@ - Text.[]
+                hdr-names@ hdr-n @ r@ - Text.[]
                 "int64_t l2_" put dup Text.at@ swap Text.len@ put "(size_t argc, ...);" say
             end
             path mark c-header-end
@@ -1371,7 +1371,7 @@ word lk-own?
     let a in
         a lk-lib-lo @ >= a lk-lib-hi @ < and if 0 ret end
         lk-nrng @ for
-            lk-rng @ lk-nrng @ r@ - LeakRange.[]
+            lk-rng@ lk-nrng @ r@ - LeakRange.[]
             dup LeakRange.start@ a <= swap LeakRange.end@ a >= and if
                 1 ret
             end
@@ -1400,14 +1400,14 @@ word lk-load-exe
     end
     lk-file @
     let f:ElfHdr in
-        8 LeakRange.size * lk-alloc lk-rng swap ! lk-nrng 0 !
+        8 LeakRange.size * lk-alloc lk-rng! lk-nrng 0 !
         f.phoff@ f.phentsize@ f.phnum@
         let phoff phsize phnum in
             phnum for
                 f phoff + phnum r@ - phsize * +
                 let ph:ElfPhdr in
                     ph.type@ 1 == ph.flags@ 1 band and lk-nrng @ 8 < and if
-                        lk-rng @ lk-nrng @ LeakRange.[]
+                        lk-rng@ lk-nrng @ LeakRange.[]
                         dup ph.vaddr@ LeakRange.start!
                         dup ph.vaddr@ ph.memsz@ + LeakRange.end!
                         ph.offset@ LeakRange.offset!
@@ -1466,7 +1466,7 @@ end
 word lk-code
     let a in
         lk-nrng @ for
-            lk-rng @ lk-nrng @ r@ - LeakRange.[]
+            lk-rng@ lk-nrng @ r@ - LeakRange.[]
             let g:LeakRange in
                 g.start@ a <= a 5 + g.end@ <= and if
                     lk-file @ g.offset@ + a g.start@ - + 1 ret
@@ -1513,7 +1513,7 @@ end
 
 [*, start:int, len:int | site:ptr] -> [*]
 word lk-add
-    lk-mreg @ lk-nmreg @ LeakRegion.[]
+    lk-mreg@ lk-nmreg @ LeakRegion.[]
     let st ln si r:LeakRegion in
         st r.start! ln r.len! si r.site!
     end
@@ -1530,7 +1530,7 @@ word lk-release
     let lo hi covered first fsite i initial in
         initial for
             i lk-nmreg @ < if
-                lk-mreg @ i LeakRegion.[]
+                lk-mreg@ i LeakRegion.[]
                 dup LeakRegion.start@ over LeakRegion.len@ over + rot LeakRegion.site@
                 let rs re rsite in
                     rs hi >= re lo <= or if
@@ -1539,7 +1539,7 @@ word lk-release
                         rs first < first -1 == or if
                             rs first! rsite fsite!
                         end
-                        lk-mreg @ i LeakRegion.[] dup LeakRegion.size + swap lk-nmreg @ i - 1 - LeakRegion.size * copy-bytes
+                        lk-mreg@ i LeakRegion.[] dup LeakRegion.size + swap lk-nmreg @ i - 1 - LeakRegion.size * copy-bytes
                         lk-nmreg lk-nmreg @ 1 - !
                         re hi min rs lo max - covered+!
                         rs lo < if
@@ -1577,7 +1577,7 @@ end
 
 [*, length:int, result:int | site:ptr] -> [*]
 word lk-mmap
-    lk-cnt @ dup LeakCounts.mmap@ 1 + LeakCounts.mmap!
+    lk-cnt@ dup LeakCounts.mmap@ 1 + LeakCounts.mmap!
     let ln res si in
         res 0 < ln 0 <= or if
             ret
@@ -1589,7 +1589,7 @@ end
 
 [*, addr:int, length:int, result:int | site:ptr] -> [*]
 word lk-munmap
-    lk-cnt @ dup LeakCounts.munmap@ 1 + LeakCounts.munmap!
+    lk-cnt@ dup LeakCounts.munmap@ 1 + LeakCounts.munmap!
     let ad ln res si in
         res 0 != ln 0 <= or if
             ret
@@ -1607,7 +1607,7 @@ end
 
 [*, old:int, len:int, new-len:int, result:int | site:ptr] -> [*]
 word lk-mremap
-    lk-cnt @ dup LeakCounts.mremap@ 1 + LeakCounts.mremap!
+    lk-cnt@ dup LeakCounts.mremap@ 1 + LeakCounts.mremap!
     let old oln nln res si in
         res 0 < if
             ret
@@ -1663,7 +1663,7 @@ word lk-fd-index
     let fd in
         lk-nfds @ for
             lk-nfds @ r@ -
-            lk-fds @ over LeakFd.[] LeakFd.fd@ fd == if
+            lk-fds@ over LeakFd.[] LeakFd.fd@ fd == if
                 ret
             end
             drop
@@ -1675,7 +1675,7 @@ end
 [* | index:int] -> [*]
 word lk-fd-remove
     let i in
-        lk-fds @ i LeakFd.[] dup LeakFd.size + swap lk-nfds @ i - 1 - LeakFd.size * copy-bytes
+        lk-fds@ i LeakFd.[] dup LeakFd.size + swap lk-nfds @ i - 1 - LeakFd.size * copy-bytes
         lk-nfds lk-nfds @ 1 - !
     end
 end
@@ -1686,11 +1686,11 @@ word lk-fd-open
         fd 0 < if
             ret
         end
-        lk-cnt @ dup LeakCounts.opened@ 1 + LeakCounts.opened!
+        lk-cnt@ dup LeakCounts.opened@ 1 + LeakCounts.opened!
         fd lk-inh-drop
         fd lk-fd-index
         dup 0 >= if lk-fd-remove else drop end
-        lk-fds @ lk-nfds @ LeakFd.[]
+        lk-fds@ lk-nfds @ LeakFd.[]
         let f:LeakFd in fd f.fd! ha f.how! hn f.how_len! si f.site! end
         lk-nfds lk-nfds @ 1 + !
     end
@@ -1704,7 +1704,7 @@ word lk-fd-replace
         end
         fd lk-fd-index
         dup 0 >= if
-            lk-cnt @ dup LeakCounts.closed@ 1 + LeakCounts.closed!
+            lk-cnt@ dup LeakCounts.closed@ 1 + LeakCounts.closed!
             lk-fd-remove
         else
             drop
@@ -1726,7 +1726,7 @@ word lk-fd-close
         end
         fd lk-fd-index
         dup 0 >= if
-            lk-cnt @ dup LeakCounts.closed@ 1 + LeakCounts.closed!
+            lk-cnt@ dup LeakCounts.closed@ 1 + LeakCounts.closed!
             lk-fd-remove
         else
             drop fd lk-inh-drop
@@ -1743,9 +1743,9 @@ word lk-fd-close-range
         0
         let i in
             while i lk-nfds @ < do
-                lk-fds @ i LeakFd.[] LeakFd.fd@
+                lk-fds@ i LeakFd.[] LeakFd.fd@
                 dup first >= swap last <= and if
-                    lk-cnt @ dup LeakCounts.closed@ 1 + LeakCounts.closed!
+                    lk-cnt@ dup LeakCounts.closed@ 1 + LeakCounts.closed!
                     i lk-fd-remove
                 else
                     1 i+!
@@ -1929,7 +1929,7 @@ word lk-load-names
                 fd syscall.close drop
                 0 asm-tmp drop syscall.unlink drop
                 # (a line each: "ADDRESS T NAME\n", 21 bytes at least)
-                size 21 / 2 + LeakFn.size * lk-alloc lk-fn swap !
+                size 21 / 2 + LeakFn.size * lk-alloc lk-fn!
                 text dup size +
                 let p e in
                     while p e < do
@@ -1987,7 +1987,7 @@ word lk-nm-line
                 ln 9 >= and-if la 8 "syscall_" s= la 8 + u8@ is_digit? and end if
                     ret
                 end
-                lk-fn @ lk-fnn @ LeakFn.[]
+                lk-fn@ lk-fnn @ LeakFn.[]
                 let g:LeakFn in
                     v g.at!
                     la ln lk-demangle g.name_len! g.name!
@@ -2005,7 +2005,7 @@ word lk-function
     let a lo hi in
         while lo hi < do
             lo hi + 2 /
-            lk-fn @ over LeakFn.[] LeakFn.at@ a <= if
+            lk-fn@ over LeakFn.[] LeakFn.at@ a <= if
                 1 + lo!
             else
                 hi!
@@ -2016,7 +2016,7 @@ word lk-function
 end
 
 [* | index:int] -> [*, addr:ptr | n:int]
-word lk-fname lk-fn @ swap LeakFn.[] dup LeakFn.name@ swap LeakFn.name_len@ end
+word lk-fname lk-fn@ swap LeakFn.[] dup LeakFn.name@ swap LeakFn.name_len@ end
 
 # "word <- caller <- ..." ("" when unknown).
 [* | site:ptr] -> [*, addr:ptr | n:int]
@@ -2120,9 +2120,9 @@ end
 word lk-drop-start
     0 let kept in
         lk-nmreg @ for i in
-            lk-mreg @ i LeakRegion.[] let r:LeakRegion in
+            lk-mreg@ i LeakRegion.[] let r:LeakRegion in
                 r.site@ lk-before-main? not if
-                    r lk-mreg @ kept LeakRegion.[] LeakRegion.size copy-bytes
+                    r lk-mreg@ kept LeakRegion.[] LeakRegion.size copy-bytes
                     1 kept+!
                 end
             end
@@ -2138,14 +2138,14 @@ end
 word lk-group
     let ka kn sa sn in
         lk-ngrp @ for
-            lk-grp @ lk-ngrp @ r@ - LeakGroup.[]
+            lk-grp@ lk-ngrp @ r@ - LeakGroup.[]
             let g:LeakGroup in
                 g.kind@ g.kind_len@ ka kn s= g.site@ g.site_len@ sa sn s= and if
                     g ret
                 end
             end
         end
-        lk-grp @ lk-ngrp @ LeakGroup.[]
+        lk-grp@ lk-ngrp @ LeakGroup.[]
         # (a new group: the fds report reuses the memory report's groups)
         let g:LeakGroup in
             g LeakGroup.size 0 fill-bytes
@@ -2173,10 +2173,10 @@ word lk-print-details
             while i lk-ngrp @ < do
                 i
                 let j in
-                    while j 0 > and-if lk-grp @ j 1 - LeakGroup.[] LeakGroup.count@ lk-grp @ j LeakGroup.[] LeakGroup.count@ < end do
-                        lk-grp @ j 1 - LeakGroup.[] lk-scan @ 80 copy-bytes
-                        lk-grp @ j LeakGroup.[] lk-grp @ j 1 - LeakGroup.[] 80 copy-bytes
-                        lk-scan @ lk-grp @ j LeakGroup.[] 80 copy-bytes
+                    while j 0 > and-if lk-grp@ j 1 - LeakGroup.[] LeakGroup.count@ lk-grp@ j LeakGroup.[] LeakGroup.count@ < end do
+                        lk-grp@ j 1 - LeakGroup.[] lk-scan @ 80 copy-bytes
+                        lk-grp@ j LeakGroup.[] lk-grp@ j 1 - LeakGroup.[] 80 copy-bytes
+                        lk-scan @ lk-grp@ j LeakGroup.[] 80 copy-bytes
                         -1 j+!
                     end
                 end
@@ -2184,7 +2184,7 @@ word lk-print-details
             end
         end
         lk-ngrp @ 12 min for
-            lk-grp @ lk-ngrp @ 12 min r@ - LeakGroup.[]
+            lk-grp@ lk-ngrp @ 12 min r@ - LeakGroup.[]
             ct-tb-n @
             let g:LeakGroup s in
                 g.kind@ g.kind_len@
@@ -2249,7 +2249,7 @@ word lk-report-maps
     0
     let bytes in
         lk-nmreg @ for
-            lk-mreg @ lk-nmreg @ r@ - LeakRegion.[] LeakRegion.len@ bytes+!
+            lk-mreg@ lk-nmreg @ r@ - LeakRegion.[] LeakRegion.len@ bytes+!
         end
         lk-nmreg @ 0 > lk-nman @ 0 > or
         let issues in
@@ -2258,14 +2258,14 @@ word lk-report-maps
             let fd s in
                 "[ctvm] mmap leak check " tb-append issues if "failed" else "passed" end tb-append
                 ": leaked_regions=" tb-append lk-nmreg @ tb-dec " leaked_bytes=" tb-append bytes tb-dec
-                " mmap_calls=" tb-append lk-cnt @ LeakCounts.mmap@ tb-dec " munmap_calls=" tb-append lk-cnt @ LeakCounts.munmap@ tb-dec
-                " mremap_calls=" tb-append lk-cnt @ LeakCounts.mremap@ tb-dec " anomalies=" tb-append lk-nman @ tb-dec
+                " mmap_calls=" tb-append lk-cnt@ LeakCounts.mmap@ tb-dec " munmap_calls=" tb-append lk-cnt@ LeakCounts.munmap@ tb-dec
+                " mremap_calls=" tb-append lk-cnt@ LeakCounts.mremap@ tb-dec " anomalies=" tb-append lk-nman @ tb-dec
                 "\n" tb-append
                 s lk-text fd lk-write
                 issues if
                     lk-ngrp 0 ! lk-fdmode 0 !
                     lk-nmreg @ for
-                        lk-mreg @ lk-nmreg @ r@ - LeakRegion.[]
+                        lk-mreg@ lk-nmreg @ r@ - LeakRegion.[]
                         let r:LeakRegion in
                             "leak" r.site@ lk-resolve lk-group
                             let g:LeakGroup in
@@ -2308,7 +2308,7 @@ word lk-report-fds
     0
     let leaked in
         lk-nfds @ for
-            lk-fds @ lk-nfds @ r@ - LeakFd.[] LeakFd.fd@ 2 > if 1 leaked+! end
+            lk-fds@ lk-nfds @ r@ - LeakFd.[] LeakFd.fd@ 2 > if 1 leaked+! end
         end
         leaked 0 > lk-nfan @ 0 > or
         let issues in
@@ -2316,8 +2316,8 @@ word lk-report-fds
             ct-tb-n @
             let fd s in
                 "[ctvm] fd leak check " tb-append issues if "failed" else "passed" end tb-append
-                ": leaked_fds=" tb-append leaked tb-dec " opened=" tb-append lk-cnt @ LeakCounts.opened@ tb-dec
-                " closed=" tb-append lk-cnt @ LeakCounts.closed@ tb-dec " anomalies=" tb-append lk-nfan @ tb-dec
+                ": leaked_fds=" tb-append leaked tb-dec " opened=" tb-append lk-cnt@ LeakCounts.opened@ tb-dec
+                " closed=" tb-append lk-cnt@ LeakCounts.closed@ tb-dec " anomalies=" tb-append lk-nfan @ tb-dec
                 "\n" tb-append
                 s lk-text fd lk-write
                 issues if
@@ -2327,10 +2327,10 @@ word lk-report-fds
                         while i lk-nfds @ < do
                             i
                             let j in
-                                while j 0 > and-if lk-fds @ j 1 - LeakFd.[] LeakFd.fd@ lk-fds @ j LeakFd.[] LeakFd.fd@ > end do
-                                    lk-fds @ j 1 - LeakFd.[] lk-scan @ 32 copy-bytes
-                                    lk-fds @ j LeakFd.[] lk-fds @ j 1 - LeakFd.[] 32 copy-bytes
-                                    lk-scan @ lk-fds @ j LeakFd.[] 32 copy-bytes
+                                while j 0 > and-if lk-fds@ j 1 - LeakFd.[] LeakFd.fd@ lk-fds@ j LeakFd.[] LeakFd.fd@ > end do
+                                    lk-fds@ j 1 - LeakFd.[] lk-scan @ 32 copy-bytes
+                                    lk-fds@ j LeakFd.[] lk-fds@ j 1 - LeakFd.[] 32 copy-bytes
+                                    lk-scan @ lk-fds@ j LeakFd.[] 32 copy-bytes
                                     -1 j+!
                                 end
                             end
@@ -2339,7 +2339,7 @@ word lk-report-fds
                     end
                     lk-ngrp 0 ! lk-fdmode 1 !
                     lk-nfds @ for
-                        lk-fds @ lk-nfds @ r@ - LeakFd.[]
+                        lk-fds@ lk-nfds @ r@ - LeakFd.[]
                         let f:LeakFd in
                             f.fd@ 2 > if
                                 f.how@ f.how_len@ f.site@ lk-resolve lk-group
@@ -2418,13 +2418,13 @@ word lk-run
     lk-lib-range
     216 lk-alloc lk-regs swap !
     1024 lk-alloc lk-scan swap !
-    "lk-mreg" grow-table lk-mreg swap ! lk-nmreg 0 !
-    "lk-fds" grow-table lk-fds swap ! lk-nfds 0 !
+    "lk-mreg" grow-table lk-mreg! lk-nmreg 0 !
+    "lk-fds" grow-table lk-fds! lk-nfds 0 !
     "lk-inh" grow-table lk-inh swap ! lk-ninh 0 !
     "lk-man" grow-table lk-man swap ! lk-nman 0 !
     "lk-fan" grow-table lk-fan swap ! lk-nfan 0 !
-    48 lk-alloc lk-cnt swap !
-    "lk-grp" grow-table lk-grp swap ! lk-ngrp 0 !
+    48 lk-alloc lk-cnt!
+    "lk-grp" grow-table lk-grp! lk-ngrp 0 !
     lk-fnn -1 !
     lk-mem -1 !
     # (the program's path, and its argv: argv[0] alone)

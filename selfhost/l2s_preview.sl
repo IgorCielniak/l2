@@ -35,12 +35,12 @@ var pv-lmc                      # << 32 | count; 0: none), its cells
 var pv-side                     # the text of each op logged (a string
 var pv-sidec                    # record; 0: the op's own), its cells
 var pv-pend                     # the text of the next op logged (0: none)
-var pv-fm                       # the definitions shown (ShownDef),
+var pv-fm:ShownDef                       # the definitions shown,
 var pv-fmc                      # its cells and
 var pv-fmn                      # their number
 var pv-snap                     # set: ct-invoke keeps the compile-time
 var pv-after                    # stack its word leaves (its text)
-var pv-fo                       # the names the root file defines
+var pv-fo:Text                       # the names the root file defines
 var pv-foc                      # (Text), its cells and
 var pv-fon                      # their number (-1: none, all shown)
 var pv-indef                    # compile-time WORD is in a definition
@@ -139,7 +139,7 @@ word pv-form
     opt-prev @ if
         let e k in
             pv-fm pv-fmc pv-fmn @ 2 * 1 + pv-ensure
-            pv-fm @ pv-fmn @ ShownDef.[]
+            pv-fm@ pv-fmn @ ShownDef.[]
             let f:ShownDef in e f.entry! k f.kind! end
             pv-fmn pv-fmn @ 1 + !
         end
@@ -318,7 +318,7 @@ var pv-lg                       # the ops of a compile-time word's body logged
 [* | rec:CtBody] -> [* | text:StrRec]
 word ct-eager-logged
     # (logged with --preview and --emit-ir too: ct-def-body reads it)
-    pv-lg @ last-entry @ last-entry @ lg-begin
+    pv-lg @ last-entry@ last-entry@ lg-begin
     let r opl e sv in
         pv-lg 1 !
         r pv-eager
@@ -429,7 +429,7 @@ word lg-put
         lg-on @ lg-mute @ 0 == and lg-n @ lg-lim @ < and if
             lg-buf lg-n @ +
             let r:LogOp in
-                k r.kind! a r.a! n r.n! l r.line! c r.col! file @ r.file!
+                k r.kind! a r.a! n r.n! l r.line! c r.col! file@ r.file!
             end
             lg-n lg-n @ LogOp.size + !
         end
@@ -870,7 +870,7 @@ end
 [*] -> [* | rec:StrRec]
 word pv-stack
     ct-tb-n @
-    ct-sp @ ct-stack - 16 /
+    ct-sp@ ct-stack - 16 /
     let s n in
         n 0 == if
             "(empty)" tb-append
@@ -959,7 +959,7 @@ word pv-ct-run
         pv-snap 1 ! e 0 ct-invoke pv-snap 0 !
         ct-tb-n @
         let s in
-            "compile-time" a n file @ l a col-of 1 - tb-pv-head
+            "compile-time" a n file@ l a col-of 1 - tb-pv-head
             "   consumed: " tb-append a n tb-append '\n' tb-byte
             before pv-after @ tb-pv-stacks
             pv-indef @ if "   emitted:\n     - " tb-append a n tb-append '\n' tb-byte end
@@ -973,7 +973,7 @@ end
 # word's run emitted).
 [*] -> [* | rec:WordRun]
 word tok-emitter
-    file @ and-if tok @ file @ File.start@ >= tok @ file @ File.end@ < and end if 0 ret end
+    file@ and-if tok @ file@ File.start@ >= tok @ file@ File.end@ < and end if 0 ret end
     mdepth @
     let m in
         while m 47 shr 0 > do
@@ -1099,8 +1099,8 @@ end
 # the compiler made: where its text came from).
 [*] -> [*, line:int, col:int | file:File]
 word tok-place
-    file @ and-if tok @ file @ File.start@ >= tok @ file @ File.end@ < and end if
-        tok-line @ tok-column 1 - file @ ret
+    file@ and-if tok @ file@ File.start@ >= tok @ file@ File.end@ < and end if
+        tok-line @ tok-column 1 - file@ ret
     end
     tok @ addr-place
     let pf pa in
@@ -1112,7 +1112,7 @@ word tok-place
         let pa pf in pf pa file-line-of pa col-of 1 - pf ret end
     end
     drop
-    tok-line @ tok-column 1 - file @
+    tok-line @ tok-column 1 - file@
 end
 
 # ct-def-predeclare-all, an immediate word: run, and with --preview its
@@ -1357,7 +1357,7 @@ word pv-focus
                                         let ca cn in
                                             ca cn pv-ident? if
                                                 pv-fo pv-foc any 2 * 1 + pv-ensure
-                                                pv-fo @ any Text.[] dup ca Text.at! cn Text.len!
+                                                pv-fo@ any Text.[] dup ca Text.at! cn Text.len!
                                                 1 any+!
                                                 nt k!
                                             else
@@ -1385,7 +1385,7 @@ word pv-shown?
     let a n in
         pv-fon @ 0 < if 1 ret end
         pv-fon @ for
-            pv-fo @ r@ 1 - Text.[] dup Text.at@ swap Text.len@ a n s= if 1 ret end
+            pv-fo@ r@ 1 - Text.[] dup Text.at@ swap Text.len@ a n s= if 1 ret end
         end
         0
     end
@@ -1551,7 +1551,7 @@ word tb-pv-source
         0
         let i in
             while i pv-fmn @ < do
-                pv-fm @ i ShownDef.[] dup ShownDef.entry@ swap ShownDef.kind@
+                pv-fm@ i ShownDef.[] dup ShownDef.entry@ swap ShownDef.kind@
                 let e:Entry k in
                     e.name@ e.name_len@ pv-shown? or-if e pv-made? end if
                         k 1 == if e tb-pv-asm else e k as StrRec tb-pv-word end

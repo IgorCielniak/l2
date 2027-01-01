@@ -138,13 +138,13 @@ end
 [*] -> [* | bool]
 word last-def-elsewhere?
     bd-read-e @ if tok @ bd-read-a @ >= tok @ bd-read-e @ <= and if 0 ret end end
-    last-def @ dup 0 == if ret end
+    last-def@ dup 0 == if ret end
     lw-rec Def.file@
-    dup file @ == if drop 0 ret end
+    dup file@ == if drop 0 ret end
     # (at the prompt: the definition typed before this line)
-    dup 0 != file @ 0 != and if
+    dup 0 != file@ 0 != and if
         dup dup File.path@ swap File.path_len@ "<repl>" s=
-        file @ dup File.path@ swap File.path_len@ "<repl>" s= and if drop 0 ret end
+        file@ dup File.path@ swap File.path_len@ "<repl>" s= and if drop 0 ret end
     end
     # (both of what an imported library's code put in the input: the file they
     # were written in)
@@ -157,14 +157,14 @@ end
 word lw-note
     lw-rec
     let r:Def in
-        0 r.at! file @ r.file! 0 r.logged! 0 r.intext! 0 r.shown!
+        0 r.at! file@ r.file! 0 r.logged! 0 r.intext! 0 r.shown!
         ef-pend@ r.effect! 0 ef-pend!
-        file @ if
-            tok @ file @ File.start@ > tok @ file @ File.end@ < and
+        file@ if
+            tok @ file@ File.start@ > tok @ file@ File.end@ < and
             let intext in
                 # (the keyword: the token before the name, in a text the
                 # compiler made too, up to a NUL)
-                tok @ tok-line @ intext if file @ File.start@ else tok @ 256 - end
+                tok @ tok-line @ intext if file@ File.start@ else tok @ 256 - end
                 let p l st in
                     while p st > and-if p 1 - u8@ dup c-space? swap 0 != and end do
                         -1 p+! p u8@ '\n' == if -1 l+! end
@@ -301,7 +301,7 @@ word runtime-only-ref
         f e.file!
         l e.line!
         c 1 + e.col!
-        cur-def @ e.by!
+        cur-def@ e.by!
         4 e.why!
     end
     nrefs nrefs @ 1 + !
@@ -340,7 +340,7 @@ word op-unsupported-ref
         f e.file!
         l e.line!
         c 1 + e.col!
-        cur-def @ e.by!
+        cur-def@ e.by!
         3 e.why!
     end
     nrefs nrefs @ 1 + !
@@ -351,7 +351,7 @@ end
 [*] -> [*]
 word add-ref
     add-ref-plain
-    cur-def @ if cur-def @ Entry.flags.addr dup @ 0x80000000000 bor ! end
+    cur-def@ if cur-def@ Entry.flags.addr dup @ 0x80000000000 bor ! end
 end
 
 # The token as a word used before its definition.
@@ -365,7 +365,7 @@ word add-ref-plain
         f e.file!
         l e.line!
         c 1 + e.col!
-        cur-def @ e.by!
+        cur-def@ e.by!
         0 e.why! 0 e.data!
     end
     nrefs nrefs @ 1 + !
@@ -377,7 +377,7 @@ end
 # may change, for it).
 [* | i:int] -> [*]
 word op-call-mark
-    dup ncalls @ >= rc-mute @ or rc-cur @ cur-def @ != or if drop ret end
+    dup ncalls @ >= rc-mute @ or rc-cur @ cur-def@ != or if drop ret end
     cl-tab swap CallSite.[] dup CallSite.by@ 1 bor CallSite.by!
 end
 
@@ -387,7 +387,7 @@ end
 word call-add
     # (top-level code's entry is none of the dictionary's; it is an error, told
     # at the end)
-    cur-def @ 0 == cur-def @ top-entry @ == or if
+    cur-def@ 0 == cur-def@ top-entry @ == or if
         2drop ret
     end
     # (past 2^21 calls, which its first table has room for (inline words
@@ -401,7 +401,7 @@ word call-add
     end end
     cl-tab ncalls @ CallSite.[]
     let a n c:CallSite in
-        cur-def @ as int c.by!
+        cur-def@ as int c.by!
         a c.name!
         n c.name_len!
     end
@@ -473,13 +473,13 @@ end
 # emitted).
 [*] -> [*]
 word irec-add
-    cur-def @ 0 == if
+    cur-def@ 0 == if
         ret
     end
-    irecs cur-def @ entry-no SelfCall.[]
+    irecs cur-def@ entry-no SelfCall.[]
     let t:SelfCall in
         t.has@ not if
-            tok @ t.name! tok-len @ t.name_len! file @ t.file!
+            tok @ t.name! tok-len @ t.name_len! file@ t.file!
             tok-line @ t.line! tok-column t.col! 1 t.has!
         end
     end
@@ -1283,7 +1283,7 @@ word notice-out
     end
 end
 
-var rp                          # --repl's session (see repl-run; 0: none)
+var rp:ReplSession                          # --repl's session (see repl-run; 0: none)
 
 # The two externs' signatures are the same: their results, parameters,
 # whether they are variadic or bare calls (one without a signature, an
@@ -1335,7 +1335,7 @@ word shadow-notice
             # (none for a definition compile-time code made or gave a body,
             # a cimport'd extern under a word, an extern declared again)
             # (nor in the REPL)
-            old.flags@ e.flags@ bor 0x10000 band tail-quiet @ or rp @ 0 != or if
+            old.flags@ e.flags@ bor 0x10000 band tail-quiet @ or rp@ 0 != or if
                 ret
             end
             now before < if e elif now before > if old else 0 end
@@ -1370,10 +1370,10 @@ word shadow-notice
                 # an importer's text, after an import's read again)
                 rd-tok @ if rd-tok @ else tok @ end
                 let ta in
-                    file @ if ta file @ File.start@ >= ta file @ File.end@ < and else 1 end if
-                        file @
+                    file@ if ta file@ File.start@ >= ta file@ File.end@ < and else 1 end if
+                        file@
                     else
-                        ta addr-file dup 0 == if drop file @ end
+                        ta addr-file dup 0 == if drop file@ end
                     end
                 end
                 let ma mn l c n f in
@@ -1384,8 +1384,8 @@ word shadow-notice
             else
                 "[warn] redefining word " tb-append e.name@ e.name_len@ tb-append " (priority " tb-append
                 now tb-dec ")" tb-append
-                file @ if
-                    " at " tb-append file @ File.path@ file @ File.path_len@ file-base tb-append ":" tb-append
+                file@ if
+                    " at " tb-append file@ File.path@ file@ File.path_len@ file-base tb-append ":" tb-append
                     rd-tok @ if rd-line @ else tok-line @ end tb-dec
                 end
             end
@@ -1644,10 +1644,10 @@ end
 [* | entry:Entry] -> [*]
 word rg-note
     let r in
-        cur-def @ if
-            rg-tab @ 0 == if "rg-tab" grow-table rg-tab swap ! end
-            rg-tab @ rg-n @ Registered.[]
-            let q:Registered in r q.entry! cur-def @ q.by! end
+        cur-def@ if
+            rg-tab@ 0 == if "rg-tab" grow-table rg-tab! end
+            rg-tab@ rg-n @ Registered.[]
+            let q:Registered in r q.entry! cur-def@ q.by! end
             rg-n rg-n @ 1 + !
         end
     end
@@ -1677,7 +1677,7 @@ word rg-emit-before
     0
     let e i in
         while i rg-n @ < do
-            rg-tab @ i Registered.[]
+            rg-tab@ i Registered.[]
             let q:Registered in
                 q.by@ e == and-if q.entry@ rg-superseded? not end if
                     q.entry@ dup Entry.name@ swap Entry.name_len@ find-name q.entry@
@@ -2001,7 +2001,7 @@ end
 # stream takes them (no handler is subscribed yet).
 
 var isc-n                       # the files walked: how many,
-var isc-tab                     # which (FileId)
+var isc-tab:FileId                     # which
 var isc-depth                   # the depth of the file being walked
 var isc-stop                    # an import line with no valid target
                                 # was met: the walk stops there
@@ -2061,14 +2061,14 @@ word isc-file
         statbuf Stat.dev@ statbuf Stat.ino@ statbuf Stat.size@
         let dev ino size in
             isc-n @ for
-                isc-tab @ r@ 1 - FileId.[]
+                isc-tab@ r@ 1 - FileId.[]
                 let t:FileId in
                     t.dev@ dev == t.ino@ ino == and if
                         fd syscall.close drop ret
                     end
                 end
             end
-            isc-tab @ isc-n @ FileId.[]
+            isc-tab@ isc-n @ FileId.[]
             let t:FileId in dev t.dev! ino t.ino! end
             isc-n isc-n @ 1 + !
             map-make
@@ -2316,7 +2316,7 @@ end
 word import-events
     let a n in
         "import.begin" evs-takes? "import.end" evs-takes? or not if ret end
-        isc-tab @ 0 == if "isc-tab" grow-table isc-tab swap ! end
+        isc-tab@ 0 == if "isc-tab" grow-table isc-tab! end
         ndefs @ nincs @
         let nd ni in
             a 0 0 syscall.open

@@ -44,7 +44,7 @@ word seg-text
             o-init so-obn @
             let r b in
                 qs-rn @ for
-                    qs-runs @ qs-rn @ r@ - TextRun.[]
+                    qs-runs@ qs-rn @ r@ - TextRun.[]
                     let q:TextRun in q.at@ 1 q.from@ q.len@ ob-add end
                 end
                 r b ob-take
@@ -62,15 +62,15 @@ var qs-src                      # where the run of a quotation's literal
 var qs-off                      # text being read starts in the source
                                 # (0: not known) and in the text
 var qs-rn                       # the runs read (offset, source, length)
-var qs-runs
+var qs-runs:TextRun
 
 # The run read, to the text's offset end.
 [* | end:int] -> [*]
 word qs-run-flush
     let e in
         qs-src @ and-if e qs-off @ > end if
-            qs-runs @ 0 == if "qs-runs" grow-table qs-runs swap ! end
-            qs-runs @ qs-rn @ TextRun.[]
+            qs-runs@ 0 == if "qs-runs" grow-table qs-runs! end
+            qs-runs@ qs-rn @ TextRun.[]
             let q:TextRun in qs-off @ q.at! qs-src @ q.from! e qs-off @ - q.len! end
             qs-rn qs-rn @ 1 + !
         end
@@ -307,7 +307,7 @@ word ct-quote
                                 else
                                     s k ct-find-param
                                     dup -1 == if
-                                        "unknown macro parameter" s k file @ tok-line @ fail-at
+                                        "unknown macro parameter" s k file@ tok-line @ fail-at
                                     end
                                     13 swap seg-push
                                 end
@@ -431,7 +431,7 @@ end
 [* | addr:ptr] -> [*]
 word splice-in-rep
     "[syntax-splice-invalid] `$( expr )` cannot be used inside a `$( ... )*` repetition"
-    rot file @ File.start@
+    rot file@ File.start@
     let p q in
         p q >= p src-end @ < and if
             1
@@ -440,8 +440,8 @@ word splice-in-rep
                     q u8@ '\n' == if 1 ln+! end
                     1 q+!
                 end
-                file @ ln p col-of mark-at
-                0 0 file @ ln fail-at
+                file@ ln p col-of mark-at
+                0 0 file@ ln fail-at
             end
         end
         fail
@@ -797,7 +797,7 @@ end
 [* | CtBody] -> [* | ptr]
 word ct-compile-body-read
     lex-keep
-    cg-base @ cg-n @ cg-locfloor @ cg-slots @ cg-slot @ cg-params @
+    cg-base@ cg-n @ cg-locfloor @ cg-slots @ cg-slot @ cg-params @
     cg-mdepth @ cg-mtop @ ctb-floor @
     cli-floor @
     let r:CtBody st ob ocn olf osl osn opa omd omt ocf ocl in
@@ -805,7 +805,7 @@ word ct-compile-body-read
         cli-floor cli-n @ !
         cg-mdepth 0 ! cg-mtop 0 !
         ctb-floor ctb-n @ !
-        cg-base cg-base @ cg-n @ CgOp.[] ! cg-n 0 !
+        cg-base cg-base@ cg-n @ CgOp.[] ! cg-n 0 !
         cg-locfloor cg-nloc @ ! cg-slots 0 ! cg-slot 0 !
         cg-params r.params@ !
         cur r.start@ ! src-end r.end@ ! lineno r.line@ ! file r.file@ !
@@ -823,7 +823,7 @@ word ct-compile-body-read
         cg-n @ CgOp.size * CgCode.ops.offset + ct-alloc
         dup cg-slots @ CgCode.cells!
         dup cg-n @ CgCode.count!
-        cg-base @ over CgCode.ops.addr cg-n @ CgOp.size * copy-bytes
+        cg-base@ over CgCode.ops.addr cg-n @ CgOp.size * copy-bytes
         cg-base ob ! cg-n ocn ! cg-locfloor olf ! cg-slots osl ! cg-slot osn !
         cg-params opa !
         cg-mdepth omd ! cg-mtop omt !
@@ -846,7 +846,7 @@ word ct-stray-end
                 ct-tb-n @
                 let s in
                     # (outside the definition)
-                    cur-def 0 !
+                    0 cur-def!
                     "[parser-unexpected-end] unexpected 'end'" tb-append
                     s tok-line @ tok-column tok-len @ pattern-error-at
                 end

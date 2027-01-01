@@ -313,7 +313,7 @@ word kd-units
         ku-file@ f == ku-n @ ns-nunits @ == and if ret end
         f ku-file! ns-nunits @ ku-n! 0 ku-from! 0 ku-to!
         ns-nunits @ for i in
-            ns-units @ i Unit.[] let e:Unit in
+            ns-units@ i Unit.[] let e:Unit in
                 e.dev@ f.dev@ == e.ino@ f.ino@ == and if
                     ku-to @ 0 == if i ku-from! end
                     i 1 + ku-to!
@@ -336,7 +336,7 @@ word kd-resolve
             f.alias_len@ if f.alias@ f.alias_len@ '.' a n kd-find-in dup 0 >= if ret end drop end
             f kd-units
             ku-to @ ku-from @ - for k in
-                ns-units @ ku-from @ k + Unit.[]
+                ns-units@ ku-from @ k + Unit.[]
                 let e:Unit in
                     e.dev@ f.dev@ == e.ino@ f.ino@ == and e.alias@ e.alias_len@ f.alias@ f.alias_len@ s= and if
                         e.text@ e.text_len@ ':' a n kd-find-in dup 0 >= if ret end drop
@@ -411,7 +411,7 @@ global ty-last-f     # and the file it is in
 word kd-define
     let a n form base cells parts in
         kd-init
-        ty-last a ! ty-last-n n ! ty-last-f file @ !
+        ty-last a ! ty-last-n n ! ty-last-f file@ !
         form 6 == base 0 == and if kd-n @ base! end
         a n kd-find
         let k in
@@ -497,7 +497,7 @@ word kd-unknown
         end
         a n kd-bracket let i in
             i n < if
-                a i file @ kd-resolve let base in
+                a i file@ kd-resolve let base in
                     base 0 >= if
                         base kd-takes let takes in
                             takes 0 == if
@@ -511,7 +511,7 @@ word kd-unknown
                                     at n 1 - >= if break end
                                     a n at kd-part-end let e in
                                         a at + e at - let t tn in
-                                            tn 1 == and-if t u8@ 'a' - 26 u< end or-if t tn file @ kd-resolve 0 >= end not if t tn kd-unknown ret end
+                                            tn 1 == and-if t u8@ 'a' - 26 u< end or-if t tn file@ kd-resolve 0 >= end not if t tn kd-unknown ret end
                                         end
                                         e at! 1 count+!
                                     end
@@ -537,7 +537,7 @@ end
 # The kind the token names (an error when it is none; 0 then).
 [*] -> [* | id:int]
 word kd-token
-    tok @ tok-len @ file @ kd-resolve
+    tok @ tok-len @ file@ kd-resolve
     dup 0 < if drop tok @ tok-len @ kd-unknown K-ANY end
 end
 
@@ -642,7 +642,7 @@ word kd-token-brackets
         tok @ from + tok-len @ from - let a n in
             # (one that takes none, or is none, is told of when the bracket is its)
             n 0 == if ret end
-            a n "ptr" s= or-if a n file @ kd-resolve dup 0 > if kd-takes else drop 0 end end or-if peek-token drop a n + == end not if ret end
+            a n "ptr" s= or-if a n file@ kd-resolve dup 0 > if kd-takes else drop 0 end end or-if peek-token drop a n + == end not if ret end
         end
         tok @ tok-len @ tok-line @ ct-tb-n @ 0
         let a n l s open in
@@ -706,7 +706,7 @@ word b-kind-define
                     parts i list-at val@
                     let k v in
                         k 1 != if "[ct-argument-type] ct-kind-define: the parts are the names of kinds" fail-tok end
-                        v str-text file @ kd-resolve
+                        v str-text file@ kd-resolve
                         let id in
                             id 0 < if v str-text kd-unknown ret end
                             id kd-cells 1 != if
@@ -730,7 +730,7 @@ end
 word b-kind-fields
     "ct-kind-fields" cpop-string-for "ct-kind-fields" cpop-string-for str-text
     let w a n in
-        a n file @ kd-resolve
+        a n file@ kd-resolve
         let k in
             k 0 < if a n kd-unknown ret end
             k kd-ent w Kind.access!
@@ -742,7 +742,7 @@ end
 # base (a name), cells and parts (names); nil for no kind.
 [*] -> [*]
 word b-kind-info
-    "ct-kind-info" cpop-string-for str-text file @ kd-resolve
+    "ct-kind-info" cpop-string-for str-text file@ kd-resolve
     let k in
         k 0 < if 7 0 cpush ret end
         map-make
@@ -822,7 +822,7 @@ word kd-local
     kd-init
     let a n in
         n 0 == if 1 ret end
-        a n file @ kd-resolve
+        a n file@ kd-resolve
         let k in
             kd-last k !
             k 0 < if tok a ! tok-len n ! a n kd-unknown 1 ret end
@@ -1502,13 +1502,13 @@ word ks-put
         ks-buckets @ 0 == if ks-buckets 2048 halloc dup 2048 0 fill-bytes ! end
         a n ks-find dup if let r:GivenEffect in
             r.text.addr ev-keep-cell r.text_len.addr ev-keep-cell r.file.addr ev-keep-cell r.codes.addr ev-keep-cell r.written.addr ev-keep-cell r.written_len.addr ev-keep-cell
-            t r.text! tn r.text_len! file @ r.file! 0 r.codes!
+            t r.text! tn r.text_len! file@ r.file! 0 r.codes!
         end ret end drop
         ks-tab ks-n ks-tabc GivenEffect.size sr-room
         ks-tab@ ks-n @ GivenEffect.[] a n ks-bucket
         let r:GivenEffect b in
             a n c-copy r.name! n r.name_len! t r.text! tn r.text_len! b @ r.next!
-            file @ r.file! 0 r.codes!
+            file@ r.file! 0 r.codes!
             ks-n ks-n @ 1 + !
             b ks-n @ !
         end

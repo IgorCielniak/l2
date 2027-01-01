@@ -11,7 +11,7 @@
 # as a text of its own (a file of the file's path): each token at its line and
 # column (when that is past the last one), so their places are the file's.
 
-var fe-unit                     # the unit whose tokens are read (0: none)
+var fe-unit:FrontUnit                     # the unit whose tokens are read (0: none)
 var fe-force                    # the unit the next file read is, without a header of its own
 var fe-calling                  # the unit whose entry runs
 var fe-raw                      # the input is a frontend's tokens
@@ -213,7 +213,7 @@ word tb-tried
     tok @ u8@ '/' == if
         "\n  - " tb-append tok @ tok-len @ tb-append
     else
-        file @ File.path@ file @ File.path@ file @ File.path_len@ dir-length tried+
+        file@ File.path@ file@ File.path@ file@ File.path_len@ dir-length tried+
         "" tried+ "stdlib/" tried+
         2
         let i in
@@ -231,7 +231,7 @@ end
 # read unless it was (a string: its path as found).
 [*, file:File | from-tokens:bool] -> [* | impl:StrRec]
 word fe-load
-    file @ tok @ tok-len @ alias @ alias-len @
+    file@ tok @ tok-len @ alias @ alias-len @
     let f ft of ot on oa on2 in
         file f ! tok fe-ia @ ! tok-len fe-in @ !
         find-import 0
@@ -261,7 +261,7 @@ word fe-load
             else
                 # (its imports walked, one level in: import.begin and
                 # import.end of each not walked yet)
-                isc-tab @ if
+                isc-tab@ if
                     "import.begin" evs-takes? "import.end" evs-takes? or if
                         isc-depth 1 ! isc-stop 0 !
                         a 0 0 syscall.open
@@ -354,14 +354,14 @@ word fe-tokens
                     s tb-take str-text u fe-die-unit
                 end
             end
-            ct-sp @
+            ct-sp@
             let base:Value in
                 1 u.text@ cpush
                 1 u.path@ cpush
                 fe-calling u !
                 e ct-call
                 fe-calling 0 !
-                ct-sp @ base - Value.size /
+                ct-sp@ base - Value.size /
                 let left in
                     left 1 != or-if base.kind@ 2 != end if
                         ct-tb-n @
@@ -448,7 +448,7 @@ end
 # frontend (unless it names its own), once.
 [*] -> [*]
 word fe-import
-    tok-line @ tok-column tok-len @ file @
+    tok-line @ tok-column tok-len @ file@
     let il ic iw f in
         token
         tok-len @ 0 == tok-len @ 3 < or-if tok @ u8@ '"' != end or if
@@ -470,7 +470,7 @@ word fe-import
                 ct-tb-n @
                 let s in
                     "[import-unresolved] cannot import '" tb-append tok @ tok-len @ tb-append "' from " tb-append
-                    fe-unit @ FrontUnit.path@ str-text tb-append
+                    fe-unit@ FrontUnit.path@ str-text tb-append
                     s tb-take str-text 0 0 0 0 fe-die
                 end
             end
@@ -479,9 +479,9 @@ word fe-import
             end
             FrontUnit.size ct-alloc
             let u:FrontUnit in
-                fe-unit @ u FrontUnit.size copy-bytes
+                fe-unit@ u FrontUnit.size copy-bytes
                 f u.by! il u.line! ic u.col! iw u.width! 1 u.imported!
-                fe-unit @ FrontUnit.depth@ 1 + u.depth!
+                fe-unit@ FrontUnit.depth@ 1 + u.depth!
                 fe-force u !
                 # (import.begin and import.end as it is read)
                 map-make
@@ -507,7 +507,7 @@ end
 [*, file:File | start:ptr] -> [*]
 word compile-source
     rem-forget
-    fe-unit @ fe-raw @ fe-force @
+    fe-unit@ fe-raw @ fe-force @
     let f:File start ou oraw forced in
         fe-force 0 !
         f start src-end @ forced fe-unit-of
@@ -527,14 +527,14 @@ word compile-source
                 cur ra ! src-end re ! lineno 1 !
                 fe-unit u ! fe-raw 1 !
                 # (its text's tokens have the frontend's frame)
-                fe-rg @ 0 == if "fe-rg" grow-table fe-rg swap ! end
-                fe-rg @ fe-rgn @ FrontText.[]
+                fe-rg@ 0 == if "fe-rg" grow-table fe-rg! end
+                fe-rg@ fe-rgn @ FrontText.[]
                 dup ra FrontText.start! dup re FrontText.end! u FrontText.unit!
                 fe-rgn fe-rgn @ 1 + !
             end
         else
             drop
-            fe-unit 0 ! fe-raw 0 !
+            0 fe-unit! fe-raw 0 !
             start src-end @ preprocess
         end
         src-plain? not if lex-prescan end
@@ -575,18 +575,18 @@ end
 # text ends, and so on up: an import's tokens are among its importer's.
 [*] -> [*]
 word import-resume
-    cur @ src-end @ lineno @ file @
+    cur @ src-end @ lineno @ file@
     let pc pe pl pf in
         pf imp-cont-at @
         let k:ReaderPlace in
             cur k.cur@ ! src-end k.end@ ! lineno k.line@ ! file k.file@ !
             mdepth k.depth@ ! mfloor k.floor@ !
             # (the importer an import's too)
-            mdepth @ mfloor @ == file @ 0 != and if
-                file @ imp-cont-at @ if import-resume end
+            mdepth @ mfloor @ == file@ 0 != and if
+                file@ imp-cont-at @ if import-resume end
             end
             pc pe push-input
-            mdepth @ 0x7fffffffffff band as InputFrame file @ InputFrame.file!
+            mdepth @ 0x7fffffffffff band as InputFrame file@ InputFrame.file!
             file pf ! lineno pl !
         end
     end
@@ -652,7 +652,7 @@ word file-text
                 end
             end
         end
-        cur @ src-end @ lineno @ file @ mfloor @
+        cur @ src-end @ lineno @ file@ mfloor @
         let oc oe ol of omf in
             # (--emit-tokens: the file's own tokens, before its names
             # are renamed)
@@ -681,7 +681,7 @@ word file-text
             # in its text goes on, see import-resume)
             48 ct-alloc
             let k:ReaderPlace in
-                cur @ k.cur! src-end @ k.end! lineno @ k.line! file @ k.file!
+                cur @ k.cur! src-end @ k.end! lineno @ k.line! file@ k.file!
                 mdepth @ k.depth! mfloor @ k.floor!
                 rec imp-cont-at k !
             end
@@ -698,5 +698,5 @@ word syscall-body
     "    mov rax, [r12]\n    mov rcx, [r12 + 8]\n    add r12, 16\n    cmp rcx, 6\n    jle .args\n    mov rcx, 6\n.args:\n    cmp rcx, 6\n    jl .a5\n    mov r9, [r12]\n    add r12, 8\n.a5:\n    cmp rcx, 5\n    jl .a4\n    mov r8, [r12]\n    add r12, 8\n.a4:\n    cmp rcx, 4\n    jl .a3\n    mov r10, [r12]\n    add r12, 8\n.a3:\n    cmp rcx, 3\n    jl .a2\n    mov rdx, [r12]\n    add r12, 8\n.a2:\n    cmp rcx, 2\n    jl .a1\n    mov rsi, [r12]\n    add r12, 8\n.a1:\n    cmp rcx, 1\n    jl .call\n    mov rdi, [r12]\n    add r12, 8\n.call:\n    syscall\n    sub r12, 8\n    mov [r12], rax"
 end
 
-var fe-rg                       # the texts of frontends' tokens: start, end, unit (24 bytes each)
+var fe-rg:FrontText                       # the texts of frontends' tokens: start, end, unit (24 bytes each)
 var fe-rgn                      # how many

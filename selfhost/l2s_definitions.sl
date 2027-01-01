@@ -53,41 +53,41 @@ word compile-word
     # (a word followed by immediate or compile-only runs in the compiler:
     # its body is not compiled into the program; an error reading ahead is
     # in the definition)
-    cur-def @ cur-def last-entry @ ! ct-word-ahead? swap cur-def swap !
+    cur-def@ cur-def last-entry@ ! ct-word-ahead? swap cur-def!
     if
         6 Entry.kind!
-        last-entry @ Entry.ct@ last-entry @ def-text-end CtBody.until!
+        last-entry@ Entry.ct@ last-entry@ def-text-end CtBody.until!
         "regular" wce-n swap ! wce-a swap !
         # (its body read now: the immediate words in it run before the
         # definition ends)
         rd-tok @ rd-len @ rd-line @ ct-reading @
-        ct-reading last-entry @ Entry.ct@ !
+        ct-reading last-entry@ Entry.ct@ !
         # (read in the definition: its errors name it)
-        cur-def @ cur-def last-entry @ !
-        last-entry @ Entry.ct@ ct-eager-logged
-        swap cur-def swap ! >r
+        cur-def@ cur-def last-entry@ !
+        last-entry@ Entry.ct@ ct-eager-logged
+        swap cur-def! >r
         ct-reading swap ! rd-line swap ! rd-len swap ! rd-tok swap !
-        last-entry @ r> pv-form
-        last-entry @ publish rd-tok 0 !
+        last-entry@ r> pv-form
+        last-entry@ publish rd-tok 0 !
         ret
     end
     # (a compile-time one can take the place of a keyword: ct-control-register-override)
     callable-name
     put-def-label
-    last-entry @ checks-enter
+    last-entry@ checks-enter
     li-enter wdepth 0 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
     # (a definition read while another is, by compile-time code: that one
     # is the parser's again after it; the scan of its blocks is a part of
     # its parse)
-    cur-def @
-    cur-def last-entry @ !
+    cur-def@
+    cur-def last-entry@ !
     elif-hint 0 ! 0 end-noted!
     in-rword 1 ! ct-taint 0 !
-    cur @ file @ >r >r
-    last-entry @ lg-begin
+    cur @ file@ >r >r
+    last-entry@ lg-begin
     0 block-body expect-end
     tok-line @ def-ended! tok-column def-ended-col!
-    r> r> last-entry @ word-literal-note
+    r> r> last-entry@ word-literal-note
     # (a block compile-time code opened outside a definition is the innermost
     # still: the definition's end closes it, and the definition goes on to the
     # next end)
@@ -97,39 +97,39 @@ word compile-word
         ctl-n ctl-n @ 1 - !
         0 block-body expect-end
     end
-    last-entry @ swap lg-end
-    cur-def swap !
-    last-entry @ lab-check
-    last-entry @ Entry.ct@ last-entry @ def-text-end CtBody.until!
+    last-entry@ swap lg-end
+    cur-def!
+    last-entry@ lab-check
+    last-entry@ Entry.ct@ last-entry@ def-text-end CtBody.until!
     in-rword 0 !
     rc-st? if 15 0 0 rc-put else
         checks-ret
         "    ret" say
     end
-    last-entry @ checks-leave
+    last-entry@ checks-leave
     li-leave
     rc-end
     # (a word that uses a compile-only word is compile-only too: rejected only
     # where the program would run it)
     ct-taint @ if
-        taints last-entry @ dict - Entry.size / Taint.[]
+        taints last-entry@ dict - Entry.size / Taint.[]
         let t:Taint in
             taint-name @ t.name! taint-len @ t.name_len! taint-file @ t.file!
             taint-line @ t.line! taint-col @ t.col! 1 t.has! taint-via @ t.via!
         end
         on last-on @ !
-        last-entry @ rc-drop
+        last-entry@ rc-drop
         taint-keep-refs
         pushed -1 !
-        last-entry @ 6 Entry.kind!
-        last-entry @ -1 Entry.label!
+        last-entry@ 6 Entry.kind!
+        last-entry@ -1 Entry.label!
         # (0x8000000: compile-only by what it calls alone, a runtime word
         # to the effect checks)
-        last-entry @ 4 0x8000000 bor Entry.flags!
+        last-entry@ 4 0x8000000 bor Entry.flags!
     end
     "regular" wce-n swap ! wce-a swap !
-    last-entry @ 0 pv-form
-    last-entry @ publish
+    last-entry@ 0 pv-form
+    last-entry@ publish
 end
 
 var embeds                      # the embedded files, the last first (see embed-add)
@@ -219,7 +219,7 @@ word embed-fail
         # (the quote is before the token)
         tok @ 1 - dup ao-find if addr-place else drop 0 0 end
         let f:File p in
-            f file @ == f 0 != and if
+            f file@ == f 0 != and if
                 dg-col p col-of ! dg-len tok-len @ 2 + ! dg-line f p file-line-of !
                 s tb-take str-text 0 0 f f p file-line-of fail-at
             end
@@ -280,11 +280,11 @@ word compile-embed
     let na nn nl in
         find-import
         # (find-import passes over the importing file itself)
-        dup 0 < if 2drop drop file @ File.path@ file @ File.path@ file @ File.path_len@ dir-length open-at end
+        dup 0 < if 2drop drop file@ File.path@ file@ File.path@ file@ File.path_len@ dir-length open-at end
         dup 0 < if
             2drop drop
             # (its place next to the file: watched until it is there)
-            tok @ u8@ '/' == if tok @ tok-len @ else file @ File.path@ file @ File.path@ file @ File.path_len@ dir-length open-at drop end
+            tok @ u8@ '/' == if tok @ tok-len @ else file@ File.path@ file@ File.path@ file@ File.path_len@ dir-length open-at drop end
             embed-abs embed-watched
             ct-tb-n @
             let s in tb-tried s tb-take str-text embed-fail end
@@ -387,7 +387,7 @@ word compile-const
         e tok @ Entry.body!
         e tok-len @ Entry.body_n!
         # (the value's place: its file, line above bit 47)
-        e tok-line @ 47 shl file @ bor Entry.body_x!
+        e tok-line @ 47 shl file@ bor Entry.body_x!
         # (registered at its first use; at once with a priority or when its
         # name has a definition: an earlier const of it first)
         e const-before or-if known end
@@ -434,7 +434,7 @@ word compile-inline
                 "[parser-definition-name-missing] definition name missing after 'word' at " tb-append
                 wl tb-dec ":" tb-append wa col-of tb-dec
                 dg-col wa col-of ! dg-len 4 ! dg-line wl !
-                s tb-take str-text 0 0 file @ wl fail-at
+                s tb-take str-text 0 0 file@ wl fail-at
             end
         end
         "import" tok= tok-line @ wl > and tok @ first-on-line? and if
@@ -445,7 +445,7 @@ word compile-inline
                 " (an import line follows it)" tb-append
                 cur c0 ! src-end e0 ! lineno l0 ! mdepth d0 !
                 dg-col wa col-of ! dg-len 4 ! dg-line wl !
-                s tb-take str-text 0 0 file @ wl fail-at
+                s tb-take str-text 0 0 file@ wl fail-at
             end
         end
     end
@@ -470,11 +470,11 @@ word compile-inline
         e 2 Entry.kind!
         e cur @ Entry.body!
         e lineno @ Entry.body_n!
-        e file @ Entry.body_x!
+        e file@ Entry.body_x!
         e put-def-label
         li-enter wdepth 0 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
         defining e !
-        cur-def @
+        cur-def@
         cur-def e !
         elif-hint 0 ! 0 end-noted!
         # (runtime code: a compile-only word it uses is an error where a
@@ -491,7 +491,7 @@ word compile-inline
             end
         end
         ct-taint swap ! in-rword swap !
-        cur-def swap !
+        cur-def!
         e lab-check
         e Entry.ct@ e def-text-end CtBody.until!
         defining 0 !
@@ -508,7 +508,7 @@ end
 [* | addr:ptr] -> [* | bool]
 word first-on-line?
     begin
-        dup file @ File.start@ <= if
+        dup file@ File.start@ <= if
             drop 1 ret
         end
         dup 1 - u8@
@@ -597,7 +597,7 @@ word lab-note
                         ct-tb-n @
                         let s in
                             "[parser-label-invalid] duplicate label '" tb-append tok @ tok-len @ tb-append
-                            "' in definition '" tb-append cur-def @ Entry.name@ cur-def @ Entry.name_len@ tb-append "'" tb-append
+                            "' in definition '" tb-append cur-def@ Entry.name@ cur-def@ Entry.name_len@ tb-append "'" tb-append
                             s tb-take str-text fail-tok
                         end
                     end
@@ -722,7 +722,7 @@ end
 [*, addr:ptr | n:int] -> [*]
 word nested-def-error
     hab-end-fail
-    ct-tb-n @ cur-def @
+    ct-tb-n @ cur-def@
     let fa fn s d in
         "[parser-nested-definition] '" tb-append fa fn tb-append "' inside the definition of '" tb-append
         d Entry.name@ d Entry.name_len@ tb-append
@@ -731,7 +731,7 @@ word nested-def-error
             "; is an 'end' missing before it, to close '" tb-append d Entry.name@ d Entry.name_len@ tb-append "'?" tb-append
             elif-help
         end
-        s tb-take str-text dg-col @ if 0 0 file @ tok-line @ fail-at else fail end
+        s tb-take str-text dg-col @ if 0 0 file@ tok-line @ fail-at else fail end
     end
 end
 
@@ -790,9 +790,9 @@ word body-form?
             "callback" tok= if cb-only 1 ! compile-callback cb-only 0 ! else compile-asm end
             dg-col tc ! dg-len tn ! dg-line tl !
             ta tn "callback" s= if
-                "[parser-extern-invalid] callback declarations must be top-level forms" 0 0 file @ tl fail-at
+                "[parser-extern-invalid] callback declarations must be top-level forms" 0 0 file@ tl fail-at
             end
-            "[parser-asm-invalid] asm definitions must be top-level forms" 0 0 file @ tl fail-at
+            "[parser-asm-invalid] asm definitions must be top-level forms" 0 0 file@ tl fail-at
         end
     end
     0
@@ -835,7 +835,7 @@ word compile-text
             src-free src-free @ n + !
             src-free @ rec.end!
             start rec.start!
-            cur @ src-end @ lineno @ file @ mfloor @
+            cur @ src-end @ lineno @ file@ mfloor @
             let oc oe ol of omf in
                 file rec !
                 alias-len @

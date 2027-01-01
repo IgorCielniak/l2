@@ -175,7 +175,7 @@ word cimp-origin
     0
     let a k in
         while a k + cimp-e @ < and-if a k + u8@ 32 > end do 1 k+! end
-        cimp-f @ File.start@ cimp-f @ file-abs-path norm-path a cimp-place cimp-f @ File.start@ - dup k + text-origin
+        cimp-f@ File.start@ cimp-f@ file-abs-path norm-path a cimp-place cimp-f@ File.start@ - dup k + text-origin
         8 swap
     end
 end
@@ -277,15 +277,15 @@ word def-origin
     end
 end
 
-var rs-regs                     # the texts ct-def-register-source read
+var rs-regs:ReadText                     # the texts ct-def-register-source read
 var rs-nregs                    # (ReadText)
 global rs-src   # that word's record, of the text rs-region found last (0: none)
 
 # A text ct-def-register-source reads.
 [*, addr:ptr | n:int] -> [*]
 word rs-region-add
-    rs-regs @ 0 == if "rs-regs" grow-table rs-regs swap ! end
-    rs-regs @ rs-nregs @ ReadText.[]
+    rs-regs@ 0 == if "rs-regs" grow-table rs-regs! end
+    rs-regs@ rs-nregs @ ReadText.[]
     let a n q:ReadText in
         a q.at! n q.len! emit-src @ q.by!
         a ow-forget
@@ -302,11 +302,11 @@ word rs-moved
             0
             let i in
                 while i k < do
-                    rs-regs @ i ReadText.[]
+                    rs-regs@ i ReadText.[]
                     let q:ReadText in
                         q.at@ f >= q.at@ f n + < and if
                             q.at@ f - t + q.len@ rs-region-add
-                            rs-regs @ rs-nregs @ 1 - ReadText.[] q.by@ ReadText.by!
+                            rs-regs@ rs-nregs @ 1 - ReadText.[] q.by@ ReadText.by!
                         end
                     end
                     1 i+!
@@ -337,7 +337,7 @@ word rs-region
     let a i in
         while i 0 > do
             -1 i+!
-            rs-regs @ i ReadText.[]
+            rs-regs@ i ReadText.[]
             let q:ReadText in
                 q.at@ a <= q.at@ q.len@ + a > and if q.by@ rs-src! q.at@ ret end
             end
@@ -400,13 +400,13 @@ word b-def-find
     dup and-if dup own-of @ -1 != end if 11 swap cpush else drop 7 0 cpush end
 end
 
-var ds-tab                      # the declarations' places (DefText; halloc'd)
+var ds-tab:DefText                      # the declarations' places (DefText; halloc'd)
 var ds-n                        # how many
 var ds-cap                      # and room for how many
 var ds-kw                       # the keyword of the declaration being read
 var ds-end                      # and its end, when read before its entry is made
 
-var mt-tab                      # the texts macros' expansions gave (MacroText; halloc'd)
+var mt-tab:MacroText                      # the texts macros' expansions gave (MacroText; halloc'd)
 var mt-n                        # how many
 var mt-cap                      # and room for how many
 var mt-on                       # what is emitted now is a macro's expansion
@@ -419,15 +419,15 @@ word mt-note
         let c in
             c MacroText.size * halloc
             let t in
-                mt-tab @ if
-                    mt-tab @ t mt-n @ MacroText.size * copy-bytes
-                    mt-tab @ hfree
+                mt-tab@ if
+                    mt-tab@ t mt-n @ MacroText.size * copy-bytes
+                    mt-tab@ hfree
                 end
                 mt-tab t ! mt-cap c !
             end
         end
     end
-    mt-tab @ mt-n @ MacroText.[]
+    mt-tab@ mt-n @ MacroText.[]
     let a n q:MacroText in
         a q.start! n q.end!
     end
@@ -441,7 +441,7 @@ word mt-in?
     let a i in
         while i 0 > do
             -1 i+!
-            mt-tab @ i MacroText.[]
+            mt-tab@ i MacroText.[]
             let q:MacroText in
                 a q.start@ >= a q.end@ < and if 1 ret end
             end
@@ -459,15 +459,15 @@ word ds-note
         let c in
             c DefText.size * halloc
             let t in
-                ds-tab @ if
-                    ds-tab @ t ds-n @ DefText.size * copy-bytes
-                    ds-tab @ hfree
+                ds-tab@ if
+                    ds-tab@ t ds-n @ DefText.size * copy-bytes
+                    ds-tab@ hfree
                 end
                 ds-tab t ! ds-cap c !
             end
         end
     end
-    ds-tab @ ds-n @ DefText.[]
+    ds-tab@ ds-n @ DefText.[]
     let e a n q:DefText in
         e q.entry! a q.start! n q.end!
     end
@@ -481,7 +481,7 @@ word ds-find
     let e i in
         while i 0 > do
             -1 i+!
-            ds-tab @ i DefText.[]
+            ds-tab@ i DefText.[]
             let q:DefText in
                 q.entry@ e == if q.start@ q.end@ ret end
             end
@@ -614,7 +614,7 @@ word def-places
     end
 end
 
-var sbo-tab                     # the places of definitions whose bodies were set (BodyText)
+var sbo-tab:BodyText                     # the places of definitions whose bodies were set
 var sbo-n                       # how many
 
 # The places of from's definition noted as to's.
@@ -633,8 +633,8 @@ word sbo-add
     dup def-places
     let e:Entry a n in
         a 0 == if ret end
-        sbo-tab @ 0 == if "sbo-tab" grow-table sbo-tab swap ! end
-        sbo-tab @ sbo-n @ BodyText.[]
+        sbo-tab@ 0 == if "sbo-tab" grow-table sbo-tab! end
+        sbo-tab@ sbo-n @ BodyText.[]
         let q:BodyText in
             e.name@ q.name! e.name_len@ q.name_len! a q.start! n q.end! e lw-rec Def.effect@ q.effect!
         end
@@ -652,7 +652,7 @@ word sbo-decl
     let i in
         while i 0 > do
             -1 i+!
-            sbo-tab @ i BodyText.[]
+            sbo-tab@ i BodyText.[]
             let q:BodyText in
                 q.name@ q.name_len@ tok @ tok-len @ s= if q.start@ ret end
             end
@@ -672,7 +672,7 @@ word sbo-apply
         let i in
             while i 0 > do
                 -1 i+!
-                sbo-tab @ i BodyText.[]
+                sbo-tab@ i BodyText.[]
                 let q:BodyText in
                     q.name@ q.name_len@ e.name@ e.name_len@ s= if
                         e q.start@ q.end@ ds-note
@@ -1075,9 +1075,9 @@ word pos-state
         # (in a finished import's text: its importer's read after it, the
         # state kept at the position; not in a body of its read on its own, nor
         # in a text that is not the file's: one put at the input's end)
-        mdepth @ mfloor @ == file @ 0 != and own-text@ 0 == and if
-            cur @ file @ File.start@ >= cur @ file @ File.end@ <= and if
-                file @ imp-cont-at @ if import-resume end
+        mdepth @ mfloor @ == file@ 0 != and own-text@ 0 == and if
+            cur @ file@ File.start@ >= cur @ file@ File.end@ <= and if
+                file@ imp-cont-at @ if import-resume end
             end
         end
         at-end 0 !
@@ -1089,7 +1089,7 @@ end
 # read as one past it: 0, the reader where it was).
 [* | pos:int] -> [* | bool]
 word pos-ahead
-    tok-count @ lex-state file @
+    tok-count @ lex-state file@
     let q tc c e l d mf t n tl f in
         while tok-count @ q < do
             token
@@ -1313,7 +1313,7 @@ end
 word tokens-between
     flush-direct
     over tok-logged? if
-        list-make tok @ tok-len @ tok-line @ file @
+        list-make tok @ tok-len @ tok-line @ file@
         let lo hi out ot otl otln of in
             lo
             let i in

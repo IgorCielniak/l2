@@ -39,19 +39,19 @@ end
 # each word inlining it again for each copy, l2s 25% slower to compile)
 [*, kind:int | payload:any] -> [*]
 word cpush
-    ct-sp @ ct-rstack >= if
+    ct-sp@ ct-rstack >= if
         "compile-time stack overflow" fail-tok
     end
-    ct-sp @ rot rot val-put
-    ct-sp ct-sp @ Value.size + !
+    ct-sp@ rot rot val-put
+    ct-sp ct-sp@ Value.size + !
 end noinline
 
 [*] -> [*, kind:int | payload:any]
 word cpop
-    ct-sp @ 16 -
-    dup ct-floor @ < if
+    ct-sp@ 16 -
+    dup ct-floor@ < if
         # (in a word native code called: the native stack goes on below)
-        1 ct-reach if drop ct-sp @ 16 - else underflow end
+        1 ct-reach if drop ct-sp@ 16 - else underflow end
     end
     ct-sp over !
     val@
@@ -176,10 +176,10 @@ end
 # The value i places below the top (0: the top).
 [* | i:int] -> [* | addr:ptr]
 word cslot
-    dup 1 + Value.size * ct-sp @ swap -
-    dup ct-floor @ < if
+    dup 1 + Value.size * ct-sp@ swap -
+    dup ct-floor@ < if
         # (in a word native code called: the native stack goes on below)
-        over 1 + ct-reach if drop 1 + Value.size * ct-sp @ swap - ret end
+        over 1 + ct-reach if drop 1 + Value.size * ct-sp@ swap - ret end
         underflow
     end
     nip
@@ -411,12 +411,12 @@ end
 # emitted (eo: offsets in ct-eb) and of the text the parser reads (ao:
 # addresses): the place of a definition read from it is its keyword's origin.
 
-var so-tab                      # Syntax -> its records (OriginSlot)
-var so-ob                       # records being made (a table that grows, as eo-tab, ao-tab and tr-tab)
+var so-tab:OriginSlot                      # Syntax -> its records
+var so-ob:Origin                       # records being made (a table that grows, as eo-tab, ao-tab and tr-tab)
 var so-obn
-var eo-tab                      # records of the text emitted
+var eo-tab:Origin                      # records of the text emitted
 var eo-n
-var ao-tab                      # records of the text read (by address)
+var ao-tab:Origin                      # records of the text read (by address)
 var ao-n
 var ao-lo                       # the addresses the records of the text read
 var ao-hi                       # cover, from the lowest to past the highest
@@ -426,7 +426,7 @@ var lh-gen                      # how many), the scan's number
 var sl-tab                      # the string literals by their bytes' hash: each
 var sl-cap                      # slot a literal's number plus 1 (0: empty); the
 var sl-used                     # slots, how many are taken
-var wp-tab                      # the entries compile-time code's &name pushed
+var wp-tab:WordStub                      # the entries compile-time code's &name pushed
 var wp-n                        # (call and jmp run them), how
 var wp-cap                      # many, the room
 var ct-rtstr                    # a string literal pushes its address and length,
@@ -437,7 +437,7 @@ var fx-rkn                      # that R: effect is known (not written with ...)
 var fx-rin                      # its inputs: the caller's return stack cells it reaches
 var fx-rout                     # its outputs
 var rs-net                      # the word being emitted's R: effect's net, which its returns' check allows
-var rsw-tab                     # the words emitted with a return stack check: entry, buffer, start, end (32 bytes each)
+var rsw-tab:RstackCode                     # the words emitted with a return stack check: entry, buffer, start, end (32 bytes each)
 var rsw-n                       # how many
 var rsw-cap                     # and room for how many
 var fx-rbt                      # the R: effect counted by the top input (fx-rin, fx-rout the rest)
@@ -451,11 +451,11 @@ var ro-eb
 # The tables made.
 [*] -> [*]
 word o-init
-    so-tab @ if ret end
+    so-tab@ if ret end
     so-tab 65536 OriginSlot.size * zero-pages !
-    "so-ob" grow-table so-ob swap !
-    "eo-tab" grow-table eo-tab swap !
-    "ao-tab" grow-table ao-tab swap !
+    "so-ob" grow-table so-ob!
+    "eo-tab" grow-table eo-tab!
+    "ao-tab" grow-table ao-tab!
 end
 
 var so-cap                      # the slots of so-tab (0: 65536)
@@ -470,7 +470,7 @@ word so-slot
     3 shr so-cap @ 1 - band
     let h in
         begin
-            so-tab @ h OriginSlot.[]
+            so-tab@ h OriginSlot.[]
             let sl:OriginSlot in
                 sl.key@ 0 == if sl ret end
             end
@@ -482,7 +482,7 @@ end
 # The table twice as big, its entries put in again.
 [*] -> [*]
 word so-grow
-    so-tab @ so-cap @
+    so-tab@ so-cap @
     let old oc in
         so-cap oc 2 * !
         so-tab so-cap @ OriginSlot.size * zero-pages !
@@ -495,10 +495,10 @@ word so-grow
                         e.key@ 3 shr so-cap @ 1 - band
                         let h in
                             begin
-                                so-tab @ h OriginSlot.[] OriginSlot.key@ 0 == if break end
+                                so-tab@ h OriginSlot.[] OriginSlot.key@ 0 == if break end
                                 h 1 + so-cap @ 1 - band h!
                             again
-                            so-tab @ h OriginSlot.[] dup e.key@ OriginSlot.key! e.origins@ OriginSlot.origins!
+                            so-tab@ h OriginSlot.[] dup e.key@ OriginSlot.key! e.origins@ OriginSlot.origins!
                         end
                     end
                 end
@@ -515,9 +515,9 @@ ifdef L2S_LIBRARY
 [* | mark:ptr] -> [*]
 word so-cut
     let mark in
-        so-tab @ 0 == if ret end
+        so-tab@ 0 == if ret end
         so-cap @ for i in
-            so-tab @ i OriginSlot.[]
+            so-tab@ i OriginSlot.[]
             let e:OriginSlot in
                 e.key@ mark >= if 0 e.key! 0 e.origins! so-used so-used @ 1 - ! end
             end
@@ -540,12 +540,12 @@ end
 # records, or 0: a Syntax's origins (records: count, then the records).
 [* | rec:ptr] -> [* | records:Origins]
 word so-get
-    so-tab @ 0 == if drop 0 ret end
+    so-tab@ 0 == if drop 0 ret end
     so-cap @ 0 == if so-cap 65536 ! end
     dup 3 shr so-cap @ 1 - band
     let r h in
         begin
-            so-tab @ h OriginSlot.[]
+            so-tab@ h OriginSlot.[]
             let sl:OriginSlot in
                 sl.key@ 0 == if 0 ret end
                 sl.key@ r == if sl.origins@ ret end
@@ -559,7 +559,7 @@ end
 [*, off:int, type:int, val:ptr | len:int] -> [*]
 word ob-add
     let off ty v ln in
-        so-ob @ so-obn @ Origin.[]
+        so-ob@ so-obn @ Origin.[]
         let q:Origin in
             off q.at! ty q.kind! v q.from! ln q.len!
         end
@@ -575,7 +575,7 @@ word ob-take
             so-obn @ b - Origin.size * Origins.items.offset + ct-alloc
             let a:Origins in
                 so-obn @ b - a.count!
-                so-ob @ b Origin.[] a.items.addr so-obn @ b - Origin.size * copy-bytes
+                so-ob@ b Origin.[] a.items.addr so-obn @ b - Origin.size * copy-bytes
                 r so-slot
                 let sl:OriginSlot in
                     r sl.key! a sl.origins!
@@ -606,10 +606,10 @@ end
 [*, off:int, type:int, val:ptr | len:int] -> [*]
 word eo-add
     let off ty v ln in
-        while eo-n @ 0 > and-if eo-tab @ eo-n @ 1 - Origin.[] Origin.at@ off >= end do
+        while eo-n @ 0 > and-if eo-tab@ eo-n @ 1 - Origin.[] Origin.at@ off >= end do
             eo-n eo-n @ 1 - !
         end
-        eo-tab @ eo-n @ Origin.[]
+        eo-tab@ eo-n @ Origin.[]
         let q:Origin in
             off q.at! ty q.kind! v q.from! ln q.len!
         end
@@ -625,11 +625,11 @@ word eo-read
     let s n text in
         eo-n @
         let i in
-            while i 0 > and-if eo-tab @ i 1 - Origin.[] Origin.at@ s >= end do -1 i+! end
+            while i 0 > and-if eo-tab@ i 1 - Origin.[] Origin.at@ s >= end do -1 i+! end
             eo-n @ eo-n i !
             let end_ in
                 while i end_ < do
-                    eo-tab @ i Origin.[]
+                    eo-tab@ i Origin.[]
                     let q:Origin in
                         q.at@ n < if text q.at@ s - + q.kind@ q.from@ q.len@ ao-add end
                     end
@@ -654,7 +654,7 @@ global ax-n         # the number of the last node
 [*, addr:ptr, type:int, val:ptr | len:int] -> [*]
 word ao-add
     let at ty v n in
-        ao-tab @ ao-n @ Origin.[]
+        ao-tab@ ao-n @ Origin.[]
         let q:Origin in at q.at! ty q.kind! v q.from! n q.len! end
         ao-lo @ 0 == at ao-lo @ < or if ao-lo at ! end
         at n 1 max + ao-hi @ > if ao-hi at n 1 max + ! end
@@ -671,7 +671,7 @@ word ao-index
         "ax-nodes" grow-table ax-nodes swap !
         4096 ao-buckets
     end
-    ao-tab @ over Origin.[]
+    ao-tab@ over Origin.[]
     let i q:Origin in
         q.at@ 6 shr
         q.kind@ if q.at@ q.len@ 1 max + 1 - 6 shr else dup end
@@ -697,7 +697,7 @@ word ao-cut
     let n in
         while ao-n @ n > do
             ao-n ao-n @ 1 - !
-            ao-tab @ ao-n @ Origin.[]
+            ao-tab@ ao-n @ Origin.[]
             let q:Origin in
                 q.at@ 6 shr
                 q.kind@ if q.at@ q.len@ 1 max + 1 - 6 shr else dup end
@@ -738,7 +738,7 @@ end
 # text's in it), the newest.
 [* | addr:ptr] -> [* | record:Origin|0]
 word ao-find
-    ao-tab @ 0 == if drop 0 ret end
+    ao-tab@ 0 == if drop 0 ret end
     # (an address no record covers: none, without a look at any)
     dup ao-lo @ < over ao-hi @ >= or if drop 0 ret end
     dup 6 shr ax-cap @ 1 - band 8 * ax-heads @ + @
@@ -746,7 +746,7 @@ word ao-find
         while node do
             ax-nodes @ node OriginNode.[]
             let nd:OriginNode in
-                ao-tab @ nd.origin@ Origin.[]
+                ao-tab@ nd.origin@ Origin.[]
                 let q:Origin in
                     q.kind@ if at q.at@ - q.len@ u< else at q.at@ == end if q ret end
                 end
@@ -821,13 +821,13 @@ word tok-value
         tok @ t.place!
         tok @ tok-len @ ct-str t.text!
         tok-line @ t.line!
-        file @ t.file!
+        file@ t.file!
         tok-column t.col!
         tok @ t.at!
         tok-len @ t.len!
         # (a token compile-time code emitted: its line, file and column those of
         # the token it was)
-        ao-tab @ if tok @ ao-find else 0 end
+        ao-tab@ if tok @ ao-find else 0 end
         let o:Origin in
             o 0 == if t ret end
             o.kind@ 0 == if
@@ -870,7 +870,7 @@ word col-of
         p a 4096 - max ains-index
         let i in
             while i ains-at a u< do
-                ains-tab @ i Text.[] dup Text.at@ swap Text.len@
+                ains-tab@ i Text.[] dup Text.at@ swap Text.len@
                 let s k in
                     k for
                         s r@ 1 - + u8@ 0xc0 band 0x80 != if -1 c+! end
@@ -1127,13 +1127,13 @@ var dp-n 16                     # how many: two cells each
 [*] -> [* | file:File]
 word data-file
     pg-phase @ 2 >= if main-file @ ret end
-    file @ 0 == if 0 ret end
-    tok @ file @ File.start@ < tok @ file @ File.end@ >= or if 0 ret end
-    cur-def @
+    file@ 0 == if 0 ret end
+    tok @ file@ File.start@ < tok @ file@ File.end@ >= or if 0 ret end
+    cur-def@
     let d:Entry in
         d 0 == d top-entry @ == or or-if d.name@ d.name_len@ "__l2s_top_" starts? end
     end
-    if file @ else 0 end
+    if file@ else 0 end
 end
 
 # A line is appended there.

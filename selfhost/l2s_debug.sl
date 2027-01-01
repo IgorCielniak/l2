@@ -108,11 +108,11 @@ var pf-intext                   # the lines are in .text
 var pf-rax                      # the constant in rax (-1: none known)
 var pf-line                     # the line read
 var pf-tab                      # the mnemonics and directives it tells apart (see pf-class)
-var pf-saved                    # (PfState)
+var pf-saved:PfState
 var pf-cfi-out                  # the CFI's bytes are written (else only counted)
 var pf-cfi-size                 # the bytes of the FDE's instructions so far
 var pf-cfi-pend                 # the bytes on the db line being written
-var pf-rows                     # the rows (PfRow)
+var pf-rows:PfRow                     # the rows
 var pf-dwn OaBuf                # the crash handler's names of the words, by number: their
                                 # bytes as a db gives them (a buffer of Text)
 var pf-subs OaBuf               # the words' code (a buffer of PfSub)
@@ -139,7 +139,7 @@ word pf-init
     oa-init
     pf-tab @ 0 == if
         16384 halloc dup 16384 0 memset_bytes pf-tab swap !
-        PfState.size halloc pf-saved swap !
+        PfState.size halloc pf-saved!
         "align" 1 pf-class! "alignb" 1 pf-class! "default" 1 pf-class! "bits" 1 pf-class!
         "cpu" 1 pf-class! "%define" 1 pf-class! "%xdefine" 1 pf-class! "%assign" 1 pf-class!
         "%undef" 1 pf-class! "%line" 1 pf-class! "static" 1 pf-class! "common" 1 pf-class!
@@ -159,7 +159,7 @@ word pf-init
         "%macro" 22 pf-class! "%imacro" 22 pf-class! "%rmacro" 22 pf-class! "%irmacro" 22 pf-class!
         "%endmacro" 23 pf-class! "%rep" 24 pf-class! "%endrep" 25 pf-class!
     end
-    pf-saved @
+    pf-saved@
     let st:PfState in 0 st.depth! -1 st.macro! 0 st.macros! 0 st.rcheck! end
     pf-items oa-unbuf pf-names oa-unbuf pf-ntext oa-unbuf pf-dnames oa-unbuf
     pf-hash @ dup if hfree else drop end
@@ -428,7 +428,7 @@ word pf-insn
                     a n pf-target drop nm!
                     # (a tail call of a word that has -O3's return stack
                     # check: the called word's return address is the check's)
-                    pf-saved @ PfState.rcheck@ a n "w" starts? and if -16 d! end
+                    pf-saved@ PfState.rcheck@ a n "w" starts? and if -16 d! end
                 elif cl 9 == if
                     3 k!
                     a n pf-target if 2 f! end nm!
@@ -469,7 +469,7 @@ word pf-insn
                     end end
                 else
                     r1 0 >= cl 16 != and if 1 r1 shl 32 shl f! end
-                    cl 19 == if a n "r11, [rel L2RC" starts? if pf-saved @ 1 PfState.rcheck! end end
+                    cl 19 == if a n "r11, [rel L2RC" starts? if pf-saved@ 1 PfState.rcheck! end end
                     cl 20 == r2 4 == and r1 0 >= and and-if a u8@ 'r' == end if
                         f r1 1 + 8 shl bor f!
                     end
@@ -496,7 +496,7 @@ word pf-macro-line
         let m in
             while m n < and-if a m + u8@ pf-space? not end do 1 m+! end
             a m oa-key dup if pf-tab @ oa-tab-get end
-            pf-saved @
+            pf-saved@
             let cl st:PfState in
                 st.depth@ 0 > if
                     cl is? [22 | 24] if 1 st.depth+! end
@@ -566,7 +566,7 @@ word pf-parse
                     0 0 0 0 0 pf-push
                 end
                 a u8@ '.' != if pf-scope-a a ! pf-scope-n k ! end
-                a u8@ 'w' == if pf-saved @ 0 PfState.rcheck! end
+                a u8@ 'w' == if pf-saved@ 0 PfState.rcheck! end
                 pf-rax -1 !
                 k 1 + a+! n k - 1 - n!
                 while n 0 > and-if a u8@ pf-space? end do 1 a+! -1 n+! end
@@ -637,7 +637,7 @@ end
 # rsp as it was (its distance * 16 + the register; else -1).
 [*, at:ptr, entry:ptr, states:ptr | alts:ptr] -> [* | changed:int]
 word pf-pass
-    pf-items OaBuf.a@ pf-items OaBuf.n@ PfItem.size / pf-saved @
+    pf-items OaBuf.a@ pf-items OaBuf.n@ PfItem.size / pf-saved@
     let at entry st al base:PfItem cnt sv in
         0 -3 -3 0 0
         let changed cur ind any i in
@@ -851,7 +851,7 @@ word pf-cfi-rows
         first first
         let r loc in
             while r last < do
-                pf-rows @ as PfRow r PfRow.[]
+                pf-rows@ r PfRow.[]
                 let row:PfRow in
                     to cur PfCfa.size memcpy 2drop
                     row.dist@ 0 < row.alt@ 0 < and if 1 else 0 end
@@ -1365,7 +1365,7 @@ word frame-table
                     # many of its registers are pushed there); the code ends
                     # after its last line)
                     on 0 !
-                    ni 1 + PfRow.size * halloc pf-rows swap !
+                    ni 1 + PfRow.size * halloc pf-rows!
                     ni if ni 1 - pf-item PfItem.line@ 1 + else 0 end
                     0 0 -3 -1 -1 0 0 src src
                     let tend nx count last lalt lpro lpushed lframes from p in
@@ -1409,7 +1409,7 @@ word frame-table
                                         from p from - pf-emit
                                         p from!
                                         "..@l2pf_" put count put-dec ":" say
-                                        pf-rows @ as PfRow count PfRow.[]
+                                        pf-rows@ count PfRow.[]
                                         let row:PfRow in
                                             state row.dist! alt row.alt! lp row.pro! lpu row.pushed!
                                             dw-frames dup row.frames! lframes!
@@ -1447,7 +1447,7 @@ word frame-table
                         count for
                             count r@ -
                             let k in
-                                "    dq ..@l2pf_" put k put-dec ", " put pf-rows @ as PfRow k PfRow.[] PfRow.dist@ put-sdec nl
+                                "    dq ..@l2pf_" put k put-dec ", " put pf-rows@ k PfRow.[] PfRow.dist@ put-sdec nl
                             end
                         end
                         # (each line's code and its key, 0 for none)
@@ -1470,7 +1470,7 @@ word frame-table
                         opt-ch @ if crl-out end
                         count pf-cfi
                         pf-dw-out
-                        pf-rows @ hfree
+                        pf-rows@ hfree
                     end
                     proof hfree pcnt hfree
                 end
@@ -1542,7 +1542,7 @@ end
 [* | n:int] -> [*]
 word tb-lname
     dup rc-lcap @ < if
-        dup rc-lsfx @ as CopyLabel swap CopyLabel.[] dup CopyLabel.of@ if
+        dup rc-lsfx@ swap CopyLabel.[] dup CopyLabel.of@ if
             let n r:CopyLabel in
                 r.of@ 1 - tb-lname "__unr" tb-append r.loop@ tb-dec "_" tb-append r.copy@ tb-dec
             end
@@ -2037,7 +2037,7 @@ word cfg-write
         0 0
         let any i in
             while i rc-ns @ < do
-                rc-slots @ as CodeSlot i CodeSlot.[] CodeSlot.entry@ cfg-def-tree if 1 any! end
+                rc-slots@ i CodeSlot.[] CodeSlot.entry@ cfg-def-tree if 1 any! end
                 1 i+!
             end
             any if

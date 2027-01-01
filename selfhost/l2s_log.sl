@@ -33,7 +33,7 @@ word lg-at
             pv-side-set
             lg-buf lg-n @ +
             let r:LogOp in
-                k r.kind! a r.a! n r.n! l r.line! c r.col! file @ r.file!
+                k r.kind! a r.a! n r.n! l r.line! c r.col! file@ r.file!
             end
             lg-n lg-n @ LogOp.size + !
             k 6 == n 0 == and if a lg-unpend end
@@ -51,7 +51,7 @@ word lg-op
         dup Origin.kind@ 0 == if
             # (in the file the token is from)
             Origin.from@ as TokenValue let t:TokenValue in
-                file @ t.file@ dup if file over ! end drop
+                file@ t.file@ dup if file over ! end drop
                 let f in t.line@ t.col@ lg-at file f ! end
             end
             ret
@@ -61,15 +61,15 @@ word lg-op
     # (a macro's text: where the token's text was copied from, a macro
     # argument's place, in the reader's file)
     lg-on @ if
-        file @ if tok @ file @ File.start@ >= tok @ file @ File.end@ < and else 1 end not if
+        file@ if tok @ file@ File.start@ >= tok @ file@ File.end@ < and else 1 end not if
             tok @ addr-place
             let pf pa in
-                pf file @ == if pf pa file-line-of pa col-of lg-at ret end
+                pf file@ == if pf pa file-line-of pa col-of lg-at ret end
                 # (another file's macro: at its call)
                 pf if
                     tok @ xr-origin
-                    dup and-if dup addr-file file @ == end if
-                        pa! file @ pa file-line-of pa col-of lg-at ret
+                    dup and-if dup addr-file file@ == end if
+                        pa! file@ pa file-line-of pa col-of lg-at ret
                     end
                     drop
                 end
@@ -211,7 +211,7 @@ word lg-const
                     # (n: 1 for a word, whose value's kind is not known here)
                     parse-float nip 0 == end
             end
-            e.body_x@ 47 shr tok-column file @
+            e.body_x@ 47 shr tok-column file@
             let k v n l c f in
                 file e.body_x@ 0x7fffffffffff band !
                 k v n l c lg-at
@@ -277,17 +277,17 @@ inline word cp-at Checkpoint.size * cp-tab @ + end
 [* | addr:ptr] -> [*]
 word cp-note
     let at in
-        file @ 0 == if ret end
-        at file @ File.start@ < at file @ File.end@ >= or if ret end
+        file@ 0 == if ret end
+        at file@ File.start@ < at file@ File.end@ >= or if ret end
         cp-n @ let i in
             while i 0 > do
                 -1 i+!
-                i cp-at Checkpoint.file@ file @ == if i cp-at Checkpoint.at@ at >= if ret end break end
+                i cp-at Checkpoint.file@ file@ == if i cp-at Checkpoint.at@ at >= if ret end break end
             end
         end
         cp-tab cp-n cp-c Checkpoint.size sr-room
         cp-n @ cp-at
-        let r:Checkpoint in at r.at! file @ r.file! 0 r.own! 0 r.op! 0 r.seen! end
+        let r:Checkpoint in at r.at! file@ r.file! 0 r.own! 0 r.op! 0 r.seen! end
         cp-n cp-n @ 1 + !
     end
 end

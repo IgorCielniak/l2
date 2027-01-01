@@ -41,7 +41,7 @@ word _rp-mark
         name string-append "-other! end\n" string-append
         "a" in_ __rp-side string-append " -> " string-append "r" out_ __rp-side string-append "\n" string-append
         "word " string-append name string-append "\n    " string-append name string-append "-other @ dup 0 == if drop " string-append
-        name string-append "-own ret end\n    0 " string-append name string-append "-other!\n    ct-sp @ let " string-append
+        name string-append "-own ret end\n    0 " string-append name string-append "-other!\n    ct-sp@ let " string-append
         "a" " " in_ 0 __rp-each string-append "e depth in\n        " string-append
         "0 a" " cpush " in_ 0 __rp-each string-append "e ct-call\n        e " string-append name string-append "-other!\n        e depth " string-append
         out_ int>string string-append " rpl-check\n        " string-append
@@ -62,10 +62,10 @@ compile-time __rp-define
 [*, entry:Entry, depth:int | outs:int] -> [*]
 word rpl-check
     let e:Entry depth outs in
-        ct-sp @ depth outs Value.size * + == if ret end
+        ct-sp@ depth outs Value.size * + == if ret end
         ct-tb-n @ let s in
             "[ct-argument-invalid] '" tb-append e.name@ e.name_len@ tb-append "' stands for a word of l2s's that leaves " tb-append outs tb-dec
-            outs 1 == if " value" else " values" end tb-append ", and leaves " tb-append ct-sp @ depth - Value.size / tb-dec
+            outs 1 == if " value" else " values" end tb-append ", and leaves " tb-append ct-sp@ depth - Value.size / tb-dec
             s tb-take str-text fail-tok
         end
     end

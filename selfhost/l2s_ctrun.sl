@@ -725,7 +725,7 @@ end
 [*] -> [*]
 word b-remaining remaining-count cpush-int end
 
-var rem-rec                     # what remaining-count counted last (see rem-key)
+var rem-rec:TokensLeft                     # what remaining-count counted last (see rem-key)
 
 [*] -> [* | int]
 inline word REM_STEP 256 end
@@ -739,9 +739,9 @@ var line-rec                    # file-line-of's last answer: file, its text, th
 [* | rec:TokensLeft] -> [* | rec:TokensLeft]
 word rem-key
     let r:TokensLeft in
-        r.whole@ r.end@ src-end @ == and r.file@ file @ == and r.nseps@ nseps @ == and
+        r.whole@ r.end@ src-end @ == and r.file@ file@ == and r.nseps@ nseps @ == and
         r.raw_bq@ raw-bq @ == and r.hooks@ hooks-live? == and not if
-            0 r.whole! src-end @ r.end! file @ r.file! nseps @ r.nseps!
+            0 r.whole! src-end @ r.end! file@ r.file! nseps @ r.nseps!
             raw-bq @ r.raw_bq! hooks-live? r.hooks! 0 r.count! 0 r.nmarks!
         end
         r
@@ -751,7 +751,7 @@ end
 # Nothing counted (the text or how it is read changes), nor a line.
 [*] -> [*]
 word rem-forget
-    rem-rec @ dup if 0 TokensLeft.end! else drop end
+    rem-rec@ dup if 0 TokensLeft.end! else drop end
     line-rec @ dup if 0 ! else drop end
 end
 
@@ -777,16 +777,16 @@ end
 [*] -> [* | n:int]
 word remaining-count
     flush-direct
-    rem-rec @ 0 == if rem-rec TokensLeft.size REM_MAX LeftMark.size * + zero-pages ! end
+    rem-rec@ 0 == if rem-rec TokensLeft.size REM_MAX LeftMark.size * + zero-pages ! end
     tok-count @ lex-state 0 -1
     let tc c e l d mf t n tl cnt k in
         # (gone back: the log has those up to where it was)
         tc pl-top @ < if pl-top @ pos-state if pl-top @ tc - cnt! end end
         begin
             # (in the file's own text, which stays as it is)
-            mdepth @ mfloor @ == file @ 0 != and and-if src-end @ file @ File.end@ == end if
-                k 0 < if rem-rec @ rem-key rem-find k! end
-                rem-rec @
+            mdepth @ mfloor @ == file@ 0 != and and-if src-end @ file@ File.end@ == end if
+                k 0 < if rem-rec@ rem-key rem-find k! end
+                rem-rec@
                 let r:TokensLeft in
                     r.whole@ if
                         while k r.nmarks@ < and-if k r.marks[] LeftMark.at@ cur @ < end do 1 k+! end
@@ -806,7 +806,7 @@ word remaining-count
             end
             token
             tok-len @ 0 == if
-                rem-rec @ TokensLeft.whole@ 0 == k 0 >= and if rem-rec @ dup cnt TokensLeft.count! 1 TokensLeft.whole! end
+                rem-rec@ TokensLeft.whole@ 0 == k 0 >= and if rem-rec@ dup cnt TokensLeft.count! 1 TokensLeft.whole! end
                 break
             end
             quote-tok? if
@@ -997,7 +997,7 @@ word compile-late
         cur t ! src-end t n + ! lineno 1 ! file input-file ! mfloor mdepth @ !
         pl-base
         compile-top
-        file 0 !
+        0 file!
     end
 end
 
@@ -1014,7 +1014,7 @@ word compile-tail
             let t n in
                 tail t n copy-bytes
                 tail t n rs-moved
-                tr-tab @ if t 0 tr-add tr-n 0 ! end
+                tr-tab@ if t 0 tr-add tr-n 0 ! end
                 tail-n 0 !
                 t n compile-late
             end
@@ -1671,7 +1671,7 @@ end
 # (a quotation's: its backtick); true: it took the token.
 [* | name-rec:StrRec] -> [* | bool]
 word hook-call
-    ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @ tok @ tok-len @ tok-line @
+    ct-floor@ ct-sp@ ct-eb-base @ ct-args@ emit-direct @ tok @ tok-len @ tok-line @
     let h ofl osp oeb oargs odir ot otl otline in
         h str-text hook-target
         dup 0 == if
@@ -1687,8 +1687,8 @@ word hook-call
         ct-rt-check
         let e in
             emit-direct 1 !
-            ct-floor ct-sp @ !
-            ct-args 0 !
+            ct-floor ct-sp@ !
+            0 ct-args!
             ct-eb-base ct-eb-n @ !
             hook-enter
             own-enter >r
@@ -1717,7 +1717,7 @@ word hook-call
             hk-tn swap ! hk-ta swap ! hk-name swap !
             hk-frame @ swap hk-frame swap !
             let hf in
-            ct-sp @ ct-floor @ 16 + != if
+            ct-sp@ ct-floor@ 16 + != if
                 ct-tb-n @
                 let s in
                     "[token-hook-handler-invalid] token hook '" tb-append h str-text tb-append
@@ -2095,32 +2095,32 @@ word cpush-rtstr
     let a n in a cpush-int n cpush-int end
 end
 
-var ct-lsts                     # the list literals compile-time code has open: a block (their
+var ct-lsts:OpenLists                     # the list literals compile-time code has open: a block (their
                                 # count, its room, then where each began on the stack), 0 before one
 
 # The operations from ip on, until a return; a list literal left open in
 # them (a ret in it) is closed by none after (each run's are its own).
 [*, code:CgCode, fp:ptr | ip:int] -> [*]
 word ct-run
-    ct-lsts @ if ct-lsts @ OpenLists.count@ else 0 end
+    ct-lsts@ if ct-lsts@ OpenLists.count@ else 0 end
     let base in
         ct-run-ops
-        ct-lsts @ if ct-lsts @ dup OpenLists.count@ base min OpenLists.count! end
+        ct-lsts@ if ct-lsts@ dup OpenLists.count@ base min OpenLists.count! end
     end
 end
 
 # A list literal's [: where its values begin.
 [* | sp:ptr] -> [*]
 word ct-list-open
-    ct-lsts @ 0 == if
-        4096 halloc dup 0 OpenLists.count! dup 510 OpenLists.room! ct-lsts swap !
+    ct-lsts@ 0 == if
+        4096 halloc dup 0 OpenLists.count! dup 510 OpenLists.room! ct-lsts!
     end
-    ct-lsts @ OpenLists.count@ ct-lsts @ OpenLists.room@ >= if
-        ct-lsts @ dup OpenLists.room@ 16 * 16 + hrealloc
+    ct-lsts@ OpenLists.count@ ct-lsts@ OpenLists.room@ >= if
+        ct-lsts@ dup OpenLists.room@ 16 * 16 + hrealloc
         dup dup OpenLists.room@ 2 * OpenLists.room!
-        ct-lsts swap !
+        ct-lsts!
     end
-    ct-lsts @ let b:OpenLists in b.count@ swap b.bases![] 1 b.count+! end
+    ct-lsts@ let b in b.count@ swap b.bases![] 1 b.count+! end
 end
 
 # A list literal's ]: the values since its [ (integers) in place of a
@@ -2128,12 +2128,12 @@ end
 # is (arr_free gives it back).
 [*] -> [*]
 word ct-list-close
-    ct-lsts @
+    ct-lsts@
     let b:OpenLists in
         b dup OpenLists.count@ 1 - OpenLists.count!
         b.count@ b.bases@[]
     end
-    ct-sp @ over - 16 / 0 max
+    ct-sp@ over - 16 / 0 max
     let d n in
         n 1 + 8 * ct-list-map
         let a in
@@ -2302,13 +2302,13 @@ end
 # An op 35 begins: the VM's state kept.
 [*, arg:int | ip:int] -> [*, block:TwBlock, loc:any, entry:Entry | block:TwBlock]
 word tw-begin
-    ct-sp @ ct-floor @ > if ct-sp @ 8 - @ else 0 end tw-block
+    ct-sp@ ct-floor@ > if ct-sp@ 8 - @ else 0 end tw-block
     let arg ip b:TwBlock in
         ip b.ip!
         ctx-vacant @ if 0 else ctx-cur @ end b.ctx!
         9 for i in i i tw-cells @ b.cells![] end
-        ct-lsts @ if ct-lsts @ OpenLists.count@ else 0 end b.lists!
-        tr @ if tr @ TimeState.cdepth@ else 0 end b.depth!
+        ct-lsts@ if ct-lsts@ OpenLists.count@ else 0 end b.lists!
+        tr@ if tr@ TimeState.cdepth@ else 0 end b.depth!
         b.vm.addr ctx-save
         b ct-op-loc @
         ct-op-loc arg 32 shr !
@@ -2324,7 +2324,7 @@ word tw-first
     ct-call
     tw-rec 0 !
     ct-op-loc swap !
-    ct-sp @ TwBlock.ct_sp!
+    ct-sp@ TwBlock.ct_sp!
 end
 
 # Its second return (the block in tw-rec): what ran since is left.
@@ -2349,13 +2349,13 @@ word tw-again
         from 0 != from b.ctx@ != and if from ctx-rec-at - ctx-block-size syscall.munmap drop end
         while cx-n @ 3 b.cells@[] > do
             cx-n cx-n @ 1 - !
-            cx-tab @ cx-n @ CtRun.[] ct-exec-end-of
+            cx-tab@ cx-n @ CtRun.[] ct-exec-end-of
         end
         3 for i in i tw-cells i b.cells@[] ! end
-        ct-lsts @ if ct-lsts @ b.lists@ ! end
-        tr @ if tr @ b.depth@ TimeState.cdepth! end
+        ct-lsts@ if ct-lsts@ b.lists@ ! end
+        tr@ if tr@ b.depth@ TimeState.cdepth! end
         ct-sp b.ct_sp@ !
-        ct-sp @ 16 - 0 top val-put
+        ct-sp@ 16 - 0 top val-put
         b.ip@
     end
 end
@@ -2416,7 +2416,7 @@ inline word op-val dup CgOp.op@ swap CgOp.arg@ end
 # was done, and the built-in itself runs (with its errors and its other kinds of values).
 [* | id:int] -> [* | done:bool]
 word ct-short?
-    ct-sp @ dup ct-floor @ -
+    ct-sp@ dup ct-floor@ -
     let id sp room in
         room Value.size < if 0 ret end
         sp Value.size - let b:Value in
@@ -2480,12 +2480,12 @@ word ct-run-ops
                             ct-op-loc arg 32 shr !
                             arg 0xffffffff band dict + ct-resolve
                             # (nobody asks for what runs, nor for its time)
-                            ct-breaks @ tr @ or ct-exec-wanted? or if ct-call else ct-call-body end
+                            ct-breaks@ tr@ or ct-exec-wanted? or if ct-call else ct-call-body end
                             ct-op-loc ol !
                         end
                         ct-tail @ if ct-tail 0 ! ret end
                     [4] =>
-                        ct-exec-wanted? ct-breaks @ or if
+                        ct-exec-wanted? ct-breaks@ or if
                             arg 0xffff band arg 16 shr builtin-at
                         else
                             arg 0xffff band ct-short? not if arg 0xffff band arg 16 shr builtin-run end
@@ -2505,14 +2505,14 @@ word ct-run-ops
                         fp arg 0xffff band Value.[] let cell in
                             ct-exec-wanted? dup if arg ct-wl-event end
                             # (most often it is read next: both at once)
-                            ct-breaks @ or not and-if ip cd.ops[] op-val 0xffff band 42 == swap 4 == and end if
+                            ct-breaks@ or not and-if ip cd.ops[] op-val 0xffff band 42 == swap 4 == and end if
                                 1 ip+!
                                 cell val@ cpush
                             else
                                 6 cell cpush
                             end
                         end
-                    [10] => ct-args @ arg Value.[] val@ cpush
+                    [10] => ct-args@ arg Value.[] val@ cpush
                     [11] => cd fp ip arg ct-quote-run arg ip+!
                     [15] => ret
                     [16] => cpop-int dup 0 <= if drop arg ip! else dup 0 swap rpush ct-rp @ 16 - for-count swap 1 + ! end
@@ -2530,7 +2530,7 @@ word ct-run-ops
                     [28] =>
                         ct-exec-wanted? if "CT" ct-exec-begin 1 cpush-int ct-exec-end else 1 cpush-int end
                     [29] => arg dict + macro-run
-                    [30] => ct-sp @ ct-list-open
+                    [30] => ct-sp@ ct-list-open
                     [31] =>
                         ct-op-loc @ ct-op-loc arg !
                         ct-list-close
@@ -2696,7 +2696,7 @@ word ct-quote-run
                     sa as StrRec str-text tb-append
                 end
                 sk 13 == if
-                    ct-args @ sa Value.[] val@ ct-render
+                    ct-args@ sa Value.[] val@ ct-render
                 end
                 sk 14 == if
                     # (the word unquote-begin runs here: its events)
@@ -2707,7 +2707,7 @@ word ct-quote-run
                             us tb-take str-text ct-exec-begin ct-exec-end
                         end
                     end
-                    ct-sp @ ro-save
+                    ct-sp@ ro-save
                     let d0 q0 q1 q2 in
                         ro-on 0 !
                         cd fp sa 0xffffffff band ct-run
@@ -2719,8 +2719,8 @@ word ct-quote-run
                                 us tb-take str-text ct-exec-begin ct-exec-end
                             end
                         end
-                        ct-sp @ d0 - 16 /
-                        dup 0 != over 1 != and ct-sp @ ct-floor @ == or if
+                        ct-sp@ d0 - 16 /
+                        dup 0 != over 1 != and ct-sp@ ct-floor@ == or if
                             sa 32 shr splice-error
                         end
                         drop
@@ -3288,7 +3288,7 @@ word own-check
                             # (raised in the word: on the compile-time stack)
                             cs-n @ 8 * ct-cstack + e !
                             cs-n cs-n @ 1 + !
-                            s2 tb-take str-text 0 0 file @ tok-line @ fail-at
+                            s2 tb-take str-text 0 0 file@ tok-line @ fail-at
                         end
                     end
                 end
@@ -3643,8 +3643,8 @@ word bc-reads?
     Entry.body@
     let sig:ExternSig in sig.bare@ sig.variadic@ or if 0 else sig.count@ end end
     let argc in
-        argc 2 < ct-sp @ ct-floor @ - Value.size / argc < or if 0 ret end
-        ct-sp @ argc 1 - Value.size * - val@
+        argc 2 < ct-sp@ ct-floor@ - Value.size / argc < or if 0 ret end
+        ct-sp@ argc 1 - Value.size * - val@
         let k v in
             k 0 == v 0 == and if 1 ret end
             k 1 == if v str-text elif k 0 == v 4096 > and if v dup strlen else 0 ret end
@@ -3672,8 +3672,8 @@ word bc-extern-note
             e.body@
             let sig:ExternSig in sig.bare@ if 0 else sig.count@ end end
             let argc in
-                argc 0 > ct-sp @ ct-floor @ - 16 / argc >= and if
-                    ct-sp @ argc Value.size * - val@
+                argc 0 > ct-sp@ ct-floor@ - 16 / argc >= and if
+                    ct-sp@ argc Value.size * - val@
                     let k v in
                         k 1 == if v str-text drop elif k 3 == if v TokenValue.text@ str-text drop else
                         k 0 == v 4096 > and if v else 0 end end
@@ -4003,7 +4003,7 @@ word asm-run
         asm-init asm-place ct-asm-n 1 +!
         e asm-code
         dup 0 == if
-            "cannot run at compile time" e.name@ e.name_len@ file @ tok-line @ fail-at
+            "cannot run at compile time" e.name@ e.name_len@ file@ tok-line @ fail-at
         end
         # (in a word native code called: the native stacks it was called
         # with, its values going on from where the native ones are)
@@ -4012,7 +4012,7 @@ word asm-run
         else
             rt-syms
         end
-        ct-sp @ ct-floor @ - 16 /
+        ct-sp@ ct-floor@ - 16 /
         # (fewer cells than its start reads: an underflow; a string is two; in
         # a word native code called the native stack goes on below)
         e asm-need
@@ -4021,7 +4021,7 @@ word asm-run
                 nv 0
                 let av i in
                     while i nv < do
-                        ct-floor @ i Value.[] Value.kind@ 1 == if 1 av+! end
+                        ct-floor@ i Value.[] Value.kind@ 1 == if 1 av+! end
                         1 i+!
                     end
                     av need < if
@@ -4049,7 +4049,7 @@ word asm-run
             let sp i in
                 while i values < do
                     vcell i 8 * + top sp - 8 / !
-                    ct-floor @ i Value.[] val@
+                    ct-floor@ i Value.[] val@
                     let k v in
                         k 1 == if
                             -16 sp+!
@@ -4090,11 +4090,11 @@ word asm-run
                     # below the values: the native stack goes on from there)
                     ctx-native? if
                         dup top > if
-                            ctx-cur @ swap Ctx.nsp! ct-sp ct-floor @ ! ret
+                            ctx-cur @ swap Ctx.nsp! ct-sp ct-floor@ ! ret
                         end
                     end
                     dup top > over lo < or if
-                        "an :asm word at compile time left its data stack" e.name@ e.name_len@ file @ tok-line @ fail-at
+                        "an :asm word at compile time left its data stack" e.name@ e.name_len@ file@ tok-line @ fail-at
                     end
                     top swap - 8 / 0
                     let len keep in
@@ -4104,7 +4104,7 @@ word asm-run
                         do
                             1 keep+!
                         end
-                        ct-sp ct-floor @ keep Value.[] !
+                        ct-sp ct-floor@ keep Value.[] !
                         vcell keep 8 * + @
                         let c in
                             while c len < do

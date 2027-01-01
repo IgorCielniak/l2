@@ -28,10 +28,10 @@ var tl-op
 var cimp-a                      # the last cimport's declarations: their
 var cimp-e                      # text (start, end), its line's start in
 var cimp-ls                     # its file, and the file
-var cimp-f
+var cimp-f:File
 var cimp-tab                    # each cimport's (CImport)
 var cimp-n
-var ains-tab                    # the prefixes an import's alias put in its
+var ains-tab:Text                    # the prefixes an import's alias put in its
 var ains-n                      # text (Text)        # the top-level form is compile-time code's op
 var mb-live                     # a macro's body being read: its depth + 1         # the error is a quotation's (the parse goes on)      # the file read ahead for its strings
 table ct-cstack 0x4000000       # the compile-time words running (entries)
@@ -100,7 +100,7 @@ word lex-keep
     lx-free@ dup if lx-free over @ ! else drop 80 halloc end
     let m:LexKept in
         m.state.addr lex-save
-        tok-count @ m.tokens! mfloor @ m.mfloor! file @ m.file!
+        tok-count @ m.tokens! mfloor @ m.mfloor! file@ m.file!
         m
     end
 end
@@ -201,10 +201,10 @@ word bind-value
         end
         drop
         r.param@ dup 0 >= if
-            ct-args @ swap Value.[] val@ ret
+            ct-args@ swap Value.[] val@ ret
         end
         drop
-        "compile-time code: an unbound name" r.name@ str-text file @ tok-line @ fail-at
+        "compile-time code: an unbound name" r.name@ str-text file@ tok-line @ fail-at
     end
 end
 
@@ -1558,7 +1558,7 @@ word ct-match
             dup -1 == if
                 drop break
             end
-            dup cg-base @ swap CgOp.[] CgOp.arg@
+            dup cg-base@ swap CgOp.[] CgOp.arg@
             swap cg-n @ cg-patch
         again
         "label" 8 pe pv-cop-lab
@@ -1607,7 +1607,7 @@ word rm-drop rm-cells for cpop 2drop end end
 [* | arg:int] -> [* | cells:int]
 word rm-cells
     48 shr
-    dup 2 == ct-sp @ ct-floor @ > and if ct-sp @ Value.size - val@ drop 1 == if drop 1 end end
+    dup 2 == ct-sp@ ct-floor@ > and if ct-sp@ Value.size - val@ drop 1 == if drop 1 end end
 end
 
 # Whether the clause's pattern fits the value; one with a guard after it
@@ -1617,14 +1617,14 @@ word rm-try
     let arg next in
         arg rm-cells
         let cells in
-            ct-sp @ cells Value.size * - ct-floor @ < if cpop 2drop end
+            ct-sp@ cells Value.size * - ct-floor@ < if cpop 2drop end
             arg rm-arg as ClausePat 0
             let rec:ClausePat fit in
                 rec.count@ for i in
                     fit not if rec.alts@ i ClauseAlt.[] alt@ cells rm-fits? fit! end
                 end
                 fit next 39 != and if
-                    cells for ct-sp @ cells Value.size * - val@ cpush end
+                    cells for ct-sp@ cells Value.size * - val@ cpush end
                 end
                 fit
             end
@@ -1638,12 +1638,12 @@ word rm-fits?
     let el:MatchElem n cells in
         n 1 != if 0 ret end
         el.kind@ 1 == if 1 ret end
-        ct-sp @ Value.size - val@
+        ct-sp@ Value.size - val@
         let k v in
             el.kind@ 4 == if v el.lo@ >= v el.hi@ <= and ret end
             tok @ tok-len @ el.text@ str-text tok-len swap ! tok swap !
             tok @ u8@ '"' == if
-                cells 2 == if ct-sp @ 2 Value.size * - val@ nip v decode-string s=
+                cells 2 == if ct-sp@ 2 Value.size * - val@ nip v decode-string s=
                 elif k 1 == if v str-text decode-string s=
                 else 0 end
             else

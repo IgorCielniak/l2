@@ -115,7 +115,7 @@ word tb-cache-key
     # (--hot-words: the words its file lists, read before the compile)
     "\nhot=" tb-append
     hot-n @ for
-        hot-ws @ as Text hot-n @ r@ - Text.[] text-of tb-append ',' tb-byte
+        hot-ws@ hot-n @ r@ - Text.[] text-of tb-append ',' tb-byte
     end
     1 0
     let i skip in
@@ -146,7 +146,7 @@ word bc-wanted?
     bc-off @ pi-out @ or if 0 ret end
     in-path @ 0 == if 0 ret end
     opt-leak @ opt-ctmain @ or opt-script @ or evs-pa @ 0 != or opt-mprev @ or opt-prev @ or opt-prev-asked @ or
-    mprof-to @ 0 != or opt-se @ or opt-cfg @ 0 != or ct-breaks @ 0 != or cd-on @ or
+    mprof-to @ 0 != or opt-se @ or opt-cfg @ 0 != or ct-breaks@ 0 != or cd-on @ or
     opt-cabi @ or opt-ir @ or opt-irrep @ or opt-pgo @ 0 != or opt-irdump @ or ctp-on @ or opt-dfmt @ 2 == or opt-eff @ or pm-path @ 0 != or not
 end
 
@@ -361,11 +361,11 @@ word bc-save
         end
         ' ' tb-byte on @ tb-dec '\n' tb-byte
         # (the flags pragmas' words for the linker and output)
-        prag-list @ if
+        prag-list@ if
             0
             let i in
-                while i prag-list @ CtList.count@ < do
-                    "pragma " tb-append prag-list @ i list-text tb-append '\n' tb-byte
+                while i prag-list@ CtList.count@ < do
+                    "pragma " tb-append prag-list@ i list-text tb-append '\n' tb-byte
                     1 i+!
                 end
             end
@@ -602,7 +602,7 @@ end
 
 # The i-th word's.
 [* | i:int] -> [* | w:ModWord]
-inline word mod-word mod-tab @ as ModWord swap ModWord.[] end
+inline word mod-word mod-tab@ swap ModWord.[] end
 
 # The module word (its index, from 0) whose label the line defines first;
 # -1 for none.
@@ -892,11 +892,11 @@ word tb-fingerprint
         "\neval=" tb-append eval-lib-path dup dup strlen tb-append ':' tb-byte tb-identity drop
     end
     # (the files flags pragmas link: an imported module's object among them)
-    prag-list @ if
+    prag-list@ if
         0
         let i in
-            while i prag-list @ CtList.count@ < do
-                prag-list @ i list-text
+            while i prag-list@ CtList.count@ < do
+                prag-list@ i list-text
                 let a n in
                     # (and a library -l names by its path: build/libl2.a)
                     a u8@ 'q' == a u8@ 'l' == and-if a 1 + n 1 - "/" has-text? end or if
@@ -2516,7 +2516,7 @@ end
 [*, ticks:int | width:int] -> [*]
 word tr-tb-share
     let k w in
-        k 1000 * tr @ TimeState.total@ 1 max /
+        k 1000 * tr@ TimeState.total@ 1 max /
         let p in
             p 10 / dec-len 3 + w tb-pad
             p 10 / tb-dec '.' tb-byte p 10 % tb-dec '%' tb-byte
@@ -2585,7 +2585,7 @@ end
 # The ticks' share of the compile's, a JSON number with four decimals.
 [* | ticks:int] -> [*]
 word tr-js-share
-    10000 * tr @ TimeState.total@ 1 max /
+    10000 * tr@ TimeState.total@ 1 max /
     dup 10000 / tb-dec '.' tb-byte 10000 %
     dup 1000 < if '0' tb-byte end dup 100 < if '0' tb-byte end dup 10 < if '0' tb-byte end tb-dec
 end
@@ -2623,13 +2623,13 @@ end
 word tr-def-top
     -1 0
     let tk best bt in
-        tr @ TimeState.defs_room@ nwords @ min
+        tr@ TimeState.defs_room@ nwords @ min
         let lim in
             0
             let i in
                 while i lim < do
                     tk i + u8@ 0 == if
-                        tr @ TimeState.defs@ as DefTime i DefTime.[] dup DefTime.parse@ swap DefTime.emit@ +
+                        tr@ TimeState.defs@ as DefTime i DefTime.[] dup DefTime.parse@ swap DefTime.emit@ +
                         dup bt > if bt! i best! else drop end
                     end
                     1 i+!
@@ -2661,12 +2661,12 @@ word tr-defs
             "\ndefinitions that took the most time (parse and emission)\n" tb-append
             "      total ms    parse ms     emit ms  definition\n" tb-append
         end
-        tr @ TimeState.defs@ if
-            while k tr @ TimeState.shown@ < do
+        tr@ TimeState.defs@ if
+            while k tr@ TimeState.shown@ < do
                 tk tr-def-top
                 dup 0 < if drop break end
                 dup tk + 1 u8!
-                dup dict swap Entry.[] swap tr @ TimeState.defs@ as DefTime swap DefTime.[]
+                dup dict swap Entry.[] swap tr@ TimeState.defs@ as DefTime swap DefTime.[]
                 let e r:DefTime in
                     js if
                         k if ", " tb-append end
@@ -2752,7 +2752,7 @@ end
 word tr-ct-word
     nwords @ 1 + TrCaller.size 4 + * TrCallers.size + tr-zalloc
     let e:Entry r:WordTime js first l:TrCallers in
-        tr @ TimeState.croot@ e l tr-callers
+        tr@ TimeState.croot@ e l tr-callers
         js if
             first not if ", " tb-append end
             "{\"name\": " tb-append e.name@ e.name_len@ tb-json
@@ -2889,7 +2889,7 @@ end
 [* | json:int] -> [*]
 word tr-stacks
     "nested calls of --ct-profile" grow-table
-    let js p in tr @ TimeState.croot@ 0 js p 0 tr-stack-node drop end
+    let js p in tr@ TimeState.croot@ 0 js p 0 tr-stack-node drop end
 end
 
 # The text written to path (a C string; 0: stderr, -: stdout).
@@ -2912,11 +2912,11 @@ end
 # path or stderr; the collapsed stacks to --time-report-stacks' path.
 [*] -> [*]
 word tr-report
-    tr @ dup 0 == if drop ret end
+    tr@ dup 0 == if drop ret end
     TimeState.on@ 1 band 0 == if ret end
-    tr @ dup TimeState.on@ -2 band TimeState.on!
+    tr@ dup TimeState.on@ -2 band TimeState.on!
     tr-calibrate
-    tr @
+    tr@
     dup TimeState.nodes@
     let t:TimeState all:TimeNode in
         tr-tsc t.tsc0@ - all.ticks!

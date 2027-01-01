@@ -57,8 +57,8 @@ global ovr-ar
 # That state noted.
 [*] -> [*]
 word ovr-keep
-    ct-sp @ ovr-sp! cs-n @ ovr-cs! ct-rp @ ovr-rp! ct-lp @ ovr-lp!
-    ct-bind-n @ ovr-bn! ct-save-n @ ovr-sn! ct-floor @ ovr-fl! ct-args @ ovr-ar!
+    ct-sp@ ovr-sp! cs-n @ ovr-cs! ct-rp @ ovr-rp! ct-lp @ ovr-lp!
+    ct-bind-n @ ovr-bn! ct-save-n @ ovr-sn! ct-floor@ ovr-fl! ct-args@ ovr-ar!
 end
 
 # The override's run ended (its error is the text's own, as a control word's of the
@@ -355,7 +355,7 @@ end
 [* | i:int] -> [*]
 word cl-chain
     let i in
-        cel-tab @ i ShownLabel.[] let c:ShownLabel in
+        cel-tab@ i ShownLabel.[] let c:ShownLabel in
             c.name@ c.name_len@ cl-bucket let b in b @ c.next! b i 1 + ! end
         end
         i 1 + cel-hn!
@@ -392,15 +392,15 @@ word cl-num-as
         a n cl-bucket @
         let i in
             while i do
-                cel-tab @ i 1 - ShownLabel.[] let c:ShownLabel in
+                cel-tab@ i 1 - ShownLabel.[] let c:ShownLabel in
                     c.name@ c.name_len@ a n s= if c.label@ ret end
                     c.next@ i!
                 end
             end
         end
-        cel-tab @ 0 == if "cel-tab" grow-table cel-tab swap ! end
+        cel-tab@ 0 == if "cel-tab" grow-table cel-tab! end
         new-label
-        cel-tab @ cel-n @ ShownLabel.[]
+        cel-tab@ cel-n @ ShownLabel.[]
         let l c:ShownLabel in
             a c.name! n c.name_len! l c.label! da c.shown! dn c.shown_len!
             l a n cl-kind
@@ -419,7 +419,7 @@ word cl-name
         let lo hi in
             while lo hi < do
                 lo hi + 1 shr let m in
-                    cel-tab @ m ShownLabel.[] let c:ShownLabel in
+                    cel-tab@ m ShownLabel.[] let c:ShownLabel in
                         c.label@ l == if sh if c.shown@ c.shown_len@ else c.name@ c.name_len@ end ret end
                         c.label@ l < if m 1 + lo! else m hi! end
                     end
@@ -615,7 +615,7 @@ word cg-resolve
                 let lb:CgLabel in
                     lb.at@ -1 == if
                         "a label compile-time code jumps to is not placed"
-                        lb.name@ str-text file @ tok-line @ fail-at
+                        lb.name@ str-text file@ tok-line @ fail-at
                     end
                     f.op@ c.ops[] dup CgOp.arg@ 32 shr 32 shl lb.at@ bor CgOp.arg!
                 end
@@ -765,11 +765,11 @@ word emit-op
         r k v
     end
     # (outside a definition: top-level code, an error once the input is read)
-    cur-def @ 0 == if
+    cur-def@ 0 == if
         drop drop drop
         dsp @ dsp-len @ dsp-line @
         let a n l in
-            tl-file @ 0 == if
+            tl-file@ 0 == if
                 tl-tok a ! tl-len n ! tl-line l ! tl-file dsp-file @ ! tl-col a col-of ! tl-op 1 !
             end
         end
@@ -1053,7 +1053,7 @@ word frame-opens
     dup frame-locals over frame-scope?
     let m l sc in
         l sc or 0 == if ret end
-        cur-def @ 0 == dsc-n @ 0 == or if m frame-type "outside a definition" dfr-fail end
+        cur-def@ 0 == dsc-n @ 0 == or if m frame-type "outside a definition" dfr-fail end
         sc 2 == if m frame-type dfr-place-check end
         l if
             "swap" call-add "!" call-add "@" call-add
@@ -1125,7 +1125,7 @@ word frame-take
         dup 0 == if 2drop ct-target @ if wa wn ctb-control-error-text else wa wn control-error-text end end
         dg-nostack 1 ! ovr-end
         dg-col tok-column ! dg-len tok @ tok-len @ cp-count ! dg-line tok-line @ !
-        0 0 file @ tok-line @ fail-at
+        0 0 file@ tok-line @ fail-at
     end
 end
 

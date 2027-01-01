@@ -86,11 +86,11 @@ word pg-notes
             s tb-take str-text note+
         end
     end
-    ev-sb @ 0 == pg-phase @ 0 == or if ret end
+    ev-sb@ 0 == pg-phase @ 0 == or if ret end
     ev-cnn @ 8 > and-if ev-cna @ 8 "program." s= end not if ret end
-    ev-sb @ Subscription.handler@ str-text find-name ct-tb-n @
+    ev-sb@ Subscription.handler@ str-text find-name ct-tb-n @
     let h s in
-        "event handler '" tb-append ev-sb @ Subscription.handler@ str-text fx-source-name tb-append "'" tb-append
+        "event handler '" tb-append ev-sb@ Subscription.handler@ str-text fx-source-name tb-append "'" tb-append
         h and-if h lw-rec Def.file@ end if
             " (" tb-append h lw-rec Def.file@ h lw-rec Def.line@ pg-place ")" tb-append
         end
@@ -115,7 +115,7 @@ word b-program-add-source
         end
         AddedSource.size ct-alloc
         let r:AddedSource in
-            v r.text! ev-sb @ Subscription.handler@ r.handler! 0 r.file! 0 r.line! 0 r.read!
+            v r.text! ev-sb@ Subscription.handler@ r.handler! 0 r.file! 0 r.line! 0 r.read!
             ct-op-loc @ if
                 ct-locs ct-op-loc @ CtPlace.[]
                 let l:CtPlace in l.file@ r.file! l.line@ r.line! end
@@ -1432,7 +1432,7 @@ word b-program-points
     ct-tb-n @
     let s in
         cv-n @ for
-            cv-tab @ cv-ord @ cv-n @ r@ - 8 * + @ 32 * +
+            cv-tab@ cv-ord @ cv-n @ r@ - 8 * + @ 32 * +
             let t in
                 t 24 + @ 0 >= if
                     t @ str-text tb-append '\t' tb-byte t 8 + @ tb-dec '\t' tb-byte
@@ -1481,7 +1481,7 @@ word plg-load
     end
     lint-load
     plg-files nfiles @ ! plg-on 0 !
-    last-def 0 ! last-entry 0 !
+    0 last-def! 0 last-entry!
 end
 
 # ---- --metaprogram FILE ----------------------------------------------------
@@ -1608,7 +1608,7 @@ word bn-each-token
         dup if e Entry.name@ def-keyword else 0 end swap
         let s n in
             s 0 == if 0 ret end
-            cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ file @ tok-count @
+            cur @ src-end @ lineno @ mfloor @ tok @ tok-len @ tok-line @ file@ tok-count @
             let oc oe ol om ot otn otl of otc in
                 cur s ! src-end n ! mfloor mdepth @ !
                 s addr-file dup if
@@ -2037,7 +2037,7 @@ word bn-replace
         pg-phase @ 2 == if
             pg-reps @ 0 == if pg-reps list-make ! end
             pg-reps @ 11 e list-push
-            pg-reps @ 1 ev-sb @ Subscription.handler@ list-push
+            pg-reps @ 1 ev-sb@ Subscription.handler@ list-push
         end
     end
 end
@@ -2498,11 +2498,11 @@ word lint-plugins
         pg-phase 5 ! pm-drop
         lint-defs @ @ 2 / for i in
             lint-now lint-defs @ i 2 * list-at Value.payload@ !
-            ct-sp @
+            ct-sp@
             let sp in
                 2 defs list-copy cpush
                 lint-defs @ i 2 * 1 + list-at Value.payload@ str-text find-name ct-call
-                ct-sp @ sp != if
+                ct-sp@ sp != if
                     ct-tb-n @
                     let s in
                         "[ct-argument-invalid] the lint '" tb-append lint-now @ str-text tb-append
@@ -2925,7 +2925,7 @@ end
 # (nil: the last one is in another, or there is none).
 [*] -> [*]
 word b-type-last
-    ty-last @ and-if ty-last-f @ file @ == end if 1 ty-last @ ty-last-n @ ct-str else 7 0 end cpush
+    ty-last @ and-if ty-last-f @ file@ == end if 1 ty-last @ ty-last-n @ ct-str else 7 0 end cpush
 end
 
 # ct-program-events? [*] -> [* | bool]: program.* events are to come.

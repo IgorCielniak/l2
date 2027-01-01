@@ -10,7 +10,7 @@
 import lang/short_circuit.sl
 [*] -> [*]
 word b-parser-definition
-    cur-def @
+    cur-def@
     let d:Entry in
         d 0 == d top-entry @ == or if 7 0 cpush ret end
         d.name@ d.name_len@
@@ -155,7 +155,7 @@ end
 # end given): its text is after the others' only then.  Closes it.
 [*, path:ptr, n:int, fd:int | what:ptr] -> [*]
 word form-read
-    src-free @ file @
+    src-free @ file@
     let a n fd what start of in
         begin
             fd src-free @ 1048576 syscall.read
@@ -402,7 +402,7 @@ end
 [*, p:ptr, n:int, msg:ptr | len:int] -> [*]
 word rt-fail
     let p n m mn in
-        tok p ! tok-len n ! tok-line file @ p file-line-of !
+        tok p ! tok-len n ! tok-line file@ p file-line-of !
         m mn fail-here
     end
 end
@@ -497,7 +497,7 @@ word rt-opens?
             while p e < and-if p u8@ dup 32 > swap '(' != and end do 1 p+! end
             p e < and-if p u8@ '(' != end and-if p e ns-alone? not end and-if p 4 + e >= or-if p 4 " -> " s= not end end if 0 ret end
         end
-        s t over - form-of dup 0 == file @ 0 != and if 2drop lo e s t over - form-look end
+        s t over - form-of dup 0 == file@ 0 != and if 2drop lo e s t over - form-look end
         let d dn in dn 5 > and-if d dn + 5 - 5 " text" s= end end
     end
 end
@@ -924,7 +924,7 @@ global xi-used      # ct-parser-inject-as ran
 [*] -> [*, line:any | col:int]
 word tok-at
     xi-used @ or-if
-        file @ and-if tok @ file @ File.start@ >= tok @ file @ File.end@ < and end if 0
+        file@ and-if tok @ file@ File.start@ >= tok @ file@ File.end@ < and end if 0
         else tok @ addr-token 0 != end
     end if tok-place drop 1 + else tok-line @ tok-column end
 end
@@ -940,7 +940,7 @@ end
 [*, file:File | line:int] -> [*, file:File | line:int]
 word xi-fail-place
     let f l in
-        f file @ == l tok-line @ == and if tok @
+        f file@ == l tok-line @ == and if tok @
         elif f dsp-file @ == l dsp-line @ == and if dsp @
         else f l ret end
         let a in

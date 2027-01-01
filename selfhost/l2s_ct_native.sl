@@ -143,23 +143,23 @@ end
 word ct-reach
     let n in
         ctx-native? not if 0 ret end
-        ct-floor @ ct-stack != if 0 ret end
-        ctx-cur @ n ct-sp @ ct-floor @ - Value.size / -
+        ct-floor@ ct-stack != if 0 ret end
+        ctx-cur @ n ct-sp@ ct-floor@ - Value.size / -
         let c:Ctx k in
             k 0 <= if 1 ret end
             # the values there moved up k places, the new ones under them
-            ct-sp @ ct-floor @ - Value.size /
+            ct-sp@ ct-floor@ - Value.size /
             let len in
                 len for
-                    ct-floor @ r@ 1 - Value.[] val@
-                    ct-floor @ r@ 1 - k + Value.[] rot rot val-put
+                    ct-floor@ r@ 1 - Value.[] val@
+                    ct-floor@ r@ 1 - k + Value.[] rot rot val-put
                 end
             end
             k for
-                ct-floor @ k r@ - Value.[]
+                ct-floor@ k r@ - Value.[]
                 0 c.nsp@ 8 r@ 1 - * + @ val-put
             end
-            ct-sp ct-sp @ k Value.[] !
+            ct-sp ct-sp@ k Value.[] !
             k 8 * c.nsp+!
             1
         end
@@ -173,8 +173,8 @@ word ctx-cells-out
     let top in
         top 0
         let sp i in
-            while ct-floor @ i Value.[] ct-sp @ < do
-                ct-floor @ i Value.[] val@
+            while ct-floor@ i Value.[] ct-sp@ < do
+                ct-floor@ i Value.[] val@
                 let k v in
                     k 1 == if
                         -16 sp+!
@@ -964,19 +964,19 @@ end
 [*, addr:ptr | n:int] -> [* | bool]
 word tail-late
     let a n in
-        tail-n @ 0 == cur-def @ 0 != or wdepth @ 0 != or in-rword @ or if 0 ret end
+        tail-n @ 0 == cur-def@ 0 != or wdepth @ 0 != or in-rword @ or if 0 ret end
         tail tail-n @ a n index_of 0 < if 0 ret end
         tail-n @ ct-alloc tail-n @
         let t tn in
             tail t tn copy-bytes
             tail t tn rs-moved
             tail-n 0 !
-            lex-state tok-count @ file @ at-end @
+            lex-state tok-count @ file@ at-end @
             let c e l d mf t0 n0 tl otc of oa in
-                ct-floor @ ct-args @ ct-eb-base @ emit-direct @ ct-rtstr @
+                ct-floor@ ct-args@ ct-eb-base @ emit-direct @ ct-rtstr @
                 let ofl oargs oeb odir ort in
                     # (the stack below is the code's that runs)
-                    ct-floor ct-sp @ ! ct-args 0 ! ct-eb-base ct-eb-n @ ! emit-direct 0 ! ct-rtstr 0 !
+                    ct-floor ct-sp@ ! 0 ct-args! ct-eb-base ct-eb-n @ ! emit-direct 0 ! ct-rtstr 0 !
                     at-end 0 !
                     t tn "<quotations>" compile-text
                     ct-floor ofl ! ct-args oargs ! ct-eb-base oeb ! emit-direct odir ! ct-rtstr ort !
@@ -1037,15 +1037,15 @@ word wp-stub
                 wp-cap @ 2 * 16 max
                 let cap in
                     cap WordStub.size * halloc
-                    wp-tab @ if
-                        wp-tab @ over wp-n @ WordStub.size * copy-bytes
-                        wp-tab @ hfree
+                    wp-tab@ if
+                        wp-tab@ over wp-n @ WordStub.size * copy-bytes
+                        wp-tab@ hfree
                     end
-                    wp-tab swap ! wp-cap cap !
+                    wp-tab! wp-cap cap !
                 end
             end
             e ctx-stub
-            wp-tab @ wp-n @ WordStub.[] dup e WordStub.entry! WordStub.stub.addr over !
+            wp-tab@ wp-n @ WordStub.[] dup e WordStub.entry! WordStub.stub.addr over !
             wp-n wp-n @ 1 + !
         end
     end
@@ -1057,7 +1057,7 @@ word wp-entry
     0 0
     let v i hit in
         while i wp-n @ < hit 0 == and do
-            wp-tab @ i WordStub.[] WordStub.stub@ v == if wp-tab @ i WordStub.[] WordStub.entry@ hit! end
+            wp-tab@ i WordStub.[] WordStub.stub@ v == if wp-tab@ i WordStub.[] WordStub.entry@ hit! end
             1 i+!
         end
         hit
@@ -1070,7 +1070,7 @@ word wp-value
     0 0
     let e i hit in
         while i wp-n @ < hit 0 == and do
-            wp-tab @ i WordStub.[] WordStub.entry@ e == if wp-tab @ i WordStub.[] WordStub.stub@ hit! end
+            wp-tab@ i WordStub.[] WordStub.entry@ e == if wp-tab@ i WordStub.[] WordStub.stub@ hit! end
             1 i+!
         end
         hit
@@ -1087,7 +1087,7 @@ word ct-wp-call?
         let a n in
             a n "call" s= a n "jmp" s= or not if 0 ret end
         end
-        ct-sp @ Value.size - dup ct-floor @ < if drop 0 ret end
+        ct-sp@ Value.size - dup ct-floor@ < if drop 0 ret end
         dup Value.kind@ 0 != if drop 0 ret end
         Value.payload@ wp-entry dup 0 == if drop 0 ret end
         cpop drop drop

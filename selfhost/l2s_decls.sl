@@ -363,7 +363,7 @@ word compile-extern
         compile-extern-decl
         nwords @ n0 > if
             # (the modifiers after it are its; immediate and compile-only no word's)
-            dict nwords @ 1 - Entry.[] last-def over ! last-entry 0 !
+            dict nwords @ 1 - Entry.[] last-def over ! 0 last-entry!
             # (a C signature's end is its `)`, its name read again after it)
             kw ds-end @ dup 0 == if drop tok @ tok-len @ + end ds-note
         end
@@ -539,7 +539,7 @@ word compile-callback
                         c-cbs 1 !
                         o-init e w so-put
                         # (it calls the word)
-                        cur-def @ cur-def e ! w wn call-add cur-def swap !
+                        cur-def@ cur-def e ! w wn call-add cur-def!
                         e put-def-label
                         # (the text from here is its :asm body too, which
                         # compile-time code runs: written into a buffer of its
@@ -734,7 +734,7 @@ word c-resolve-type
                 "' used in extern signature" tb-append
                 # (found as the call is written: while emitting the
                 # definition)
-                cur-def @ 0 != cur-def @ top-entry @ != and if dg-pemit cur-def @ ! end
+                cur-def@ 0 != cur-def@ top-entry @ != and if dg-pemit cur-def@ ! end
                 s tb-take str-text fail
             end
         end
@@ -1243,10 +1243,10 @@ end
 # its file).
 [*] -> [*]
 word gen-place
-    file @ and-if tok @ file @ File.start@ >= tok @ file @ File.end@ < and tok @ in-cimp? or end if
-        gen-at tok @ GenAt.at! gen-at file @ GenAt.file! gen-at tok-line @ GenAt.line!
+    file@ and-if tok @ file@ File.start@ >= tok @ file@ File.end@ < and tok @ in-cimp? or end if
+        gen-at tok @ GenAt.at! gen-at file@ GenAt.file! gen-at tok-line @ GenAt.line!
         # (in a cimport's declarations: on the cimport's line)
-        tok @ in-cimp? if gen-at cimp-f @ cimp-ls @ file-line-of GenAt.line! end
+        tok @ in-cimp? if gen-at cimp-f@ cimp-ls @ file-line-of GenAt.line! end
     end
 end
 
@@ -2012,9 +2012,9 @@ end
 word pp-fail
     let s ca cn ln in
         s tb-take str-text
-        file @ file 0 !
+        file@ 0 file!
         2 pick cn 3 + + 2 pick cn 3 + - ct-str 1 ca cn "preprocessor_error" rec-terminal
-        file swap !
+        file!
         0 0 0 ln dg-error 2drop dg-finish
     end
 end noreturn
@@ -2027,14 +2027,14 @@ word pp-no-name
         let s in
             kind 6 == if
                 "[preprocessor-flags-invalid] flags directive missing arguments at " tb-append
-                file @ file-abs-path str-text tb-append ":" tb-append ln tb-dec
+                file@ file-abs-path str-text tb-append ":" tb-append ln tb-dec
                 s "preprocessor-flags-invalid" ln pp-fail
             end
             "[preprocessor-directive-invalid] " tb-append
             kind 1 == if "ifdef" tb-append end kind 2 == if "ifndef" tb-append end
             kind 5 == if "define" tb-append end
             " missing symbol name at " tb-append
-            file @ file-abs-path str-text tb-append ":" tb-append ln tb-dec
+            file@ file-abs-path str-text tb-append ":" tb-append ln tb-dec
             s "preprocessor-directive-invalid" ln pp-fail
         end
     end
@@ -2166,7 +2166,7 @@ word pp-else
         let s in
             "this `else` is in the text the ifdef or ifndef at line " tb-append from tb-dec
             " leaves out, and no `if`'s, so nothing after it is compiled either; did you mean `elsedef`?" tb-append
-            "skipped-else" s tb-take str-text file @ line p col-of 4 lint-report
+            "skipped-else" s tb-take str-text file@ line p col-of 4 lint-report
         end
     end
 end
@@ -2217,7 +2217,7 @@ word preprocess
                                             ct-tb-n @
                                             let s in
                                                 "[preprocessor-flags-invalid] flags directive expects a single quoted string at " tb-append
-                                                file @ file-abs-path str-text tb-append ":" tb-append line tb-dec
+                                                file@ file-abs-path str-text tb-append ":" tb-append line tb-dec
                                                 s "preprocessor-flags-invalid" line pp-fail
                                             end
                                         end
@@ -2251,7 +2251,7 @@ word preprocess
                                         "[preprocessor-directive-invalid] " tb-append
                                         kind 3 == if "elsedef" else "endif" end tb-append
                                         " without matching ifdef/ifndef at " tb-append
-                                        file @ file-abs-path str-text tb-append ":" tb-append line tb-dec
+                                        file@ file-abs-path str-text tb-append ":" tb-append line tb-dec
                                         s "preprocessor-directive-invalid" line pp-fail
                                     end
                                 end
@@ -2325,7 +2325,7 @@ word preprocess
             ct-tb-n @
             let s in
                 "[preprocessor-unterminated-conditional] unterminated ifdef/ifndef (" tb-append ncond tb-dec " level(s) deep) in " tb-append
-                file @ file-abs-path str-text tb-append
+                file@ file-abs-path str-text tb-append
                 s "preprocessor-unterminated-conditional" 0 pp-fail
             end
         end
@@ -2692,20 +2692,20 @@ end
 # `import X only` brings in, X's unit string and a dot before it.  Each is a
 # prefix put in the text (anames' entries: AliasName).
 
-var ns-units                    # the units (Unit)
+var ns-units:Unit                    # the units
 var ns-nunits
 var ns-popen                    # an open private block: its private's address (0: none)
 var ns-pfile                    # and its file
-var ns-onames                   # an import's only names, their count
+var ns-onames:OnlyNames                   # an import's only names, their count
 var ns-on
-var ns-skips                    # the text's import ... only lines, not renamed (Range)
+var ns-skips:Range                    # the text's import ... only lines, not renamed
 var ns-nskip
-var mlate                       # the names a match tests that are not defined where it is (LateName, see match-late)
+var mlate:LateName                       # the names a match tests that are not defined where it is (LateName, see match-late)
 var mlate-n
 # (the first of them an eval's text has: libl2s checks and writes those
 # from it; the compiler leaves it 0)
 var mlate-from
-var mlit                        # the words whose body is one literal (entry, value; see word-literal-note)
+var mlit:LitWord                        # the words whose body is one literal (entry, value; see word-literal-note)
 var mlit-n
 
 # The text there is an import ... only line's.
@@ -2713,7 +2713,7 @@ var mlit-n
 word ns-skip?
     let a in
         ns-nskip @ for
-            ns-skips @ ns-nskip @ r@ - Range.[]
+            ns-skips@ ns-nskip @ r@ - Range.[]
             let r:Range in
                 a r.start@ >= a r.end@ < and if 1 ret end
             end
@@ -2727,7 +2727,7 @@ end
 word ns-taken?
     let a n in
         ns-nunits @ for
-            ns-units @ ns-nunits @ r@ - Unit.[]
+            ns-units@ ns-nunits @ r@ - Unit.[]
             let e:Unit in
                 e.text@ e.text_len@ a n s= if 1 ret end
             end
@@ -2740,11 +2740,11 @@ end
 # when it has none) under the alias (an 0: none), made the first time.
 [*, dev:int, ino:int, pa:ptr, pn:int, aa:ptr | an:int] -> [*, ua:ptr | un:int]
 word ns-unit
-    ns-units @ 0 == if "ns-units" grow-table ns-units swap ! end
+    ns-units@ 0 == if "ns-units" grow-table ns-units! end
     let dev ino pa pn aa an in
         pa pn pi-unit aa an pi-unit
         ns-nunits @ for
-            ns-units @ ns-nunits @ r@ - Unit.[]
+            ns-units@ ns-nunits @ r@ - Unit.[]
             let e:Unit in
                 e.dev@ dev == e.ino@ ino == and e.alias@ e.alias_len@ aa an s= and
                 dev 0 == if e.path@ e.path_len@ pa pn s= and end
@@ -2766,7 +2766,7 @@ word ns-unit
             s tb-take str-text
         end
         let ua un in
-            ns-units @ ns-nunits @ Unit.[]
+            ns-units@ ns-nunits @ Unit.[]
             let e:Unit in
                 dev e.dev! ino e.ino! pa e.path! pn e.path_len!
                 aa e.alias! an e.alias_len! ua e.text! un e.text_len!
@@ -3089,9 +3089,9 @@ end
 # An "[import-malformed] MSG" error of a preprocessor line: at no token.
 [*, a:ptr | n:int] -> [*]
 word ns-fail-plain
-    file @ file 0 !
+    file@ 0 file!
     2 pick 19 + 2 pick 19 - ct-str 1 "import-malformed" "import_error" rec-terminal
-    file swap !
+    file!
     0 0 0 0 dg-error 2drop dg-finish
 end noreturn
 
@@ -3100,8 +3100,8 @@ end noreturn
 word ns-only-fail
     ct-tb-n @
     let s ma mn na nn b in
-        "[import-malformed] " tb-append file @ File.path@ file @ File.path_len@ tb-append ":" tb-append
-        1 file @ File.start@
+        "[import-malformed] " tb-append file@ File.path@ file@ File.path_len@ tb-append ":" tb-append
+        1 file@ File.start@
         let ln q in
             while q s < do q u8@ '\n' == if 1 ln+! end 1 q+! end
             ln tb-dec
@@ -3165,9 +3165,9 @@ word ns-only-line
             t4 t!
         end
         # (the line keeps its names)
-        ns-skips @ 0 == if "ns-skips" grow-table ns-skips swap ! end
+        ns-skips@ 0 == if "ns-skips" grow-table ns-skips! end
         t e over - 10 index_of_byte dup 0 < if drop e else t + end
-        ns-skips @ ns-nskip @ Range.[] dup s Range.start! swap Range.end!
+        ns-skips@ ns-nskip @ Range.[] dup s Range.start! swap Range.end!
         ns-nskip ns-nskip @ 1 + !
         pa pn ns-target-unit
         dup 0 == if 2drop 0 ret end
@@ -3359,7 +3359,7 @@ word ns-rename-file
         s e ns-names-nothing? if nanames 0 ! s e ret end
         s e ns-only? form-all!
         s e ns-names
-        file @ File.dev@ file @ File.ino@ file @ File.path@ file @ File.path_len@ ns-prefixes
+        file@ File.dev@ file@ File.ino@ file@ File.path@ file@ File.path_len@ ns-prefixes
         form-all @ and-if s e ns-only-scan end or
         if s e ns-rename-text else s e end
     end
@@ -3374,7 +3374,7 @@ word compile-private
     tok @ first-on-line? tok @ tok-len @ + src-end @ ns-alone? and not if
         "[parser-control-mismatch] 'private' opens a block alone on its line" fail-here
     end
-    ns-popen tok @ ! ns-pfile file @ !
+    ns-popen tok @ ! ns-pfile file@ !
 end
 
 # The `end` at t is the one that closes the private block of the private
@@ -3383,7 +3383,7 @@ end
 [*, p:ptr | t:ptr] -> [* | bool]
 word ns-end-ok?
     let p t in
-        file @ File.start@
+        file@ File.start@
         let lo in
             p lo ns-col drop
             t lo ns-col
@@ -3413,7 +3413,7 @@ end
 # The `end` of the open private block.
 [*] -> [*]
 word compile-private-end
-    ns-pfile @ file @ == and-if ns-popen @ tok @ ns-end-ok? end not if
+    ns-pfile @ file@ == and-if ns-popen @ tok @ ns-end-ok? end not if
         "[parser-control-mismatch] a private block's 'end' is the first 'end' that starts a line at or left of its 'private' (indent the definitions in it)" fail-here
     end
     ns-popen 0 !
@@ -3422,21 +3422,21 @@ end
 # The file ended in a private block: an error at its private.
 [*] -> [*]
 word ns-eof-check
-    ns-popen @ 0 == ns-pfile @ file @ != or if ret end
-    1 file @ File.start@
+    ns-popen @ 0 == ns-pfile @ file@ != or if ret end
+    1 file@ File.start@
     let ln q in
         while q ns-popen @ < do q u8@ '\n' == if 1 ln+! end 1 q+! end
         tok ns-popen @ ! tok-len 7 ! tok-line ln !
     end
     ns-popen 0 !
     # (published to compiler.error's handlers, as terminal)
-    rec-f file @ ! rec-ln tok-line @ !
+    rec-f file@ ! rec-ln tok-line @ !
     dg-n @
     "unclosed private block at EOF" ct-str 1 "parser-control-unclosed" "parser_error" rec-terminal
     rec-f 0 !
     dg-n @
     dg-col tok-column ! dg-len tok-len @ ! dg-line tok-line @ ! dg-noctx 1 !
-    "[parser-control-unclosed] unclosed private block at EOF" 0 0 file @ tok-line @ dg-error 2drop
+    "[parser-control-unclosed] unclosed private block at EOF" 0 0 file@ tok-line @ dg-error 2drop
     dg-first
 end
 
@@ -3656,8 +3656,8 @@ word ns-rename-text
                                     let at in
                                         last a at + over - rt-append
                                         # (not in the file: its origins skip it)
-                                        ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
-                                        ains-tab @ ains-n @ Text.[] dup src-free @ Text.at! h.prefix_len@ Text.len!
+                                        ains-tab@ 0 == if "ains-tab" grow-table ains-tab! end
+                                        ains-tab@ ains-n @ Text.[] dup src-free @ Text.at! h.prefix_len@ Text.len!
                                         ains-n ains-n @ 1 + !
                                         h.prefix@ h.prefix_len@ src-append
                                         a at + n at - src-append
@@ -3689,8 +3689,8 @@ end
 # The bytes put in the text at src-free.
 [*, addr:ptr | n:int] -> [*]
 word rt-insert
-    ains-tab @ 0 == if "ains-tab" grow-table ains-tab swap ! end
-    ains-tab @ ains-n @ Text.[] dup src-free @ Text.at! over Text.len!
+    ains-tab@ 0 == if "ains-tab" grow-table ains-tab! end
+    ains-tab@ ains-n @ Text.[] dup src-free @ Text.at! over Text.len!
     ains-n ains-n @ 1 + !
     src-append
 end
@@ -3704,9 +3704,9 @@ word rt-append
         let i in
             while i ains-at dup a u< not swap a n + u< and do
                 # (those of the text itself come before the new ones)
-                ains-tab @ i Text.[] Text.at@ a - src-free @ +
-                ains-tab @ i Text.[] Text.len@
-                ains-tab @ ains-n @ Text.[] dup rot Text.len! swap Text.at!
+                ains-tab@ i Text.[] Text.at@ a - src-free @ +
+                ains-tab@ i Text.[] Text.len@
+                ains-tab@ ains-n @ Text.[] dup rot Text.len! swap Text.at!
                 ains-n ains-n @ 1 + !
                 1 i+!
             end

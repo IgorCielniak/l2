@@ -211,7 +211,7 @@ end
 [*, name-a:ptr | name-n:int] -> [*, path:ptr | line:int]
 word repl-find
     0 0
-    let wa wn rp rl in
+    let wa wn found line in
         1 incs entry dup Text.at@ swap Text.len@
         list-make
         let da dn files:CtList in
@@ -223,17 +223,17 @@ word repl-find
             end
             files sort-strings
             files.count@ for
-                rp 0 == if
+                found 0 == if
                     files files.count@ r@ - list-text drop
                     let path in
                         path file-read 0 0
                         let ta tn i ln in
-                            while i tn < rp 0 == and do
+                            while i tn < found 0 == and do
                                 i
                                 while dup tn < and-if ta over + u8@ '\n' != end do 1 + end
                                 let e in
                                     1 ln+!
-                                    ta i + e i - wa wn line-defines? if path rp! ln rl! end
+                                    ta i + e i - wa wn line-defines? if path found! ln line! end
                                     e 1 + i!
                                 end
                             end
@@ -242,7 +242,7 @@ word repl-find
                 end
             end
         end
-        rp rl
+        found line
     end
 end
 
@@ -253,7 +253,7 @@ end
 # A colour's code to stdout when the colours are on.
 [*, code:ptr | n:int] -> [*]
 word rp-c
-    rp @ ReplSession.colors@ if out-text else 2drop end
+    rp@ ReplSession.colors@ if out-text else 2drop end
 end
 
 # A line in a colour.
@@ -267,7 +267,7 @@ end
 # A colour's code to the text builder when the colours are on.
 [*, code:ptr | n:int] -> [*]
 word tb-rp-c
-    rp @ ReplSession.colors@ if tb-append else 2drop end
+    rp@ ReplSession.colors@ if tb-append else 2drop end
 end
 
 # The cell as an unsigned number.
@@ -304,7 +304,7 @@ word rp-source
     ct-tb-n @ 1
     let s first in
         3 for
-            rp @ 3 r@ - 8 * + @
+            rp@ 3 r@ - 8 * + @
             let l in
                 l @ for
                     first not if '\n' tb-byte end
@@ -402,7 +402,7 @@ end
 word rp-locate
     let wa wn in
         2 for
-            rp @ r@ 1 == if 8 else 16 end + @
+            rp@ r@ 1 == if 8 else 16 end + @
             let l in
                 l @ for
                     l r@ 1 - list-text
@@ -600,7 +600,7 @@ end
 
 # How many cells the session's stack has.
 [*] -> [* | n:int]
-word ko-depth ct-sp @ ct-stack - Value.size / end
+word ko-depth ct-sp@ ct-stack - Value.size / end
 
 # Room for the kinds of n cells; the cells that are new are of none.
 [* | n:int] -> [*]
@@ -711,7 +711,7 @@ end
 # each with its type behind it when that is known.
 [*] -> [*]
 word rp-show-stack
-    ct-sp @ ct-stack - 16 /
+    ct-sp@ ct-stack - 16 /
     let nv in
         nv 0 == if "\e[2m" "<empty stack>" rp-say ret end
         ct-tb-n @
@@ -1047,16 +1047,16 @@ word rp-write-source
     let wm in
         rp-source
         let a n in
-            rp @ ReplSession.path@ oa-mkdirs
+            rp@ ReplSession.path@ oa-mkdirs
             wm and-if a n rp-defines-main? not end if
                 ct-tb-n @
                 let s in
                     a n tb-append "\nword main 0 end\n" tb-append
-                    rp @ ReplSession.path@ ct-tb s + ct-tb-n @ s - rp-write drop
+                    rp@ ReplSession.path@ ct-tb s + ct-tb-n @ s - rp-write drop
                     ct-tb-n s !
                 end
             else
-                rp @ ReplSession.path@ a n rp-write drop
+                rp@ ReplSession.path@ a n rp-write drop
             end
         end
     end
@@ -1108,7 +1108,7 @@ word rp-compile
         opts.count@ nincs @ 2 * + 4 + 8 * ct-alloc
         let av in
             av "l2s" c-copy !
-            av 8 + rp @ ReplSession.path@ !
+            av 8 + rp@ ReplSession.path@ !
             2
             let k in
                 opts.count@ for
@@ -1144,22 +1144,22 @@ word rp-find
             a n rp-defines-main? not if "\nword main 0 end\n" tb-append end
             ct-tb s + ct-tb-n @ s -
             let ta tn in
-                rp @ ReplSession.dir@ dup strlen tb-append "/session.sl" tb-append 0 tb-byte
+                rp@ ReplSession.dir@ dup strlen tb-append "/session.sl" tb-append 0 tb-byte
                 ct-tb-n @
                 let t in
-                    rp @ ReplSession.dir@ dup strlen tb-append "/find" tb-append 0 tb-byte
+                    rp@ ReplSession.dir@ dup strlen tb-append "/find" tb-append 0 tb-byte
                     s tn + tb-text-at t tb-text-at
                     let src prog in
                         src oa-mkdirs
                         src ta tn rp-write drop
                         ct-tb-n s !
-                        list-make rp @ ReplSession.path@
+                        list-make rp@ ReplSession.path@
                         let opts was in
                             opts "-p" rp-push opts "find" rp-push opts "-o" rp-push opts prog dup strlen rp-push
-                            opts "--temp-dir" rp-push opts rp @ ReplSession.dir@ dup strlen rp-push
-                            rp @ src ReplSession.path!
+                            opts "--temp-dir" rp-push opts rp@ ReplSession.dir@ dup strlen rp-push
+                            rp@ src ReplSession.path!
                             opts 3 rp-compile
-                            rp @ was ReplSession.path!
+                            rp@ was ReplSession.path!
                             not if "\e[31m" "[repl] cannot compile the session" rp-say ret end
                         end
                         32 ct-alloc
@@ -1187,7 +1187,7 @@ word rp-asm
         1 rp-write-source
         ct-tb-n @
         let s in
-            rp @ ReplSession.dir@ dup strlen tb-append "/repl.asm" tb-append 0 tb-byte
+            rp@ ReplSession.dir@ dup strlen tb-append "/repl.asm" tb-append 0 tb-byte
             s tb-take str-text drop
         end
         list-make
@@ -1253,7 +1253,7 @@ word rp-restart
                 m 2 va vn xa xn rp-go-back
             end
         end
-        rp @ ReplSession.line@ le_history_save
+        rp@ ReplSession.line@ le_history_save
         0
         let n in
             envp
@@ -1279,12 +1279,12 @@ word rp-restart
                 end
                 ct-tb-n @
                 let s in
-                    "L2_REPL_EDITOR=" tb-append rp @ ReplSession.editor@ str-text tb-append 0 tb-byte
+                    "L2_REPL_EDITOR=" tb-append rp@ ReplSession.editor@ str-text tb-append 0 tb-byte
                     env k 8 * + s tb-take str-text drop ! 1 k+!
                 end
                 ct-tb-n @
                 let s in
-                    "L2_REPL_STACK=" tb-append rp @ ReplSession.autostack@ if "1" else "0" end tb-append 0 tb-byte
+                    "L2_REPL_STACK=" tb-append rp@ ReplSession.autostack@ if "1" else "0" end tb-append 0 tb-byte
                     env k 8 * + s tb-take str-text drop ! 1 k+!
                 end
                 env k 8 * + 0 !
@@ -1301,7 +1301,7 @@ end
 word rp-edit
     let fa fn in
         0 rp-write-source
-        fn if fa fn c-copy else rp @ ReplSession.path@ end
+        fn if fa fn c-copy else rp@ ReplSession.path@ end
         let target in
             target 0 syscall.access 0 != if
                 target oa-mkdirs
@@ -1309,7 +1309,7 @@ word rp-edit
             end
             ct-tb-n @
             let s in
-                rp @ ReplSession.editor@ str-text tb-append " \"$1\"" tb-append 0 tb-byte
+                rp@ ReplSession.editor@ str-text tb-append " \"$1\"" tb-append 0 tb-byte
                 s tb-take str-text drop
             end
             6 8 * ct-alloc
@@ -1323,13 +1323,13 @@ word rp-edit
                 dup 0 < if drop 0x7f00 else rp-wait end
                 let st in
                     st 0x7f band 0 != st 8 shr 255 band 127 == or if
-                        "\e[31m" "[repl] failed to launch editor: " rp @ ReplSession.editor@ str-text "" rp-say-word
+                        "\e[31m" "[repl] failed to launch editor: " rp@ ReplSession.editor@ str-text "" rp-say-word
                         ret
                     end
                 end
             end
-            target rp @ ReplSession.path@ rp-same-file? if
-                "L2_REPL_RELOAD" rp @ ReplSession.path@ dup strlen rp-restart
+            target rp@ ReplSession.path@ rp-same-file? if
+                "L2_REPL_RELOAD" rp@ ReplSession.path@ dup strlen rp-restart
             end
         end
     end
@@ -1447,12 +1447,12 @@ end
 word rp-go-back
     rp-back@ ReplBack.size +
     let m:ReplMark act va vn xa xn to in
-        rp-back@ rp @ ReplSession.line@ m.lines@
+        rp-back@ rp@ ReplSession.line@ m.lines@
         let b:ReplBack le i in
             rp-defs-n @ m.defs@ - b.defs! rp-imports-n @ m.imports@ - b.imports!
             rp-loads-n @ m.loads@ - b.loads! rp-sent-n @ m.sent@ - b.sent!
-            rp @ ReplSession.autostack@ b.autostack! rp @ ReplSession.pid@ b.pid!
-            rp @ ReplSession.editor@ str-text
+            rp@ ReplSession.autostack@ b.autostack! rp@ ReplSession.pid@ b.pid!
+            rp@ ReplSession.editor@ str-text
             let ea en in ea to en copy-bytes en to+! en b.editor_len! end
             va to vn copy-bytes vn to+! vn b.var_len!
             xa to xn copy-bytes xn to+! xn b.value_len!
@@ -1487,9 +1487,9 @@ word rp-take-back
         b.act@
         let act in
             0 b.act! rp-sent-n b.sent@ +!
-            rp @ b.autostack@ ReplSession.autostack! rp @ b.pid@ ReplSession.pid!
-            rp @ ReplSession.editor@ str-text at b.editor_len@ s= not if
-                rp @ at b.editor_len@ ct-str ReplSession.editor!
+            rp@ b.autostack@ ReplSession.autostack! rp@ b.pid@ ReplSession.pid!
+            rp@ ReplSession.editor@ str-text at b.editor_len@ s= not if
+                rp@ at b.editor_len@ ct-str ReplSession.editor!
             end
             at b.editor_len@ + b.var_len@ + b.value_len@ +
             dup b.lines_len@ +
@@ -1497,7 +1497,7 @@ word rp-take-back
                 while i e < do
                     i
                     while dup u8@ '\n' != do 1 + end
-                    let z in rp @ ReplSession.line@ i z i - le_history_add z 1 + i! end
+                    let z in rp@ ReplSession.line@ i z i - le_history_add z 1 + i! end
                 end
             end
             act 2 == if
@@ -1545,7 +1545,7 @@ end
 [*, a:ptr | n:int] -> [*]
 word rp-set-mark
     rp-mark@ dup if ReplMark.level@ end 1 +
-    ct-free @ rp @ ReplSession.editor@
+    ct-free @ rp@ ReplSession.editor@
     let a n level from ed in
         n 0 == if
             level
@@ -1573,7 +1573,7 @@ word rp-set-mark
                 let m:ReplMark in
                     rp-mark@ m.prev! level m.level! a n ct-str m.name!
                     rp-defs-n @ m.defs! rp-imports-n @ m.imports! rp-loads-n @ m.loads! rp-sent-n @ m.sent!
-                    rp @ ReplSession.line@ le_history_count m.lines!
+                    rp@ ReplSession.line@ le_history_count m.lines!
                     rp-mark m !
                 end
                 # (the first process of a session of its own)
@@ -1609,7 +1609,7 @@ word rp-set-mark
                 end
             end
             # (what the messages took)
-            rp @ ReplSession.editor@ ed == if from ct-give-back end
+            rp@ ReplSession.editor@ ed == if from ct-give-back end
         end
     end
 end
@@ -1663,7 +1663,7 @@ word rp-load
                 let ta tn in
                     ta tn pa pn compile-text
                     eval-read
-                    rp @ ReplSession.loads@ ta tn rp-push rp-loads-n 1 +!
+                    rp@ ReplSession.loads@ ta tn rp-push rp-loads-n 1 +!
                 end
                 "\e[2m" "[repl] loaded " pa pn "" rp-say-word
             else
@@ -1702,8 +1702,8 @@ word rp-reload
                         e 1 + i!
                     end
                 end
-                imps.count@ if rp @ imps ReplSession.imports! end
-                rp @ ReplSession.imports@
+                imps.count@ if rp@ imps ReplSession.imports! end
+                rp@ ReplSession.imports@
                 let l:CtList in
                     l.count@ for
                         l l.count@ r@ - list-text ct-tb-n @
@@ -1719,7 +1719,7 @@ word rp-reload
                         rp-fork if
                             ba bn pa pn compile-text
                             eval-read
-                            rp @ ReplSession.loads@ ba bn rp-push
+                            rp@ ReplSession.loads@ ba bn rp-push
                         end
                     end
                 end
@@ -1884,7 +1884,7 @@ end
 # The REPL's end: its history kept.
 [*] -> [*]
 word rp-quit
-    rp @ ReplSession.line@ le_history_save
+    rp@ ReplSession.line@ le_history_save
     0 rp-end
 end
 
@@ -1899,7 +1899,7 @@ word rp-attach
         pid "<repl>" 1 "" live_send
         let r rn status err in
             status 0 == err 0 == and if
-                rp @ pid ReplSession.pid!
+                rp@ pid ReplSession.pid!
                 "\e[2m" "[repl] definitions go to process " a n "; :detach ends it" rp-say-word
             else
                 rn if r rn out-text r rn free else "\e[31m" "[repl] no program built with --live is process " a n "" rp-say-word end
@@ -1912,11 +1912,11 @@ end
 [*, a:ptr | n:int] -> [*]
 word rp-send
     let a n in
-        rp @ ReplSession.pid@ "<repl>" 1 a n live_send
+        rp@ ReplSession.pid@ "<repl>" 1 a n live_send
         let r rn status err in
             rn if r rn out-text r rn free end
             err if
-                rp @ 0 ReplSession.pid!
+                rp@ 0 ReplSession.pid!
                 "\e[31m" "[repl] the program has ended: definitions are the session's again" rp-say ret
             end
             rp-sent-n 1 +!
@@ -1951,14 +1951,14 @@ word rp-command
                         ret
                     end
                     c n ":attach" s= if aa an rp-attach ret end
-                    c n ":detach" s= if rp @ 0 ReplSession.pid! "\e[2m" "[repl] definitions are the session's" rp-say ret end
+                    c n ":detach" s= if rp@ 0 ReplSession.pid! "\e[2m" "[repl] definitions are the session's" rp-say ret end
                     c n ":help" s= if rp-help ret end
                     c n ":stack" s= if rp-show-stack ret end
                     c n ":autostack" s= if
-                        aa an "on" s= if rp @ 1 ReplSession.autostack! end
-                        aa an "off" s= if rp @ 0 ReplSession.autostack! end
-                        an 0 == if rp @ ReplSession.autostack.addr dup @ not ! end
-                        "\e[2m" "[repl] the stack after each line: " rp @ ReplSession.autostack@ if "on" else "off" end "" rp-say-word
+                        aa an "on" s= if rp@ 1 ReplSession.autostack! end
+                        aa an "off" s= if rp@ 0 ReplSession.autostack! end
+                        an 0 == if rp@ ReplSession.autostack.addr dup @ not ! end
+                        "\e[2m" "[repl] the stack after each line: " rp@ ReplSession.autostack@ if "on" else "off" end "" rp-say-word
                         ret
                     end
                     c n ":clear" s= if ct-sp ct-stack ! "\e[2m" "stack cleared" rp-say ret end
@@ -2001,9 +2001,9 @@ word rp-command
                     c n ":edit" s= if aa an rp-edit ret end
                     c n ":seteditor" s= if
                         an 0 == if
-                            "[repl] editor: " out-text rp @ ReplSession.editor@ str-text out-text "\n" out-text
+                            "[repl] editor: " out-text rp@ ReplSession.editor@ str-text out-text "\n" out-text
                         else
-                            rp @ aa an ct-str ReplSession.editor!
+                            rp@ aa an ct-str ReplSession.editor!
                             "[repl] editor set to: " out-text aa an out-text "\n" out-text
                         end
                         ret
@@ -2019,15 +2019,15 @@ end
 # definition or an import and the stack is not empty.
 [*, a:ptr | n:int] -> [*]
 word rp-autostack
-    rp @ ReplSession.autostack@ rp @ ReplSession.told@ not or not if 2drop ret end
-    ct-sp @ ct-stack - 0 == if 2drop ret end
+    rp@ ReplSession.autostack@ rp@ ReplSession.told@ not or not if 2drop ret end
+    ct-sp@ ct-stack - 0 == if 2drop ret end
     rp-trim rp-first-token
     2dup "import" s= if 2drop ret end
     rp-def-keyword? if ret end
     rp-show-stack
     # (a terminal is told once where the values went)
-    rp @ ReplSession.told@ not if
-        rp @ 1 ReplSession.told!
+    rp@ ReplSession.told@ not if
+        rp@ 1 ReplSession.told!
         "\e[2m" "[repl] the values stay there for the next line; :stack shows them, :autostack after each line, `puti cr` writes a number" rp-say
     end
 end
@@ -2064,12 +2064,12 @@ word rp-record
     let a n from in
         a n rp-first-token
         let fa fn in
-            fa fn "import" s= if rp @ ReplSession.imports@ a n rp-push rp-imports-n 1 +! ret end
+            fa fn "import" s= if rp@ ReplSession.imports@ a n rp-push rp-imports-n 1 +! ret end
             rp-defs-n from rp-made fa fn rp-def-keyword? max +!
             fa fn rp-def-keyword? not if ret end
         end
         a n rp-defines-main? if
-            rp @ ReplSession.defs@ list-make
+            rp@ ReplSession.defs@ list-make
             let old:CtList new in
                 old.count@ for
                     old old.count@ r@ - list-text
@@ -2077,14 +2077,14 @@ word rp-record
                         da dn rp-defines-main? not if new da dn rp-push end
                     end
                 end
-                rp @ new ReplSession.defs!
+                rp@ new ReplSession.defs!
             end
         end
         ct-tb-n @
         let s in
-            rp @ ReplSession.note@ dup if str-text tb-append else drop end
+            rp@ ReplSession.note@ dup if str-text tb-append else drop end
             a n tb-append
-            rp @ ReplSession.defs@ ct-tb s + ct-tb-n @ s - rp-push
+            rp@ ReplSession.defs@ ct-tb s + ct-tb-n @ s - rp-push
             ct-tb-n s !
         end
     end
@@ -2093,8 +2093,8 @@ end
 # The comment kept is used: nothing of its text stays (:build).
 [*] -> [*]
 word rp-note-gone
-    rp @ ReplSession.note@ dup if str-text 0 fill-bytes else drop end
-    rp @ 0 ReplSession.note!
+    rp@ ReplSession.note@ dup if str-text 0 fill-bytes else drop end
+    rp@ 0 ReplSession.note!
 end
 
 # An input that is one line of comment: kept for the definition after it, as
@@ -2108,10 +2108,10 @@ word rp-note?
         n for i in a i + u8@ '\n' == if 0 ret end end
         ct-tb-n @
         let s in
-            rp @ ReplSession.note@ dup if str-text tb-append else drop end
+            rp@ ReplSession.note@ dup if str-text tb-append else drop end
             a n tb-append '\n' tb-byte
             rp-note-gone
-            rp @ ct-tb s + ct-tb-n @ s - ct-str ReplSession.note!
+            rp@ ct-tb s + ct-tb-n @ s - ct-str ReplSession.note!
             ct-tb-n s !
         end
         1
@@ -2168,7 +2168,7 @@ word rp-bare-command
         a n match
             ["help" | "?"] => ":help"
             ["quit" | "bye" | "q"] => ":quit"
-            ["exit"] => ct-sp @ ct-stack == if ":quit" ret end "" ret
+            ["exit"] => ct-sp@ ct-stack == if ":quit" ret end "" ret
             [_] => "" ret
         end
         a n find-name if 2drop "" end
@@ -2178,7 +2178,7 @@ end
 # The prompt, until the input ends.
 [*] -> [*]
 word repl-loop
-    rp @ ReplSession.line@ q( rp-complete ) le_set_completer
+    rp@ ReplSession.line@ q( rp-complete ) le_set_completer
     ct-tb-n @
     let s in
         "\e[32m\e[1m" tb-rp-c "l2> " tb-append "\e[0m" tb-rp-c
@@ -2192,10 +2192,10 @@ word repl-loop
     0 0
     let pa pn ca cn qa qn in
         begin
-            rp @ ReplSession.line@ qn if ca cn else pa pn end 4 le_read
+            rp@ ReplSession.line@ qn if ca cn else pa pn end 4 le_read
             let la ln in
                 ln 0 < if "\n" out-text rp-quit end
-                rp @ ReplSession.line@ le_interrupted? if 0 qn! continue end
+                rp@ ReplSession.line@ le_interrupted? if 0 qn! continue end
                 la ln rp-trim
                 let ta tn in
                     qn 0 == tn 0 > and and-if ta u8@ ':' == ta tn rp-asm-definition? not and end if
@@ -2221,7 +2221,7 @@ word repl-loop
                 # (an effect: its word comes yet)
                 qa qn rp-past-effect rp-trim nip 0 == qa qn rp-trim nip 0 > and qa qn rp-open-bracket? or if continue end
                 qa qn rp-note? if 0 qn! continue end
-                rp @ ReplSession.pid@ and-if qa qn rp-trim rp-first-token rp-def-keyword? end if
+                rp@ ReplSession.pid@ and-if qa qn rp-trim rp-first-token rp-def-keyword? end if
                     qa qn rp-send
                     0 qn! continue
                 end
@@ -2329,10 +2329,10 @@ end
 [* | entry:Entry] -> [*]
 word repl-call
     let e in
-        ct-floor @ ct-args @ ct-eb-base @ emit-direct @
+        ct-floor@ ct-args@ ct-eb-base @ emit-direct @
         let ofl oargs oeb odir in
             ct-floor ct-stack !
-            ct-args 0 ! emit-direct 0 !
+            0 ct-args! emit-direct 0 !
             ct-eb-base ct-eb-n @ !
             ct-rtstr 1 !
             e ct-call

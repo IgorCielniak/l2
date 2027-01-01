@@ -10,17 +10,17 @@ struct OpenCode
     field places ptr        # its ops' places in the source (rc-ln)
 end
 
-var rc-ops                      # the ops being made: their address,
+var rc-ops:CodeOp                      # the ops being made: their address,
 var rc-n                        # count and capacity
 var rc-cap
 var rc-mark                     # where the text not in an op yet starts
 var rc-cur                      # the definition being read (0: none)
-var rc-defs                     # the definitions' ops, and the table's
+var rc-defs:CodeOps                     # the definitions' ops, and the table's
 var rc-dcap                     # capacity (entries)
-var rc-slots                    # the slots: their address, count and
+var rc-slots:CodeSlot                    # the slots: their address, count and
 var rc-ns                       # capacity
 var rc-scap
-var rc-stk                      # the definitions whose reading another
+var rc-stk:OpenCode                      # the definitions whose reading another
 var rc-sp                       # interrupted (OpenCode), how many
 var rc-start                    # the top-level definition's text's start
 var rc-off                      # the ops are not made (code written)
@@ -30,7 +30,7 @@ var rc-sfx                      # the inline copy being written, plus 1 (0: none
 var rc-inl                      # inline copies written so far
 var rc-istk                     # the inline words being copied (64 at most),
 var rc-isp                      # how many
-var rc-ep                       # the body being written: its ops,
+var rc-ep:CodeOp                       # the body being written: its ops,
 var rc-en                       # their count,
 var rc-ei                       # the op being written
 var rc-dep                      # inline copies around it
@@ -118,7 +118,7 @@ end
 word rc-word
     let e:Entry in
         7 e.name@ e.name_len@ rc-put
-        rc-mute @ not if rc-ops @ rc-n @ 1 - CodeOp.[] e CodeOp.z! end
+        rc-mute @ not if rc-ops@ rc-n @ 1 - CodeOp.[] e CodeOp.z! end
     end
 end
 
@@ -150,11 +150,11 @@ word rc-add
     rc-mute @ if drop drop drop ret end
     rc-n @ rc-cap @ >= if
         rc-cap rc-cap @ 2 * !
-        rc-ops rc-ops @ rc-cap @ CodeOp.size * hrealloc !
+        rc-ops rc-ops@ rc-cap @ CodeOp.size * hrealloc !
         opt-cfg @ if rc-ln rc-ln @ rc-cap @ 8 * hrealloc ! end
     end
     opt-cfg @ if rc-ln @ rc-n @ 8 * + opt-ov @ tc-checks? or opt-annot @ 12 band or if ov-place else cfg-place end cfg-mark @ bor ! end
-    rc-ops @ rc-n @ CodeOp.[]
+    rc-ops@ rc-n @ CodeOp.[]
     let k a b p:CodeOp in
         k p.kind! a p.x! b p.y! 0 p.z!
     end
@@ -191,7 +191,7 @@ var rc-fence                    # a match's guard being read (see rc-put)
 word rc-last
     rc-flush
     rc-n @ 0 == if 0 ret end
-    rc-ops @ rc-n @ 1 - CodeOp.[]
+    rc-ops@ rc-n @ 1 - CodeOp.[]
 end
 
 # With those names, a call of a word that does not return stays a call
@@ -301,11 +301,11 @@ word rc-begin
         rc-cur @ if
             rc-flush
             5 e 0 rc-add
-            rc-stk @ 0 == if rc-stk 64 OpenCode.size * halloc ! end
+            rc-stk@ 0 == if rc-stk 64 OpenCode.size * halloc ! end
             rc-sp @ 64 >= if "definitions read inside definitions nested too deep" die end
-            rc-stk @ rc-sp @ OpenCode.[]
+            rc-stk@ rc-sp @ OpenCode.[]
             let s:OpenCode in
-                rc-ops @ s.ops! rc-n @ s.count! rc-cap @ s.cap! rc-cur @ s.entry! rc-ln @ s.places!
+                rc-ops@ s.ops! rc-n @ s.count! rc-cap @ s.cap! rc-cur @ s.entry! rc-ln @ s.places!
             end
             rc-sp rc-sp @ 1 + !
         else
@@ -328,12 +328,12 @@ word rc-rec
         i rc-dcap @ >= if
             i 1024 + rc-dcap @ 2 * max
             let c in
-                rc-defs rc-defs @ c CodeOps.size * hrealloc !
-                rc-defs @ rc-dcap @ CodeOps.[] c rc-dcap @ - CodeOps.size * 0 fill-bytes
+                rc-defs rc-defs@ c CodeOps.size * hrealloc !
+                rc-defs@ rc-dcap @ CodeOps.[] c rc-dcap @ - CodeOps.size * 0 fill-bytes
                 rc-dcap c !
             end
         end
-        rc-defs @ i CodeOps.[]
+        rc-defs@ i CodeOps.[]
     end
 end
 
@@ -343,16 +343,16 @@ word rc-end
     rc? not if ret end
     rc-flush
     # (as many as there are: most definitions have few)
-    rc-n @ rc-cap @ < if rc-ops rc-ops @ rc-n @ CodeOp.size * hrealloc ! end
+    rc-n @ rc-cap @ < if rc-ops rc-ops@ rc-n @ CodeOp.size * hrealloc ! end
     rc-cur @ rc-rec
     let r:CodeOps in
         r.at@ if r.at@ hfree end
-        rc-ops @ r.at! rc-n @ r.count!
+        rc-ops@ r.at! rc-n @ r.count!
     end
     opt-cfg @ if rc-cur @ rc-dl-slot rc-ln @ ! end
     rc-sp @ if
         rc-sp rc-sp @ 1 - !
-        rc-stk @ rc-sp @ OpenCode.[]
+        rc-stk@ rc-sp @ OpenCode.[]
         let s:OpenCode in
             rc-ops s.ops@ ! rc-n s.count@ ! rc-cap s.cap@ ! rc-cur s.entry@ ! rc-ln s.places@ !
         end
@@ -360,9 +360,9 @@ word rc-end
     else
         rc-ns @ rc-scap @ >= if
             rc-scap rc-scap @ 2 * 256 max !
-            rc-slots rc-slots @ rc-scap @ CodeSlot.size * hrealloc !
+            rc-slots rc-slots@ rc-scap @ CodeSlot.size * hrealloc !
         end
-        rc-slots @ rc-ns @ CodeSlot.[]
+        rc-slots@ rc-ns @ CodeSlot.[]
         let s:CodeSlot in
             rc-start @ s.start! on @ s.end! rc-cur @ s.entry!
         end
@@ -384,7 +384,7 @@ word li-resolve
         0
         let i in
             while i rc-n @ < do
-                rc-ops @ i CodeOp.[]
+                rc-ops@ i CodeOp.[]
                 let o:CodeOp in
                     o.kind@
                     let k in
@@ -442,7 +442,7 @@ word rc-drop
             rc-mark @ on @ > if rc-mark on @ ! end
         else
             rc-ns @ 0 > if
-                rc-slots @ rc-ns @ 1 - CodeSlot.[] CodeSlot.entry@ e == if rc-ns rc-ns @ 1 - ! end
+                rc-slots@ rc-ns @ 1 - CodeSlot.[] CodeSlot.entry@ e == if rc-ns rc-ns @ 1 - ! end
             end
         end
     end
@@ -491,7 +491,7 @@ end
 # list's, a match guard's), not one the stack cache models.
 [*] -> [*]
 word rc-internal
-    rc-st? rc-mute @ not and if rc-ops @ rc-n @ 1 - CodeOp.[] 1 CodeOp.z! end
+    rc-st? rc-mute @ not and if rc-ops@ rc-n @ 1 - CodeOp.[] 1 CodeOp.z! end
 end
 
 # A word (kind 0), or an inline word compile-time code's flags made one.
@@ -620,13 +620,13 @@ var cfg-mark                    # what the ops made now are in the graph (a plac
                                 # match_select, 3 a match_leave, then the op
 
 var rc-lcap                     # and the copy (by label, CopyLabel), capacity
-var rc-lsfx                     # a label of an unrolled copy: the label it copies
+var rc-lsfx:CopyLabel                     # a label of an unrolled copy: the label it copies
 
 # A label's name.
 [* | n:int] -> [*]
 word rc-lname
     dup rc-lcap @ < if
-        rc-lsfx @ over CopyLabel.[] dup CopyLabel.of@ if
+        rc-lsfx@ over CopyLabel.[] dup CopyLabel.of@ if
             let n r:CopyLabel in
                 r.of@ 1 - rc-lname "__unr" put r.loop@ put-dec "_" put r.copy@ put-dec
             end
@@ -733,7 +733,7 @@ word checks-enter
         ssa-chk? rc? and if ret end
         # (--debug: the checks belong to the body's first line: a debugger's
         # breakpoint on the word stops in its source)
-        opt-debug @ opt-rs @ opt-ds @ or and obuf @ code == and file @ 0 != and if
+        opt-debug @ opt-rs @ opt-ds @ or and obuf @ code == and file@ 0 != and if
             lex-keep
             let st in
                 token
@@ -761,7 +761,7 @@ word checks-enter
             end
         end
         opt-ds @ if
-            last-entry @ lw-rec Def.effect@ ef-ready dup if Effect.needs@ end
+            last-entry@ lw-rec Def.effect@ ef-ready dup if Effect.needs@ end
             dup 0 > if
                 "    lea rax, [r12 + " put 8 * 1 - put-dec "]" say
             else
@@ -903,9 +903,9 @@ end
 word rsw-add
     rsw-n @ rsw-cap @ >= if
         rsw-cap @ 2 * 64 max
-        let c in rsw-tab rsw-tab @ c RstackCode.size * hrealloc ! rsw-cap c ! end
+        let c in rsw-tab rsw-tab@ c RstackCode.size * hrealloc ! rsw-cap c ! end
     end
-    rsw-tab @ rsw-n @ RstackCode.[]
+    rsw-tab@ rsw-n @ RstackCode.[]
     let e r:RstackCode in
         e r.entry! obuf @ r.buf! rs-at @ r.at! on @ r.end!
         rsw-n rsw-n @ 1 + !
@@ -940,7 +940,7 @@ end
 word rsw-patch
     let e net known in
         rsw-n @ for
-            rsw-tab @ rsw-n @ r@ - RstackCode.[]
+            rsw-tab@ rsw-n @ r@ - RstackCode.[]
             let r:RstackCode in
                 r.entry@ e == if
                     r.buf@ r.at@ r.end@

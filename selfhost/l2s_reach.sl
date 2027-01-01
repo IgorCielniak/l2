@@ -187,7 +187,7 @@ end
 word reach-ops
     dict - Entry.size /
     dup rc-dcap @ >= if drop ret end
-    rc-defs @ swap CodeOps.[] dup CodeOps.at@ swap CodeOps.count@
+    rc-defs@ swap CodeOps.[] dup CodeOps.at@ swap CodeOps.count@
     let p n in
         p 0 == if ret end
         n for

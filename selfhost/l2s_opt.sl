@@ -102,16 +102,16 @@ end
 # while they change the body (8 rounds at most).  L2_OPT_DISABLE names rules
 # to leave out.
 
-var rc-nm                       # the names the rules name (id -> addr, length)
+var rc-nm:Text                       # the names the rules name (id -> addr, length)
 var rc-pp                       # the word rule of a pair of names' ids
-var rc-rules                    # the word rules (PairRule)
-var rc-lrules                   # the literal rules (PairRule), how many:
+var rc-rules:PairRule                    # the word rules
+var rc-lrules:PairRule                   # the literal rules, how many:
 var rc-nlr
 var rc-use                      # each name's word, when a rewrite may put it in
-var rc-ob                       # the ops a pass makes: address,
+var rc-ob:CodeOp                       # the ops a pass makes: address,
 var rc-on                       # count, capacity
 var rc-ocap
-var rc-wp                       # the ops a pass reads: address,
+var rc-wp:CodeOp                       # the ops a pass reads: address,
 var rc-wn                       # count, capacity
 var rc-wcap
 var rc-unr                      # loops unrolled so far
@@ -152,13 +152,13 @@ end
 
 # The name's text.
 [* | id:int] -> [*, addr:ptr | n:int]
-word rc-nm-text rc-nm @ swap Text.[] dup Text.at@ swap Text.len@ end
+word rc-nm-text rc-nm@ swap Text.[] dup Text.at@ swap Text.len@ end
 
 # A word rule (eq: it has a replacement).
 [*, w1a:ptr, w1n:int, w2a:ptr, w2n:int, r1:int, r2:int | eq:bool] -> [*]
 word rc-wrule
     let w1a w1n w2a w2n r1 r2 eq in
-        rc-rules @ rc-nlr @ PairRule.[]
+        rc-rules@ rc-nlr @ PairRule.[]
         let r:PairRule in
             r w1a w1n rc-name-id w2a w2n rc-name-id r1 r2 rc-rule-set
             eq r.whole!
@@ -184,7 +184,7 @@ global rc-lrw       # the words of the literal rules (a bit each, by id modulo 6
 [*, k:int, addr:ptr, n:int, r1:int | r2:int] -> [*]
 word rc-lrule
     let k wa wn r1 r2 in
-        rc-lrules @ rc-nlr @ PairRule.[]
+        rc-lrules@ rc-nlr @ PairRule.[]
         let r:PairRule in
             r k wa wn rc-name-id dup 63 band 1 swap shl rc-lrw @ bor rc-lrw! r1 r2 rc-rule-set
             ct-tb-n @
@@ -201,16 +201,16 @@ end
 # The rules, each name's word (when usable), the rules turned off.
 [*] -> [*]
 word rc-opt-init
-    rc-nm @ if ret end
+    rc-nm@ if ret end
     rc-nm 64 Text.size * halloc !
-    rc-nm @ 64 Text.size * 0 fill-bytes
+    rc-nm@ 64 Text.size * 0 fill-bytes
     rc-names 1
     let s l i in
         while l 0 > do
             0
             let k in
                 while s k + u8@ ' ' != do 1 k+! end
-                rc-nm @ i Text.[] dup s Text.at! k Text.len!
+                rc-nm@ i Text.[] dup s Text.at! k Text.len!
                 k 1 + s+! l k - 1 - l! 1 i+!
             end
         end
@@ -220,7 +220,7 @@ word rc-opt-init
     1
     let i in
         while i 64 < do
-            rc-nm @ i Text.[] Text.at@ if
+            rc-nm@ i Text.[] Text.at@ if
                 i rc-nm-text find-name
                 let e in
                     # (the stdlib's: file-stdlib?)
@@ -315,7 +315,7 @@ end
 
 # Op i of the ops a pass reads.
 [* | i:int] -> [* | op:CodeOp]
-word rc-op rc-wp @ swap CodeOp.[] end
+word rc-op rc-wp@ swap CodeOp.[] end
 
 # Op i's name's id when it calls a word (else 0); a name no word has
 # (a stack word without the stdlib) is the rules' too.
@@ -346,10 +346,10 @@ end
 word rc-out4
     rc-on @ rc-ocap @ >= if
         rc-ocap rc-ocap @ 2 * 256 max !
-        rc-ob rc-ob @ rc-ocap @ CodeOp.size * hrealloc !
+        rc-ob rc-ob@ rc-ocap @ CodeOp.size * hrealloc !
         opt-cfg @ if rc-ol rc-ol @ rc-ocap @ 8 * hrealloc ! end
     end
-    rc-ob @ rc-on @ CodeOp.[]
+    rc-ob@ rc-on @ CodeOp.[]
     let k a b c p:CodeOp in
         k p.kind! a p.x! b p.y! c p.z!
         opt-cfg @ if
@@ -376,7 +376,7 @@ end
 word rc-out
     # (its place, when it is an op read)
     opt-cfg @ if
-        dup rc-wp @ - dup 0 >= over rc-wn @ CodeOp.size * < and if
+        dup rc-wp@ - dup 0 >= over rc-wn @ CodeOp.size * < and if
             CodeOp.size / dup 1 + rc-lln swap ! 8 * rc-wl @ + @ rc-cpl swap !
         else drop end
     end
@@ -397,10 +397,10 @@ word rc-skip
             n 0 == if ret end
             while rc-on @ n + rc-ocap @ > do
                 rc-ocap rc-ocap @ 2 * 256 max !
-                rc-ob rc-ob @ rc-ocap @ CodeOp.size * hrealloc !
+                rc-ob rc-ob@ rc-ocap @ CodeOp.size * hrealloc !
                 opt-cfg @ if rc-ol rc-ol @ rc-ocap @ 8 * hrealloc ! end
             end
-            rc-ob @ rc-on @ CodeOp.[] k rc-op n CodeOp.size * memmove
+            rc-ob@ rc-on @ CodeOp.[] k rc-op n CodeOp.size * memmove
             opt-cfg @ if
                 rc-ol @ rc-on @ 8 * + rc-wl @ k 8 * + n 8 * memmove
                 rc-lln i !
@@ -428,7 +428,7 @@ word cfg-same-place
         rc-lln @ 4 - 0 max
         let i in
             while i rc-wn @ < i rc-lln @ 8 + < and do
-                rc-wp @ as CodeOp i CodeOp.[]
+                rc-wp@ i CodeOp.[]
                 let w:CodeOp in
                     w.kind@ o.kind@ == w.x@ o.x@ == and w.y@ o.y@ == and if
                         rc-wl @ i 8 * + @ ret
@@ -473,9 +473,9 @@ end
 # The ops made are the ops read next (the buffers swapped).
 [*] -> [*]
 word rc-turn
-    rc-wp @ rc-wcap @
-    rc-ob @ rc-wp swap ! rc-on @ rc-wn swap ! rc-ocap @ rc-wcap swap !
-    rc-ocap swap ! rc-ob swap !
+    rc-wp@ rc-wcap @
+    rc-ob@ rc-wp! rc-on @ rc-wn swap ! rc-ocap @ rc-wcap swap !
+    rc-ocap swap ! rc-ob!
     rc-on 0 !
     opt-cfg @ if rc-wl @ rc-ol @ rc-wl swap ! rc-ol swap ! end
 end
@@ -500,7 +500,7 @@ word rc-pp-words
                         a if
                             a 64 * b + rc-pp @ + u8@
                             dup if
-                                rc-rules @ swap 1 - PairRule.[]
+                                rc-rules@ swap 1 - PairRule.[]
                                 let r:PairRule in
                                     r.off@ not and-if
                                         r.whole@ if r.out1@ r.out2@ rc-usable? else 1 end
@@ -537,7 +537,7 @@ word rc-lrule-of
         0
         let i in
             while i rc-nlr @ < do
-                rc-lrules @ i PairRule.[]
+                rc-lrules@ i PairRule.[]
                 let r:PairRule in
                     r.first@ k == r.second@ w == and r.off@ not and if
                         r.out1@ r.out2@ rc-usable? if r ret end
@@ -679,7 +679,7 @@ word rc-and-branch
                                         lf.x@ rc-refs 1 == if le.x@ rc-refs 1 != else 1 end if break end
                                         i rc-op t.x@ CodeOp.x!
                                         jo t CodeOp.size memmove
-                                        rc-wp @ j 1 + CodeOp.[] rc-wp @ j 5 + CodeOp.[] rc-wn @ j - 5 - CodeOp.size * memmove
+                                        rc-wp@ j 1 + CodeOp.[] rc-wp@ j 5 + CodeOp.[] rc-wn @ j - 5 - CodeOp.size * memmove
                                         opt-cfg @ if
                                             # (the branch copied keeps its
                                             # place)
@@ -1374,7 +1374,7 @@ end
 [*] -> [*]
 word rc-fold-pure
     rc-on @ 0 == if ret end
-    rc-ob @ rc-on @ 1 - CodeOp.[]
+    rc-ob@ rc-on @ 1 - CodeOp.[]
     let last:CodeOp in
         last.kind@ 7 != if ret end
         last rc-res
@@ -1387,7 +1387,7 @@ word rc-fold-pure
             fd-in @ fd-out @ 0
             let ni no j in
                 rc-on @ ni 1 + < if ret end
-                rc-ob @ rc-on @ 1 - ni - CodeOp.[]
+                rc-ob@ rc-on @ 1 - ni - CodeOp.[]
                 let v in
                     while j ni < do
                         v j CodeOp.[] dup CodeOp.kind@ 3 != swap CodeOp.z@ 2 == or if ret end
@@ -1419,7 +1419,7 @@ word rc-may-fold?
         i rc-kept @ > if
             i 1 - rc-op
         elif rc-on @ 0 > if
-            rc-ob @ rc-on @ 1 - CodeOp.[]
+            rc-ob@ rc-on @ 1 - CodeOp.[]
         else
             0 as CodeOp
         end
@@ -1443,7 +1443,7 @@ word rc-fold
             rc-fold-pure
             begin
                 rc-on @ 0 == if break end
-                rc-ob @ rc-on @ 1 - CodeOp.[]
+                rc-ob@ rc-on @ 1 - CodeOp.[]
                 let last:CodeOp in
                     last.kind@ 7 != if break end
                     last rc-fold-of
@@ -1451,7 +1451,7 @@ word rc-fold
                     dup 8 shr swap 255 band 1 -
                     let ar op in
                         ar 1 < rc-on @ ar 1 + < or if break end
-                        rc-ob @ rc-on @ 1 - ar - CodeOp.[]
+                        rc-ob@ rc-on @ 1 - ar - CodeOp.[]
                         let v:CodeOp in
                             1
                             ar for
@@ -1527,12 +1527,12 @@ word rc-unr-label
         m rc-lcap @ >= if
             m 4096 + rc-lcap @ 2 * max
             let c in
-                rc-lsfx rc-lsfx @ c CopyLabel.size * hrealloc !
-                rc-lsfx @ rc-lcap @ CopyLabel.[] c rc-lcap @ - CopyLabel.size * 0 fill-bytes
+                rc-lsfx rc-lsfx@ c CopyLabel.size * hrealloc !
+                rc-lsfx@ rc-lcap @ CopyLabel.[] c rc-lcap @ - CopyLabel.size * 0 fill-bytes
                 rc-lcap c !
             end
         end
-        rc-lsfx @ m CopyLabel.[]
+        rc-lsfx@ m CopyLabel.[]
         let r:CopyLabel in l 1 + r.of! u r.loop! k r.copy! end
         m
     end
@@ -1608,7 +1608,7 @@ word rc-unroll
                                                 end
                                             end
                                             count 8 <= breaks not and raw not and and-if
-                                                rc-wp @ i 1 + CodeOp.[] stop i - 1 - 0 rc-rstack-ops not
+                                                rc-wp@ i 1 + CodeOp.[] stop i - 1 - 0 rc-rstack-ops not
                                             end
                                             if
                                                 plast if rc-on rc-on @ 1 - ! end
@@ -1640,7 +1640,7 @@ word rc-unroll
                                                             let k in
                                                                 while k stop < do
                                                                     k rc-op rc-out
-                                                                    rc-ob @ rc-on @ 1 - CodeOp.[]
+                                                                    rc-ob@ rc-on @ 1 - CodeOp.[]
                                                                     let q:CodeOp in
                                                                         q.kind@ is? [8 | 9 | 10] if
                                                                             map nm q.x@ rc-map-label q.x!
@@ -1834,7 +1834,7 @@ word tb-vb-label '\'' tb-byte tb-vb-lname '\'' tb-byte end
 word tb-vb-end
     let lp en in
         en 0 >= en rc-lcap @ < and lp 0 >= and lp rc-lcap @ < and if
-            rc-lsfx @ en CopyLabel.[] rc-lsfx @ lp CopyLabel.[]
+            rc-lsfx@ en CopyLabel.[] rc-lsfx@ lp CopyLabel.[]
             let re:CopyLabel rl:CopyLabel in
                 re.of@ rl.of@ 0 != and if
                     rl.of@ 1 - re.of@ 1 - tb-vb-end
@@ -1859,7 +1859,7 @@ end
 [* | label:int] -> [*]
 word tb-vb-lname
     dup 0 >= over rc-lcap @ < and if
-        rc-lsfx @ over CopyLabel.[] dup CopyLabel.of@ if
+        rc-lsfx@ over CopyLabel.[] dup CopyLabel.of@ if
             nip
             dup CopyLabel.of@ 1 - tb-vb-lname "__unr" tb-append dup CopyLabel.loop@ tb-dec '_' tb-byte CopyLabel.copy@ tb-dec ret
         end
@@ -2392,9 +2392,9 @@ end
 word vb-before
     vb-level 2 < over 0 == or if drop ret end
     drop
-    rc-wp @ rc-wn @ vb-count vb @ swap Verbose.count!
+    rc-wp@ rc-wn @ vb-count vb @ swap Verbose.count!
     vb-level 4 >= if
-        rc-wp @ rc-wn @ vb-lines vb @ swap Verbose.nlines! vb @ swap Verbose.lines!
+        rc-wp@ rc-wn @ vb-lines vb @ swap Verbose.nlines! vb @ swap Verbose.lines!
     end
 end
 
@@ -2420,10 +2420,10 @@ word vb-after
     let p e:Entry in
         vb-level 2 < p 0 == or if ret end
         p 1 == if "peephole" else "constant-fold" end
-        vb @ Verbose.count@ rc-wp @ rc-wn @ vb-count
+        vb @ Verbose.count@ rc-wp@ rc-wn @ vb-count
         let pa pn was now in
             vb-level 4 >= if
-                rc-wp @ rc-wn @ vb-lines
+                rc-wp@ rc-wn @ vb-lines
                 let bl bn in
                     vb @ Verbose.lines@ vb @ Verbose.nlines@ bl bn vb-same? not if
                         pa pn e was now p vb-change
@@ -2581,11 +2581,11 @@ word rc-load
     rc-rec dup CodeOps.at@ swap CodeOps.count@
     let pl p n in
         n rc-wcap @ > if
-            rc-wp @ if rc-wp @ hfree end
+            rc-wp@ if rc-wp@ hfree end
             rc-wcap n 2 * 64 max ! rc-wp rc-wcap @ CodeOp.size * halloc !
             opt-cfg @ if rc-wl @ if rc-wl @ hfree end rc-wl rc-wcap @ 8 * halloc ! end
         end
-        rc-wp @ p n CodeOp.size * memmove
+        rc-wp@ p n CodeOp.size * memmove
         rc-wn n !
         opt-cfg @ if
             pl if rc-wl @ pl n 8 * memmove else rc-wl @ n 8 * 0 fill-bytes end
@@ -2602,7 +2602,7 @@ word rc-save
     rc-rec
     let r:CodeOps in
         r.at@ if r.at@ hfree end
-        rc-wn @ 1 max CodeOp.size * halloc dup rc-wp @ rc-wn @ CodeOp.size * memmove r.at!
+        rc-wn @ 1 max CodeOp.size * halloc dup rc-wp@ rc-wn @ CodeOp.size * memmove r.at!
         rc-wn @ r.count!
     end
 end
@@ -2863,7 +2863,7 @@ word qs-copy-ops
                         3 i+!
                     else
                         i rc-op rc-out
-                        rc-ob @ rc-on @ 1 - CodeOp.[]
+                        rc-ob@ rc-on @ 1 - CodeOp.[]
                         dup CodeOp.kind@ 4 == if dup c CodeOp.x! end
                         map swap qs-label-op
                         1 i+!
@@ -2894,7 +2894,7 @@ end
 word qs-calls
     # (mark-reached makes no tables when each word is written)
     rch-off @ 0 == if reach-index nwords @ qs-nw! ncalls @ qs-nc! end
-    cur-def @ ncalls @ 3 pick dict - Entry.size /
+    cur-def@ ncalls @ 3 pick dict - Entry.size /
     let e c cd n w in
         cur-def c !
         w qs-nw @ < if
@@ -2959,12 +2959,12 @@ end
 word qs-slot
     let e c in
         rc-ns @ for i in
-            rc-slots @ i CodeSlot.[] CodeSlot.entry@ e == if
+            rc-slots@ i CodeSlot.[] CodeSlot.entry@ e == if
                 rc-ns @ rc-scap @ >= if
                     rc-scap rc-scap @ 2 * 256 max !
-                    rc-slots rc-slots @ rc-scap @ CodeSlot.size * hrealloc !
+                    rc-slots rc-slots@ rc-scap @ CodeSlot.size * hrealloc !
                 end
-                rc-slots @ i 1 + CodeSlot.[]
+                rc-slots@ i 1 + CodeSlot.[]
                 let s:CodeSlot in
                     s CodeSlot.size + s rc-ns @ i - 1 - CodeSlot.size * memmove
                     s CodeSlot.size - CodeSlot.end@ dup s.start! s.end! c s.entry!
@@ -3007,7 +3007,7 @@ word qs-copy
         # (the error of a name no word has is at its place in the word)
         e qs-named? not if 0 ret end
         # (a slot of its own, or it is read inside another definition)
-        0 rc-ns @ for i in rc-slots @ i CodeSlot.[] CodeSlot.entry@ e == or end not if 0 ret end
+        0 rc-ns @ for i in rc-slots@ i CodeSlot.[] CodeSlot.entry@ e == or end not if 0 ret end
         e a n ad qs-define
         let c in
             e c qs-slot drop
@@ -3185,7 +3185,7 @@ end
 # (l2prof --hot writes the file), inlined at their calls when up
 # to 32 ops, as a word called with a constant at -O2
 
-var hot-ws                      # the words (address and length each)
+var hot-ws:Text                      # the words (address and length each)
 var hot-n                       # how many
 
 # The words of the file's text, one a line (# starts a comment).
@@ -3193,7 +3193,7 @@ var hot-n                       # how many
 word hot-read
     over +
     let p e in
-        hot-ws @ 0 == if "hot-ws" grow-table hot-ws swap ! end
+        hot-ws@ 0 == if "hot-ws" grow-table hot-ws! end
         while p e < do
             p e line-end
             let q in
@@ -3202,7 +3202,7 @@ word hot-read
                 p swap trim-span
                 let s t in
                     t s > if
-                        hot-ws @ hot-n @ Text.[]
+                        hot-ws@ hot-n @ Text.[]
                         let h:Text in s h.at! t s - h.len! end
                         hot-n hot-n @ 1 + !
                     end
@@ -3220,7 +3220,7 @@ word hot-word?
     dup Entry.name@ swap Entry.name_len@
     let a n in
         hot-n @ for
-            hot-ws @ r@ 1 - Text.[]
+            hot-ws@ r@ 1 - Text.[]
             dup Text.at@ swap Text.len@ a n s= if 1 ret end
         end
         0
@@ -3283,12 +3283,12 @@ end
 [* | i:int] -> [* | entry:Entry]
 word rc-next-label
     opt-align @ if drop 0 ret end
-    rc-slots @ over CodeSlot.[] CodeSlot.end@
+    rc-slots@ over CodeSlot.[] CodeSlot.end@
     let i from in
         i 1 +
         let j in
             while j rc-ns @ < do
-                rc-slots @ j CodeSlot.[]
+                rc-slots@ j CodeSlot.[]
                 let s:CodeSlot in
                     code from + code s.start@ +
                     let a e in
@@ -3321,10 +3321,10 @@ word tr-slot
     # first definition: a phase of its own)
     ssa-on? if ssa-ready @ not if "SSA setup and register plan" tr-in ssa-setup tr-out end end
     let e in
-        tr @ TimeState.emit_t@ tr @ TimeState.asm_t@ tr-tsc
+        tr@ TimeState.emit_t@ tr@ TimeState.asm_t@ tr-tsc
         let p0 a0 t0 in
             e rc-slot
-            tr-tsc t0 - tr @ TimeState.emit_t@ p0 - tr @ TimeState.asm_t@ a0 -
+            tr-tsc t0 - tr@ TimeState.emit_t@ p0 - tr@ TimeState.asm_t@ a0 -
             let el pe ae in
                 e tr-def-slot DefTime.emit.addr dup @ el + !
                 "code from the ops" pe tr-took
@@ -3377,7 +3377,7 @@ word ad-wr-split
                             bk dce-cur @ 0 != and if
                                 e at dce-rblock-begin
                                 # (the word's own block ends where it begins)
-                                dce-blk @ dce-nb @ 2 - CodeBlock.[] at CodeBlock.end!
+                                dce-blk@ dce-nb @ 2 - CodeBlock.[] at CodeBlock.end!
                             end
                         end
                         ret
@@ -3463,7 +3463,7 @@ word rc-assemble-at
         start 0
         let prev i in
             while i rc-ns @ < do
-                rc-slots @ i CodeSlot.[]
+                rc-slots@ i CodeSlot.[]
                 let s:CodeSlot in
                     code prev + s.start@ prev - put-bytes
                     s.entry@ dup Entry.label@ 0 >= if
@@ -3471,7 +3471,7 @@ word rc-assemble-at
                         let e bk in
                             bk if e on @ dce-block-begin end
                             rc-plain? if ao-next i rc-next-label ! end
-                            on @ e tr @ if tr-slot else rc-slot end
+                            on @ e tr@ if tr-slot else rc-slot end
                             # (a plain build's tail calls are the optimizer's)
                             dup rc-plain? if drop else tail-jumps end
                             e swap bk ad-wr-split
@@ -3505,12 +3505,12 @@ end
 # code's text, and its data that stays: l2s_data.sl) or in a word's code kept.  Neither without main, in a
 # library, with --no-dce, nor (the second) with --word-table.
 
-var dce-blk                     # the blocks: entry, start, end, the bytes
+var dce-blk:CodeBlock                     # the blocks: entry, start, end, the bytes
 var dce-nb                      # dropped before it (CodeBlock), how
 var dce-bcap                    # many, the room
 var dce-eb                      # each entry's block, plus 1 (0: none)
 var dce-cur                     # the block being written, plus 1
-var dce-ht                      # the labels: (text, length, entry) by
+var dce-ht:LabelOwner                      # the labels: (text, length, entry) by
 var dce-hcap                    # hash (LabelOwner), and how many
 var dce-kept                    # the blocks kept (a byte each)
 var dce-work                    # the blocks kept whose code is not read
@@ -3562,12 +3562,12 @@ word dce-text-before
         dce-xcap @ dce-cur @ < if
             dce-bcap @ dce-cur @ max 256 max
             let c in
-                dce-xcap @ 0 == if c Text.size * halloc else dce-xt @ c Text.size * hrealloc end dce-xt swap !
-                dce-xt @ dce-xcap @ Text.[] c dce-xcap @ - Text.size * 0 memset_bytes
+                dce-xcap @ 0 == if c Text.size * halloc else dce-xt@ c Text.size * hrealloc end dce-xt!
+                dce-xt@ dce-xcap @ Text.[] c dce-xcap @ - Text.size * 0 memset_bytes
                 dce-xcap c !
             end
         end
-        dce-xt @ dce-cur @ 1 - Text.[]
+        dce-xt@ dce-cur @ 1 - Text.[]
         let x:Text in
             n halloc dup a n memmove x.at! n x.len!
         end
@@ -3587,10 +3587,10 @@ end
 word dce-rblock-new
     dce-nb @ dce-bcap @ >= if
         dce-bcap dce-bcap @ 2 * 256 max !
-        dce-blk @ if dce-blk @ dce-bcap @ CodeBlock.size * hrealloc else dce-bcap @ CodeBlock.size * halloc end
-        dce-blk swap !
+        dce-blk@ if dce-blk@ dce-bcap @ CodeBlock.size * hrealloc else dce-bcap @ CodeBlock.size * halloc end
+        dce-blk!
     end
-    dce-blk @ dce-nb @ CodeBlock.[]
+    dce-blk@ dce-nb @ CodeBlock.[]
     let e st b:CodeBlock in
         e b.entry! st b.start! st b.end! 0 b.gone!
         dce-nb dce-nb @ 1 + !
@@ -3605,10 +3605,10 @@ end
 word dce-block-begin
     dce-nb @ dce-bcap @ >= if
         dce-bcap dce-bcap @ 2 * 256 max !
-        dce-blk @ if dce-blk @ dce-bcap @ CodeBlock.size * hrealloc else dce-bcap @ CodeBlock.size * halloc end
-        dce-blk swap !
+        dce-blk@ if dce-blk@ dce-bcap @ CodeBlock.size * hrealloc else dce-bcap @ CodeBlock.size * halloc end
+        dce-blk!
     end
-    dce-blk @ dce-nb @ CodeBlock.[]
+    dce-blk@ dce-nb @ CodeBlock.[]
     let e st b:CodeBlock in
         e b.entry! st b.start! st b.end! 0 b.gone!
         dce-nb dce-nb @ 1 + !
@@ -3630,7 +3630,7 @@ end
 # The block's code ends.
 [*] -> [*]
 word dce-block-end
-    dce-blk @ dce-cur @ 1 - CodeBlock.[] on @ CodeBlock.end!
+    dce-blk@ dce-cur @ 1 - CodeBlock.[] on @ CodeBlock.end!
     dce-cur 0 !
 end
 
@@ -3640,7 +3640,7 @@ word dce-look
     let a n in
         a n dce-hash dce-hcap @ 1 - band
         begin
-            dce-ht @ over LabelOwner.[]
+            dce-ht@ over LabelOwner.[]
             let i s:LabelOwner in
                 s.entry@ 0 == if 0 ret end
                 s.name_len@ n == if
@@ -3658,7 +3658,7 @@ word dce-label-add
     let a n e in
         a n dce-hash dce-hcap @ 1 - band
         begin
-            dce-ht @ over LabelOwner.[]
+            dce-ht@ over LabelOwner.[]
             let i s:LabelOwner in
                 s.entry@ 0 == if
                     a s.name! n s.name_len! e s.entry!
@@ -3981,7 +3981,7 @@ word dce-labels
         dce-hcap 1024 !
         while dce-hcap @ nwords @ nalias @ + 2 * < do dce-hcap dce-hcap @ 2 * ! end
         dce-ht dce-hcap @ LabelOwner.size * halloc !
-        dce-ht @ dce-hcap @ LabelOwner.size * 0 memset_bytes
+        dce-ht@ dce-hcap @ LabelOwner.size * 0 memset_bytes
         size 1 max halloc
         let arena in
             arena
@@ -4025,7 +4025,7 @@ word dce-moved
     0 0
     let at k gone in
         while k dce-nb @ < do
-            dce-blk @ k CodeBlock.[]
+            dce-blk@ k CodeBlock.[]
             let r:CodeBlock in
                 r.end@ at <= dce-kept @ k + u8@ 0 == and if r.end@ r.start@ - gone+! end
             end
@@ -4039,7 +4039,7 @@ end
 [*, at:int | bn:int] -> [* | at:int]
 word dce-label-moved
     dup 0 == if drop dce-moved ret end
-    1 - dce-kept @ over + u8@ if dce-blk @ swap CodeBlock.[] CodeBlock.gone@ - else 2drop -1 end
+    1 - dce-kept @ over + u8@ if dce-blk@ swap CodeBlock.[] CodeBlock.gone@ - else 2drop -1 end
 end
 
 var crash-rpos                  # where each definition's -O3 register body's
@@ -4108,7 +4108,7 @@ word drop-unused
     0 0
     let prev b in
         while b dce-nb @ < do
-            dce-blk @ b CodeBlock.[]
+            dce-blk@ b CodeBlock.[]
             let r:CodeBlock in
                 obuf @ prev + r.start@ prev - 2dup 0 dce-scan 0 data-scan
                 r.end@ prev!
@@ -4117,7 +4117,7 @@ word drop-unused
         end
         obuf @ prev + on @ prev - 2dup 0 dce-scan 0 data-scan
     end
-    du-tab @ not if ct-data ct-data-n @ 0 dce-scan end
+    du-tab@ not if ct-data ct-data-n @ 0 dce-scan end
     ct-pre ct-pre-n @ 2dup 0 dce-scan 0 data-scan
     begin
         du-next dup if 2dup 0 dce-scan 0 data-scan continue end 2drop
@@ -4125,10 +4125,10 @@ word drop-unused
         dce-wn dce-wn @ 1 - !
         dce-work @ dce-wn @ 8 * + @
         let wb in
-            dce-blk @ wb CodeBlock.[]
+            dce-blk@ wb CodeBlock.[]
             dup CodeBlock.start@ obuf @ + swap CodeBlock.end@ over obuf @ - - 2dup 1 dce-scan data-code-scan
             wb dce-xcap @ < if
-                dce-xt @ wb Text.[] dup Text.at@ swap Text.len@ dup if 1 dce-scan else 2drop end
+                dce-xt@ wb Text.[] dup Text.at@ swap Text.len@ dup if 1 dce-scan else 2drop end
             end
         end
     again
@@ -4136,7 +4136,7 @@ word drop-unused
     0 0
     let b gone in
         while b dce-nb @ < do
-            dce-blk @ b CodeBlock.[]
+            dce-blk@ b CodeBlock.[]
             let r:CodeBlock in
                 gone r.gone!
                 dce-kept @ b + u8@ 0 == if
@@ -4150,7 +4150,7 @@ word drop-unused
             let prev w in
                 0 b!
                 while b dce-nb @ < do
-                    dce-blk @ b CodeBlock.[]
+                    dce-blk@ b CodeBlock.[]
                     let r:CodeBlock in
                         dce-kept @ b + u8@ 0 == if
                             obuf @ w + obuf @ prev + r.start@ prev - memmove
@@ -4175,7 +4175,7 @@ word drop-unused
                             dup if
                                 1 -
                                 dce-kept @ over + u8@ if
-                                    dce-blk @ swap CodeBlock.[] CodeBlock.gone@ e Entry.label@ swap - e swap Entry.label!
+                                    dce-blk@ swap CodeBlock.[] CodeBlock.gone@ e Entry.label@ swap - e swap Entry.label!
                                 else
                                     drop e -1 Entry.label!
                                 end
@@ -4216,5 +4216,5 @@ word drop-unused
     end
     hfree
     vb-ao-drop
-    dce-ht @ hfree dce-kept @ hfree dce-work @ hfree
+    dce-ht@ hfree dce-kept @ hfree dce-work @ hfree
 end

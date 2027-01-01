@@ -193,7 +193,7 @@ word ir-key
             a
             let q in
                 while q cimp-a @ > and-if q 1 - u8@ '\n' != end do -1 q+! end
-                l 0 == if cimp-f @ cimp-ls @ file-line-of l! end
+                l 0 == if cimp-f@ cimp-ls @ file-line-of l! end
                 l 12 shl a q - 1 + 4095 min bor
             end
             ret
@@ -435,7 +435,7 @@ word ir-print
         0
         let i in
             while i pv-fmn @ < do
-                pv-fm @ i ShownDef.[] ShownDef.entry@
+                pv-fm@ i ShownDef.[] ShownDef.entry@
                 let e:Entry in
                     # (a word made compile-only by a compile-only word in it
                     # is a regular word in the list)
@@ -443,7 +443,7 @@ word ir-print
                     e.kind@ 6 == if
                         taints e dict - Entry.size / Taint.[] Taint.has@ 1 == or
                         e.flags@ 0x4000000 band 0 != or
-                        pv-fm @ i ShownDef.[] ShownDef.kind@ 0 != or
+                        pv-fm@ i ShownDef.[] ShownDef.kind@ 0 != or
                     end
                     e.flags@ 16 band 0 == and
                     and-if e ir-pe-of lw-rec Def.file@ own-file? e ir-pe-of ir-own-def? and end
@@ -452,9 +452,9 @@ word ir-print
                     and-if e.name@ e.name_len@ find-name dup e == swap dup if Entry.kind@ 7 == else drop 0 end or end
                     # (a word run in the compiler: the ops --preview took of
                     # its body as it was read)
-                    and-if e lw-rec Def.logged@ e.kind@ 6 == pv-fm @ i ShownDef.[] ShownDef.kind@ 0 != and or end
+                    and-if e lw-rec Def.logged@ e.kind@ 6 == pv-fm@ i ShownDef.[] ShownDef.kind@ 0 != and or end
                     if
-                        e.kind@ 6 == if pv-fm @ i ShownDef.[] ShownDef.kind@ else 0 end
+                        e.kind@ 6 == if pv-fm@ i ShownDef.[] ShownDef.kind@ else 0 end
                         e dict - Entry.size / 8 * ir-cts @ + swap !
                         e ir-pe-of e dict - Entry.size / 8 * ir-alt @ + over !
                         ir-def-key e dict - Entry.size / 8 * ir-keys @ + swap !

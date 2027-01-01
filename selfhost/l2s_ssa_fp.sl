@@ -22,7 +22,7 @@
 # The clobber mask of code that may change every register.
 import lang/short_circuit.sl
 [*] -> [* | mask:int]
-word ir_all_regs g_ir_fcls @ if 0x3ffffff else 1023 end end
+word ir_all_regs g_ir_fcls@ if 0x3ffffff else 1023 end end
 
 # The bit of the xmm register of that name (0: not one's name).
 [*, name:ptr | n:int] -> [* | mask:int]
@@ -45,9 +45,9 @@ end
 # The value is a double in an xmm register (or its cell of the frame).
 [* | v:int] -> [* | flag:int]
 word ir_float?
-    g_ir_fcls @ 0 == if drop 0 ret end
+    g_ir_fcls@ 0 == if drop 0 ret end
     dup 0 < if drop 0 ret end
-    g_ir_fcls @ + u8@
+    g_ir_fcls@ + u8@
 end
 
 [* | place:int] -> [* | bool]
@@ -641,7 +641,7 @@ end
 # moves between the registers of the two.
 [*, b:IrBuilder | regmode:bool] -> [*]
 word ir_fp_classes
-    g_ir_fcls 0 !
+    0 g_ir_fcls!
     over ir_xmm_calls 2 pick ir_has_fp? or not if 2drop ret end
     0 0 0 0 0 0
     let b:IrBuilder regmode n up score ws conv i in
@@ -657,7 +657,7 @@ word ir_fp_classes
         while i n < do
             b.values.data@ i IrValue.[] ir_fp_def
             let d in
-                g_ir_fcls @ i + b.values.data@ i IrValue.[] IrValue.vec@ 1 == if 2 elif d 2 == if score up i ir_fp_root 8 * + @ 0 > else d 1 == end u8!
+                g_ir_fcls@ i + b.values.data@ i IrValue.[] IrValue.vec@ 1 == if 2 elif d 2 == if score up i ir_fp_root 8 * + @ 0 > else d 1 == end u8!
             end
             1 i+!
         end
@@ -670,10 +670,10 @@ word ir_fp_classes
         b n ws score conv ir_fp_after_defs
         b up conv ir_fp_rewrite
         # (the values put in)
-        g_ir_fcls g_ir_fcls @ b.values.len@ 1 + c-xrealloc !
+        g_ir_fcls g_ir_fcls@ b.values.len@ 1 + c-xrealloc !
         n i!
         while i b.values.len@ < do
-            g_ir_fcls @ i + b.values.data@ i IrValue.[] IrValue.k@ 9 == u8!
+            g_ir_fcls@ i + b.values.data@ i IrValue.[] IrValue.k@ 9 == u8!
             1 i+!
         end
         up c-free score c-free ws c-free conv c-free

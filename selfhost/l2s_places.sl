@@ -14,7 +14,7 @@ var cv-ddef                     # the match's tests' place: the word
 var cv-dfile                    # the file
 var cv-dline                    # the line
 var cv-n                        # (path, line, word: 24 bytes each),
-var cv-tab                      # and the place recorded last (word,
+var cv-tab:CoverPoint                      # and the place recorded last (word,
 var cv-def                      # file, line)
 var cv-file
 var cv-line
@@ -39,7 +39,7 @@ end
 word cov-here
     opt-cov @ 0 == if ret end
     rc-st? if ret end
-    ct-target @ cur-def @ 0 == or defining @ or if ret end
+    ct-target @ cur-def@ 0 == or defining @ or if ret end
     tok-makes-no-op? if ret end
     cov-mark-tok
 end
@@ -54,14 +54,14 @@ word cov-mark-tok
     end
     let ln f in
         f 0 == if ret end
-        cur-def @ cv-def @ == f cv-file @ == and ln cv-line @ == and pt-block @ not and not if
-            0 pt-block! cv-def cur-def @ ! cv-file f ! cv-line ln !
-            cv-tab @ 0 == if "cv-tab" grow-table cv-tab swap ! end
-            cv-tab @ cv-n @ CoverPoint.[]
+        cur-def@ cv-def @ == f cv-file @ == and ln cv-line @ == and pt-block @ not and not if
+            0 pt-block! cv-def cur-def@ ! cv-file f ! cv-line ln !
+            cv-tab@ 0 == if "cv-tab" grow-table cv-tab! end
+            cv-tab@ cv-n @ CoverPoint.[]
             let t:CoverPoint in
                 f file-abs-path norm-path t.file!
                 ln t.line!
-                cur-def @ t.entry!
+                cur-def@ t.entry!
                 cv-key t.key!
             end
             # (its byte's place given once the words main reaches are known)
@@ -114,8 +114,8 @@ word cov-number
             i
             let j in
                 while j 0 > and-if
-                    cv-tab @ cv-ord @ j 1 - 8 * + @ CoverPoint.[] CoverPoint.key@
-                    cv-tab @ i CoverPoint.[] CoverPoint.key@ >
+                    cv-tab@ cv-ord @ j 1 - 8 * + @ CoverPoint.[] CoverPoint.key@
+                    cv-tab@ i CoverPoint.[] CoverPoint.key@ >
                 end do
                     cv-ord @ j 8 * + cv-ord @ j 1 - 8 * + @ !
                     -1 j+!
@@ -128,7 +128,7 @@ word cov-number
     0
     let k in
         cv-n @ for
-            cv-tab @ cv-ord @ cv-n @ r@ - 8 * + @ CoverPoint.[]
+            cv-tab@ cv-ord @ cv-n @ r@ - 8 * + @ CoverPoint.[]
             let t:CoverPoint in
                 t.entry@ dict - Entry.size / reached + u8@ if
                     k t.key! 1 k+!
@@ -149,7 +149,7 @@ word cov-places
         cv-n @ r@ -
         let i in
             "__l2_cv" put i put-dec " equ " put
-            cv-tab @ i CoverPoint.[] CoverPoint.key@ dup 0 < if drop cv-kept @ end put-dec nl
+            cv-tab@ i CoverPoint.[] CoverPoint.key@ dup 0 < if drop cv-kept @ end put-dec nl
         end
     end
     "__l2_points_size equ " put cov-size put-dec nl
@@ -188,7 +188,7 @@ end
 # when it is under it; none for compile-time code or text an expansion made).
 [*] -> [*]
 word annotate-here
-    ct-target @ cur-def @ 0 == or defining @ or if ret end
+    ct-target @ cur-def@ 0 == or defining @ or if ret end
     tok @ addr-file
     dup 0 == dfr-rep @ and if drop annotate-origin ret end
     let f:File in

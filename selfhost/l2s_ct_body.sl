@@ -21,7 +21,7 @@
 
 [*, op:int | arg:any] -> [*]
 word cg-op
-    cg-base @ cg-n @ CgOp.[] as Value rot rot val-put
+    cg-base@ cg-n @ CgOp.[] as Value rot rot val-put
     cg-n cg-n @ 1 + !
 end
 
@@ -29,7 +29,7 @@ end
 # kept).
 [*, i:int | target:int] -> [*]
 word cg-patch
-    swap cg-base @ swap CgOp.[]
+    swap cg-base@ swap CgOp.[]
     dup CgOp.op@ 6 == if
         CgOp.arg.addr dup @ 0xffffffff bnot band rot bor !
     else
@@ -128,15 +128,15 @@ end
 
 # The blocks compile-time code opens (CtBlock); those of the body compiled are
 # above the floor.
-var ctb-tab
+var ctb-tab:CtBlock
 var ctb-n
 var ctb-floor
 
 # A block opens at the token.
 [*] -> [*]
 word ctb-push
-    ctb-tab @ 0 == if "ctb-tab" grow-table ctb-tab swap ! end
-    ctb-tab @ ctb-n @ CtBlock.[]
+    ctb-tab@ 0 == if "ctb-tab" grow-table ctb-tab! end
+    ctb-tab@ ctb-n @ CtBlock.[]
     let b:CtBlock in
         tok-at b.col! b.line!
     end
@@ -147,7 +147,7 @@ end
 word ctb-pop ctb-n ctb-n @ 1 - ! end
 
 [*] -> [* | block:CtBlock]
-word ctb-top ctb-tab @ ctb-n @ 1 - CtBlock.[] end
+word ctb-top ctb-tab@ ctb-n @ 1 - CtBlock.[] end
 
 # The next error's block note: the innermost block open.
 [*] -> [*]
@@ -163,7 +163,7 @@ word ctb-note
     ctb-n @
     let i in
         i ctb-floor @ > if
-            ctb-tab @ i 1 - CtBlock.[]
+            ctb-tab@ i 1 - CtBlock.[]
             ct-tb-n @
             let b:CtBlock s in
                 "inside '" tb-append
@@ -221,10 +221,10 @@ word ct-li-push
     let a n in
         cli-n @ cli-cap @ >= if
             cli-cap cli-cap @ 2 * 16 max !
-            cli-stk @ 0 == if cli-cap @ CtLoop.size * halloc else cli-stk @ cli-cap @ CtLoop.size * hrealloc end
-            cli-stk swap !
+            cli-stk@ 0 == if cli-cap @ CtLoop.size * halloc else cli-stk@ cli-cap @ CtLoop.size * hrealloc end
+            cli-stk!
         end
-        cli-stk @ cli-n @ CtLoop.[]
+        cli-stk@ cli-n @ CtLoop.[]
         let r:CtLoop in a r.name! n r.name_len! cli-kept @ r.kept! cg-wdepth @ r.depth! end
         cli-kept 0 !
         cli-n cli-n @ 1 + !
@@ -235,7 +235,7 @@ end
 # from the innermost, twice, a named range's 1 more).
 [* | i:int] -> [*]
 word ct-li-read
-    cli-stk @ over CtLoop.[] CtLoop.kept@
+    cli-stk@ over CtLoop.[] CtLoop.kept@
     let i kept in
         pv-c? if ct-tb-n @ "__loop_index_" tb-append cli-n @ 1 - i - tb-dec pv-cop-made end
         32 cli-n @ 1 - i - 2 * kept bor cg-op
@@ -262,7 +262,7 @@ word ct-li-seen
         begin
             i cli-floor @ <= if -1 ret end
             -1 i+!
-            cli-stk @ i CtLoop.[]
+            cli-stk@ i CtLoop.[]
             let r:CtLoop in
                 r.name_len@ tok-len @ == and-if r.name@ r.name_len@ tok @ tok-len @ s= end if
                     ct-local-depth r.depth@ > if -1 ret end
@@ -285,10 +285,10 @@ end
 [*] -> [*]
 word ct-loop-index
     cli-lit-tc @ 1 + tok-count @ == cli-lit-at @ cg-n @ == and
-    and-if cg-base @ cg-n @ 1 - CgOp.[] CgOp.op@ 1 == end not if
+    and-if cg-base@ cg-n @ 1 - CgOp.[] CgOp.op@ 1 == end not if
         "[parser-loop-index-invalid] 'loop-index' takes the loop's number, a literal right before it: K loop-index (0 the innermost for loop)" fail-tok
     end
-    cg-base @ cg-n @ 1 - CgOp.[] CgOp.arg@
+    cg-base@ cg-n @ 1 - CgOp.[] CgOp.arg@
     cg-n cg-n @ 1 - ! lg-untake-lit
     cli-n @ cli-floor @ - 0 max li-k-check
     cli-n @ 1 - swap - ct-li-read
@@ -348,7 +348,7 @@ end
 word ct-ret
     0
     cli-n @ cli-floor @ - 0 max for
-        cli-stk @ cli-n @ r@ - CtLoop.[] CtLoop.kept@ 1 + +
+        cli-stk@ cli-n @ r@ - CtLoop.[] CtLoop.kept@ 1 + +
     end
     dup if
         dup for "for_drop" pv-cop-add end
@@ -380,7 +380,7 @@ word loc-at
         end
         ct-locs ct-nlocs @ CtPlace.[]
         let l:CtPlace in
-            file @ l.file! ln l.line! a col-of l.col!
+            file@ l.file! ln l.line! a col-of l.col!
             a l.tok! 1 l.tok_len!
         end
         ct-nlocs @
@@ -432,7 +432,7 @@ word loc-add
     end
     ct-locs ct-nlocs @ CtPlace.[]
     let l:CtPlace in
-        file @ l.file! tok-line @ l.line! tok-column l.col!
+        file@ l.file! tok-line @ l.line! tok-column l.col!
         tok @ l.tok! tok-len @ l.tok_len!
     end
     ct-nlocs @
@@ -1005,7 +1005,7 @@ word fe-eval
         k 1 == if v str-text else cpop-int v end
     end
     let a n in
-        cur-def @ 0 == if
+        cur-def@ 0 == if
             a n "<l2s-eval>" compile-text ret
         end
         a ct-pend ct-pend-n @ + n copy-bytes

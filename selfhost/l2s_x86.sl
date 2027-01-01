@@ -227,7 +227,7 @@ word x86_load
         x86_reg_text p!
         0 i!
         while i nreg u< do
-            g_x86_reg @ i X86Reg.[] r!
+            g_x86_reg@ i X86Reg.[] r!
             p 32 c-strchr p - n!
             r p n c-memcpy drop
             r n + 0 u8!
@@ -621,7 +621,7 @@ word x86_mref
             end
             reg 0 >= if
                 mult t fr.signs@[] * mult!
-                261 g_x86_reg @ reg X86Reg.[] X86Reg.flags@ x86_is_class gpr!
+                261 g_x86_reg@ reg X86Reg.[] X86Reg.flags@ x86_is_class gpr!
                 reg b == and-if mult 1 == end and-if i 0 < end if
                     -1 b!
                     reg i!
@@ -775,10 +775,10 @@ word x86_operand
         p fr.w_2.addr 16 x86_word after!
         0 fr.w_2@[] sx8 and-if after u8@ sx8 58 == end and-if after 1 + u8@ sx8 91 == end and-if fr.w_2.addr x86_register 0 >= end if
             fr.w_2.addr x86_register sr!
-            17179869697 g_x86_reg @ sr X86Reg.[] X86Reg.flags@ x86_is_class not if
+            17179869697 g_x86_reg@ sr X86Reg.[] X86Reg.flags@ x86_is_class not if
                 0 ok!
             end
-            g_x86_reg @ sr X86Reg.[] X86Reg.num@ num!
+            g_x86_reg@ sr X86Reg.[] X86Reg.num@ num!
             23 num + seg!
             after 1 + p!
             p c-strlen n!
@@ -808,7 +808,7 @@ word x86_operand
                 op dup X86Opnd.type@ is_rel if 1048588 else 524300 end bor X86Opnd.type!
             end
             i -1 != if
-                g_x86_reg @ i X86Reg.[] X86Reg.flags@ ic!
+                g_x86_reg@ i X86Reg.[] X86Reg.flags@ ic!
                 4101 ic x86_is_class if
                     op dup X86Opnd.type@ 2097164 bor X86Opnd.type!
                 else
@@ -826,9 +826,9 @@ word x86_operand
             reg 0 >= if
                 op.type@ -17 band if op.type@ 17583596109824 band else 0 end rs!
                 op dup X86Opnd.type@ 16 band X86Opnd.type!
-                op dup X86Opnd.type@ 1 g_x86_reg @ reg X86Reg.[] X86Reg.flags@ bor bor X86Opnd.type!
+                op dup X86Opnd.type@ 1 g_x86_reg@ reg X86Reg.[] X86Reg.flags@ bor bor X86Opnd.type!
                 reg op.basereg!
-                rs and-if g_x86_reg @ reg X86Reg.[] X86Reg.flags@ 17583596109824 band not end if
+                rs and-if g_x86_reg@ reg X86Reg.[] X86Reg.flags@ 17583596109824 band not end if
                     op dup X86Opnd.type@ rs bor X86Opnd.type!
                 end
             else
@@ -1461,8 +1461,8 @@ word x86_add_asp
             12 op.type@ x86_is_class not if
                 1 j+! continue
             end
-            op.indexreg@ 0 >= and-if op.scale@ 0 != end if g_x86_reg @ op.indexreg@ X86Reg.[] X86Reg.flags@ else 0 end i!
-            op.basereg@ 0 >= if g_x86_reg @ op.basereg@ X86Reg.[] X86Reg.flags@ else 0 end b!
+            op.indexreg@ 0 >= and-if op.scale@ 0 != end if g_x86_reg@ op.indexreg@ X86Reg.[] X86Reg.flags@ else 0 end i!
+            op.basereg@ 0 >= if g_x86_reg@ op.basereg@ X86Reg.[] X86Reg.flags@ else 0 end b!
             i not and-if b not end if
                 op.disp_size@ ds!
                 ds 16 == if
@@ -1537,7 +1537,7 @@ end
 [*, o:X86Opnd | mask:int] -> [* | r:int]
 word x86_op_rexflags
     let o:X86Opnd mask in
-        g_x86_reg @ o.basereg@ X86Reg.[] X86Reg.num@ g_x86_reg @ o.basereg@ X86Reg.[] X86Reg.flags@ mask x86_rexflags ret
+        g_x86_reg@ o.basereg@ X86Reg.[] X86Reg.num@ g_x86_reg@ o.basereg@ X86Reg.[] X86Reg.flags@ mask x86_rexflags ret
     end
 end
 
@@ -1571,7 +1571,7 @@ end
 word x86_op_evexflags
     0
     let o:X86Opnd mask byte val in
-        o.basereg@ 0 >= if g_x86_reg @ o.basereg@ X86Reg.[] X86Reg.num@ else -1 end val!
+        o.basereg@ 0 >= if g_x86_reg@ o.basereg@ X86Reg.[] X86Reg.num@ else -1 end val!
         val o.deco@ mask byte x86_evexflags ret
     end
 end
@@ -1679,7 +1679,7 @@ word x86_process_ea
         out_.rex@ rfield rflags 204 x86_rexflags bor out_.rex!
         ins.evex_p.addr dup u8@ rfield 0 16 0 x86_evexflags 255 band bor 255 band u8!
         1 input.type@ x86_is_class if
-            input.basereg@ 0 < or-if 5 g_x86_reg @ input.basereg@ X86Reg.[] X86Reg.flags@ x86_is_class not end if
+            input.basereg@ 0 < or-if 5 g_x86_reg@ input.basereg@ X86Reg.[] X86Reg.flags@ x86_is_class not end if
                 0 ret
             end
             input.deco@ 32 band if
@@ -1689,7 +1689,7 @@ word x86_process_ea
             ins.evex_p.addr dup u8@ input 64 0 x86_op_evexflags 255 band bor 255 band u8!
             0 out_.sib_present!
             0 out_.bytes!
-            192 rfield 7 band 3 shl bor g_x86_reg @ input.basereg@ X86Reg.[] X86Reg.num@ 7 band bor out_.modrm!
+            192 rfield 7 band 3 shl bor g_x86_reg@ input.basereg@ X86Reg.[] X86Reg.num@ 7 band bor out_.modrm!
         else
             input.deco@ 192 band if
                 0 ret
@@ -1733,15 +1733,15 @@ word x86_process_ea
                     -1 i!
                 end
                 i 0 >= if
-                    g_x86_reg @ i X86Reg.[] X86Reg.num@ it!
-                    g_x86_reg @ i X86Reg.[] X86Reg.flags@ ix!
+                    g_x86_reg@ i X86Reg.[] X86Reg.num@ it!
+                    g_x86_reg@ i X86Reg.[] X86Reg.flags@ ix!
                 else
                     -1 it!
                     0 ix!
                 end
                 b 0 >= if
-                    g_x86_reg @ b X86Reg.[] X86Reg.num@ bt!
-                    g_x86_reg @ b X86Reg.[] X86Reg.flags@ bx!
+                    g_x86_reg@ b X86Reg.[] X86Reg.num@ bt!
+                    g_x86_reg@ b X86Reg.[] X86Reg.flags@ bx!
                 else
                     -1 bt!
                     0 bx!
@@ -2133,7 +2133,7 @@ word x86_size
             end
             sw 18 == if
                 ins.rex@ 1024 bor ins.rex!
-                g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ ins.vexreg!
+                g_x86_reg@ opx.basereg@ X86Reg.[] X86Reg.num@ ins.vexreg!
                 2 2 ins.evex_p@[] opx 8 2 x86_op_evexflags 255 band bor 255 band ins.evex_p![]
                 codes 1 codes+! u8@ ins.vex_cm!
                 codes 1 codes+! u8@ ins.vex_wlp!
@@ -2154,7 +2154,7 @@ word x86_size
             end
             sw 21 == if
                 ins.rex@ 256 bor ins.rex!
-                g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ ins.vexreg!
+                g_x86_reg@ opx.basereg@ X86Reg.[] X86Reg.num@ ins.vexreg!
                 codes 1 codes+! u8@ ins.vex_cm!
                 codes 1 codes+! u8@ ins.vex_wlp!
                 -1 sw!
@@ -2297,8 +2297,8 @@ word x86_size
                     0 rflags!
                     ins.op.addr op2 X86Opnd.[] opy!
                     ch 127 u<= if
-                        g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.flags@ rflags!
-                        g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ rfield!
+                        g_x86_reg@ opx.basereg@ X86Reg.[] X86Reg.flags@ rflags!
+                        g_x86_reg@ opx.basereg@ X86Reg.[] X86Reg.num@ rfield!
                     else
                         0 rflags!
                         ch 7 band sx32 rfield!
@@ -2675,7 +2675,7 @@ word x86_gencode
             end
             sw 2 == if
                 ins o &rex_done x86_emit_rex
-                o codes 1 codes+! u8@ g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ 7 band + x86_byte
+                o codes 1 codes+! u8@ g_x86_reg@ opx.basereg@ X86Reg.[] X86Reg.num@ 7 band + x86_byte
                 -1 sw!
             end
             sw 3 == if
@@ -2728,7 +2728,7 @@ word x86_gencode
             sw 15 == if
                 codes 1 codes+! u8@ cc!
                 op2 -4 band cc 3 shr 3 band bor op2!
-                g_x86_reg @ ins.op.addr op2 X86Opnd.[] X86Opnd.basereg@ X86Reg.[] X86Reg.num@ r!
+                g_x86_reg@ ins.op.addr op2 X86Opnd.[] X86Opnd.basereg@ X86Reg.[] X86Reg.num@ r!
                 o cc -57 band r 7 band 3 shl zx32 bor sx32 x86_byte
                 goto sw_end_x86_gencode_1
             end
@@ -2740,18 +2740,18 @@ word x86_gencode
                 imm.symbol@ if
                     o "non-absolute expression not permitted as an argument" drop x86_fail
                 end
-                g_x86_reg @ reg.basereg@ X86Reg.[] X86Reg.num@ r_2!
+                g_x86_reg@ reg.basereg@ X86Reg.[] X86Reg.num@ r_2!
                 o r_2 4 shl r_2 16 band 1 sar bor imm.offset@ mask band sx32 bor x86_byte
                 goto sw_end_x86_gencode_1
             end
             sw 17 == if
                 codes 1 codes+! u8@ cc_3!
-                g_x86_reg @ ins.op.addr cc_3 4 shr X86Opnd.[] X86Opnd.basereg@ X86Reg.[] X86Reg.num@ r_3!
+                g_x86_reg@ ins.op.addr cc_3 4 shr X86Opnd.[] X86Opnd.basereg@ X86Reg.[] X86Reg.num@ r_3!
                 o r_3 4 shl r_3 16 band 1 sar bor cc_3 15 band sx32 bor x86_byte
                 goto sw_end_x86_gencode_1
             end
             sw 18 == if
-                g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ r_4!
+                g_x86_reg@ opx.basereg@ X86Reg.[] X86Reg.num@ r_4!
                 o r_4 4 shl r_4 16 band 1 sar bor x86_byte
                 goto sw_end_x86_gencode_1
             end
@@ -2870,8 +2870,8 @@ word x86_gencode
                 0 rflags!
                 ins.op.addr op2 X86Opnd.[] opy!
                 ch 127 u<= if
-                    g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.flags@ rflags!
-                    g_x86_reg @ opx.basereg@ X86Reg.[] X86Reg.num@ rfield!
+                    g_x86_reg@ opx.basereg@ X86Reg.[] X86Reg.flags@ rflags!
+                    g_x86_reg@ opx.basereg@ X86Reg.[] X86Reg.num@ rfield!
                 else
                     0 rflags!
                     ch 7 band sx32 rfield!

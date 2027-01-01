@@ -50,7 +50,7 @@ word split-wanted?
     opt-watch @ opt-repl @ or opt-ctmain @ or opt-leak @ or opt-prev @ or opt-cfg @ or opt-build @ or if 0 ret end
     # (-O3: nearly all of the time is the optimizer's, which both would take memory for)
     opt-o3 @ opt-irrep @ or opt-irdump @ or opt-dfmt @ or opt-cov @ or mod-on @ or dg-errs @ or rc-off @ or if 0 ret end
-    vb-level tr @ or "--check" given? or mem-fd @ 0 >= or out-path @ 0 == or asm-out @ or if 0 ret end
+    vb-level tr@ or "--check" given? or mem-fd @ 0 >= or out-path @ 0 == or asm-out @ or if 0 ret end
     "program.checked" ev-wanted? "program.emitted" ev-wanted? or "program.built" ev-wanted? or
     "emit.section" ev-wanted? or "word.compile.end" ev-wanted? or "compile.diagnostic" ev-wanted? or if 0 ret end
     # (asked for by name: whatever else runs)

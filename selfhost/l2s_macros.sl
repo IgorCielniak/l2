@@ -53,7 +53,7 @@ end
 # there is in the macro).
 [* | entry:Entry] -> [*]
 word body-token
-    cur-def @ cur-mac @ cur-mac-n @
+    cur-def@ cur-mac @ cur-mac-n @
     let e:Entry d m n in
         cur-def e ! cur-mac e.name@ ! cur-mac-n e.name_len@ !
         token
@@ -100,7 +100,7 @@ word compile-macro
             # (its errors are the definition's)
             cur-def e ! cur-mac e.name@ ! cur-mac-n e.name_len@ !
             e.ct@ pv-eager drop
-            cur-def 0 ! cur-mac-n 0 !
+            0 cur-def! cur-mac-n 0 !
         end
     end
 end
@@ -327,7 +327,7 @@ word macro-body
                 mb-live 0 !
             again
         end
-        cur-def 0 ! cur-mac-n 0 !
+        0 cur-def! cur-mac-n 0 !
     end
 end
 
@@ -489,7 +489,7 @@ word put-argument
                 end
             end
         end
-        "unknown macro parameter" a n file @ tok-line @ fail-at
+        "unknown macro parameter" a n file@ tok-line @ fail-at
     end
 end
 
@@ -636,7 +636,7 @@ word macro-text
         # bytes came from)
         xm-want? xm-pub swap ! xm-on 1 !
         e exp-spend
-        e.body_x@ pool-free @ tok @ tok-len @ now-ns tr @ if tr-tsc else 0 end
+        e.body_x@ pool-free @ tok @ tok-len @ now-ns tr@ if tr-tsc else 0 end
         let params:Names args ta tn t0 tt in
             xa-n @ e ta tn xa-push
             params.count@ for
@@ -696,7 +696,7 @@ word macro-text
                     end
                 end
                 xa-n swap !
-                tr @ if e tr-tsc tt - tr-macro-time end
+                tr@ if e tr-tsc tt - tr-macro-time end
                 xm-on @ if
                     xm-on 0 !
                     xm-pub @ if e ta tn start pool-free @ t0 macro-event end
@@ -715,18 +715,18 @@ end
 # copies into the pool are mapped to where they came from.
 
 var xm-pub                      # macro.expansion wanted of the expansion
-var xm-tab                      # the pool's copied runs (CopiedRun),
+var xm-tab:CopiedRun                      # the pool's copied runs,
 var xm-n                        # how many
 var xm-on                       # an expansion being mapped
-var xm-ch                       # tokens' frames (TokenFrame),
+var xm-ch:TokenFrame                       # tokens' frames,
 var xm-chn                      # how many
 var xm-ct                       # a macro of code about to run: its
 var xm-ta                       # entry and the token that called it
 var xm-tn
 var mprof-n                     # how many rows it has
-var mprof-tab                   # its rows (MacroRow)
+var mprof-tab:MacroRow                   # its rows
 var xm-t0                       # when the macro of code to run began
-var cel-tab                     # ct-op-emit's labels in a plain build's ops: name (an address and
+var cel-tab:ShownLabel                     # ct-op-emit's labels in a plain build's ops: name (an address and
                                 # length) and number, 24 bytes each
 var cel-n
 var top-lgm                     # lg-mute and on before top-level code (top-check)
@@ -735,23 +735,23 @@ var oa-doff                     # .data's offset in the executable's file
 var stem-lock                   # <temp>/<stem>.lock held (see write-temp-asm)
 var inc-rel                     # the path -I directories are relative to (0: the file's)
 var inc-rel-n
-var rwp-tab                     # the rewrites applied (see rwp-add)
+var rwp-tab:Applied                     # the rewrites applied (see rwp-add)
 var rwp-n
 var bc-off                      # --no-cache
 var mod-list                    # the module's words and their comments (a list)
 var mod-k                       # how many
-var mod-tab                     # each one's label and whether it has code (32 bytes)
+var mod-tab:ModWord                     # each one's label and whether it has code (32 bytes)
 var mb-buf                      # the module's assembly being made
 var mb-n                        # its length
 var lk-lib-lo                   # the eval library's code in a traced program: its start
 var lk-lib-hi                   # its end
-var dce-xt                      # each block's code before the asm pass (addr, n)
+var dce-xt:Text                      # each block's code before the asm pass (addr, n)
 var dce-xcap                    # how many blocks it has room for
 var helper-hook                 # libl2s: the helper's requests answered in its own process
 var text-floor                  # libl2s's eval: the words before its text's (their code another
                                 # text's); the compiler leaves it 0
 var rs-at                       # where the word's --check-rstack prologue is in the output
-var prag-list                   # the flags pragmas' words for the linker (a list)
+var prag-list:CtList                   # the flags pragmas' words for the linker (a list)
 var dce-ebn                     # the entries dce-eb and dce-rb have a cell for
 var rwp-ns                      # where rw-preview's row's tokens start in ct-tb
 var top-entry                   # <top>: top-level code's definition, read and dropped
@@ -760,13 +760,13 @@ var oa-dal                      # and in .data
 var cv-emw                      # --coverage: the definition whose code is being written
 var rc-ohw                      # the most ops a pass has made (those taken back keep their places)
 var ctp-n                       # its rows: name (addr, length), calls,
-var ctp-tab                     # time (32 bytes each)
+var ctp-tab:ProfRow                     # time (32 bytes each)
 var cv-kept                     # the points of words main reaches
 var repl-n
 var cx-n                        # the words whose ct.execute.end is to
-var cx-tab                      # come: name, length, start (24 bytes)
+var cx-tab:CtRun                      # come: name, length, start (24 bytes)
 var cx-sv-n                     # those an error unwound last (to begin
-var cx-sv                       # again when a handler resumes in place)
+var cx-sv:CtRun                       # again when a handler resumes in place)
 var rec-started                 # compile.recovery.start published for
 var rec-diag                    # the chain, its last diagnostic, the
 var rec-retrying                # retried form read, an
@@ -795,12 +795,12 @@ word mprof-add
         0
         mprof-n @ for
             dup 0 == if
-                mprof-tab @ r@ 1 - MacroRow.[]
+                mprof-tab@ r@ 1 - MacroRow.[]
                 dup MacroRow.name@ over MacroRow.name_len@ e.name@ e.name_len@ s= if nip else drop end
             end
         end
         dup 0 == if
-            drop mprof-tab @ mprof-n @ MacroRow.[]
+            drop mprof-tab@ mprof-n @ MacroRow.[]
             dup e.name@ MacroRow.name! dup e.name_len@ MacroRow.name_len!
             dup 0 MacroRow.calls! dup 0 MacroRow.tokens! dup 0 MacroRow.time! dup 0 MacroRow.longest!
             mprof-n mprof-n @ 1 + !
@@ -836,9 +836,9 @@ end
 [*] -> [*]
 word mprof-rows
     tr-calibrate
-    mprof-tab @ 0 == if "mprof-tab" grow-table mprof-tab swap ! end
+    mprof-tab@ 0 == if "mprof-tab" grow-table mprof-tab! end
     mprof-n 0 !
-    tr @ TimeState.croot@ mprof-node
+    tr@ TimeState.croot@ mprof-node
 end
 
 # x / 10^d with d decimals (x >= 0).
@@ -864,16 +864,16 @@ end
 word xm-note
     xm-on @ 0 == if drop drop ret end
     let s n in
-        xm-tab @ 0 == if "xm-tab" grow-table xm-tab swap ! end
+        xm-tab@ 0 == if "xm-tab" grow-table xm-tab! end
         xm-n @ if
-            xm-tab @ xm-n @ 1 - CopiedRun.[]
+            xm-tab@ xm-n @ 1 - CopiedRun.[]
             let t:CopiedRun in
                 t.at@ t.len@ + pool-free @ == t.from@ t.len@ + s == and if
                     n t.len+! ret
                 end
             end
         end
-        xm-tab @ xm-n @ CopiedRun.[]
+        xm-tab@ xm-n @ CopiedRun.[]
         let t:CopiedRun in pool-free @ t.at! n t.len! s t.from! end
         xm-n xm-n @ 1 + !
     end
@@ -891,7 +891,7 @@ word xm-src
                 let hit in
                     xm-n @ for
                         hit 0 == if
-                            xm-tab @ r@ 1 - CopiedRun.[]
+                            xm-tab@ r@ 1 - CopiedRun.[]
                             let t:CopiedRun in
                                 a t.at@ >= a t.at@ t.len@ + < and if
                                     1 hit!
@@ -959,7 +959,7 @@ word xm-tokens
                 while more and-if peek is_space? end do adv end
                 more and-if peek ';' == end if
                     tok-len @ 0 > if
-                        ltok tok @ ! ltok-len tok-len @ ! ltok-line tok-line @ ! ltok-file file @ !
+                        ltok tok @ ! ltok-len tok-len @ ! ltok-line tok-line @ ! ltok-file file@ !
                     end
                     tok cur @ ! tok-line lineno @ !
                     while more and-if peek '\n' != end do adv end
@@ -1058,7 +1058,7 @@ word xm-step
     let a i hit in
         while i 0 > hit 0 == and do
             -1 i+!
-            xm-tab @ i CopiedRun.[]
+            xm-tab@ i CopiedRun.[]
             let t:CopiedRun in
                 a t.at@ >= a t.at@ t.len@ + < and if
                     t.from@ a t.at@ - + a! 1 hit!
@@ -1097,7 +1097,7 @@ word xm-prev-chain
             -1 k+!
             a in-cimp? if 0 ret end
             a addr-file if 0 ret end
-            ao-tab @ if a ao-find else 0 end
+            ao-tab@ if a ao-find else 0 end
             dup if
                 let r:Origin in
                     r.kind@ 0 == if r.from@ xm-frame-of ret end
@@ -1162,7 +1162,7 @@ end
 word xm-frame-of
     let v in
         xm-chn @ for
-            xm-ch @ r@ 1 - TokenFrame.[]
+            xm-ch@ r@ 1 - TokenFrame.[]
             dup TokenFrame.token@ v == if TokenFrame.frames@ ret end
             drop
         end
@@ -1173,8 +1173,8 @@ end
 [*, token:TokenValue | frame:CtList] -> [*]
 word xm-frame-add
     let v fr in
-        xm-ch @ 0 == if "xm-ch" grow-table xm-ch swap ! end
-        xm-ch @ xm-chn @ TokenFrame.[]
+        xm-ch@ 0 == if "xm-ch" grow-table xm-ch! end
+        xm-ch@ xm-chn @ TokenFrame.[]
         let t:TokenFrame in v t.token! fr t.frames! end
         xm-chn xm-chn @ 1 + !
     end
@@ -1229,8 +1229,8 @@ end
 # unwinds it).
 [*, entry:Entry, trig-addr:ptr | trig-n:int] -> [*]
 word xa-push
-    xa-tab @ 0 == if "xa-tab" grow-table xa-tab swap ! end
-    xa-tab @ xa-n @ Expanding.[]
+    xa-tab@ 0 == if "xa-tab" grow-table xa-tab! end
+    xa-tab@ xa-n @ Expanding.[]
     let e a n q:Expanding in e q.entry! a q.at! n q.len! end
     xa-n xa-n @ 1 + !
 end
@@ -1243,7 +1243,7 @@ word xa-fail
         while xa-n @ 0 > do
             xa-n xa-n @ 1 - !
             "macro.expansion" ev-wanted? if
-                xa-tab @ xa-n @ Expanding.[]
+                xa-tab@ xa-n @ Expanding.[]
                 let q:Expanding in
                     map-make
                     let pl in
@@ -1354,7 +1354,7 @@ word mprof-report
                 mprof-n @ i - 1 - for
                     mprof-n @ r@ - 
                     let j in
-                        mprof-tab @ i MacroRow.[] mprof-tab @ j MacroRow.[]
+                        mprof-tab@ i MacroRow.[] mprof-tab@ j MacroRow.[]
                         let a:MacroRow b:MacroRow in
                             b.calls@ a.calls@ >
                             b.calls@ a.calls@ == b.time@ a.time@ > and or
@@ -1379,7 +1379,7 @@ word mprof-report
         else
             "[macro-profile] name calls tokens total-ms avg-us max-us" tb-append
             mprof-n @ for
-                mprof-tab @ mprof-n @ r@ - MacroRow.[]
+                mprof-tab@ mprof-n @ r@ - MacroRow.[]
                 let r:MacroRow in
                     "\n[macro-profile] " tb-append r.name@ r.name_len@ tb-append ' ' tb-byte
                     r.calls@ tb-dec ' ' tb-byte r.tokens@ tb-dec ' ' tb-byte

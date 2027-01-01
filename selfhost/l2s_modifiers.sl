@@ -259,7 +259,7 @@ word ad-vector?
         let a n in
             n 0 <= if 0 ret end
             kd-init
-            a n file @ kd-resolve dup 0 < if drop 0 ret end
+            a n file@ kd-resolve dup 0 < if drop 0 ret end
             kd-cells 2 ==
         end
     end
@@ -1361,7 +1361,7 @@ word compile-asm
     # word's)
     last-on on @ !
     last-nrefs nrefs @ !
-    token add-word dup last-def swap ! dup last-entry swap !
+    token add-word dup last-def! dup last-entry!
     dup
     pres @ if dup Entry.flags.addr dup @ 512 bor ! pres 0 ! end
     # (published after its effect clause: at its name)
@@ -1383,7 +1383,7 @@ word compile-asm
         drop
     end
     ad-cur 0 !
-    last-entry @ ef-operands
+    last-entry@ ef-operands
     token
     "[" tok= if "[parser-effect-clause-invalid] the effect of an ':asm' word goes on the line above it" fail end
     "(" tok= if
@@ -1444,7 +1444,7 @@ word compile-asm
                     "' returns before the end of its body (an inlined copy would run on): remove `inline`" tb-append
                     # (at its :asm)
                     dg-col ds-kw @ col-of ! dg-len 4 ! dg-line asm-nt AsmName.line@ !
-                    s tb-take str-text 0 0 file @ asm-nt AsmName.line@ fail-at
+                    s tb-take str-text 0 0 file@ asm-nt AsmName.line@ fail-at
                 end
             end
         end
@@ -1461,7 +1461,7 @@ word compile-asm
     token ";" tok= not if
         # (at its :asm)
         dg-col ds-kw @ col-of ! dg-len 4 ! dg-line asm-nt AsmName.line@ !
-        "[parser-asm-invalid] expected ';' after asm definition" 0 0 file @ asm-nt AsmName.line@ fail-at
+        "[parser-asm-invalid] expected ';' after asm definition" 0 0 file@ asm-nt AsmName.line@ fail-at
     end
     dup ds-kw @ tok @ tok-len @ + ds-note
     "    ret" say
@@ -1629,11 +1629,11 @@ word import-unresolved
     ct-tb-n @
     let told s in
         "[import-unresolved] cannot import '" tb-append tok @ tok-len @ tb-append "' from " tb-append
-        file @ file-abs-path str-text tb-append
+        file@ file-abs-path str-text tb-append
         tb-tried
         told not if import-near end
         dg-col tok-column ! dg-len tok @ tok-len @ cp-count ! dg-line tok-line @ !
-        s tb-take str-text 0 0 file @ tok-line @ fail-at
+        s tb-take str-text 0 0 file@ tok-line @ fail-at
     end
 end
 
@@ -1704,7 +1704,7 @@ word compile-import
         imp-line il !
         it
         let b in
-            while b file @ File.start@ > and-if b 1 - u8@ '\n' != end do -1 b+! end
+            while b file@ File.start@ > and-if b 1 - u8@ '\n' != end do -1 b+! end
             imp-col it b - 1 + !
         end
         # (an import first on its line takes the rest of the line, one inside
@@ -1714,13 +1714,13 @@ word compile-import
                 ct-tb-n @
                 let s in
                     "[preprocessor-directive-invalid] empty import target in " tb-append
-                    file @ file-abs-path str-text tb-append ":" tb-append il tb-dec
+                    file@ file-abs-path str-text tb-append ":" tb-append il tb-dec
                     s tb-take str-text
                     # (an error of a preprocessor line: no handler resumes it,
                     # and it is at no token)
-                    file @ file 0 !
+                    file@ 0 file!
                     2 pick 33 + 2 pick 33 - ct-str 1 "preprocessor-directive-invalid" "preprocessor_error" rec-terminal
-                    file swap !
+                    file!
                     0 0 0 il dg-error 2drop dg-finish
                 end
             end
@@ -1728,11 +1728,11 @@ word compile-import
             # (the library's eval of a text with no file takes an unquoted
             # path anywhere, as libl2's; eval_file's file is a file's)
             tok-len @ 3 < tok @ u8@ '"' != or
-            top-eval @ if file @ File.path@ u8@ '<' != and end if
+            top-eval @ if file@ File.path@ u8@ '<' != and end if
                 ct-tb-n @
                 let s in
                     "[import-malformed] 'import' must be followed by a non-empty string literal path at " tb-append
-                    file @ file-abs-path str-text tb-append ":" tb-append tb-dsp-at ", got '" tb-append
+                    file@ file-abs-path str-text tb-append ":" tb-append tb-dsp-at ", got '" tb-append
                     tok @ tok-len @ tb-append "'" tb-append
                     s tb-take str-text fail
                 end
@@ -1769,14 +1769,14 @@ word compile-import
             statbuf Stat.dev@ statbuf Stat.ino@ a n 0 0 ns-unit
             alias-len @ if "." ns-prefix-str alias @ alias-len @ ns-prefix-str end
             alias-len swap ! alias swap !
-            ns-onames @ alias @ OnlyNames.alias! ns-onames @ alias-len @ OnlyNames.alias_len!
-            ns-onames @ a OnlyNames.path! ns-onames @ n OnlyNames.path_len!
+            ns-onames@ alias @ OnlyNames.alias! ns-onames@ alias-len @ OnlyNames.alias_len!
+            ns-onames@ a OnlyNames.path! ns-onames@ n OnlyNames.path_len!
         end
         # (the import, for the lints: the file it is in, its place, its
         # target and the file it reads)
         edges nedges @ ImportEdge.[]
         let g:ImportEdge in
-            file @ g.file! imp-line @ g.line! imp-col @ g.col!
+            file@ g.file! imp-line @ g.line! imp-col @ g.col!
             imp-ta @ g.path! imp-tn @ g.path_len! 0 g.to!
             nedges nedges @ 1 + !
             begin
@@ -1786,7 +1786,7 @@ word compile-import
                 else
                     nfiles @ files entry g.to!
                     # (its imports' only names are theirs)
-                    ns-onames @ ns-on @
+                    ns-onames@ ns-on @
                     let sb sc in
                         a n fd compile-file
                         ns-onames sb ! ns-on sc !
@@ -1821,20 +1821,20 @@ word ns-only-read
         ns-on 0 !
         peek-token "only" s= not if ret end
         ln ns-line-token not if ret end
-        OnlyNames.size ct-alloc ns-onames swap !
-        ns-onames @ 32 Text.size * ct-alloc OnlyNames.names!
+        OnlyNames.size ct-alloc ns-onames!
+        ns-onames@ 32 Text.size * ct-alloc OnlyNames.names!
         # (the import's line and target, for ns-only-check, and the room)
-        ns-onames @ imp-line @ OnlyNames.line! ns-onames @ imp-ta @ OnlyNames.target! ns-onames @ imp-tn @ OnlyNames.target_len!
-        ns-onames @ 32 OnlyNames.room!
+        ns-onames@ imp-line @ OnlyNames.line! ns-onames@ imp-ta @ OnlyNames.target! ns-onames@ imp-tn @ OnlyNames.target_len!
+        ns-onames@ 32 OnlyNames.room!
         while ln ns-line-token do
             # (room for 32, then twice as many each time it is full)
-            ns-on @ ns-onames @ OnlyNames.room@ == if
+            ns-on @ ns-onames@ OnlyNames.room@ == if
                 ns-on @ 2 * Text.size * ct-alloc
-                ns-onames @ OnlyNames.names@ over ns-on @ Text.size * copy-bytes
-                ns-onames @ swap OnlyNames.names!
-                ns-onames @ ns-on @ 2 * OnlyNames.room!
+                ns-onames@ OnlyNames.names@ over ns-on @ Text.size * copy-bytes
+                ns-onames@ swap OnlyNames.names!
+                ns-onames@ ns-on @ 2 * OnlyNames.room!
             end
-            ns-onames @ OnlyNames.names@ ns-on @ Text.[] dup tok @ Text.at! tok-len @ Text.len!
+            ns-onames@ OnlyNames.names@ ns-on @ Text.[] dup tok @ Text.at! tok-len @ Text.len!
             ns-on ns-on @ 1 + !
         end
         ns-on @ 0 == if "[import-malformed] 'only' must be followed by the names to import" ns-fail-plain end
@@ -1862,7 +1862,7 @@ word ns-only-check
     # (the file's names: its text read again after the text there)
     src-free @
     let save in
-        ns-onames @ OnlyNames.path@ 0 0 syscall.open
+        ns-onames@ OnlyNames.path@ 0 0 syscall.open
         let fd in
             fd 0 >= if
                 begin
@@ -1876,14 +1876,14 @@ word ns-only-check
         src-free save !
     end
     ns-on @ for
-        ns-onames @ OnlyNames.names@ ns-on @ r@ - Text.[]
+        ns-onames@ OnlyNames.names@ ns-on @ r@ - Text.[]
         let q:Text in
             q.at@ q.len@ ns-public? not if
                 ct-tb-n @
                 let b in
-                    "[import-malformed] " tb-append file @ File.path@ file @ File.path_len@ tb-append ":" tb-append ns-onames @ OnlyNames.line@ tb-dec
+                    "[import-malformed] " tb-append file@ File.path@ file@ File.path_len@ tb-append ":" tb-append ns-onames@ OnlyNames.line@ tb-dec
                     ": import ... only " tb-append q.at@ q.len@ tb-append ": " tb-append
-                    ns-onames @ OnlyNames.target@ ns-onames @ OnlyNames.target_len@ tb-append " defines no public " tb-append q.at@ q.len@ tb-append
+                    ns-onames@ OnlyNames.target@ ns-onames@ OnlyNames.target_len@ tb-append " defines no public " tb-append q.at@ q.len@ tb-append
                     # (a type's word: the type brings them)
                     0 while dup q.len@ < and-if dup q.at@ + u8@ '.' != end do 1 + end
                     let k in
@@ -2077,7 +2077,7 @@ end
 [*] -> [*, addr:ptr | n:int]
 word prag-dir
     inc-rel @ 0 != if inc-rel @ inc-rel @ inc-rel-n @ dir-length ret end
-    file @ 0 != if file @ File.path@ file @ File.path@ file @ File.path_len@ dir-length ret end
+    file@ 0 != if file@ File.path@ file@ File.path@ file@ File.path_len@ dir-length ret end
     0 0
 end
 
@@ -2087,7 +2087,7 @@ end
 [*, kind:int, addr:ptr | n:int] -> [*]
 word prag-link
     let k a n in
-        prag-list @ 0 == if prag-list list-make ! end
+        prag-list@ 0 == if prag-list list-make ! end
         ct-tb-n @
         let s in
             k tb-byte
@@ -2097,12 +2097,12 @@ word prag-link
             let t tn in
                 0
                 let i in
-                    while i prag-list @ @ < do
-                        prag-list @ i list-text t tn s= if ct-tb-n s ! ret end
+                    while i prag-list@ @ < do
+                        prag-list@ i list-text t tn s= if ct-tb-n s ! ret end
                         1 i+!
                     end
                 end
-                prag-list @ 1 t tn ct-str list-push
+                prag-list@ 1 t tn ct-str list-push
             end
             ct-tb-n s !
         end
@@ -2112,11 +2112,11 @@ end
 # The flags pragmas' words for the linker (before the command line's).
 [*] -> [*]
 word tb-prag-links
-    prag-list @ 0 == if ret end
+    prag-list@ 0 == if ret end
     0
     let i in
-        while i prag-list @ @ < do
-            prag-list @ i list-text
+        while i prag-list@ @ < do
+            prag-list@ i list-text
             let a n in
                 a u8@ 'l' == if a 1 + n 1 - tb-lib end
                 a u8@ 'L' == if " -L" tb-append a 1 + n 1 - tb-append end
@@ -2138,9 +2138,9 @@ word add-inc
         inc-rel @ 0 != and-if a u8@ '/' != end if
             inc-rel @ inc-rel-n @ dir-length
             inc-rel @ swap pool-append
-        elif file @ 0 != and-if a u8@ '/' != end if
-            file @ File.path@ file @ File.path_len@ dir-length
-            file @ File.path@ swap pool-append
+        elif file@ 0 != and-if a u8@ '/' != end if
+            file@ File.path@ file@ File.path_len@ dir-length
+            file@ File.path@ swap pool-append
         end
         a n pool-append
         '/' pool-byte
@@ -2214,22 +2214,22 @@ end
 # with the real handle then.  Nothing of this runs while no modifier is
 # defined.
 
-var md-tab                      # the modifiers
+var md-tab:Modifier                      # the modifiers
 var md-n                        # how many (none: the parser never looks)
 var md-end-line                 # the line of the last definition's end (or of a modifier after it)
 var md-end-file                 # and its file
 var md-pend-n                   # the modifiers before the next definition
-var md-pend                     # each (64 at most)
-var md-q                        # the changes waiting for it (1024 at most)
+var md-pend:ModUse                     # each (64 at most)
+var md-q:ModChange                        # the changes waiting for it (1024 at most)
 var md-q-n                      # how many
 var md-inl                      # inline asked for it: compiled as `inline word`
 var md-ctx ModUse               # the modifier whose handler runs
-var md-tags                     # the definitions' tags
+var md-tags:ModTag                     # the definitions' tags
 var md-tags-n                   # how many
 var md-tags-cap                 # and room for how many
-var md-bodies                   # the bodies modifiers gave (md-max at most)
+var md-bodies:ModBody                   # the bodies modifiers gave (md-max at most)
 var md-bodies-n                 # how many
-var md-redef                    # the definitions whose new bodies are read next (md-max at most)
+var md-redef:ModRedef                    # the definitions whose new bodies are read next (md-max at most)
 var md-pend-h                   # its address: the handle of the definition not read yet
 var mu-err                      # 1 when a must-use result dropped is an error (--check)
 var pz-stk                      # the cells pure folding runs a call on (4096)
@@ -2255,7 +2255,7 @@ word md-find
     let a n i in
         while i 0 > do
             -1 i+!
-            md-tab @ i Modifier.[]
+            md-tab@ i Modifier.[]
             dup Modifier.name@ str-text a n s= if ret end
             drop
         end
@@ -2290,7 +2290,7 @@ end noreturn
 # An error at a modifier waiting for its definition.
 [*, msg-addr:ptr, msg-len:int | slot:int] -> [*]
 word md-fail-at
-    md-pend @ swap ModUse.[]
+    md-pend@ swap ModUse.[]
     let ma mn p:ModUse in
         dg-col p.tok@ col-of ! dg-len p.tok@ p.len@ cp-count ! dg-line p.line@ !
         ma mn 0 0 p.file@ p.line@ fail-at
@@ -2324,7 +2324,7 @@ end
 word md-call
     let m:Modifier e in
         m.number@ 2 >= if m 1 mw-def-check m mw-name ret end
-        m.number@ if last-entry 0 ! mw-priority ret end
+        m.number@ if 0 last-entry! mw-priority ret end
         m.sets@ if e -1 == if m mw-next-check end m.sets@ e as Entry mw-set ret end
         m.handler@ str-text find-name
         dup 0 == if
@@ -2335,11 +2335,11 @@ word md-call
                 s tb-take str-text md-ctx-fail
             end
         end
-        ct-sp @
+        ct-sp@
         let h sp in
             e -1 == if 11 md-pend-h else 11 e end cpush
             h ct-call
-            ct-sp @ sp != if
+            ct-sp@ sp != if
                 ct-tb-n @
                 let s in
                     "[definition-modifier-invalid] modifier " tb-append m md-tb-name ": its handler '" tb-append
@@ -2357,7 +2357,7 @@ global md-end-use           # and the line of what the outermost one is of
 # The last definition, or a modifier of it, ends at the token.
 [*] -> [*]
 word md-end-note
-    md-end-line tok-line @ ! md-end-file file @ !
+    md-end-line tok-line @ ! md-end-file file@ !
     mdepth @ 47 shr md-end-deep! tok-line @ md-end-use!
     mdepth @ let m in
         while m 47 shr mfloor @ 47 shr > do
@@ -2370,7 +2370,7 @@ end
 # emitted it, when all of that is read.
 [*] -> [* | bool]
 word md-end-here?
-    file @ md-end-file @ == not if 0 ret end
+    file@ md-end-file @ == not if 0 ret end
     tok-line @
     mdepth @ 47 shr md-end-deep @ < mdepth @ mfloor @ <= and if md-end-use @ else md-end-line @ end ==
 end
@@ -2479,7 +2479,7 @@ word decl-check
         decl-at @ if
             how 1 == if decl-at @ decl-at-n @ "extern" s= if ret end end
         elif how if ret
-        elif last-entry @ if ret
+        elif last-entry@ if ret
         end
     end
     ct-tb-n @
@@ -2515,36 +2515,36 @@ word md-run
         let pl in
             pl 2 == if 2
             elif pl 1 == if 1
-            elif last-def @ 0 != md-end-here? and if 2
+            elif last-def@ 0 != md-end-here? and if 2
             else 1
             end
         end
         md-ctx m ModUse.modifier! md-ctx tok @ ModUse.tok! md-ctx tok-len @ ModUse.len! md-ctx tok-line @ ModUse.line!
-        md-ctx file @ ModUse.file! md-ctx ModUse.place.addr over !
+        md-ctx file@ ModUse.file! md-ctx ModUse.place.addr over !
         2 == if
-            last-def @ 0 == if m "" mw-no-def md-ctx-fail end
+            last-def@ 0 == if m "" mw-no-def md-ctx-fail end
             last-def-elsewhere? if m " in this file" mw-no-def md-ctx-fail end
             # (one named as a modifier of the language: placed as that is)
             m.sets@ dup 0 == if drop tok @ tok-len @ mw-find dup if Modifier.sets@ end end
             dup if mw-how decl-check elif drop decl-at @ if 1 decl-check end
-            m last-def @ md-kind-check
-            last-def @
+            m last-def@ md-kind-check
+            last-def@ as int
             let d in
                 m d md-call
                 # (definitions its handler made: the modifiers after it are
                 # still the definition's)
-                last-def @ d != if last-def d ! last-entry 0 ! end
+                last-def@ as int d != if last-def d ! 0 last-entry! end
             end
             md-end-note
         else
             md-pend-n @ 64 >= if "[definition-modifier-invalid] too many modifiers before a definition" md-ctx-fail end
             md-pend-n @ 0 == if md-q-n 0 ! md-inl 0 ! end
-            md-pend @ 0 == if
+            md-pend@ 0 == if
                 md-pend 64 ModUse.size * zero-pages ! md-q 1024 ModChange.size * zero-pages !
-                md-pend0 md-pend @ ! md-q0 md-q @ !
+                md-pend0 md-pend@ ! md-q0 md-q@ !
             end
-            md-pend @ md-pend-n @ ModUse.[]
-            dup m ModUse.modifier! dup tok @ ModUse.tok! dup tok-len @ ModUse.len! dup tok-line @ ModUse.line! file @ ModUse.file!
+            md-pend@ md-pend-n @ ModUse.[]
+            dup m ModUse.modifier! dup tok @ ModUse.tok! dup tok-len @ ModUse.len! dup tok-line @ ModUse.line! file@ ModUse.file!
             md-pend-n md-pend-n @ 1 + !
             m -1 md-call
         end
@@ -2605,7 +2605,7 @@ word md-pend-check
     # macro and const too, and prio-check tells the rest)
     md-q-n @ 0 == md-inl @ 0 == and pres @ 0 == and prio-set @ and if md-pend-n 0 ! ret end
     md-pend-n 0 !
-    md-pend @ ModUse.modifier@
+    md-pend@ ModUse.modifier@
     let m in
         ct-tb-n @
         let s in
@@ -2626,22 +2626,22 @@ word md-bind-from
     md-eb @ 0 == if ct-eb-n @ 1 + md-eb! end
     0 md-pend-n @ md-q-n @
     let from q0 np nq in
-        while q0 nq < and-if md-q @ q0 ModChange.[] ModChange.use@ from < end do 1 q0+! end
+        while q0 nq < and-if md-q@ q0 ModChange.[] ModChange.use@ from < end do 1 q0+! end
         md-ctx-save
         md-pend-n from ! md-q-n q0 !
-        last-def @
+        last-def@
         let e in
             np from - for
-                md-pend @ np r@ - ModUse.[]
+                md-pend@ np r@ - ModUse.[]
                 let p:ModUse in
                     p md-ctx ModUse.size copy-bytes md-ctx 1 ModUse.place!
                     p.modifier@ e md-kind-check
                 end
             end
             nq q0 - for
-                md-q @ nq r@ - ModChange.[]
+                md-q@ nq r@ - ModChange.[]
                 let q:ModChange in
-                    md-pend @ q.use@ ModUse.[] md-ctx ModUse.size copy-bytes md-ctx 1 ModUse.place!
+                    md-pend@ q.use@ ModUse.[] md-ctx ModUse.size copy-bytes md-ctx 1 ModUse.place!
                     q.op@ 0 == if
                         # (ct-modifier-later's word)
                         q.value.payload@ e md-later-run
@@ -2660,7 +2660,7 @@ end
 [*] -> [*]
 word md-bind-made
     md-pend-n @ for i in
-        md-pend @ i ModUse.[] ModUse.tok@
+        md-pend@ i ModUse.[] ModUse.tok@
         let t in t sb-pa @ >= t sb-pe @ < and if i md-bind-from ret end end
     end
 end
@@ -2669,7 +2669,7 @@ end
 [*, op:int, k1:int, v1:StrRec, k2:int | v2:any] -> [*]
 word md-queue
     md-q-n @ 1024 >= if "[definition-modifier-invalid] too many changes waiting for a definition" md-ctx-fail end
-    md-q @ md-q-n @ ModChange.[]
+    md-q@ md-q-n @ ModChange.[]
     let op k1 v1 k2 v2 q:ModChange in
         md-pend-n @ 1 - q.use!
         op q.op!
@@ -2782,21 +2782,21 @@ end
 # pending one's): the old one's tags and body are its.
 [*] -> [* | bool]
 word md-redef-done
-    last-def @ md-redef-n @
+    last-def@ md-redef-n @
     let e i in
         while i 0 > do
             -1 i+!
-            md-redef @ i ModRedef.[] ModRedef.entry@
+            md-redef@ i ModRedef.[] ModRedef.entry@
             let o:Entry in
                 o.name@ o.name_len@ e Entry.name@ e Entry.name_len@ s= if
-                    md-redef @ i ModRedef.[] dup ModRedef.size + swap md-redef-n @ i - 1 - ModRedef.size * copy-bytes
+                    md-redef@ i ModRedef.[] dup ModRedef.size + swap md-redef-n @ i - 1 - ModRedef.size * copy-bytes
                     md-redef-n md-redef-n @ 1 - !
                     md-tags-n @ for
-                        md-tags @ md-tags-n @ r@ - ModTag.[]
+                        md-tags@ md-tags-n @ r@ - ModTag.[]
                         dup ModTag.entry@ o == if e ModTag.entry! else drop end
                     end
                     md-bodies-n @ for
-                        md-bodies @ md-bodies-n @ r@ - ModBody.[]
+                        md-bodies@ md-bodies-n @ r@ - ModBody.[]
                         dup ModBody.entry@ o == if e ModBody.entry! else drop end
                     end
                     o e md-replaced
@@ -2856,7 +2856,7 @@ word md-body-of
         let i in
             while i 0 > do
                 -1 i+!
-                md-bodies @ i ModBody.[]
+                md-bodies@ i ModBody.[]
                 dup ModBody.entry@ e == if ModBody.text@ ret end
                 drop
             end
@@ -2947,17 +2947,17 @@ end
 word md-set-body
     over swap body-placed
     let e:Entry b in
-        md-bodies @ 0 == if md-bodies md-max ModBody.size * zero-pages ! md-redef md-max ModRedef.size * zero-pages ! end
+        md-bodies@ 0 == if md-bodies md-max ModBody.size * zero-pages ! md-redef md-max ModRedef.size * zero-pages ! end
         0 md-bodies-n @
         let done i in
             while i 0 > do
                 -1 i+!
-                md-bodies @ i ModBody.[]
+                md-bodies@ i ModBody.[]
                 dup ModBody.entry@ e == if b ModBody.text! 1 done! 0 i! else drop end
             end
             done not if
                 md-bodies-n @ md-max >= if "[definition-modifier-invalid] too many bodies replaced" md-ctx-fail end
-                md-bodies @ md-bodies-n @ ModBody.[]
+                md-bodies@ md-bodies-n @ ModBody.[]
                 dup e ModBody.entry! b ModBody.text!
                 md-bodies-n md-bodies-n @ 1 + !
             end
@@ -2967,7 +2967,7 @@ word md-set-body
             let q:ModRedef i in
                 while i 0 > do
                     -1 i+!
-                    md-redef @ i ModRedef.[]
+                    md-redef@ i ModRedef.[]
                     dup ModRedef.entry@ e == if q! 0 i! else drop end
                 end
                 q if
@@ -2977,7 +2977,7 @@ word md-set-body
                     end
                 else
                     md-redef-n @ md-max >= if "[definition-modifier-invalid] too many bodies replaced" md-ctx-fail end
-                    md-redef @ md-redef-n @ ModRedef.[] q!
+                    md-redef@ md-redef-n @ ModRedef.[] q!
                     md-redef-n md-redef-n @ 1 + !
                 end
                 e q.entry! ct-pend-n @ q.start!
@@ -2986,7 +2986,7 @@ word md-set-body
         e b 1 set-body-core
         # (where its text ends: the last one taken)
         md-redef-n @ for
-            md-redef @ md-redef-n @ r@ - ModRedef.[]
+            md-redef@ md-redef-n @ r@ - ModRedef.[]
             dup ModRedef.entry@ e == if ct-pend-n @ ModRedef.end! else drop end
         end
     end
@@ -3063,8 +3063,8 @@ end
 [*, word-addr:ptr, word-n:int | entry:Entry] -> [* | bool]
 word md-just-read
     let a n e in
-        e last-entry @ == if 1 ret end
-        last-entry @ 0 == if 0 ret end
+        e last-entry@ == if 1 ret end
+        last-entry@ 0 == if 0 ret end
         ct-tb-n @
         let s in
             "[definition-modifier-invalid] " tb-append a n tb-append
@@ -3127,7 +3127,7 @@ end
 word md-tagged?
     let e t tn in
         md-tags-n @ for i in
-            md-tags @ i ModTag.[] let q:ModTag in q.entry@ e == and-if q.tag@ str-text t tn s= end if 1 ret end end
+            md-tags@ i ModTag.[] let q:ModTag in q.entry@ e == and-if q.tag@ str-text t tn s= end if 1 ret end end
         end
         0
     end
@@ -3138,7 +3138,7 @@ end
 word md-tag-add
     let e t k v in
         md-tags-n @ for
-            md-tags @ md-tags-n @ r@ - ModTag.[]
+            md-tags@ md-tags-n @ r@ - ModTag.[]
             let q:ModTag in
                 q.entry@ e == and-if q.tag@ str-text t str-text s= end if
                     k q.value.kind! v q.value.payload! ret
@@ -3150,12 +3150,12 @@ word md-tag-add
             let c in
                 c ModTag.size * ct-alloc
                 let t2 in
-                    md-tags @ if md-tags @ t2 md-tags-n @ ModTag.size * copy-bytes end
+                    md-tags@ if md-tags@ t2 md-tags-n @ ModTag.size * copy-bytes end
                     md-tags t2 ! md-tags-cap c !
                 end
             end
         end
-        md-tags @ md-tags-n @ ModTag.[]
+        md-tags@ md-tags-n @ ModTag.[]
         let q:ModTag in
             e q.entry! t q.tag! k q.value.kind! v q.value.payload!
         end
@@ -3171,8 +3171,8 @@ word md-new
         dup 0 == if
             drop
             md-n @ 256 >= if "[definition-modifier-invalid] ct-modifier-define: too many modifiers" fail-tok end
-            md-tab @ 0 == if md-tab 256 Modifier.size * zero-pages ! end
-            md-tab @ md-n @ Modifier.[]
+            md-tab@ 0 == if md-tab 256 Modifier.size * zero-pages ! end
+            md-tab@ md-n @ Modifier.[]
             md-n md-n @ 1 + !
         end
         let m:Modifier in
@@ -3295,10 +3295,10 @@ end
 [*, word:StrRec | entry:Entry] -> [*]
 word md-later-run
     let w e in
-        w str-text find-name ct-sp @
+        w str-text find-name ct-sp@
         let h sp in
             11 e cpush h ct-call
-            ct-sp @ sp != if
+            ct-sp@ sp != if
                 ct-tb-n @
                 let s in
                     "[definition-modifier-invalid] ct-modifier-later: '" tb-append w str-text tb-append
@@ -3402,7 +3402,7 @@ word md-tags-push
     map-make
     let e mp in
         md-tags-n @ for
-            md-tags @ md-tags-n @ r@ - ModTag.[]
+            md-tags@ md-tags-n @ r@ - ModTag.[]
             let q:ModTag in
                 q.entry@ e == if mp q.tag@ str-text q.value.kind@ q.value.payload@ map-sput end
             end
@@ -3498,7 +3498,7 @@ word b-defs-tagged
     "ct-defs-tagged" cpop-string-for list-make
     let t l in
         md-tags-n @ for
-            md-tags @ md-tags-n @ r@ - ModTag.[]
+            md-tags@ md-tags-n @ r@ - ModTag.[]
             let q:ModTag in
                 q.tag@ str-text t str-text s= if l 11 q.entry@ list-push end
             end
@@ -3512,7 +3512,7 @@ end
 [*, msg-addr:ptr | msg-len:int] -> [*]
 word tok-fail
     dg-col tok @ col-of ! dg-len tok @ tok-len @ cp-count ! dg-line tok-line @ !
-    0 0 file @ tok-line @ fail-at
+    0 0 file@ tok-line @ fail-at
 end
 
 # The forms of the input, an error the parser may go on after skipping to
@@ -3529,7 +3529,7 @@ global md-q0
 # their handler ran reads a text): they wait for one after it.
 [*] -> [*]
 word md-nest
-    md-pend-n @ md-q-n @ md-inl @ md-pend @ md-q @
+    md-pend-n @ md-q-n @ md-inl @ md-pend@ md-q@
     let n qn inl p q in
         md-pend-n 0 ! md-q-n 0 ! md-inl 0 !
         md-pend 64 ModUse.size * ct-alloc ! md-q 1024 ModChange.size * ct-alloc !
@@ -3576,7 +3576,7 @@ word compile-forms
             top-call@ if top-call@ lex-drop 0 top-call! end
         end
         token
-        file @ pi-file@ == if tok-line @ pi-form! end
+        file@ pi-file@ == if tok-line @ pi-form! end
         disp-set
         decl-turn
         md-pend-n @ if md-pend-check end
@@ -3604,7 +3604,7 @@ word compile-forms
             md-inl @ if
                 md-inl 0 ! compile-inline
             else
-                tr @ if tr-tsc compile-word tr-def-parsed else compile-word end
+                tr@ if tr-tsc compile-word tr-def-parsed else compile-word end
             end
             md-after-def continue
         end
@@ -3612,7 +3612,7 @@ word compile-forms
             md-inl @ if
                 md-inl 0 ! force-inline 1 ! compile-asm force-inline 0 !
             else
-                tr @ if tr-tsc compile-asm tr-def-parsed else compile-asm end
+                tr@ if tr-tsc compile-asm tr-def-parsed else compile-asm end
             end
             md-after-def continue
         end
@@ -3637,7 +3637,7 @@ word compile-forms
             compile-effect continue
         end
         "no-effects" tok= and-if find-word 0 == end if
-            file @ if file @ ef-quiet-add end continue
+            file@ if file@ ef-quiet-add end continue
         end
         "extern" tok= if
             compile-extern "extern" decl-note continue
@@ -3672,16 +3672,16 @@ word compile-forms
         end
         "compile-time" tok= if
             ct-only-last
-            last-entry 0 !
+            0 last-entry!
             # (the one a directive ran last: --ct-run-main does not run main
             # again)
             0 compile-time-now ct-ran-entry swap ! continue
         end
         "static-assert" tok= if
-            last-entry 0 !
+            0 last-entry!
             compile-static-assert continue
         end
-        last-entry 0 !
+        0 last-entry!
         "macro" tok= if
             "macro" decl-note compile-macro continue
         end
@@ -3751,7 +3751,7 @@ word top-check
         end
     end
     cur tok @ ! lineno tok-line @ ! tok-count tok-pc @ !
-    on @ cur-def @
+    on @ cur-def@
     let oon ocd in
         top-lgm lg-mute @ ! top-on on @ !
         lg-mute lg-mute @ 1 + !
@@ -3840,12 +3840,12 @@ word top-run
         dup "regular" publish-def
         dup ct-record
         put-def-label
-        last-entry @ checks-enter
+        last-entry@ checks-enter
         li-enter wdepth 0 ! floor 0 ! lab-n 0 ! lab-floor 0 ! lab-x 0 ! lst-n 0 !
-        cur-def @
-        cur-def last-entry @ !
+        cur-def@
+        cur-def last-entry@ !
         in-rword 1 ! ct-taint 0 !
-        last-entry @ lg-begin
+        last-entry@ lg-begin
         top-ctl ctl-n @ 1 + !
         0 block-body
         top-ctl 0 !
@@ -3857,41 +3857,41 @@ word top-run
             end
         end
         4 expect
-        last-entry @ swap lg-end
-        cur-def swap !
-        last-entry @ lab-check
-        last-entry @ Entry.ct@ last-entry @ def-text-end CtBody.until!
+        last-entry@ swap lg-end
+        cur-def!
+        last-entry@ lab-check
+        last-entry@ Entry.ct@ last-entry@ def-text-end CtBody.until!
         # (a library that has asked for it may show it)
-        top-eval @ 3 == if last-entry @ from cur @ ds-note end
+        top-eval @ 3 == if last-entry@ from cur @ ds-note end
         # (the REPL runs its text, which is one piece)
         top-eval @ 2 == and-if mdepth @ 47 shr depth 47 shr < end if
             depth top-past? if
                 "[emission-top-level-form] a macro that makes a definition and then code: its code cannot go on after the macro (call it from a word)" fail-tok
             end
-            last-entry @ Entry.ct@ send CtBody.until!
+            last-entry@ Entry.ct@ send CtBody.until!
         end
         in-rword 0 !
         rc-st? if 15 0 0 rc-put else
             checks-ret
             "    ret" say
         end
-        last-entry @ checks-leave
+        last-entry@ checks-leave
         li-leave
         rc-end
         # (a compile-only word it uses: an error once the text is read)
         ct-taint @ if
-            taints last-entry @ dict - Entry.size / Taint.[]
+            taints last-entry@ dict - Entry.size / Taint.[]
             let t:Taint in
                 taint-name @ t.name! taint-len @ t.name_len! taint-file @ t.file!
                 taint-line @ t.line! taint-col @ t.col! 1 t.has! taint-via @ t.via!
             end
         end
         "regular" wce-n swap ! wce-a swap !
-        last-entry @ 0 pv-form
-        last-entry @ publish
-        top-list @ top-cnt @ 8 * + last-entry @ !
+        last-entry@ 0 pv-form
+        last-entry@ publish
+        top-list @ top-cnt @ 8 * + last-entry@ !
         top-cnt top-cnt @ 1 + !
-        last-entry 0 !
+        0 last-entry!
     end
 end
 
@@ -3907,8 +3907,8 @@ word tb-dsp-at dsp-at swap tb-dec ":" tb-append tb-dec end
 # first, reported once the input is read)
 [*] -> [*]
 word top-form
-    tl-file @ 0 == if
-        tl-tok tok @ ! tl-len tok-len @ ! tl-line tok-line @ ! tl-file file @ ! tl-col tok-column !
+    tl-file@ 0 == if
+        tl-tok tok @ ! tl-len tok-len @ ! tl-line tok-line @ ! tl-file file@ ! tl-col tok-column !
         xi-used @ if tok-place let l c f in f if tl-line l ! tl-col c 1 + ! tl-file f ! end end end
     end
 end
@@ -3916,7 +3916,7 @@ end
 # The error of a token outside a definition, if one was read.
 [*] -> [*]
 word top-form-check
-    tl-file @ 0 != dg-errs @ 0 == and if
+    tl-file@ 0 != dg-errs @ 0 == and if
         ct-tb-n @
         let s in
             tok tl-tok @ ! tok-len tl-len @ !
@@ -3956,8 +3956,8 @@ word top-form-check
             else
                 drop
             end
-            tl-file @ tl-line @ tl-col @ mark-at dg-noctx 1 !
-            s tb-take str-text 0 0 tl-file @ tl-line @ fail-at
+            tl-file@ tl-line @ tl-col @ mark-at dg-noctx 1 !
+            s tb-take str-text 0 0 tl-file@ tl-line @ fail-at
         end
     end
 end

@@ -303,7 +303,7 @@ word cd-scope
                 nl CtLocal.size * p+!
                 p cg-lflags cg-locfloor @ 8 * + nl 8 * memmove
                 nl 8 * p+!
-                nf if p cli-stk @ cli-floor @ CtLoop.[] nf CtLoop.size * memmove end
+                nf if p cli-stk@ cli-floor @ CtLoop.[] nf CtLoop.size * memmove end
                 p nf CtLoop.size * +
                 s -
                 let n in
@@ -337,11 +337,11 @@ end
 # first.
 [*] -> [*]
 word cd-point
-    tok @ file @ tok-line @ cd-place cd-scope
+    tok @ file@ tok-line @ cd-place cd-scope
     let f ln c sc in
         cd-points@ cd-npoints @ CdPoint.[]
         let p:CdPoint in
-            cg-base @ cg-n @ CgOp.[] p.op! ct-cur-rec @ p.owner!
+            cg-base@ cg-n @ CgOp.[] p.op! ct-cur-rec @ p.owner!
             f p.file! ln p.line! c p.col! 0 p.first! 0 p.last! 0 p.to! sc p.scope!
         end
         cd-npoints 1 +!
@@ -401,7 +401,7 @@ end
 # ct-compile, the body's code with the points in it.
 [* | rec:CtBody] -> [* | code:CgCode]
 word cd-compile
-    cg-base @ cg-n @ CgOp.[] cd-npoints @
+    cg-base@ cg-n @ CgOp.[] cd-npoints @
     let r b from in
         r ct-compile
         dup CgCode.count@
@@ -901,13 +901,13 @@ end
 word cd-args
     let e:Entry many in
         e 0 == if ret end
-        e.flags@ 2 band ct-args @ 0 != and e.body_x@ 0 != and if
+        e.flags@ 2 band ct-args@ 0 != and e.body_x@ 0 != and if
             e.body_x@ Names.count@ for i in
                 e.body_x@ i Names.name[] dup Text.at@ swap Text.len@
                 let a n in
                     ct-tb-n @
                     let s in '$' tb-byte a n tb-append s tb-take str-text end
-                    ct-args @ i Value.[] val@ many cd-local many!
+                    ct-args@ i Value.[] val@ many cd-local many!
                 end
             end
         end
@@ -1086,7 +1086,7 @@ end
 word cd-state
     let text in
         ",\"frames\":[" tb-append text cd-frames-json
-        "],\"stack\":" tb-append ct-floor @ ct-sp @ cd-cells
+        "],\"stack\":" tb-append ct-floor@ ct-sp@ cd-cells
         ",\"rstack\":" tb-append ct-rstack ct-rp @ cd-cells
         text cd-user-token
         let u in
@@ -1097,7 +1097,7 @@ word cd-state
                 ",\"reading\":{\"token\":" tb-append tok @ tok-len @ cd-line-json tok @ cd-at-json '}' tb-byte
             end
         end
-        ev-sb @ ev-cnn @ 0 != and if ",\"event\":" tb-append ev-cna @ ev-cnn @ tb-json end
+        ev-sb@ ev-cnn @ 0 != and if ",\"event\":" tb-append ev-cna @ ev-cnn @ tb-json end
         cd-emitted
         text if cd-expansion else cd-next end
     end
@@ -1207,12 +1207,12 @@ end
 [*, expr:ptr, n:int, frame:int | fd:int] -> [*]
 word cd-eval-child
     0 cd-on!
-    jb-on 0 ! dg-errs 0 ! dg-n 0 ! ev-sb 0 ! pend-n 0 ! rec-done 1 !
+    jb-on 0 ! dg-errs 0 ! dg-n 0 ! 0 ev-sb! pend-n 0 ! rec-done 1 !
     dg-nostack 1 ! dg-noctx 1 ! ct-reread 1 !
     let a n k fd in
-        k cd-frame-at ct-lp @ ct-sp @
+        k cd-frame-at ct-lp @ ct-sp@
         let r:CdFrame lp sp0 in
-            cg-base cg-base @ cg-n @ CgOp.[] ! cg-n 0 !
+            cg-base cg-base@ cg-n @ CgOp.[] ! cg-n 0 !
             cg-locfloor cg-nloc @ ! cli-floor cli-n @ ! cg-params 0 !
             cg-mdepth 0 ! cg-mtop 0 ! ctb-floor ctb-n @ !
             ct-target 1 ! cgf-floor cgf-n @ ! cg-labfloor cg-nlab @ ! cg-lfixfloor cg-nlfix @ !
@@ -1230,8 +1230,8 @@ word cd-eval-child
             cg-n @ CgOp.size * CgCode.ops.offset + ct-alloc
             let d:CgCode in
                 cg-slots @ d.cells! cg-n @ d.count!
-                cg-base @ d.ops.addr cg-n @ CgOp.size * copy-bytes
-                cg-base cg-base @ cg-n @ CgOp.[] ! cg-n 0 !
+                cg-base@ d.ops.addr cg-n @ CgOp.size * copy-bytes
+                cg-base cg-base@ cg-n @ CgOp.[] ! cg-n 0 !
                 ct-target 0 !
                 r if r.fp@ else lp end
                 let fp in
@@ -1242,12 +1242,12 @@ word cd-eval-child
             ct-tb-n @
             let s in
                 # (what it left; it took from the stack: the top)
-                ct-sp @ sp0 > if sp0 else ct-sp @ Value.size - ct-floor @ max end
+                ct-sp@ sp0 > if sp0 else ct-sp@ Value.size - ct-floor@ max end
                 let p in
-                    while p ct-sp @ < do
+                    while p ct-sp@ < do
                         p val@ over 6 == if nip val@ end ct-tb-n @ 0 cd-value
                         Value.size p+!
-                        p ct-sp @ < if ' ' tb-byte end
+                        p ct-sp@ < if ' ' tb-byte end
                     end
                 end
                 s tb-take str-text
@@ -1272,7 +1272,7 @@ word cd-scope-in
             p i CtLoop.[]
             let l:CtLoop in
                 l.name@ l.name_len@ ct-li-push
-                cli-stk @ cli-n @ 1 - CtLoop.[] l CtLoop.size memmove
+                cli-stk@ cli-n @ 1 - CtLoop.[] l CtLoop.size memmove
             end
         end
         cg-wdepth s.depth@ ! s.nst@ let-nst!

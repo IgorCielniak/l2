@@ -534,17 +534,17 @@ end
 # on: one `end` too many before, or that one.
 [*] -> [* | told:bool]
 word def-end-hint
-    last-def @ 0 == or-if last-def @ lw-rec Def.line@ def-ended @ >= end if 0 ret end
-    last-def @ lw-rec let r:Def in
+    last-def@ 0 == or-if last-def@ lw-rec Def.line@ def-ended @ >= end if 0 ret end
+    last-def@ lw-rec let r:Def in
         # (one of another file, the last that an import has, is not what this `end` is about)
-        r.file@ 0 == r.file@ file @ != or if 0 ret end
+        r.file@ 0 == r.file@ file@ != or if 0 ret end
         r.file@ file-abs-path str-text r.line@ source-line let a n found in
             found not if 0 ret end
             1 while dup n <= and-if a over + 1 - u8@ 33 < end do 1 + end
             def-ended-col @ >= if 0 ret end
         end
         ct-tb-n @ let s in
-            "'" tb-append last-def @ Entry.name@ last-def @ Entry.name_len@ tb-append "' (line " tb-append r.line@ tb-dec
+            "'" tb-append last-def@ Entry.name@ last-def@ Entry.name_len@ tb-append "' (line " tb-append r.line@ tb-dec
             ") ended at the `end` at " tb-append def-ended @ tb-dec ":" tb-append def-ended-col @ tb-dec
             ": is there an `end` too many in it?" tb-append
             s tb-take str-text help+
@@ -559,14 +559,14 @@ end
 # with an import in it was not ended.
 [*] -> [*]
 word top-end-hint
-    last-def @ if last-def @ dup lw-rec hint-swallowed if ret end end
+    last-def@ if last-def@ dup lw-rec hint-swallowed if ret end end
     # (a block of another language that was none here: its `end` closed the word)
-    last-def @ if last-def @ hab-end-fail-in end
+    last-def@ if last-def@ hab-end-fail-in end
     def-end-hint if ret end
-    tl-file @ if
+    tl-file@ if
         tl-tok @ tl-len @ find-name 0 == if tl-tok @ tl-len @ std-hint if ret end end
     end
-    last-def @ dup 0 == if drop ret end
+    last-def@ dup 0 == if drop ret end
     lw-rec 8
     let r:Def left in
         r.ops@ let p:LogOp in

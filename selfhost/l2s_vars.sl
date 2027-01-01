@@ -1,6 +1,8 @@
 # l2s's own variables and tables, by name.
 #
 #   var NAME                   a cell
+#   var NAME:TYPE              a cell that holds a TYPE: NAME@, NAME! and NAME+!
+#                              as of gvars.sl's `global NAME:TYPE`
 #   var NAME TYPE              a struct (`var oa-db OaBuf`)
 #   var NAME BYTES             a block
 #   table NAME BYTES [TYPE]    a table of the region (see "Memory" in
@@ -16,6 +18,7 @@
 # session is a var, or a global between l2s-globals and l2s-globals-end.
 
 import lang/ct_store.sl
+import lang/gvars.sl
 
 [*] -> [*]
 word vars-start "alignb 16\nl2s_vars:" ct-output-append-bss end
@@ -50,7 +53,11 @@ compile-only
 
 [*] -> [*]
 word var
-    ct-parser-consume dup var-rest
+    ct-parser-consume dup token-lexeme ":" string-contains? if
+        gvars-typed-name over token-lexeme var-label
+        dup 8 var-room gvars-accessor ret
+    end
+    dup var-rest
     let name type in
         name token-lexeme var-label
         let label in

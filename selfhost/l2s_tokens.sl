@@ -122,21 +122,21 @@ word scan-quoted
                 # the tokenizer: no handler resumes it, and its place spans
                 # the literal to the input's end)
                 dg-col tok @ col-of ! dg-len 1 ! dg-line tok-line @ ! dg-noctx 1 !
-                rec-f file @ ! rec-ln tok-line @ ! pe-a cur @ !
+                rec-f file@ ! rec-ln tok-line @ ! pe-a cur @ !
                 "unterminated string literal" ct-str 1 "lexer-unterminated-string" "lexer_error" rec-terminal
                 rec-f 0 ! pe-a 0 !
                 dg-col tok @ col-of ! dg-len 1 ! dg-line tok-line @ ! dg-noctx 1 !
-                "unterminated string literal" 0 0 file @ tok-line @ dg-error 2drop
+                "unterminated string literal" 0 0 file@ tok-line @ dg-error 2drop
                 dg-finish
             end
             q '\'' == lexscan @ not and if
                 # (a character literal: the same, at its quote)
                 dg-col tok @ col-of ! dg-len 1 ! dg-line tok-line @ ! dg-noctx 1 !
-                rec-f file @ ! rec-ln tok-line @ ! pe-a cur @ !
+                rec-f file@ ! rec-ln tok-line @ ! pe-a cur @ !
                 "unterminated character literal" ct-str 1 "lexer-unterminated-char" "lexer_error" rec-terminal
                 rec-f 0 ! pe-a 0 !
                 dg-col tok @ col-of ! dg-len 1 ! dg-line tok-line @ ! dg-noctx 1 !
-                "[lexer-unterminated-char] unterminated character literal" 0 0 file @ tok-line @ dg-error 2drop
+                "[lexer-unterminated-char] unterminated character literal" 0 0 file@ tok-line @ dg-error 2drop
                 dg-finish
             end
             lexscan @ if
@@ -390,7 +390,7 @@ word quote-unclosed
         tok-line @ tb-dec ":" tb-append tok @ col-of tb-dec ")" tb-append
         # (at its backtick: the quotation is one token, which spans the input
         # to its last one)
-        dsp tok @ ! dsp-len 1 ! dsp-line tok-line @ ! dsp-file file @ !
+        dsp tok @ ! dsp-len 1 ! dsp-line tok-line @ ! dsp-file file@ !
         src-end @
         let q in
             while q tok @ > and-if q 1 - u8@ 32 <= end do -1 q+! end
@@ -461,7 +461,7 @@ word scan-quotation
                                     el tb-dec ":" tb-append esc col-of tb-dec
                                     "; only \\$name, \\` and \\\\ are allowed" tb-append
                                     # (at the escape)
-                                    dsp esc ! dsp-len escn ! dsp-line el ! dsp-file file @ !
+                                    dsp esc ! dsp-len escn ! dsp-line el ! dsp-file file@ !
                                 end
                             end
                             s tb-take str-text fail
@@ -482,7 +482,7 @@ word scan-quotation
                                 ":" tb-append b col-of tb-dec
                             end
                             # (at the quotation's token: its backtick)
-                            dsp tok @ ! dsp-len 1 ! dsp-line tok-line @ ! dsp-file file @ !
+                            dsp tok @ ! dsp-len 1 ! dsp-line tok-line @ ! dsp-file file@ !
                             pe-a tok @ 1 + !
                             quote-resume
                             s tb-take str-text fail
@@ -628,7 +628,7 @@ word pop-input
         src-end m.end@ !
         lineno m.line@ !
         mdepth m.depth@ !
-        m.file@ dup if file swap ! else drop end
+        m.file@ dup if file! else drop end
     end
 end
 
@@ -650,7 +650,7 @@ end
 # counter's (rdtsc), milliseconds by the clock read at the start and at
 # the report.
 
-var tr                          # the time report's state (0: off)
+var tr:TimeState                          # the time report's state (0: off)
 
 # The time stamp counter.
 [*] -> [* | ticks:int:rax]
@@ -778,7 +778,7 @@ end
 [*] -> [*]
 word token-read
     tok-len @ 0 > if
-        ltok tok @ ! ltok-len tok-len @ ! ltok-line tok-line @ ! ltok-file file @ !
+        ltok tok @ ! ltok-len tok-len @ ! ltok-line tok-line @ ! ltok-file file@ !
         ltok-depth mdepth @ !
     end
     begin
@@ -839,9 +839,9 @@ end
 # while compile-time code or a macro runs: theirs).
 [*] -> [*]
 word tr-token
-    tr @ TimeState.busy@ if token-read ret end
+    tr@ TimeState.busy@ if token-read ret end
     tr-tsc token-read tr-tsc swap -
-    tr @ TimeState.at@ dup TimeNode.lexing@ rot + TimeNode.lexing!
+    tr@ TimeState.at@ dup TimeNode.lexing@ rot + TimeNode.lexing!
 end
 
 # The token, a backtick its first byte, is a backtick alone or a whole
@@ -857,7 +857,7 @@ end
 
 # The next token (see token-read).
 [*] -> [*]
-word token tr @ if tr-token ret end token-read end
+word token tr@ if tr-token ret end token-read end
 
 # (the position before the last token read: it read again, the same)
 var tok-pc
@@ -890,7 +890,7 @@ end
 # those not read one by one (a quotation's, an :asm body's, a
 # constant's value), an import's not among them.  By 65536 entries
 # (ReadToken), the table of them made as they are needed.
-var tok-log
+var tok-log:ReadToken
 var pl-off                      # the tokens read are no place the reader can be put at
 var ptop-tab                    # the states with text injected (InjectedAt, by 4096)
 var ptop-n                      # how many (numbered from 1)
@@ -898,14 +898,14 @@ var ptop-n                      # how many (numbered from 1)
 # The entry of the position.
 [* | pos:int] -> [* | e:ReadToken]
 word log-at
-    tok-log @ 0 == if
+    tok-log@ 0 == if
         # (all of it at once, its pages given as they are used: large ones
         # for a program, not for the few tokens of an eval or a prompt)
         536870912 ReadToken.size * mem-fd @ -2 == if huge-pages else zero-pages end
-        tok-log swap !
+        tok-log!
     end
     dup 29 shr if "l2s reads at most 536870912 tokens" l2s-die end
-    tok-log @ swap ReadToken.[]
+    tok-log@ swap ReadToken.[]
 end
 
 # The n-th state with text injected.
@@ -928,7 +928,7 @@ end
 [*] -> [*]
 word tok-log-put
     tok-count @ log-at
-    dup tok @ ReadToken.at! dup tok-len @ tok-line @ 32 shl bor ReadToken.len_line! file @ ReadToken.file!
+    dup tok @ ReadToken.at! dup tok-len @ tok-line @ 32 shl bor ReadToken.len_line! file@ ReadToken.file!
 end
 
 var pl-fr                       # the record of the reader's state made last (see pl-frame)
@@ -957,7 +957,7 @@ word pl-frame?
     let r:ReadState in
         r 0 == if 0 ret end
         r.end@ src-end @ == r.depth@ mdepth @ == and
-        r.floor@ mfloor @ == and r.file@ file @ == and
+        r.floor@ mfloor @ == and r.file@ file@ == and
     end
 end
 
@@ -968,7 +968,7 @@ word pl-frame
     pl-fr @ pl-frame? if pl-fr @ ret end
     ReadState.size ct-alloc dup 0 ReadState.close!
     let r:ReadState in
-        src-end @ r.end! mdepth @ r.depth! mfloor @ r.floor! file @ r.file!
+        src-end @ r.end! mdepth @ r.depth! mfloor @ r.floor! file@ r.file!
         pl-fr r !
         r
     end
@@ -1055,7 +1055,7 @@ word pl-push
         let t:InjectedAt in
             tok-count @ t.pos! s.line@ 32 shr t.before!
             cur @ t.cur! src-end @ t.end! lineno @ t.line!
-            mdepth @ t.depth! mfloor @ t.floor! file @ t.file!
+            mdepth @ t.depth! mfloor @ t.floor! file@ t.file!
         end
         s.line@ 0xffffffff band ptop-n @ 32 shl bor s.line!
     end
@@ -1098,7 +1098,7 @@ end
 # name).
 [* | entry:Entry] -> [*]
 word const-log
-    tok-line @ file @
+    tok-line @ file@
     let e otl of in
         e lw-rec dup Def.line@ swap Def.file@
         let l f in
@@ -1114,7 +1114,7 @@ end
 [* | pos:int] -> [* | bool]
 word tok-logged?
     let q in
-        tok-log @ 0 != q 0 >= and q tok-count @ < and
+        tok-log@ 0 != q 0 >= and q tok-count @ < and
     end
 end
 
@@ -1139,9 +1139,9 @@ word tr-node
                 c.next@ c!
             end
         end
-        tr @ TimeState.nodes@ tr @ TimeState.nnodes@ TimeNode.[]
+        tr@ TimeState.nodes@ tr@ TimeState.nnodes@ TimeNode.[]
         let nd:TimeNode in
-            tr @ TimeState.nnodes.addr dup @ 1 + !
+            tr@ TimeState.nnodes.addr dup @ 1 + !
             a nd.name! n nd.name_len! p nd.parent!
             p.last@ if p.last@ nd TimeNode.next! else nd p.child! end
             nd p.last!
@@ -1153,7 +1153,7 @@ end
 # The phase of that name begun, in the one the compile is in.
 [*, addr:ptr | n:int] -> [*]
 word tr-in
-    tr @ dup 0 == if drop 2drop ret end
+    tr@ dup 0 == if drop 2drop ret end
     let a n t:TimeState in
         t.at@ a n tr-node
         let nd in
@@ -1168,7 +1168,7 @@ end
 # The phase begun last ended: its time counted.
 [*] -> [*]
 word tr-out
-    tr @ dup 0 == if drop ret end
+    tr@ dup 0 == if drop ret end
     tr-tsc swap
     let now t:TimeState in
         t.depth@ 0 == if ret end
@@ -1190,9 +1190,9 @@ end
 # A phase of that name that took ticks, in the one the compile is in.
 [*, addr:ptr, n:int | ticks:int] -> [*]
 word tr-took
-    tr @ 0 == if drop 2drop ret end
+    tr@ 0 == if drop 2drop ret end
     let a n k in
-        tr @ TimeState.at@ a n tr-node
+        tr@ TimeState.at@ a n tr-node
         dup dup TimeNode.ticks@ k + TimeNode.ticks! dup TimeNode.runs@ 1 + TimeNode.runs!
     end
 end
@@ -1200,7 +1200,7 @@ end
 # Where the phases and the compile-time calls are (for tr-restore).
 [*] -> [*, node:TimeNode|0, depth:int, busy:int | calls:int]
 word tr-save
-    tr @ dup 0 == if drop 0 0 0 0 ret end
+    tr@ dup 0 == if drop 0 0 0 0 ret end
     let t:TimeState in t.at@ t.depth@ t.busy@ t.cdepth@ end
 end
 
@@ -1208,7 +1208,7 @@ end
 # phases and calls it left are not counted).
 [*, node:TimeNode, depth:int, busy:int | calls:int] -> [*]
 word tr-restore
-    tr @ dup 0 == if drop 2drop 2drop ret end
+    tr@ dup 0 == if drop 2drop 2drop ret end
     let nd d b c t:TimeState in
         nd t.at! d t.depth! b t.busy! c t.cdepth!
     end
@@ -1220,7 +1220,7 @@ end
 # A node of the call tree, the parent's last child (none for the root).
 [*, parent:CallNode, entry:Entry, file:File | line:int] -> [* | node:CallNode]
 word tr-cct-new
-    tr @
+    tr@
     let p:CallNode e f l t:TimeState in
         t.cblock@ 0 == t.cused@ 4096 >= or if
             4096 CallNode.size * tr-zalloc t.cblock! 0 t.cused!
@@ -1257,12 +1257,12 @@ end
 # it is that line again).
 [*] -> [* | node:CallNode]
 word tr-site
-    tr @
+    tr@
     let t:TimeState in
         t.last_line@
-        dup if dup CallNode.file@ file @ == over CallNode.line@ tok-line @ == and if ret end end
+        dup if dup CallNode.file@ file@ == over CallNode.line@ tok-line @ == and if ret end end
         drop
-        t.croot@ 0 file @ tok-line @ tr-cct-new
+        t.croot@ 0 file@ tok-line @ tr-cct-new
         dup t.last_line!
     end
 end
@@ -1270,7 +1270,7 @@ end
 # The time report's state made (what: tr's 64), or what added to it.
 [* | what:int] -> [*]
 word tr-init
-    tr @ if tr @ dup TimeState.on@ rot bor TimeState.on! ret end
+    tr@ if tr@ dup TimeState.on@ rot bor TimeState.on! ret end
     TimeState.size tr-zalloc
     let what t:TimeState in
         what t.on!
@@ -1292,7 +1292,7 @@ end
 # The definition's times (parse and emission, ticks) in the report's table.
 [* | entry:Entry] -> [* | times:DefTime]
 word tr-def-slot
-    entry-no tr @
+    entry-no tr@
     let i t:TimeState in
         t.defs_room@ i <= if
             i 2 * 4096 max
@@ -1309,7 +1309,7 @@ end
 # The definition just read (last-entry's) took the time since start.
 [* | start:int] -> [*]
 word tr-def-parsed
-    tr-tsc swap - last-entry @ dup if tr-def-slot dup DefTime.parse@ rot + DefTime.parse! else 2drop end
+    tr-tsc swap - last-entry@ dup if tr-def-slot dup DefTime.parse@ rot + DefTime.parse! else 2drop end
 end
 
 # The token is a q of the text right before its `(` (`q(`).
@@ -1738,7 +1738,7 @@ end
 [*, msg-addr:ptr, msg-len:int, line:int, column0:int | file:File] -> [*]
 word fail-tok-origin
     let ma mn ln c f in
-        f file @ != c 1 + tok-column != or ln tok-line @ != or ct-calls @ 0 == and if
+        f file@ != c 1 + tok-column != or ln tok-line @ != or ct-calls @ 0 == and if
             dg-col c 1 + ! dg-len tok-len @ ! dg-line ln !
             ma mn 0 0 f ln fail-at
         end

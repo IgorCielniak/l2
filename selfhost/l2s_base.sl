@@ -461,7 +461,7 @@ word zero-pages
     let n in
         n own-map
         dup 0 < if "out of memory" l2s-die end
-        dup n Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
+        dup n Mapping.bytes! dup zp-last@ Mapping.prev! dup zp-last!
         Mapping.size +
     end
 end
@@ -475,7 +475,7 @@ word huge-pages
         n own-map
         dup 0 < if "out of memory" l2s-die end
         dup n 14 syscall.madvise drop
-        dup n Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
+        dup n Mapping.bytes! dup zp-last@ Mapping.prev! dup zp-last!
         Mapping.size +
     end
 end
@@ -504,7 +504,7 @@ word gt-map-try
         dup size + 4096 - 4096 0 syscall.mprotect drop
         # (left out of a core dump: a crash's dump walks none of it)
         dup size 16 syscall.madvise drop
-        dup size Mapping.bytes! dup zp-last @ Mapping.prev! dup zp-last swap !
+        dup size Mapping.bytes! dup zp-last@ Mapping.prev! dup zp-last!
         dup gt-last @ TableMapping.prev! dup gt-last swap !
         dup a TableMapping.name! dup n TableMapping.name_len!
         TableMapping.size +
@@ -524,7 +524,7 @@ word gt-guard-name
     end
 end
 
-var zp-last                     # zero-pages' last mapping (0: none)
+var zp-last:Mapping                     # zero-pages' last mapping (0: none)
 var gt-last                     # grow-table's last mapping (0: none)
 
 # What argc, argv and envp give.
@@ -655,7 +655,7 @@ end
 var cur                         # the next byte of the source
 var src-end                     # the end of the current file's text
 var lineno                      # the line cur is on
-var file                        # the current file's entry
+var file:File                        # the current file's entry
 var tok                         # the token: its address and length
 var tok-len
 var tok-line
@@ -680,8 +680,8 @@ var last-on                     # the output's length before the last
                                 # word, its refs and its entry (0: the
                                 # last definition was no word)
 var last-nrefs
-var last-entry
-var last-def                    # the entry of the last word or :asm definition (noreturn's)
+var last-entry:Entry
+var last-def:Entry                    # the entry of the last word or :asm definition (noreturn's)
 var force-inline                # an inline :asm being read
 var own-start                   # the program has its own :asm _start
 var prio                        # the priority given to the next
@@ -793,7 +793,7 @@ var ds-lab
 var rs-used                     # a return stack check written
 var kw-addr                     # where the word's name is
 var out-path
-var hdr-names                   # the C wrappers' names (address,
+var hdr-names:Text                   # the C wrappers' names (address,
 var hdr-n                       # length), for the header
 var pres                        # inline preserve read
 var helper-bin                  # the helper's executable (a C string)
@@ -808,12 +808,12 @@ var lk-issues                   # the leak check found leaks
 var lk-mem                      # (see lk-run)
 var lk-regs
 var lk-scan
-var lk-rng
+var lk-rng:LeakRange
 var lk-nrng
 var lk-file
-var lk-mreg
+var lk-mreg:LeakRegion
 var lk-nmreg
-var lk-fds
+var lk-fds:LeakFd
 var lk-nfds
 var lk-inh
 var lk-ninh
@@ -821,10 +821,10 @@ var lk-man
 var lk-nman
 var lk-fan
 var lk-nfan
-var lk-cnt
-var lk-fn
+var lk-cnt:LeakCounts
+var lk-fn:LeakFn
 var lk-fnn
-var lk-grp
+var lk-grp:LeakGroup
 var lk-ngrp
 var lk-fdmode
 var run-from                    # the argument after --, or 0
@@ -1182,7 +1182,7 @@ var jb 40                       # the parser's place to go on from: its
 var jb-on                       # whether one is set
 var nt-n
 var hp-n
-var cur-def                     # the definition being parsed (entry)
+var cur-def:Entry                     # the definition being parsed (entry)
 var err-exits-n
 var cur-mac                     # the macro being read: name, length
 var cur-mac-n
@@ -1201,7 +1201,7 @@ var ltok-file
 var tl-tok                      # the first token outside a definition
 var tl-len                      # that is no form: address, length,
 var tl-line                     # line, file and column
-var tl-file
+var tl-file:File
 var tl-col
 var ncalls                      # calls (cl-tab): caller entry, name, length
 table cl-tab 0x4000000

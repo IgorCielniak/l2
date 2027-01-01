@@ -405,12 +405,12 @@ word ln-scope
                     end
                     let c in
                         e c qs-slot not if 0 ret end
-                        cur-def @ cur-def e !
+                        cur-def@ cur-def e !
                         c Entry.name@ c Entry.name_len@ call-add
                         "_dfr_gs@" call-add "_dfr_gs!" call-add "_dfr_head@" call-add "_dfr_head!" call-add
                         cur-def c !
                         "_dfr_gs!" call-add "_dfr_head!" call-add
-                        cur-def swap !
+                        cur-def!
                         c from to s ln-word
                         e rc-load
                         e c at from 1 - to s ln-rest

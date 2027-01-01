@@ -461,17 +461,17 @@ end
 # Its code, from its ops.
 [* | entry:Entry] -> [*]
 word rc-emit
-    tr @ 0 == if rc-emit-ops ret end
-    tr @ TimeState.emit_depth@ if tr @ TimeState.emit_depth.addr dup @ 1 + ! rc-emit-ops tr @ TimeState.emit_depth.addr dup @ 1 - ! ret end
-    tr @ 1 TimeState.emit_depth!
-    tr-tsc swap rc-emit-ops tr-tsc swap - tr @ TimeState.emit_t.addr dup @ rot + !
-    tr @ 0 TimeState.emit_depth!
+    tr@ 0 == if rc-emit-ops ret end
+    tr@ TimeState.emit_depth@ if tr@ TimeState.emit_depth.addr dup @ 1 + ! rc-emit-ops tr@ TimeState.emit_depth.addr dup @ 1 - ! ret end
+    tr@ 1 TimeState.emit_depth!
+    tr-tsc swap rc-emit-ops tr-tsc swap - tr@ TimeState.emit_t.addr dup @ rot + !
+    tr@ 0 TimeState.emit_depth!
 end
 
 [* | entry:Entry] -> [*]
 word rc-emit-ops
     dup rc-rec dup CodeOps.at@ swap CodeOps.count@
-    rc-ep @ rc-en @ rc-ei @ rc-dep @
+    rc-ep@ rc-en @ rc-ei @ rc-dep @
     cv-emw @ cv-def @ cv-file @ cv-line @
     let e:Entry p n sp sn si sd ow od of ol in
         rc-ep p ! rc-en n ! rc-ei 0 ! rc-dep 0 !
@@ -552,8 +552,8 @@ word cov-guard-point
             f 0 == if ret end
             cv-emw @ cv-ddef @ == f cv-dfile @ == and ln cv-dline @ == and not if
                 cv-ddef cv-emw @ ! cv-dfile f ! cv-dline ln !
-                cv-tab @ 0 == if "cv-tab" grow-table cv-tab swap ! end
-                cv-tab @ cv-n @ CoverPoint.[]
+                cv-tab@ 0 == if "cv-tab" grow-table cv-tab! end
+                cv-tab@ cv-n @ CoverPoint.[]
                 let t:CoverPoint in
                     f file-abs-path norm-path t.file!
                     ln t.line!
@@ -581,8 +581,8 @@ word cov-point
         f 0 == if ret end
         cv-emw @ cv-def @ == f cv-file @ == and ln cv-line @ == and pt-block @ not and if ret end
         0 pt-block! cv-def cv-emw @ ! cv-file f ! cv-line ln !
-        cv-tab @ 0 == if "cv-tab" grow-table cv-tab swap ! end
-        cv-tab @ cv-n @ CoverPoint.[]
+        cv-tab@ 0 == if "cv-tab" grow-table cv-tab! end
+        cv-tab@ cv-n @ CoverPoint.[]
         let t:CoverPoint in
             f file-abs-path norm-path t.file!
             ln t.line!
@@ -701,19 +701,19 @@ word rc-tail?
     rc-ei @ 1 + 0
     let j hops in
         begin
-            while j rc-en @ < and-if rc-ep @ j CodeOp.[] CodeOp.kind@ 10 == end do 1 j+! end
+            while j rc-en @ < and-if rc-ep@ j CodeOp.[] CodeOp.kind@ 10 == end do 1 j+! end
             j rc-en @ >= if 1 ret end
-            rc-ep @ j CodeOp.[] CodeOp.kind@
+            rc-ep@ j CodeOp.[] CodeOp.kind@
             let k in
                 k is? [14 | 15] if 1 ret end
                 k 9 != if 0 ret end
             end
             1 hops+!
             hops rc-en @ > if 0 ret end
-            rc-ep @ j CodeOp.[] CodeOp.x@ 0
+            rc-ep@ j CodeOp.[] CodeOp.x@ 0
             let t q in
                 while q rc-en @ < and-if
-                    rc-ep @ q CodeOp.[] dup CodeOp.kind@ 10 == swap CodeOp.x@ t == and not
+                    rc-ep@ q CodeOp.[] dup CodeOp.kind@ 10 == swap CodeOp.x@ t == and not
                 end do
                     1 q+!
                 end
@@ -2396,7 +2396,7 @@ end
 [* | i:int] -> [* | code:int]
 word la-code
     dup rc-en @ >= if drop -1 ret end
-    rc-ep @ swap CodeOp.[]
+    rc-ep@ swap CodeOp.[]
     let o:CodeOp in
         o.kind@ 7 != if -1 ret end
         o.x@ o.y@ o rc-res
@@ -2412,7 +2412,7 @@ end
 word la-cell?
     let i k in
         i rc-en @ >= if 0 ret end
-        rc-ep @ i CodeOp.[] let o:CodeOp in o.kind@ 17 == and-if o la-cell-of k == end end
+        rc-ep@ i CodeOp.[] let o:CodeOp in o.kind@ 17 == and-if o la-cell-of k == end end
     end
 end
 
@@ -2442,7 +2442,7 @@ word la-read-soon?
     let i k in
         while i rc-en @ < do
             i k la-cell? i 1 + la-code 34 == and if 1 ret end
-            rc-ep @ i CodeOp.[] CodeOp.kind@
+            rc-ep@ i CodeOp.[] CodeOp.kind@
             dup is? [3 | 17] swap 7 == i la-code 0 >= and or not if 0 ret end
             1 i+!
         end
@@ -2468,7 +2468,7 @@ word la-again?
     let i k in
         while i rc-en @ < do
             i k la-cell? if 1 ret end
-            rc-ep @ i CodeOp.[] CodeOp.kind@ is? [3 | 7 | 17] not if 0 ret end
+            rc-ep@ i CodeOp.[] CodeOp.kind@ is? [3 | 7 | 17] not if 0 ret end
             1 i+!
         end
         0
@@ -2491,7 +2491,7 @@ word la-find
         let d in
             1 i+!
             while i rc-en @ < do
-                rc-ep @ i CodeOp.[] i la-code
+                rc-ep@ i CodeOp.[] i la-code
                 let o:CodeOp c in
                     o.kind@ 3 == if
                         o.z@ 2 == if 0 ret end
@@ -2505,7 +2505,7 @@ word la-find
                     else
                         # (a shift: by the number just before it)
                         c is? [18..20] if
-                            rc-ep @ i 1 - CodeOp.[] CodeOp.kind@ 3 == if 2 else 0 end
+                            rc-ep@ i 1 - CodeOp.[] CodeOp.kind@ 3 == if 2 else 0 end
                         else c la-pops end
                         let n in
                             n 0 == n d > or if 0 ret end
@@ -2536,7 +2536,7 @@ word sc-local-add
         rc-ei @ at == if at la-code 12 == if sc-nh 0 ! 2 sc-word-emit end end
         1 la-inside!
         while rc-ei @ at < do
-            rc-ep @ rc-ei @ CodeOp.[] sc-emit-op
+            rc-ep@ rc-ei @ CodeOp.[] sc-emit-op
             rc-ei rc-ei @ 1 + !
         end
         0 la-inside!
@@ -2659,7 +2659,7 @@ word rc-call
                 "    jmp " put a n put-name nl
                 rc-dep @ if ret end
                 rc-ei @ 1 + rc-en @ < if
-                    rc-ep @ rc-ei @ 1 + CodeOp.[] CodeOp.kind@ 14 == if rc-ei rc-ei @ 1 + ! end
+                    rc-ep@ rc-ei @ 1 + CodeOp.[] CodeOp.kind@ 14 == if rc-ei rc-ei @ 1 + ! end
                 end
                 ret
             end

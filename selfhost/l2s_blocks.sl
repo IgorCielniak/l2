@@ -12,7 +12,7 @@ word put-label
     rc-sfx @ 0 > if "__inl" put rc-sfx @ 1 - put-dec end
 end
 
-var if-pend                     # the elif chains' if ends not placed (PendingIf),
+var if-pend:PendingIf                     # the elif chains' if ends not placed,
 var if-pendn                    # how many, and the room
 var if-pendcap
 var c-cbs                       # the program declares a callback
@@ -41,7 +41,7 @@ var flt-cap
 # named range (`lo hi range NAME in`, see arr.sl) pushes hi with >r before
 # its loop (__for_kept): its index is that cell less the counter.
 
-var li-stk                      # the open for loops (Loop), how many, the room
+var li-stk:Loop                      # the open for loops, how many, the room
 var li-n
 var li-cap
 var li-floor                    # the first record the body being read sees (a definition's, an inline word's copy's)
@@ -52,23 +52,23 @@ var li-dead                     # no way reaches the code being read (after a re
 var li-used                     # the definition reads a loop's index
 var li-marks                    # a byte for each label: its loop keeps N beside its counter; the room
 var li-mcap
-var li-rfx                      # each word's effect on the return stack (RstackMove, by entry), the room
+var li-rfx:RstackMove                      # each word's effect on the return stack (RstackMove, by entry), the room
 var li-rcap
 var li-uname                    # where the depth was lost last: a word's name (address, length), the line, 1 a word or 2 ways that meet
 var li-ulen
 var li-uline
 var li-ukind
-var li-labs                     # the labels ways go to (LoopLabel), how many, the room, the definition's first
+var li-labs:LoopLabel                     # the labels ways go to, how many, the room, the definition's first
 var li-nlab
 var li-lcap
 var li-lflr
 var li-wst                      # the depth before each let frame open (by its depth), the room
 var li-wcap
 var li-lit-tc                   # the token count at the last integer literal compiled (loop-index takes it back)
-var li-sv                       # the states of the definitions others are read inside (LoopState), how many
+var li-sv:LoopState                       # the states of the definitions others are read inside, how many
 var li-svn
 var li-kept                     # the next for loop's index is its counter's distance to the cell over it (__for_kept)
-var cli-stk                     # compile-time code's for loops (32 bytes: name, its length, kept, the let depth), how many, the room, the first the body sees
+var cli-stk:CtLoop                     # compile-time code's for loops (32 bytes: name, its length, kept, the let depth), how many, the room, the first the body sees
 var cli-n
 var cli-cap
 var cli-floor
@@ -78,7 +78,7 @@ var cli-kept                    # compile-time code's next for loop is kept (__f
 
 # The open for loop i.
 [* | i:int] -> [* | r:Loop]
-word li-rec li-stk @ swap Loop.[] end
+word li-rec li-stk@ swap Loop.[] end
 
 # A for loop opened, its counter pushed (counted in li-rd already).
 [*, label:int, addr:ptr | n:int] -> [*]
@@ -86,8 +86,8 @@ word li-push
     let l a n in
         li-n @ li-cap @ >= if
             li-cap li-cap @ 2 * 16 max !
-            li-stk @ 0 == if li-cap @ Loop.size * halloc else li-stk @ li-cap @ Loop.size * hrealloc end
-            li-stk swap !
+            li-stk@ 0 == if li-cap @ Loop.size * halloc else li-stk@ li-cap @ Loop.size * hrealloc end
+            li-stk!
         end
         li-n @ li-rec
         let r:Loop in
@@ -148,13 +148,13 @@ word li-rfx-of
         i li-rcap @ >= if
             i 1024 + li-rcap @ 2 * max
             let c in
-                li-rfx @ 0 == if c RstackMove.size * halloc else li-rfx @ c RstackMove.size * hrealloc end
-                li-rfx swap !
-                li-rfx @ li-rcap @ RstackMove.[] c li-rcap @ - RstackMove.size * 0 fill-bytes
+                li-rfx@ 0 == if c RstackMove.size * halloc else li-rfx@ c RstackMove.size * hrealloc end
+                li-rfx!
+                li-rfx@ li-rcap @ RstackMove.[] c li-rcap @ - RstackMove.size * 0 fill-bytes
                 li-rcap c !
             end
         end
-        li-rfx @ i RstackMove.[]
+        li-rfx@ i RstackMove.[]
         let s:RstackMove in
             s.name@ e.name@ == s.cells@ 0 != and if s.cells@ 0x100000000 - ret end
             e li-rfx-find
@@ -225,16 +225,16 @@ word li-lab
         li-lflr @
         let i in
             while i li-nlab @ < do
-                li-labs @ i LoopLabel.[] dup LoopLabel.label@ l == if ret end drop
+                li-labs@ i LoopLabel.[] dup LoopLabel.label@ l == if ret end drop
                 1 i+!
             end
         end
         li-nlab @ li-lcap @ >= if
             li-lcap li-lcap @ 2 * 32 max !
-            li-labs @ 0 == if li-lcap @ LoopLabel.size * halloc else li-labs @ li-lcap @ LoopLabel.size * hrealloc end
-            li-labs swap !
+            li-labs@ 0 == if li-lcap @ LoopLabel.size * halloc else li-labs@ li-lcap @ LoopLabel.size * hrealloc end
+            li-labs!
         end
-        li-labs @ li-nlab @ LoopLabel.[]
+        li-labs@ li-nlab @ LoopLabel.[]
         let r:LoopLabel in l r.label! 0 r.depth! 0 r.known! r end
         li-nlab li-nlab @ 1 + !
     end
@@ -294,7 +294,7 @@ word li-pend-join
     let l in
         li-n @ 0 == if ret end
         if-pendn @ for
-            if-pend @ r@ 1 - PendingIf.[] PendingIf.label@ li-lab
+            if-pend@ r@ 1 - PendingIf.[] PendingIf.label@ li-lab
             let r:LoopLabel in
                 r.known@ if l r.depth@ li-goto-at end
             end
@@ -335,9 +335,9 @@ end
 # state of one it is read inside kept).
 [*] -> [*]
 word li-enter
-    cur-def @ 0 == if li-reset end
-    li-sv @ 0 == if "li-sv" grow-table li-sv swap ! end
-    li-sv @ li-svn @ LoopState.[]
+    cur-def@ 0 == if li-reset end
+    li-sv@ 0 == if "li-sv" grow-table li-sv! end
+    li-sv@ li-svn @ LoopState.[]
     let s:LoopState in
         li-floor @ s.floor! li-rd @ s.rd! li-unk @ s.unk! li-dead @ s.dead!
         li-used @ s.used! li-lflr @ s.lflr! li-n @ s.n! li-dflr @ s.dflr!
@@ -355,7 +355,7 @@ word li-leave
     rc? if li-resolve end
     li-svn @ 0 == if ret end
     li-svn li-svn @ 1 - !
-    li-sv @ li-svn @ LoopState.[]
+    li-sv@ li-svn @ LoopState.[]
     let s:LoopState in
         li-floor s.floor@ ! li-rd s.rd@ ! li-unk s.unk@ ! li-dead s.dead@ !
         li-used s.used@ ! li-lflr s.lflr@ ! li-n s.n@ ! li-dflr s.dflr@ !
@@ -706,7 +706,7 @@ end
 word dfr-throws?
     tok @ tok-len @ find-name
     dup 0 == if drop dfr-unknown-call? ret end
-    dup cur-def @ == if drop 1 ret end
+    dup cur-def@ == if drop 1 ret end
     dup Entry.kind@ 5 == if drop 1 ret end
     Entry.flags@ 0x80000000000 band 0 !=
 end
@@ -774,9 +774,9 @@ end
 [* | entry:Entry] -> [*]
 word dfr-taint
     let e:Entry in
-        cur-def @ 0 == if ret end
+        cur-def@ 0 == if ret end
         e.flags@ 0x80000000000 band 0 == if ret end
-        cur-def @ Entry.flags.addr dup @ 0x80000000000 bor !
+        cur-def@ Entry.flags.addr dup @ 0x80000000000 bor !
     end
 end
 
@@ -1016,7 +1016,7 @@ word ln-note
     rc-st? not if drop ret end
     rc-flush
     rc-mute @ rc-n @ 0 == or if drop ret end
-    rc-ops @ rc-n @ 1 - CodeOp.[] swap CodeOp.z!
+    rc-ops@ rc-n @ 1 - CodeOp.[] swap CodeOp.z!
 end
 
 # The scope's frame entered: three cells 0, and when it is linked the
@@ -1297,7 +1297,7 @@ word dfb-new
     dfb-n @ dfb-cap @ >= if dfb-cap @ 2 * dfb-cap! dfb-tab@ dfb-cap @ DeferBody.size * hrealloc dfb-tab! end
     dfb-tab@ dfb-n @ DeferBody.[]
     let b:DeferBody in
-        -1 b.first! -1 b.end! file @ b.file! tok-at b.col! b.line! 5 b.len!
+        -1 b.first! -1 b.end! file@ b.file! tok-at b.col! b.line! 5 b.len!
     end
     1 dfb-n+!
     dfb-n @
@@ -1563,7 +1563,7 @@ end
 # same ones.
 [*] -> [* | id:int]
 word err-exit-note
-    exit-seq @ inl-on @ if inl-of@ else cur-def @ end
+    exit-seq @ inl-on @ if inl-of@ else cur-def@ end
     let seq e in
         seq 1 + exit-seq!
         err-exits-n @ 0 == if err-exits-n 1 ! end
@@ -1637,11 +1637,11 @@ end
 [* | label:int] -> [* | label:int]
 word if-pend-resolve
     if-pendn @ for
-        if-pend @ r@ 1 - PendingIf.[]
+        if-pend@ r@ 1 - PendingIf.[]
         let to p:PendingIf in
             p.first@
             while dup rc-n @ < do
-                rc-ops @ over CodeOp.[]
+                rc-ops@ over CodeOp.[]
                 dup CodeOp.kind@ 9 == over CodeOp.x@ p.label@ == and if to CodeOp.x! else drop end
                 1 +
             end
@@ -1721,10 +1721,10 @@ end
 # have other characters (a plugin's, `lint-NAME.`).
 [*] -> [* | bool]
 word aliased-name?
-    file @ dup if File.alias_len@ end tok @ tok-len @
+    file@ dup if File.alias_len@ end tok @ tok-len @
     let k a n in
         k 0 == k 1 + n >= or if 0 ret end
-        a k file @ File.alias@ k s= a k + u8@ '.' == and not if 0 ret end
+        a k file@ File.alias@ k s= a k + u8@ '.' == and not if 0 ret end
         tok a k + 1 + ! tok-len n k - 1 - !
         0 name?
         tok a ! tok-len n !
@@ -2371,11 +2371,11 @@ end
 word inline-end
     cur @ pool >= cur @ pool-free @ < and if drop pool-free @ ret end
     Entry.ct@ dup if
-        cur @ file @ File.start@ >= cur @ file @ File.end@ < and not if
+        cur @ file@ File.start@ >= cur @ file@ File.end@ < and not if
             dup CtBody.start@ cur @ <= over CtBody.end@ cur @ > and if CtBody.end@ ret end
         end
     end
-    drop file @ File.end@
+    drop file@ File.end@
 end
 
 # An inline word's body compiled here, where its definition is
@@ -2389,7 +2389,7 @@ word expand-inline-read
         3 e.kind!
         # (--dump-cfg: the graph shows a call of it, not its ops)
         opt-cfg @ 1 == rc-st? and rc-mute @ 0 == and if rc-flush rc-n @ else -1 end
-        cur @ src-end @ lineno @ file @ floor @ mfloor @ ctl-base @
+        cur @ src-end @ lineno @ file@ floor @ mfloor @ ctl-base @
         rw-off @ lab-x @ lab-n @ lab-floor @
         # (its tokens are not the input's: the word's ops are copied)
         tok-count @
@@ -2554,7 +2554,7 @@ word call-entry
                 lg-mute lg-mute @ 1 + !
                 # (its ops placed where the const is defined)
                 cfg-at @ e.body_x@ cfg-at swap !
-                tr @ if tr-tsc compile-token e tr-tsc rot - tr-macro-time else compile-token end
+                tr@ if tr-tsc compile-token e tr-tsc rot - tr-macro-time else compile-token end
                 cfg-at swap !
                 lg-mute lg-mute @ 1 - !
                 1 e.kind!
@@ -2603,7 +2603,7 @@ word call-entry
         e.asm@ 0 != if
             e.asm@ e.asm_len@ inline-body
             # (its word: another may have the name in the end, see ic-apply)
-            rc? rc-mute @ 0 == and if rc-ops @ rc-n @ 1 - CodeOp.[] e CodeOp.z! end
+            rc? rc-mute @ 0 == and if rc-ops@ rc-n @ 1 - CodeOp.[] e CodeOp.z! end
             ret
         end
         opt-leak @ and-if e.flags@ 16 band e.label@ 0 >= and end if
@@ -2718,7 +2718,7 @@ end
 [*, file:File | line:int] -> [*, file:File | line:int]
 word body-fail-place
     let f l in
-        tok @ bd-read-a @ >= tok @ bd-read-e @ <= and f file @ == and l tok-line @ == and if
+        tok @ bd-read-a @ >= tok @ bd-read-e @ <= and f file@ == and l tok-line @ == and if
             tok @ body-place
             let p g in
                 g if
@@ -2827,7 +2827,7 @@ end
 # continued the else's chain.
 [*] -> [*]
 word elif-help
-    elif-hint @ 0 == if file @ dup 0 == if drop dsp-file @ end end-help ret end
+    elif-hint @ 0 == if file@ dup 0 == if drop dsp-file @ end end-help ret end
     ct-tb-n @
     let s in
         "did you mean `elif`? the `if` at " tb-append elif-hint @ tb-dec ":" tb-append elif-hint-col @ tb-dec
@@ -3129,7 +3129,7 @@ end
 # the file that a defer written with ct-scope-on-exit gave are.
 [*] -> [* | addr:ptr|0]
 word hides-word-at
-    file @ dup 0 == if ret end
+    file@ dup 0 == if ret end
     let f:File in
         tok @ f.start@ >= tok @ f.end@ < and if tok @ ret end
         dfr-how @ 0 == if 0 ret end
@@ -3146,19 +3146,19 @@ end
 word hides-word-check
     ct-reread @ if ret end
     hides-word-at dup 0 == if drop ret end
-    dup tok @ == if drop tok-line @ tok-column tok @ else dup file @ over file-line-of swap col-of rot end
+    dup tok @ == if drop tok-line @ tok-column tok @ else dup file@ over file-line-of swap col-of rot end
     let line column at in
         tok-len @ 2 == tok @ u8@ 'c' == and if ret end
-        tok @ tok-len @ find-name dup if file @ swap hides-word? end if
-            at tok-len @ file @ line column hides-word-warn ret
+        tok @ tok-len @ find-name dup if file@ swap hides-word? end if
+            at tok-len @ file@ line column hides-word-warn ret
         end
         hw-seen @ 0 == if 64 smap_new_borrowed hw-seen! 0 hw-first! 0 hw-last! end
         hw-seen @ dup tok @ tok-len @ smap_find not if drop 0 end
-        dup let q:HidesPlace in while q do q.file@ file @ == if 2drop ret end q.older@ q! end end
+        dup let q:HidesPlace in while q do q.file@ file@ == if 2drop ret end q.older@ q! end end
         HidesPlace.size tok-len @ + halloc
         let sm older p:HidesPlace in
             older p.older!
-            file @ p.file! line p.line! column p.column! tok-len @ p.name_len! 0 p.next!
+            file@ p.file! line p.line! column p.column! tok-len @ p.name_len! 0 p.next!
             tok @ p HidesPlace.size + tok-len @ copy-bytes
             sm p HidesPlace.size + tok-len @ p smap_set drop
             hw-last@ if hw-last@ p HidesPlace.next! else p hw-first! end
@@ -3538,7 +3538,7 @@ word compile-token
         ret
     end
     "CT" tok= if
-        cur-def @ dup if Entry.flags.addr dup @ 0x400000 bor ! else drop end
+        cur-def@ dup if Entry.flags.addr dup @ 0x400000 bor ! else drop end
         # (1 in the program main runs at compile time: --ct-run-main,
         # --script, --leak-check)
         3 tok @ tok-len @ lg-op ct-main? if 1 else 0 end push-value
@@ -3574,7 +3574,7 @@ word compile-token
         rc-st? if
             # (--dump-cfg: its text in the graph)
             3 swap opt-cfg @ if tok @ tok-len @ pv-float-text else 0 end rc-put
-            rc-mute @ not if rc-ops @ rc-n @ 1 - CodeOp.[] 2 CodeOp.z! end ret
+            rc-mute @ not if rc-ops@ rc-n @ 1 - CodeOp.[] 2 CodeOp.z! end ret
         end
         push-value ret
     end
@@ -3681,7 +3681,7 @@ var top-eval
 # REPL's own, not the files it imports).
 [*] -> [* | bool]
 word top-code?
-    top-eval @ dup 2 == if drop file @ File.path@ u8@ '<' == end
+    top-eval @ dup 2 == if drop file@ File.path@ u8@ '<' == end
 end
 var top-ctl                     # the control depth a run word's body is read at (0: none)
 var top-n                       # the run words made so far
@@ -3698,7 +3698,7 @@ var raw-bq                      # a backtick read as a token of its own (ct-pars
 word sandbox-check
     let wa wn in
         sandbox @ 0 == if ret end
-        file @ dup if dup File.path@ swap File.path_len@ "stdlib/" has-text? else drop 0 end if ret end
+        file@ dup if dup File.path@ swap File.path_len@ "stdlib/" has-text? else drop 0 end if ret end
         ct-tb-n @
         let s in
             "[error] [eval-sandboxed] " tb-append wa wn tb-append
@@ -3765,7 +3765,7 @@ word top-stop?
     "[" tok= if tok @ first-on-line? and-if ef-starts? end else ef-token? end or
     top-eval @ 3 == if
         "private" tok= tok @ first-on-line? and or
-        cur-def @ top-entry @ != if
+        cur-def@ top-entry @ != if
             effect-ahead? or
             # (each line is a word of its own, with the blocks that it opens)
             tok-line @ top-line @ != lst-n @ 0 == and mdepth @ mfloor @ > not and if tok @ first-on-line? or end
@@ -4302,15 +4302,15 @@ end
 [*, start:ptr, file:any | entry:Entry] -> [*]
 word word-literal-note
     let s f e in
-        f file @ != s cur @ > or if ret end
+        f file@ != s cur @ > or if ret end
         s cur @ text-one-literal not if drop ret end
         mlit-n @
         let v i in
             # (room for 16, then twice as many each time it is full)
-            i 0 == if mlit mlit @ 16 LitWord.size * hrealloc ! end
-            i 16 >= i dup 1 - band 0 == and if mlit mlit @ i 2 * LitWord.size * hrealloc ! end
-            mlit @ i LitWord.[] e LitWord.entry!
-            mlit @ i LitWord.[] v LitWord.value!
+            i 0 == if mlit mlit@ 16 LitWord.size * hrealloc ! end
+            i 16 >= i dup 1 - band 0 == and if mlit mlit@ i 2 * LitWord.size * hrealloc ! end
+            mlit@ i LitWord.[] e LitWord.entry!
+            mlit@ i LitWord.[] v LitWord.value!
             mlit-n i 1 + !
         end
     end
@@ -4333,7 +4333,7 @@ word word-literal-value
         0
         let i in
             while i mlit-n @ < do
-                mlit @ i LitWord.[] LitWord.entry@ e == if mlit @ i LitWord.[] LitWord.value@ 1 ret end
+                mlit@ i LitWord.[] LitWord.entry@ e == if mlit@ i LitWord.[] LitWord.value@ 1 ret end
                 1 i+!
             end
         end
@@ -4371,17 +4371,17 @@ word match-late
         mlate-n @
         let i in
             # (room for 16, then twice as many each time it is full)
-            mlate @ 0 == if mlate 16 LateName.size * halloc ! end
-            i 16 >= i dup 1 - band 0 == and if mlate mlate @ i 2 * LateName.size * hrealloc ! end
-            mlate @ i LateName.[]
+            mlate@ 0 == if mlate 16 LateName.size * halloc ! end
+            i 16 >= i dup 1 - band 0 == and if mlate mlate@ i 2 * LateName.size * hrealloc ! end
+            mlate@ i LateName.[]
             let r:LateName in
                 tok-len @ 1 + halloc
                 let m in
                     tok-len @ for m r@ 1 - + tok @ r@ 1 - + u8@ u8! end
                     m r.name!
                 end
-                tok-len @ r.name_len! file @ r.file! l r.line! clause r.col!
-                cur-def @ r.by! 0 r.value! 0 r.known!
+                tok-len @ r.name_len! file@ r.file! l r.line! clause r.col!
+                cur-def@ r.by! 0 r.value! 0 r.known!
             end
             mlate-n i 1 + !
             i
@@ -4394,10 +4394,10 @@ end
 [*] -> [*]
 word match-late-check
     mlate-n @ 0 == if ret end
-    tok @ tok-len @ file @ cur-def @
+    tok @ tok-len @ file@ cur-def@
     let ot on of od in
         mlate-n @ mlate-from @ - for
-            mlate @ mlate-n @ r@ - LateName.[]
+            mlate@ mlate-n @ r@ - LateName.[]
             let r:LateName in
                 tok r.name@ ! tok-len r.name_len@ ! file r.file@ !
                 pattern-value? if
@@ -4428,7 +4428,7 @@ word put-late-matches
         mlate-n @ for i in
             used if used i + u8@ else 1 end if
                 first if "align 8" say 0 first! end
-                "__l2s_mv" put i put-dec ": dq " put mlate @ i LateName.[] LateName.value@ put-hex nl
+                "__l2s_mv" put i put-dec ": dq " put mlate@ i LateName.[] LateName.value@ put-hex nl
             end
         end
         used if used hfree end
@@ -4472,7 +4472,7 @@ word pattern-error-at
     let s l c n in
         " at " tb-append l tb-dec ":" tb-append c tb-dec
         dg-col c ! dg-len n ! dg-line l !
-        s tb-take str-text 0 0 file @ l fail-at
+        s tb-take str-text 0 0 file@ l fail-at
     end
 end noreturn
 
@@ -4787,9 +4787,9 @@ end
 [*, msg-addr:ptr, msg-len:int, line:int | column:int] -> [*]
 word match-emit-fail
     let ma mn l c in
-        dg-pemit cur-def @ !
-        file @ l c mark-at
-        ma mn 0 0 file @ l fail-at
+        dg-pemit cur-def@ !
+        file@ l c mark-at
+        ma mn 0 0 file@ l fail-at
     end
 end noreturn
 
@@ -4886,7 +4886,7 @@ end
 word mjt-end-at
     let i l in
         while i rc-n @ < do
-            rc-ops @ i CodeOp.[]
+            rc-ops@ i CodeOp.[]
             dup CodeOp.kind@ 10 == swap CodeOp.x@ l == and if i ret end
             1 i+!
         end
@@ -4952,7 +4952,7 @@ word mjt-finish
                 nc for
                     r r@ 1 - mn-clause-at ClauseNote.first@ ends r@ 1 - 8 * + @
                     let st en in
-                        rc-ops @ st en rc-n @ en - CodeOp.size mjt-move
+                        rc-ops@ st en rc-n @ en - CodeOp.size mjt-move
                         opt-cfg @ if rc-ln @ st en rc-n @ en - 8 mjt-move end
                         rc-n rc-n @ en st - - !
                     end
@@ -5010,7 +5010,7 @@ word mjt-finish
                 end
                 rc-flush
                 # (the table's ops before the clauses')
-                rc-ops @ s0 p0 rc-n @ p0 - CodeOp.size mjt-ops-first
+                rc-ops@ s0 p0 rc-n @ p0 - CodeOp.size mjt-ops-first
                 opt-cfg @ if rc-ln @ s0 p0 rc-n @ p0 - 8 mjt-ops-first end
             end
         end
@@ -5221,7 +5221,7 @@ word compile-match-clauses
                     cv-def @ cv-file @ cv-line @ rc-st?
                     let gd gf gl grc in
                         cv-gmode cv-gmode @ 1 + !
-                        opt-cov @ ct-target @ not and cur-def @ and if
+                        opt-cov @ ct-target @ not and cur-def@ and if
                             # (recorded: a mark op, its point made with the
                             # ops'; -7 the first clause's)
                             grc if

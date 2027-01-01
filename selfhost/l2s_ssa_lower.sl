@@ -230,7 +230,7 @@ word ir_lower
             while i_4 fr.matches.len@ < do L lines0 fr.matches.data@ i_4 3 shl + @ ir_spread_match 1 i_4+! end
         end
         fr.matches.addr vec-free
-        g_ir_fcls @ if L ir_simd_literals L ir_fp_literals end
+        g_ir_fcls@ if L ir_simd_literals L ir_fp_literals end
         loop_head c-free
         in_loops c-free
         ret_only c-free

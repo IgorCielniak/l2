@@ -39,7 +39,7 @@ word live-begin
         "import \"live.sl\"\n" tb-append
         s tb-take at-end 0 ! str-text "<live>" compile-text
     end
-    last-def 0 ! last-entry 0 !
+    0 last-def! 0 last-entry!
 end
 
 # A definition with code, in force, of a file of the program's own.

@@ -303,7 +303,7 @@ var g_ir_lz_budget
 var g_ir_gvn_mod_div
 var g_ir_ctx_dom
 var g_ir_ctx_blk
-var g_ir_fcls
+var g_ir_fcls:IrValue
 var g_ir_fp_on
 var g_ir_fconsts IntVec
 var g_ir_reg_xmm
@@ -316,7 +316,7 @@ var g_ir_nassumed
 var g_ir_assumed_pos 64
 var g_ir_kept StrMap
 var g_ir_built StrMap
-var g_x86_reg
+var g_x86_reg:X86Reg
 var g_x86_first StrMap
 var g_x86_regs StrMap
 var g_x86_loaded
@@ -381,8 +381,8 @@ var g_ir_pure_won StrVec
 # (--profile-use: the files' lines' keys, the records of the lines with
 # samples (a hash table and its size), how many samples, the cold blocks of
 # the word being written (a flag each, 0: none))
-var g_ir_pk
-var g_ir_pgo
+var g_ir_pk:FileKeys
+var g_ir_pgo:LineCount
 var g_ir_pgo_cap
 var g_ir_pgo_n
 var g_ir_cold

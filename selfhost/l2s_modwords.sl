@@ -147,7 +147,7 @@ end
 [*, m:Modifier | how:int] -> [*]
 word mw-def-check
     let m:Modifier how in
-        last-def @ 0 == if m "" mw-no-def tok-fail end
+        last-def@ 0 == if m "" mw-no-def tok-fail end
         last-def-elsewhere? if m " in this file" mw-no-def tok-fail end
         how decl-check
     end
@@ -183,15 +183,15 @@ word mw-run
         m.number@ 2 >= if m 1 mw-def-check m mw-name ret end
         m.places@ 2 == if
             m m.sets@ mw-how mw-def-check
-            m.sets@ dup 0x40000805 band if last-entry @ else last-def @ end mw-set
+            m.sets@ dup 0x40000805 band if last-entry@ else last-def@ end mw-set
             ret
         end
-        m.number@ if last-entry 0 ! mw-priority ret end
+        m.number@ if 0 last-entry! mw-priority ret end
         m.sets@ 512 band if
             pres @ if "[definition-modifier-invalid] duplicate 'preserve' before definition" tok-fail end
             m mw-next-check pres 1 !
         end
-        m.sets@ 128 band if last-entry 0 ! m mw-inline end
+        m.sets@ 128 band if 0 last-entry! m mw-inline end
     end
 end
 
@@ -222,7 +222,7 @@ end
 word mw-name
     let m:Modifier in
         token tok-len @ 0 == if "a name follows it" mw-fail end
-        last-def @ lw-rec let r:Def in tok @ tok-len @ ct-str m.number@ 2 == if r.allocator! else r.known_as! 1 known-marks! end end
+        last-def@ lw-rec let r:Def in tok @ tok-len @ ct-str m.number@ 2 == if r.allocator! else r.known_as! 1 known-marks! end end
     end
 end
 

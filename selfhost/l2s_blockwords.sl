@@ -712,7 +712,7 @@ word bw-fail
         "[ct-argument-invalid] ct-block-define: " tb-append a n tb-append s tb-take str-text
     end
     tok-at dg-col swap ! dg-line swap ! dg-len tok @ tok-len @ cp-count !
-    0 0 file @ tok-line @ fail-at
+    0 0 file@ tok-line @ fail-at
 end noreturn
 
 # A label of the name in the definition (made when it has none); its place.

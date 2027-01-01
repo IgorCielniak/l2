@@ -982,7 +982,7 @@ word effect-read
             ef-now@
             let e:Effect in
                 e r ef-same
-                tok @ dup e.text! n + ef-p! src-end @ ef-e! n e.text_len! tok-line @ e.line! file @ e.file!
+                tok @ dup e.text! n + ef-p! src-end @ ef-e! n e.text_len! tok-line @ e.line! file@ e.file!
                 e.regs@ 0 == ef-names @ or if ef-p @ ef-past end
                 e ef-pend!
             end
@@ -999,8 +999,8 @@ word effect-read-new
         tok @ ef-p! ef-token? if tok @ tok-len @ + else src-end @ end ef-e!
         ef-now@
         let e:Effect in
-            tok @ e.text! tok-line @ e.line! file @ e.file!
-            line_n and-if ef-of-word @ end and-if file @ own-file? not end if
+            tok @ e.text! tok-line @ e.line! file@ e.file!
+            line_n and-if ef-of-word @ end and-if file@ own-file? not end if
                 # (of the library's words few are used)
                 line_n e.text_len! ef-hash @ e.hash! ef-p @ line_n + ef-p!
             else

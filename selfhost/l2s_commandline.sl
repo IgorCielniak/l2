@@ -307,8 +307,8 @@ word long-value
             ret
         end
         oa on "--ct-break" s= if
-            ct-breaks @ 0 == if list-make ct-breaks swap ! end
-            ct-breaks @ 1 va vn ct-str list-push ret
+            ct-breaks@ 0 == if list-make ct-breaks! end
+            ct-breaks@ 1 va vn ct-str list-push ret
         end
         oa on "--ct-control" s= if
             va vn cd-option not if
@@ -320,13 +320,13 @@ word long-value
         end
         oa on "--macro-profile" s= if mprof-to va ! mprof-ton vn ! ret end
         oa on "--time-report-format" s= if
-            va vn "text" s= if 1 tr-init tr @ 0 TimeState.json! ret end
-            va vn "json" s= if 1 tr-init tr @ 1 TimeState.json! ret end
+            va vn "text" s= if 1 tr-init tr@ 0 TimeState.json! ret end
+            va vn "json" s= if 1 tr-init tr@ 1 TimeState.json! ret end
             2 "[error] argument --time-report-format: invalid choice: '" write-all 2 va vn write-all
             2 "' (choose from 'text', 'json')\n" write-all
             2 exit
         end
-        oa on "--time-report-stacks" s= if 1 tr-init tr @ va TimeState.stacks_path! ret end
+        oa on "--time-report-stacks" s= if 1 tr-init tr@ va TimeState.stacks_path! ret end
         oa on "--events-filter" s= if evs-fa va ! evs-fn vn ! ret end
         oa on "--ct-max-depth" s= if oa on va vn 1 option-count-cli opt-ctdepth swap ! ret end
         oa on "--max-expansions" s= if oa on va vn 1 option-count-cli exp-budget swap ! ret end
@@ -397,7 +397,7 @@ word long-option?
         a n "--check" s= if opt-noart 1 ! lint-on lint-on @ 256 bor ! mu-err 1 ! 1 ret end
         # (--time-report=PATH)
         a n "--time-report=" starts_with? if
-            1 tr-init a 14 + u8@ if tr @ a 14 + TimeState.path! end 1 ret
+            1 tr-init a 14 + u8@ if tr@ a 14 + TimeState.path! end 1 ret
         end
         # (--dump-cfg=FILE; empty: the default path)
         a n "--dump-cfg=" starts_with? if

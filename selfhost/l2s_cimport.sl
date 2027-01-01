@@ -2094,7 +2094,7 @@ end
 [*] -> [*, path-addr:ptr, path-len:int | fd:int]
 word find-import
     # (in source a program.parsed handler added: next to the input)
-    file @ dup pg-added if drop input-file end
+    file@ dup pg-added if drop input-file end
     dup File.path@ swap dup File.path@ swap File.path_len@ dir-length open-at
     dup 0 >= let found in not-self dup 0 < found and end
     let self in
@@ -2212,7 +2212,7 @@ end
 word beside-there?
     ct-tb-n @
     let a n s in
-        file @ dup File.path@ swap dup File.path@ swap File.path_len@ dir-length tb-append a n tb-append 0 tb-byte
+        file@ dup File.path@ swap dup File.path@ swap File.path_len@ dir-length tb-append a n tb-append 0 tb-byte
         ct-tb s + 0 syscall.access 0 ==
         ct-tb-n s !
     end
@@ -2233,8 +2233,8 @@ word shadow-check
     # (a look ahead: told when the import is read)
     form-looks @ if drop ret end
     tok-at-path? if drop ret end
-    file @ 0 == if drop ret end
-    file @ File.path@ u8@ '<' == if drop ret end
+    file@ 0 == if drop ret end
+    file@ File.path@ u8@ '<' == if drop ret end
     dup statbuf syscall.fstat drop
     statbuf Stat.dev@ statbuf Stat.ino@
     let fd dev ino in
@@ -2242,7 +2242,7 @@ word shadow-check
         nshadows @ for
             shadows nshadows @ r@ - Shadow.[]
             let h:Shadow in
-                h.file@ file @ == h.name@ h.name_len@ tok @ tok-len @ s= and if ret end
+                h.file@ file@ == h.name@ h.name_len@ tok @ tok-len @ s= and if ret end
             end
         end
         0
@@ -2263,14 +2263,14 @@ word shadow-check
                             in-stdlib-copy? if fd2 syscall.close drop ret end
                             shadows nshadows @ Shadow.[]
                             let h:Shadow in
-                                file @ h.file! tok @ h.name! tok-len @ h.name_len!
+                                file@ h.file! tok @ h.name! tok-len @ h.name_len!
                             end
                             nshadows nshadows @ 1 + !
                             ct-tb-n @
                             let s in
                                 "[warn] " tb-append
-                                file @ File.path@ u8@ '/' != input-dirless @ and file @ main-file @ != and if "./" tb-append end
-                                file @ File.path@ file @ File.path_len@ tb-shown
+                                file@ File.path@ u8@ '/' != input-dirless @ and file@ main-file @ != and if "./" tb-append end
+                                file@ File.path@ file@ File.path_len@ tb-shown
                                 dsp @ dsp-len @ "embed" s= if ": `embed " else ": `import " end tb-append tok @ tok-len @ tb-append "` finds " tb-append
                                 fd tb-real-path ", next to it, which hides " tb-append
                                 fd2 tb-real-path "; rename the local file, or write `import ./" tb-append
@@ -2347,11 +2347,11 @@ end
 [*, path-addr:ptr, path-len:int | fd:int] -> [*, path-addr:ptr, path-len:int | fd:int]
 word not-self
     dup 0 < if ret end
-    file @ 0 == if
+    file@ 0 == if
         ret
     end
     dup statbuf syscall.fstat drop
-    statbuf Stat.dev@ file @ File.dev@ == statbuf Stat.ino@ file @ File.ino@ == and if
+    statbuf Stat.dev@ file@ File.dev@ == statbuf Stat.ino@ file@ File.ino@ == and if
         syscall.close drop -1
     end
 end
@@ -2366,7 +2366,7 @@ word compile-cimport
     end
     # (what it declares is made at the header's name; a union at the byte
     # before it)
-    gen-at tok @ GenAt.at! gen-at file @ GenAt.file! gen-at tok-line @ GenAt.line! cimp-q tok @ !
+    gen-at tok @ GenAt.at! gen-at file@ GenAt.file! gen-at tok-line @ GenAt.line! cimp-q tok @ !
     tok @ u8@ '"' == if
         tok tok @ 1 + !
         tok-len tok-len @ 2 - !
@@ -2424,15 +2424,15 @@ word compile-cimport
         # (where its words are: on the cimport's line, at their columns in the
         # declarations)
         over cimp-a swap ! dup cimp-e swap !
-        file @ cimp-f swap !
+        file@ cimp-f!
         gen-at GenAt.at@
         let q in
-            while q file @ File.start@ > and-if q 1 - u8@ '\n' != end do -1 q+! end
+            while q file@ File.start@ > and-if q 1 - u8@ '\n' != end do -1 q+! end
             cimp-ls q !
         end
         cimp-tab @ 0 == if "cimp-tab" grow-table cimp-tab swap ! end
         cimp-tab @ cimp-n @ CImport.[]
-        dup cimp-a @ CImport.start! dup cimp-e @ CImport.end! dup cimp-ls @ CImport.line_start! cimp-f @ CImport.file!
+        dup cimp-a @ CImport.start! dup cimp-e @ CImport.end! dup cimp-ls @ CImport.line_start! cimp-f@ CImport.file!
         cimp-n cimp-n @ 1 + !
         push-input
     end

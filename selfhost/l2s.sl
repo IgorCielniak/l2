@@ -283,7 +283,7 @@ word out-files-check
         src "-o" out-path @ 0 out-file-check
         src "--events-stream" evs-pa @ 1 out-file-check
         src "--emit-model" pm-path @ 1 out-file-check
-        src "--time-report=" tr @ dup if TimeState.path@ end 0 out-file-check
+        src "--time-report=" tr@ dup if TimeState.path@ end 0 out-file-check
         src "--dump-cfg=" cfg-path @ 0 out-file-check
         src "--emit-header=" hd-file @ 0 out-file-check
     end
@@ -323,7 +323,7 @@ word l2s-main
     dup syscall-body ct-str Entry.asmtext!
     publish
     add-own-dirs
-    file 0 !
+    0 file!
     # (a metaprogram prints its own help)
     meta-given nip 0 == if print-options end
     # l2s [options] [FILE] [-- ARGS] (see usage)
@@ -359,7 +359,7 @@ word l2s-main
                     cfg-path a !
                     0 take!
                 elif take 10 == if
-                    tr @ a TimeState.path!
+                    tr@ a TimeState.path!
                     0 take!
                 elif take 6 == if
                     take-a @ take-n @ a n long-value

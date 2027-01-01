@@ -2,11 +2,11 @@
 # them), which the compiler keeps much of its own in too, and the memory they are in.
 
 var ct-free                     # compile-time memory's next byte
-var ct-sp                       # the data stack (its next value),
-var ct-floor                    # the bottom the code running sees,
+var ct-sp:Value                       # the data stack (its next value),
+var ct-floor:Value                    # the bottom the code running sees,
 var ct-rp                       # the return stack and the locals'
 var ct-lp                       # frames
-var cg-base                     # the body being compiled: its
+var cg-base:CgOp                     # the body being compiled: its
 var cg-n                        # operations and their number,
 var cg-nloc                     # its locals' names and the first of
 var cg-locfloor                 # them it sees, the cells of its
@@ -14,7 +14,7 @@ var cg-slots                    # frame and the ones taken, a
 var cg-slot                     # macro's parameters (0: none),
 var cg-params
 var cg-nsegs                    # a quotation's parts
-var ct-args                     # the running macro's arguments
+var ct-args:Value                     # the running macro's arguments
 var ct-eb-n                     # the text emitted, not read yet,
 var ct-tb-n                     # text being made, and the lines
 var ct-data-n                   # for the output's data and bss

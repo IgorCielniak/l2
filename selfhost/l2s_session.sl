@@ -66,10 +66,10 @@ end
 # the exit status, as a main's.
 [* | entry:Entry] -> [*]
 word im-run
-    ct-sp @
+    ct-sp@
     let e before in
         e repl-call
-        ct-sp @ before > if ct-sp @ Value.size - Value.payload@ else 0 end exit
+        ct-sp@ before > if ct-sp@ Value.size - Value.payload@ else 0 end exit
     end
 end noreturn
 
@@ -110,10 +110,10 @@ end
 # knows; the lines typed in it are the history when there is none here.
 [*] -> [*]
 word im-prompt
-    rp @
+    rp@
     let old:ReplSession in
         rp-init
-        rp @ old.line@
+        rp@ old.line@
         let r:ReplSession lines in
             old.imports@ r.imports! old.loads@ r.loads! old.defs@ r.defs!
             old.editor@ r.editor! old.autostack@ r.autostack!
@@ -129,7 +129,7 @@ end
 [*] -> [*, a:ptr | n:int]
 word im-holds
     rp-defs-n @ rp-imports-n @ rp-loads-n @ rp-counts
-    ct-sp @ ct-stack - 16 / ct-tb-n @
+    ct-sp@ ct-stack - 16 / ct-tb-n @
     let ca cn values s in
         ca cn tb-append
         s values "value" tb-rp-count
@@ -226,7 +226,7 @@ word im-lost
     ct-tb-n @ 0
     let s nfds in
         rp-mark@ if "the marks" tb-append end
-        rp @ ReplSession.pid@ if ct-tb-n @ s > if ", " tb-append end "the program attached to" tb-append end
+        rp@ ReplSession.pid@ if ct-tb-n @ s > if ", " tb-append end "the program attached to" tb-append end
         syscall.getpid im-processes rp-top @ dup 0 != over syscall.getpid != and if im-processes else drop 0 end +
         ct-tb-n @ s > over 0 > and if ", " tb-append end
         dup 0 > if ct-tb-n @ swap "running program" tb-rp-count else drop end
@@ -272,7 +272,7 @@ word im-child
                     e h.entry!
                     0 rp-top! 0 rp-head! 0 rp-prev! 0 rp-dying! 0 rp-back! 0 rp-mark!
                     cth-pid 0 !
-                    rp @ 0 ReplSession.pid!
+                    rp@ 0 ReplSession.pid!
                     argc argv im-forget-env
                     ct-args-cells @ dup @ swap 8 + @ im-forget-env
                     kind 1 == if im-exe-sum h.exe! end
@@ -549,7 +549,7 @@ end
 # The session's record: the lines, the history, the editor's name.
 [*] -> [*]
 word im-strip-session
-    rp @
+    rp@
     let r:ReplSession in
         3 for k in
             r k 8 * + @
@@ -654,11 +654,11 @@ word im-begin
         end
     end
     0 0
-    let repl file in
+    let repl source in
         argc 1 - 0 max for i in
             argv i 1 + 8 * + @
             let a in
-                a dup strlen "--repl" s= if 1 repl! elif a u8@ '-' != if a file! end
+                a dup strlen "--repl" s= if 1 repl! elif a u8@ '-' != if a source! end
             end
         end
         repl 0 == if ret end
@@ -666,20 +666,20 @@ word im-begin
         "L2_REPL_OPEN" oa-getenv
         let asked in
             asked if
-                asked file!
+                asked source!
             else
-                file 0 == if ret end
-                file dup strlen im-source-name? if ret end
-                file im-session? not if ret end
+                source 0 == if ret end
+                source dup strlen im-source-name? if ret end
+                source im-session? not if ret end
                 argc 3 != if
-                    "a saved session has the options it was saved with: " file dup strlen " is opened with no others" im-die
+                    "a saved session has the options it was saved with: " source dup strlen " is opened with no others" im-die
                 end
             end
-            file 0 im-load
+            source 0 im-load
             let h why n in
                 h if h im-enter im-again "its memory's place is taken" n! why! end
-                asked not if file dup strlen ": " why n im-die end
-                2 "l2s: " syscall.write drop 2 file dup strlen syscall.write drop 2 ": " syscall.write drop
+                asked not if source dup strlen ": " why n im-die end
+                2 "l2s: " syscall.write drop 2 source dup strlen syscall.write drop 2 ": " syscall.write drop
                 2 why n syscall.write drop 2 "\n" syscall.write drop
             end
         end

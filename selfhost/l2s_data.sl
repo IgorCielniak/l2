@@ -34,7 +34,7 @@ struct DataUnit
     field keep int          # 1: stays whatever names it
     field kept int
 end
-var du-tab                      # the units (DataUnit; 0: all is written)
+var du-tab:DataUnit                      # the units (DataUnit; 0: all is written)
 var du-n
 var du-map                      # a bit for a hash of a label's first 4 bytes
 var du-left                     # how many units are not kept yet
@@ -194,7 +194,7 @@ word du-buffer
                     t i DataPiece.[]
                     let p:DataPiece in
                         p.at@ len >= if 1 ret end
-                        du-tab @ as DataUnit du-n @ DataUnit.[]
+                        du-tab@ du-n @ DataUnit.[]
                         let u:DataUnit in
                             base p.at@ + u.start!
                             base i 1 + n < if t i 1 + DataPiece.[] DataPiece.at@ len min else len end + u.end!
@@ -203,7 +203,7 @@ word du-buffer
                             u du-lines not if 0 ret end
                             u.labels@ 0 == i 0 > and if
                                 # (the lines of the one before it)
-                                du-tab @ as DataUnit du-n @ 1 - DataUnit.[]
+                                du-tab@ du-n @ 1 - DataUnit.[]
                                 let o:DataUnit in u.end@ o.end! o.keep@ u.keep@ bor o.keep! end
                             else
                                 u.labels@ 0 == if 1 u.keep! end
@@ -221,9 +221,9 @@ end
 
 [*] -> [*]
 word data-free
-    du-tab @ if
-        du-tab @ hfree du-map @ hfree du-work @ hfree du-names @ smap_free
-        du-tab 0 ! du-map 0 ! du-work 0 ! du-names 0 !
+    du-tab@ if
+        du-tab@ hfree du-map @ hfree du-work @ hfree du-names @ smap_free
+        0 du-tab! du-map 0 ! du-work 0 ! du-names 0 !
     end
     du-n 0 ! du-wn 0 !
 end
@@ -248,7 +248,7 @@ word data-units
     du-left du-n @ ! du-old 0 !
     0 let i in
         while i du-n @ < do
-            du-tab @ as DataUnit i DataUnit.[] dup DataUnit.keep@ if data-keep else drop end
+            du-tab@ i DataUnit.[] dup DataUnit.keep@ if data-keep else drop end
             1 i+!
         end
     end
@@ -274,7 +274,7 @@ word data-keep
         u du-mark
         u.file@ not if ret end
         du-n @ for i in
-            du-tab @ as DataUnit i DataUnit.[]
+            du-tab@ i DataUnit.[]
             let o:DataUnit in o.file@ u.file@ == o.kept@ not and if o du-mark end end
         end
     end
@@ -455,7 +455,7 @@ end
 [*, addr:ptr | n:int] -> [*]
 word data-code-scan
     du-plain @ not if 1 data-scan ret end
-    du-tab @ 0 == du-left @ 0 == or if 2drop ret end
+    du-tab@ 0 == du-left @ 0 == or if 2drop ret end
     0 let a n i in
         begin
             a n i data-rel-at i!
@@ -471,7 +471,7 @@ end
 # The units the text names stay.
 [*, addr:ptr, n:int | strip:bool] -> [*]
 word data-scan
-    du-tab @ 0 == du-left @ 0 == or if drop 2drop ret end
+    du-tab@ 0 == du-left @ 0 == or if drop 2drop ret end
     0 let a n strip i in
         begin
             du-old @ if du-left @ 0 == if ret end du-map-new end
@@ -526,10 +526,10 @@ end
 [*, addr:ptr, n:int | bss:int] -> [*]
 word put-data
     let a n b in
-        du-tab @ 0 == b bss-set @ 0 != and or if b if a n put else a n put-data-all end ret end
+        du-tab@ 0 == b bss-set @ 0 != and or if b if a n put else a n put-data-all end ret end
         0 0 0 let i al:ptr aln in
             while i du-n @ < do
-                du-tab @ as DataUnit i DataUnit.[]
+                du-tab@ i DataUnit.[]
                 let u:DataUnit in
                     u.bss@ b == if
                         u.kept@ if

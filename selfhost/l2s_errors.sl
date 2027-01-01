@@ -45,7 +45,7 @@ word point-add
         wtop-use @ if
             # (a struct's words in a definition: the parse of them dispatches
             # their `word`, at the struct's name)
-            "word" tok @ tok-line @ file @
+            "word" tok @ tok-line @ file@
         elif st 3 == parse-done @ and pd-tok TokenPlace.file@ 0 != and if
             # (an event handler's after the parse: at the input's last
             # token)
@@ -54,7 +54,7 @@ word point-add
             # (at the end of the input: its last token)
             ltok @ ltok-len @ over ltok-line @ ltok-file @
         else
-            dsp-file @ if dsp @ dsp-len @ over dsp-line @ dsp-file @ else tok @ tok-len @ over tok-line @ file @ end
+            dsp-file @ if dsp @ dsp-len @ over dsp-line @ dsp-file @ else tok @ tok-len @ over tok-line @ file@ end
         end
         wtop-use 0 !
         let la ln da dl df:File in
@@ -127,7 +127,7 @@ word rec-progress
     dup "limit" 0 rec-chain-limit @ map-sput
 end
 
-var pl-f                        # the place of the error reported last:
+var pl-f:File                        # the place of the error reported last:
 var pl-pa                       # its file, the path given instead
 var pl-pn                       # (0: none), its line, column and
 var pl-line                     # length
@@ -178,24 +178,24 @@ end
 [*, diagnostic:CtMap | always:int] -> [*]
 word diag-primary
     let d always in
-        pl-line @ 0 <= pl-f @ 0 == pl-pn @ 0 == and or if ret end
+        pl-line @ 0 <= pl-f@ 0 == pl-pn @ 0 == and or if ret end
         map-make
         pl-col @ 0 > if pl-col @ else 1 end
         let o col in
             pl-len @ 1 > always pl-len @ 0 > and or pe-a @ 0 != or
             let spans in
                 o "path" 1
-                pl-pn @ if pl-pa @ pl-pn @ ct-str else pl-f @ file-abs-path norm-path end map-sput
+                pl-pn @ if pl-pa @ pl-pn @ ct-str else pl-f@ file-abs-path norm-path end map-sput
                 o "start_line" 0 pl-line @ map-sput
                 o "end_line" 0 pl-line @ map-sput
                 o "start_column" 0 col map-sput
                 o "end_column" 0 col spans if pl-len @ + end map-sput
                 0
                 let start in
-                    spans pl-f @ 0 != and if
-                        pl-f @ File.start@ 1 0
+                    spans pl-f@ 0 != and if
+                        pl-f@ File.start@ 1 0
                         let q l off in
-                            while l pl-line @ < and-if q pl-f @ File.end@ < end do
+                            while l pl-line @ < and-if q pl-f@ File.end@ < end do
                                 q u8@ 0xc0 band 0x80 != if 1 off+! end
                                 q u8@ '\n' == if 1 l+! end
                                 1 q+!
@@ -204,10 +204,10 @@ word diag-primary
                         end
                     end
                     o "start" 0 start map-sput
-                    o "end" 0 start spans pl-f @ 0 != and if pl-len @ + end map-sput
+                    o "end" 0 start spans pl-f@ 0 != and if pl-len @ + end map-sput
                     # (one that spans to a place of its own: its end there)
-                    pe-a @ pl-f @ 0 != and if
-                        pl-f @ File.start@ 1 1 0
+                    pe-a @ pl-f@ 0 != and if
+                        pl-f@ File.start@ 1 1 0
                         let q l c off in
                             while q pe-a @ < do
                                 q u8@ 0xc0 band 0x80 != if 1 off+! 1 c+! end
@@ -270,7 +270,7 @@ word pend-make
                 pend-dn 0 !
             end
             s tb-take str-text 0 0
-            rec-f @ if rec-f @ rec-ln @ else file @ tok-line @ end dg-error 2drop
+            rec-f @ if rec-f @ rec-ln @ else file@ tok-line @ end dg-error 2drop
         end
         dg-buf sn + pend-buf dg-n @ sn - copy-bytes
         pend-n dg-n @ sn - !
@@ -360,7 +360,7 @@ word recover-dispatch
             0 ret
         end
         # (an event handler's: at the dispatch)
-        ev-sb @ if 3 st! end
+        ev-sb@ if 3 st! end
         m st ca cn ka kn diag-make
         ka kn ct-str
         let d kat in
@@ -396,7 +396,7 @@ word recover-dispatch
                 pl "recovery" 8 rec-progress map-sput
                 pl "restore-point-id" 0 id map-sput
                 pl "restore-point" 8 id point-find point-value map-sput
-                ev-sb @ if pl "event-handler" 8 ev-context map-sput end
+                ev-sb@ if pl "event-handler" 8 ev-context map-sput end
                 rec-active st ! rec-resume 0 ! rec-point id !
                 # (before the report is made: it takes the note)
                 d raised-related
@@ -617,8 +617,8 @@ word rs-check-read
         ct-tb-n @ 0 0 0 0 0 0 0 -1 0
         let sb k da dn wl wc wd:BlockWord bad el mda in
             # (a body given to ct-def-set-body: inside its definition)
-            rs-sb @ if
-                1 tb-byte 1 k! rs-sb @ Entry.name@ da! rs-sb @ Entry.name_len@ dn!
+            rs-sb@ if
+                1 tb-byte 1 k! rs-sb@ Entry.name@ da! rs-sb@ Entry.name_len@ dn!
             end
             begin
                 token
@@ -667,7 +667,7 @@ word rs-check-read
                                 1 k+!
                                 ct-tb ct-tb-n @ + 1 - u8@ 2 == if
                                     tok-line @ wl! tok @ col-of wc! bw-tok dup if wd! else drop end
-                                    rs-sb @ if tok @ addr-place let f p in f if f p file-line-of wl! p col-of wc! end end end
+                                    rs-sb@ if tok @ addr-place let f p in f if f p file-line-of wl! p col-of wc! end end end
                                 end
                             elif role ROLE_GOES_ON == and-if ct-tb ct-tb-n @ + 1 - u8@ 2 == tok @ tok-len @ bw-awaited? and end if
                                 ct-tb ct-tb-n @ + 1 - 4 u8!
@@ -737,7 +737,7 @@ word rs-check-read
                             end
                             c2 e2 l2 d2 mf2 t2 n2 tl2 lex-leave
                             tok-count tc !
-                            rs-sb @ if
+                            rs-sb@ if
                                 # (at the body's first token, with the
                                 # compile-time stack)
                                 ta
@@ -745,7 +745,7 @@ word rs-check-read
                                     while q ta tn + < and-if q u8@ 33 < end do 1 q+! end
                                     q addr-place
                                     let f p in
-                                        rs-sb 0 !
+                                        0 rs-sb!
                                         f if
                                             f f p file-line-of p col-of mark-at
                                             # (the stack after the parse's
@@ -765,7 +765,7 @@ word rs-check-read
                 end
             again
             ct-tb-n sb !
-            bad rs-sb @ 0 == and
+            bad rs-sb@ 0 == and
         end
         cu e l d mf t n tl lex-leave
         tok-count tc !
@@ -976,7 +976,7 @@ word ref-unknown
                 # (the emission begins again: its events)
                 emission-events
                 rec-started @ if "success" 0 rec-attempt @ rec-chain-limit @ rec-end-publish end
-                rec-chain 0 ! file 0 ! ret
+                rec-chain 0 ! 0 file! ret
             end
             # (still unknown: the emission begins again, to it)
             emission-events
@@ -1283,14 +1283,14 @@ word b-error-at
                 # (at that line and column of the file parsed, the last
                 # token's length marked)
                 raised-note pl-at 1 !
-                dg-col cv ! dg-len file @ lv cv word-len-at ! dg-line lv !
+                dg-col cv ! dg-len file@ lv cv word-len-at ! dg-line lv !
                 ct-tb-n @
                 let s in
                     m str-text msg-code? not if
                         "[ct-parser-error-raised] " tb-append
                     end
                     m str-text tb-append
-                    s tb-take str-text 0 0 file @ lv fail-at
+                    s tb-take str-text 0 0 file@ lv fail-at
                 end
             end
         end
@@ -1531,15 +1531,15 @@ word ains-index
     let a h in
         # (most often where it was the last time)
         h ains-n @ <= if
-            h if ains-tab @ h 1 - Text.[] Text.at@ a u< else 1 end
-            if h ains-n @ == if h ret end ains-tab @ h Text.[] Text.at@ a u< not if h ret end end
+            h if ains-tab@ h 1 - Text.[] Text.at@ a u< else 1 end
+            if h ains-n @ == if h ret end ains-tab@ h Text.[] Text.at@ a u< not if h ret end end
         end
         0 ains-n @
         let lo hi in
             while lo hi < do
                 lo hi + 2 /
                 let m in
-                    ains-tab @ m Text.[] Text.at@ a u< if m 1 + lo! else m hi! end
+                    ains-tab@ m Text.[] Text.at@ a u< if m 1 + lo! else m hi! end
                 end
             end
             lo dup ains-at-last!
@@ -1550,7 +1550,7 @@ end
 # Where prefix i was put (-1, past them all: none).
 [* | i:int] -> [* | addr:ptr]
 word ains-at
-    dup ains-n @ < if ains-tab @ swap Text.[] Text.at@ else drop -1 end
+    dup ains-n @ < if ains-tab@ swap Text.[] Text.at@ else drop -1 end
 end
 
 global ow-tab:OriginWalk  # the marks of the files' texts, by the text's address (64 OriginWalk)
@@ -1713,7 +1713,7 @@ word text-origin
                 i eb == if
                     off eo! ln el! col ec! 1 done!
                 else t i + anext == if
-                    ains-tab @ aj Text.[] Text.len@
+                    ains-tab@ aj Text.[] Text.len@
                     1 aj+! aj ains-at anext!
                 else 0 end dup if
                     let k in
@@ -1837,7 +1837,7 @@ word b-token-from-origin
             0 tv.place!
             lv tv.text!
             ov "start_line" map-lookup drop nip tv.line!
-            file @ tv.file!
+            file@ tv.file!
             ov "start_column" map-lookup drop nip 1 max tv.col!
             0 tv.at! 0 tv.len!
             ov tv.origin!
@@ -1941,7 +1941,7 @@ var hk-name                     # a token hook running (its name; 0: none) and i
 var hk-ta
 var hk-tn
 var xr-pend                     # the macro whose output ct-flush reads next (0: none)
-var xp-tab                      # the outputs of macros a running macro's body ran, by their
+var xp-tab:MacroOutput                      # the outputs of macros a running macro's body ran, by their
 var xp-n                        # places in the text emitted (MacroOutput)
 
 # The n-th region.
@@ -1993,8 +1993,8 @@ end
 # the text emitted).
 [*, start:int, end:int, entry:Entry, trig-addr:ptr, trig-n:int, template:any | src:ptr] -> [*]
 word xp-add
-    xp-tab @ 0 == if "xp-tab" grow-table xp-tab swap ! end
-    xp-tab @ xp-n @ MacroOutput.[]
+    xp-tab@ 0 == if "xp-tab" grow-table xp-tab! end
+    xp-tab@ xp-n @ MacroOutput.[]
     let s e d ta tn t src q:MacroOutput in
         s q.start! e q.end! d q.entry! ta q.trig! tn q.trig_len!
         t q.template! src q.copied!
@@ -2007,9 +2007,9 @@ end
 [*, text:ptr | from:int] -> [*]
 word xp-commit
     let t f in
-        while xp-n @ 0 > and-if xp-tab @ xp-n @ 1 - MacroOutput.[] MacroOutput.start@ f >= end do
+        while xp-n @ 0 > and-if xp-tab@ xp-n @ 1 - MacroOutput.[] MacroOutput.start@ f >= end do
             xp-n xp-n @ 1 - !
-            xp-tab @ xp-n @ MacroOutput.[]
+            xp-tab@ xp-n @ MacroOutput.[]
             let q:MacroOutput in
                 q.start@ f - t +
                 let a in
@@ -2094,7 +2094,7 @@ end
 [* | addr:ptr] -> [* | addr:ptr]
 word ao-template
     let a in
-        ao-tab @ if a ao-find else 0 end
+        ao-tab@ if a ao-find else 0 end
         dup 0 == if
             # (a macro of text's: the byte it was copied from)
             drop
@@ -2180,7 +2180,7 @@ word fe-frame
         0
         let i in
             while i fe-rgn @ < do
-                fe-rg @ i FrontText.[]
+                fe-rg@ i FrontText.[]
                 let r:FrontText in
                     a r.start@ >= a r.end@ < and if
                         r.unit@

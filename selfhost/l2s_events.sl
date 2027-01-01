@@ -137,7 +137,7 @@ word own-ct-name
             let k in
                 k 0 > if
                     ns-nunits @ for
-                        ns-units @ ns-nunits @ r@ - Unit.[]
+                        ns-units@ ns-nunits @ r@ - Unit.[]
                         let u:Unit in
                             u.text@ u.text_len@ a k s= if
                                 u.alias_len@ if u.alias@ u.alias_len@ s own-ct-try dup if ret end drop end
@@ -282,7 +282,7 @@ word b-event-emit-object
     end
 end
 
-var ev-sb                       # the handler running: its subscription
+var ev-sb:Subscription                       # the handler running: its subscription
 var ev-di                       # (0: none), dispatch index and event's
 var ev-cna                      # name
 var ev-cnn
@@ -325,14 +325,14 @@ end
 word ev-nested-dispatch
     rec-chain @ rec-attempt @ rec-chain-limit @ rec-started @ rec-diag @ rec-term @ rec-done @
     dg-col @ dg-len @ dg-line @ dg-emit @ dg-xa @ dg-xn @ dg-fa @ dg-fn @ dg-nostack @ dg-noctx @
-    pend-n @ pend-term @ pend-n @ ct-alloc dg-pa @ dg-pn @ cur-def @ cur-mac @ cur-mac-n @
+    pend-n @ pend-term @ pend-n @ ct-alloc dg-pa @ dg-pn @ cur-def@ cur-mac @ cur-mac-n @
     nt-n @ dup ct-alloc hp-n @ dup ct-alloc
     let a n ca cn s1 s2 s3 s4 s5 s6 s7 c1 c2 c3 em xa1 xn1 fa1 fn1 ns1 nc1 pn pt pb pa1 pn1 cd1 cm1 cmn1 ntn ntb hpn hpb in
         pend-buf pb pn copy-bytes
         # (the notes and helps of the error's report, made already)
         nt-buf ntb ntn copy-bytes hp-buf hpb hpn copy-bytes
         ev-excl-n @ 32 < if
-            ev-excl ev-excl-n @ 8 * + ev-sb @ Subscription.id@ !
+            ev-excl ev-excl-n @ 8 * + ev-sb@ Subscription.id@ !
             ev-excl-n ev-excl-n @ 1 + !
         end
         rec-chain 0 ! rec-started 0 ! rec-done 0 !
@@ -360,10 +360,10 @@ word ev-context
     map-make map-make
     let m hd in
         m "event" 1 ev-cna @ ev-cnn @ ct-str map-sput
-        hd "event-subscription" 0 ev-sb @ Subscription.id@ map-sput
+        hd "event-subscription" 0 ev-sb@ Subscription.id@ map-sput
         m "subscription" 8 hd map-sput
         m "dispatch-index" 0 ev-di @ map-sput
-        m "handler" 1 ev-sb @ Subscription.handler@ map-sput
+        m "handler" 1 ev-sb@ Subscription.handler@ map-sput
         m
     end
 end
@@ -446,13 +446,13 @@ word ev-publish
                         na nn sb di ev-fail-note
                         # (an error while it runs is the handler's: dispatched
                         # with the handler named)
-                        ev-map @ ev-sb @ ev-di @ ev-cna @ ev-cnn @ ev-cx @
+                        ev-map @ ev-sb@ ev-di @ ev-cna @ ev-cnn @ ev-cx @
                         ev-sb sb ! ev-di di ! ev-cna na ! ev-cnn nn ! ev-cx cx-n @ !
                         sb.handler@ str-text find-name
                         let s0 s1 s2 s3 s4 s5 h in
                         ev-jb @ ev-jb 8 + @ ev-jb 16 + @ ev-jb 24 + @ ev-jb 32 + @ ev-jb-on @
-                        ct-sp @ cs-n @ ct-calls @ ct-rp @ ct-lp @ ct-bind-n @ ct-save-n @ ev-run-n @
-                        ct-floor @ ct-args @ ct-eb-base @ emit-direct @ ev-excl-n @
+                        ct-sp@ cs-n @ ct-calls @ ct-rp @ ct-lp @ ct-bind-n @ ct-save-n @ ev-run-n @
+                        ct-floor@ ct-args@ ct-eb-base @ emit-direct @ ev-excl-n @
                         ct-tries-at dup if dup TLS_HDR_CAPTURE + @ over TLS_GEN + @ rot TLS_FINALLY + @ else 0 0 end
                         let j0 j1 j2 j3 j4 j5 xsp xcs xcl xrp xlp xbn xsn xrn xfl xar xeb xed xex xtr xgn xfi in
                         ev-jb-on 1 !
@@ -488,18 +488,18 @@ word ev-publish
                             dup "timestamp_ns" 0 ts map-sput
                             dup "payload" 8 pl deep-copy map-sput
                             ev-map over !
-                            ct-sp @ ev-run-n @
+                            ct-sp@ ev-run-n @
                             let ev depth rn in
                                 8 ev cpush
                                 rn 32 < if ev-run rn 8 * + sb.id@ ! ev-run-n rn 1 + ! end
                                 h ct-call
                                 ev-run-n rn !
-                                ct-sp @ depth != if
+                                ct-sp@ depth != if
                                     ct-tb-n @
                                     let s in
                                         "[event-handler-failed] event handler '" tb-append sb.handler@ str-text tb-append
                                         "' failed: stack effect must be 'event --', left " tb-append
-                                        ct-sp @ depth - Value.size / tb-dec " value(s)" tb-append
+                                        ct-sp@ depth - Value.size / tb-dec " value(s)" tb-append
                                         na nn sb di ev-fail-note
                                         s tb-take str-text ev-fail
                                     end
@@ -529,11 +529,11 @@ word addr-place
     let a k in
         while k 0 > do
             -1 k+!
-            a in-cimp? if cimp-f @ a cimp-place ret end
+            a in-cimp? if cimp-f@ a cimp-place ret end
             a addr-file dup if a ret end
             drop
             gen-at GenAt.at@ and-if a gen-at GenAt.start@ >= a gen-at GenAt.end@ < and end if
-                gen-at GenAt.at@ in-cimp? if cimp-f @ gen-at GenAt.at@ cimp-place ret end
+                gen-at GenAt.at@ in-cimp? if cimp-f@ gen-at GenAt.at@ cimp-place ret end
                 gen-at GenAt.file@ gen-at GenAt.at@ ret
             end
             a ao-find dup if
@@ -631,10 +631,10 @@ word publish-def
         "word.compile.begin" ev-taken? "compile" ev-taken? or not if ret end
         # (where the name came from, when the compiler or compile-time code
         # made its text)
-        file @ tok-line @ tok-src-column
+        file@ tok-line @ tok-src-column
         # (a token compile-time code injected: where it came from)
         0
-        ao-tab @ if tok @ ao-find else 0 end
+        ao-tab@ if tok @ ao-find else 0 end
         dup and-if dup Origin.kind@ 0 == end if
             Origin.from@
             let v:TokenValue in
@@ -650,7 +650,7 @@ word publish-def
         else
             drop
         end
-        if 1 elif file @ if tok @ file @ File.start@ >= tok @ file @ File.end@ < and else 1 end not if
+        if 1 elif file@ if tok @ file@ File.start@ >= tok @ file@ File.end@ < and else 1 end not if
             tok @ addr-place
             let pf pa in
                 pf if
@@ -699,7 +699,7 @@ end
 # a macro's argument is).
 [*] -> [* | column:int]
 word tok-src-column
-    file @ File.start@ file @ File.end@
+    file@ File.start@ file@ File.end@
     let fs fe in
         tok @ fs >= tok @ fe < and if tok-column 1 - ret end
         # (the line's start)
@@ -729,7 +729,7 @@ end
 # runs with the events the pattern matches.
 [*] -> [*]
 word compile-on-event
-    last-entry @
+    last-entry@
     let e:Entry in
         token
         tok-len @ 0 == "{" tok= or "where" tok= or if
@@ -804,7 +804,7 @@ end
 [* | entry:Entry] -> [*]
 word ct-call
     let e:Entry in
-        ct-breaks @ if e.name@ e.name_len@ ct-break-check end
+        ct-breaks@ if e.name@ e.name_len@ ct-break-check end
         # (a call past --ct-max-depth fails before its begin event)
         e.flags@ 2 band 0 == e.kind@ 5 != and ct-exec-wanted? and ct-calls @ ct-max-depth < and if
             e.name@ e.name_len@ ct-exec-begin
@@ -820,7 +820,7 @@ end
 # --time-report, --ct-profile or --macro-profile).
 [* | entry:Entry] -> [*]
 word ct-call-timed
-    tr @ if tr-ct-call ret end
+    tr@ if tr-ct-call ret end
     ct-call-body
 end
 
@@ -834,7 +834,7 @@ word tr-macro? dup Entry.flags@ 2 band 0 != swap Entry.kind@ is? [5 | 1] or end
 # or a macro's time of the phase the compile is in.
 [* | entry:Entry] -> [*]
 word tr-ct-call
-    tr @
+    tr@
     let e t:TimeState in
         t.cdepth@
         let d in
@@ -872,9 +872,9 @@ end
 # (else under the source line's node).
 [* | entry:Entry] -> [* | node:CallNode]
 word tr-site-node
-    tr @ TimeState.cdepth@
+    tr@ TimeState.cdepth@
     let e d in
-        d 0 == if tr-site else tr @ TimeState.cstack@ d 1 - CallFrame.[] CallFrame.node@ end
+        d 0 == if tr-site else tr@ TimeState.cstack@ d 1 - CallFrame.[] CallFrame.node@ end
         e tr-cct-child
     end
 end
@@ -893,12 +893,12 @@ word tr-macro-time
             1 nd.calls+!
             nd.longest@ el max nd.longest!
         end
-        tr @ TimeState.cdepth@
+        tr@ TimeState.cdepth@
         let d in
             d 0 > if
-                tr @ TimeState.cstack@ d 1 - CallFrame.[] dup CallFrame.calls@ el + CallFrame.calls!
+                tr@ TimeState.cstack@ d 1 - CallFrame.[] dup CallFrame.calls@ el + CallFrame.calls!
             else
-                tr @ TimeState.at@ dup TimeNode.macros@ el + TimeNode.macros!
+                tr@ TimeState.at@ dup TimeNode.macros@ el + TimeNode.macros!
             end
         end
     end
@@ -909,14 +909,14 @@ end
 [*, entry:Entry | n:int] -> [*]
 word tr-macro-tokens
     let e n in
-        tr @ if e tr-site-node dup CallNode.tokens@ n + CallNode.tokens! end
+        tr@ if e tr-site-node dup CallNode.tokens@ n + CallNode.tokens! end
     end
 end
 
 # The ticks a microsecond takes (TimeState.rate), from the start to now.
 [*] -> [*]
 word tr-calibrate
-    tr @
+    tr@
     let t:TimeState in
         tr-tsc t.tsc0@ - 1000 * now-ns t.clock0@ - 1 max /
         1 max t.rate!
@@ -924,7 +924,7 @@ word tr-calibrate
 end
 
 [* | ticks:int] -> [* | ns:int]
-word tr-ns 1000 * tr @ TimeState.rate@ 1 max / end
+word tr-ns 1000 * tr@ TimeState.rate@ 1 max / end
 
 # The call tree's time by word (a WordTime by entry: calls, the time in
 # its own code and in all of it, a recursive call's not counted again), a new
@@ -934,7 +934,7 @@ word tr-agg
     nwords @ 1 + WordTime.size * tr-zalloc
     nwords @ 1 + 8 * tr-zalloc
     let tab act in
-        tr @ TimeState.croot@ tab act tr-agg-node
+        tr@ TimeState.croot@ tab act tr-agg-node
         act hfree
         tab
     end
@@ -988,7 +988,7 @@ word tr-ct-rows
     tr-calibrate
     tr-agg
     let tab in
-        ctp-tab @ 0 == if "ctp-tab" grow-table ctp-tab swap ! end
+        ctp-tab@ 0 == if "ctp-tab" grow-table ctp-tab! end
         ctp-n 0 !
         nwords @ for
             nwords @ r@ -
@@ -997,7 +997,7 @@ word tr-ct-rows
                 dict i Entry.[]
                 let r:WordTime e:Entry in
                     r.calls@ 0 > e tr-macro? not and if
-                        ctp-tab @ ctp-n @ ProfRow.[]
+                        ctp-tab@ ctp-n @ ProfRow.[]
                         let p:ProfRow in
                             e.name@ p.name! e.name_len@ p.name_len! r.calls@ p.calls! r.all@ tr-ns p.ns!
                         end
@@ -1011,18 +1011,18 @@ word tr-ct-rows
 end
 
 var ct-reread                   # a word's body read again to run it
-var xa-tab                      # the macro expansions under way
+var xa-tab:Expanding                      # the macro expansions under way
 var xa-n
 var pp-empty                    # the root file has an import with no
                                 # target
-var rs-sb                       # the entry whose body rs-check reads
+var rs-sb:Entry                       # the entry whose body rs-check reads
 var pe-a                        # the end of the error's place (0: its
                                 # length's)
 var cb-only                     # a callback's signature only read
 var asm-nt AsmName              # an :asm definition's name token
 var parse-done                  # the input read (the program emitted)
 var pd-tok TokenPlace           # its last token: addr, length, line, file
-var rg-tab                      # definitions registered while others
+var rg-tab:Registered                      # definitions registered while others
 var rg-n                        # were read: (entry, the other)
 var ev-cx                       # the words compile-time code ran when
                                 # the event handler running began
@@ -1079,9 +1079,9 @@ word ct-exec-begin
             pl "runtime_mode" 0 cx-rt @ map-sput
             "ct.execute.begin" pl ev-publish-own
         end
-        cx-tab @ 0 == if "cx-tab" grow-table cx-tab swap ! end
+        cx-tab@ 0 == if "cx-tab" grow-table cx-tab! end
         cx-n @
-        cx-tab @ over CtRun.[]
+        cx-tab@ over CtRun.[]
         let f:CtRun in a f.name! n f.name_len! now-ns f.start! end
         cx-n cx-n @ 1 + !
     end
@@ -1094,7 +1094,7 @@ word ct-exec-end
     let d in
         cx-n @ d > if
             cx-n d !
-            cx-tab @ d CtRun.[] ct-exec-end-of
+            cx-tab@ d CtRun.[] ct-exec-end-of
         end
     end
 end
@@ -1118,15 +1118,15 @@ end
 word ct-exec-unwind
     # (an event handler's error: its own words, dispatched with the code that
     # published the event running)
-    ev-sb @ if ev-cx @ else 0 end
+    ev-sb@ if ev-cx @ else 0 end
     let fl in
         cx-n @ fl > if
-            cx-sv @ 0 == if "cx-sv" grow-table cx-sv swap ! end
-            cx-tab @ fl CtRun.[] cx-sv @ cx-n @ fl - CtRun.size * copy-bytes
+            cx-sv@ 0 == if "cx-sv" grow-table cx-sv! end
+            cx-tab@ fl CtRun.[] cx-sv@ cx-n @ fl - CtRun.size * copy-bytes
             cx-sv-n cx-n @ fl - !
             while cx-n @ fl > do
                 cx-n cx-n @ 1 - !
-                cx-tab @ cx-n @ CtRun.[] ct-exec-end-of
+                cx-tab@ cx-n @ CtRun.[] ct-exec-end-of
             end
         end
     end
@@ -1138,7 +1138,7 @@ end
 word ct-exec-rebegin
     cx-sv-n @ 0 == if ret end
     cx-sv-n @ for
-        cx-sv @ cx-sv-n @ r@ - CtRun.[]
+        cx-sv@ cx-sv-n @ r@ - CtRun.[]
         dup CtRun.name@ swap CtRun.name_len@ ct-exec-begin drop
     end
     cx-sv-n 0 !
@@ -1231,14 +1231,14 @@ end
 word ct-break-check
     let ea en in
         0
-        ct-breaks @ CtList.count@ for
-            ct-breaks @ ct-breaks @ CtList.count@ r@ - list-text ea en s= or
+        ct-breaks@ CtList.count@ for
+            ct-breaks@ ct-breaks@ CtList.count@ r@ - list-text ea en s= or
         end
         not if ret end
         ct-tb-n @
         let s in
             "[ct-break] " tb-append ea en tb-append ": stack [" tb-append
-            ct-sp @ ct-stack - Value.size /
+            ct-sp@ ct-stack - Value.size /
             let nv in
                 nv for
                     nv r@ -
@@ -1282,7 +1282,7 @@ word ctp-report
                 ctp-n @ i - 1 - for
                     ctp-n @ r@ -
                     let j in
-                        ctp-tab @ i ProfRow.[] ctp-tab @ j ProfRow.[]
+                        ctp-tab@ i ProfRow.[] ctp-tab@ j ProfRow.[]
                         let a:ProfRow b:ProfRow in
                             b.ns@ a.ns@ >
                             b.ns@ a.ns@ == b.name@ b.name_len@ a.name@ a.name_len@ strcmp 0 < and or
@@ -1305,7 +1305,7 @@ word ctp-report
         ctp-n @ 50 min
         let rows in
             rows for
-                ctp-tab @ rows r@ - ProfRow.[]
+                ctp-tab@ rows r@ - ProfRow.[]
                 let r:ProfRow in
                     r.calls@ dup dec-len 10 tb-pad tb-dec ' ' tb-byte
                     r.ns@ 1000 div_round
@@ -1419,13 +1419,13 @@ word ct-str-args
     let e:Entry cd in
         e.flags@ 7 band e.kind@ 5 == or ct-rtstr @ or if ret end
         e.ct@ CtBody.strs@ 1 == if ret end
-        ct-sp @ Value.size - 0
+        ct-sp@ Value.size - 0
         let v:Value k in
             # (no string near the top: nothing to do)
-            while v ct-floor @ >= k 8 < and and-if v.kind@ 1 != end do
+            while v ct-floor@ >= k 8 < and and-if v.kind@ 1 != end do
                 v Value.size - v! 1 k+!
             end
-            v ct-floor @ < k 8 == or if ret end
+            v ct-floor@ < k 8 == or if ret end
         end
         e.ct@ CtBody.strs@ 0 == if e.ct@ cd ct-asks-ct? if 1 else e ct-str-pairs end CtBody.strs! end
         e.ct@ CtBody.strs@ 1 shr ct-spread
@@ -1438,10 +1438,10 @@ word ct-str-results
     let e:Entry cd in
         e.flags@ 7 band e.kind@ 5 == or ct-rtstr @ or if ret end
         e.ct@ CtBody.gives@ 1 == if ret end
-        ct-sp @ Value.size - 0
+        ct-sp@ Value.size - 0
         let v:Value k in
-            while v ct-floor @ >= k 4 < and and-if v.kind@ 1 != end do v Value.size - v! 1 k+! end
-            v ct-floor @ < k 4 == or if ret end
+            while v ct-floor@ >= k 4 < and and-if v.kind@ 1 != end do v Value.size - v! 1 k+! end
+            v ct-floor@ < k 4 == or if ret end
         end
         e.ct@ CtBody.gives@ 0 == if
             e.ct@
@@ -1458,9 +1458,9 @@ end
 # i-th cell from the top being a string's length, where the string may be instead.
 [* | pairs:int] -> [*]
 word ct-spread
-    ct-sp @ Value.size -
+    ct-sp@ Value.size -
     let pairs v:Value in
-        while pairs v ct-floor @ >= and do
+        while pairs v ct-floor@ >= and do
             pairs 1 band v.kind@ 1 == and if
                 v ct-str-spread
                 pairs 2 shr pairs!
@@ -1478,7 +1478,7 @@ end
 word ct-str-spread
     0 0 cpush
     let v:Value in
-        v Value.size + v Value.size 2 * + swap ct-sp @ v - Value.size 2 * - memmove
+        v Value.size + v Value.size 2 * + swap ct-sp@ v - Value.size 2 * - memmove
         v.payload@ str-text
         let a n in
             v 0 a val-put
@@ -1518,7 +1518,7 @@ word ct-call-body
             e.kind@ 7 == if
                 e extern-run ret
             end
-            "cannot run at compile time" e.name@ e.name_len@ file @ tok-line @ fail-at
+            "cannot run at compile time" e.name@ e.name_len@ file@ tok-line @ fail-at
         end
         ct-calls @ ct-max-depth >= if
             ct-tb-n @
@@ -1527,7 +1527,7 @@ word ct-call-body
                 " nested calls, the last of '" tb-append
                 e.name@ e.name_len@ tb-append "' (--ct-max-depth raises the limit)" tb-append
                 dg-nostack 1 !
-                s tb-take str-text 0 0 file @ tok-line @ fail-at
+                s tb-take str-text 0 0 file@ tok-line @ fail-at
             end
         end
         # (a macro's code: an expansion)
@@ -1547,7 +1547,7 @@ word ct-call-body
             e ct-code-of -rot ct-reread swap ! ct-rtstr swap !
         end
         ct-lp @ ct-rp @ ct-bind-n @ ct-save-n @
-        ct-sp @
+        ct-sp@
         let cd fp rp bn sn sp in
             e cd ct-str-args
             ct-lp fp cd CgCode.cells@ Value.size * + !
@@ -1573,7 +1573,7 @@ word ct-call-body
                         ch tb-dec " cells): it " tb-append
                         ch 0 > if "leaves cells on" else "removes its caller's cells from" end tb-append
                         " the return stack" tb-append
-                        s tb-take str-text 0 0 file @ tok-line @ fail-at
+                        s tb-take str-text 0 0 file@ tok-line @ fail-at
                     end
                 end
                 ct-lp fp ! ct-rp rp rk + !
@@ -1607,12 +1607,12 @@ end
 # arguments), on a stack of its own; what it emits is read next.
 [*, entry:Entry | args:any] -> [*]
 word ct-invoke
-    ct-floor @ ct-sp @ ct-eb-base @ ct-args @ emit-direct @ xm-ct @ xm-ta @ xm-tn @ xm-t0 @
+    ct-floor@ ct-sp@ ct-eb-base @ ct-args@ emit-direct @ xm-ct @ xm-ta @ xm-tn @ xm-t0 @
     ct-keep-out @ xr-ct @ xr-ta @ xr-tn @
     xm-ct 0 ! ct-keep-out 0 ! xr-ct 0 !
     let e:Entry args ofl osp oeb oargs odir xe xa xn xt keep re ra rn in
         emit-direct next-direct @ ! next-direct 0 !
-        ct-floor ct-sp @ ct-given @ Value.size * - ! ct-given 0 !
+        ct-floor ct-sp@ ct-given @ Value.size * - ! ct-given 0 !
         ct-args args !
         ct-eb-base ct-eb-n @ !
         xa-n @
@@ -1759,7 +1759,7 @@ word ct-record-at
         s r.start!
         src-end @ r.end!
         l r.line!
-        file @ r.file!
+        file@ r.file!
         r e.ct!
     end
 end
@@ -1773,8 +1773,8 @@ global wa-at        # and the first one (the end: none)
 [*] -> [* | bool]
 word wa-modifiers?
     # (other input comes after the file's, or tokens put back)
-    mdepth @ mfloor @ > pl-top @ tok-count @ > or file @ 0 == or if 1 ret end
-    cur @ src-end @ file @
+    mdepth @ mfloor @ > pl-top @ tok-count @ > or file@ 0 == or if 1 ret end
+    cur @ src-end @ file@
     let p stop f:File in
         p f.start@ < stop f.end@ > or if 1 ret end
         p wa-text @ < stop wa-text-end @ != or p wa-at @ > or if
@@ -1804,7 +1804,7 @@ end
 # a line that is a comment only.
 [*, at:ptr | n:int] -> [* | bool]
 word wa-token?
-    file @ File.start@ let a n first in
+    file@ File.start@ let a n first in
         a first > and-if a 1 - u8@ wa-inside? end if 0 ret end
         a n + src-end @ < and-if a n + u8@ wa-inside? end if 0 ret end
         a let p in
@@ -2157,7 +2157,7 @@ end
 [*] -> [*]
 word b-eq
     # (a string among the top two: its cells)
-    ct-sp @ ct-floor @ - 32 >= and-if ct-sp @ 16 - @ 1 == ct-sp @ 32 - @ 1 == or end if
+    ct-sp@ ct-floor@ - 32 >= and-if ct-sp@ 16 - @ 1 == ct-sp@ 32 - @ 1 == or end if
         cpop-cell cpop-cell == cpush-int ret
     end
     cpop2
@@ -2186,7 +2186,7 @@ end
 # cells at run time (its address pushed back, its length the operand).
 [*] -> [* | n:int]
 word cpop-cell
-    ct-sp @ 16 - dup ct-floor @ >= if @ 1 == else drop 0 end if
+    ct-sp@ 16 - dup ct-floor@ >= if @ 1 == else drop 0 end if
         cpop nip str-text
         let a n in
             0 a cpush
@@ -2202,17 +2202,17 @@ end
 [*, name-addr:ptr | name-n:int] -> [*, a:int | b:int]
 word cpop-cells
     let na nn in
-        ct-sp @ ct-floor @ - Value.size /
+        ct-sp@ ct-floor@ - Value.size /
         let d in
             1
             let k in
                 while k 2 <= k d <= and do
-                    ct-sp @ k Value.size * - Value.kind@
+                    ct-sp@ k Value.size * - Value.kind@
                     let kd in
                         # (a local's or a cell's address as the address of
                         # its value, an integer)
                         kd 6 == if
-                            ct-sp @ k Value.size * -
+                            ct-sp@ k Value.size * -
                             let c:Value in 8 c.payload+! 0 c.kind! end
                             0 kd!
                         end
@@ -2226,7 +2226,7 @@ word cpop-cells
                                     let j in
                                         while j 0 > do
                                             j m < if ", " tb-append end
-                                            ct-sp @ j Value.size * - Value.kind@ kind-text tb-append
+                                            ct-sp@ j Value.size * - Value.kind@ kind-text tb-append
                                             -1 j+!
                                         end
                                     end
@@ -2916,8 +2916,8 @@ word b-inject
                 # (a backtick opens or closes a quotation, whose tokens are
                 # in the list too)
                 l v inj-own pl-off @ pl-off 1 ! >r tb-token r> pl-off swap !
-                tr-tab @ 0 == if "tr-tab" grow-table tr-tab swap ! end
-                tr-tab @ tr-n @ Origin.[]
+                tr-tab@ 0 == if "tr-tab" grow-table tr-tab! end
+                tr-tab@ tr-n @ Origin.[]
                 let q:Origin in
                     o q.at! 0 q.kind! v q.from! ct-tb-n @ s - o - q.len!
                 end
@@ -2930,7 +2930,7 @@ word b-inject
             r0
             let i in
                 while i tr-n @ < do
-                    tr-tab @ i Origin.[] dup Origin.at@ tail-n @ + Origin.at!
+                    tr-tab@ i Origin.[] dup Origin.at@ tail-n @ + Origin.at!
                     1 i+!
                 end
             end
@@ -2971,7 +2971,7 @@ end
 
 # The places of the tokens compile-time code injected (Origin, their
 # at from the text's start), until the text is read
-var tr-tab
+var tr-tab:Origin
 var tr-n
 
 # The places noted from from on are the text's, by address.
@@ -2979,7 +2979,7 @@ var tr-n
 word tr-add
     let t i in
         while i tr-n @ < do
-            tr-tab @ i Origin.[]
+            tr-tab@ i Origin.[]
             let q:Origin in
                 t q.at@ + 0 q.from@ q.len@ ao-add
             end
@@ -3439,7 +3439,7 @@ word set-body-core
             body t StrRec.size + syn-ao
             rs-sb e !
             t str-text rs-check
-            rs-sb 0 !
+            0 rs-sb!
             e sbo-add
             e t str-text drop tok-line @ ct-record-at
             e.ct@ t str-text + CtBody.end!
@@ -3927,10 +3927,10 @@ word builtin-at
     ct-op-loc @
     let id loc ol in
         # (--ct-break and ct.execute events: by the name it was called by)
-        loc ct-breaks @ ct-exec-wanted? or and if
+        loc ct-breaks@ ct-exec-wanted? or and if
             ct-locs as CtPlace loc CtPlace.[] dup CtPlace.tok@ swap CtPlace.tok_len@
             let ba bn in
-                ct-breaks @ if ba bn ct-break-check end
+                ct-breaks@ if ba bn ct-break-check end
                 ba bn ct-exec-quiet? not ct-exec-wanted? and one-call-word? not and if
                     ba bn ct-exec-begin
                     id loc builtin-run
@@ -3949,7 +3949,7 @@ word builtin-run
     ct-op-loc @
     let id loc ol in
         ct-op-loc loc !
-        bi-depth ct-sp @ ct-floor @ - Value.size / !
+        bi-depth ct-sp@ ct-floor@ - Value.size / !
         # (emit runs with no frame of its own: its errors are the word's
         # running it)
         id 115 == if
@@ -3999,8 +3999,8 @@ word builtin-cand
         "definition.candidates.changed" ev-wanted? "definition.selection.changed" ev-wanted? or not if
             id ct-builtin ret
         end
-        ct-sp @ ct-floor @ - Value.size / d <= if id ct-builtin ret end
-        ct-sp @ d 1 + Value.size * - val@
+        ct-sp@ ct-floor@ - Value.size / d <= if id ct-builtin ret end
+        ct-sp@ d 1 + Value.size * - val@
         let k v in
             k 1 == if v str-text find-name elif k 11 == v md-pend-h != and if v else 0 end
         end
@@ -4010,7 +4010,7 @@ word builtin-cand
         let e:Entry before prev in
             id ct-builtin
             # (ct-macro-set says whether it is one)
-            id 154 == and-if ct-sp @ Value.size - Value.payload@ 0 == end if ret end
+            id 154 == and-if ct-sp@ Value.size - Value.payload@ 0 == end if ret end
             # (the definition the name has now, when the change made one)
             e.seen@ 0 == if
                 e.name@ e.name_len@ find-name dup 0 != if e! else drop end
@@ -4059,7 +4059,7 @@ end
 [*] -> [*]
 word b-pick
     cpop-int
-    dup 0 < over 1 + Value.size * ct-sp @ swap - ct-floor @ < or if
+    dup 0 < over 1 + Value.size * ct-sp@ swap - ct-floor@ < or if
         dg-nostack 1 ! "[ct-argument-invalid] pick index out of range" fail
     end
     cslot cpush-at
@@ -4590,7 +4590,7 @@ end
 
 [*] -> [*]
 word sa-no-end
-    cur-def 0 !
+    0 cur-def!
     "[parser-directive-invalid] static-assert has no 'end': static-assert CODE \"message\" end"
     fail-at-dsp
 end noreturn
@@ -4634,9 +4634,9 @@ end noreturn
 [* | floor:Value] -> [*]
 word sa-check
     let fl:Value in
-        ct-sp @ fl - Value.size /
+        ct-sp@ fl - Value.size /
         let n in
-            n 1 < or-if ct-sp @ Value.size - Value.kind@ 1 != end if
+            n 1 < or-if ct-sp@ Value.size - Value.kind@ 1 != end if
                 "[parser-directive-invalid] static-assert needs a message before its 'end': static-assert CODE \"message\" end"
                 fail-at-dsp
             end
@@ -4701,21 +4701,21 @@ word compile-static-assert
         c b.start!
         src-end @ b.end!
         l b.line!
-        file @ b.file!
+        file@ b.file!
         rw-epoch @ b.epoch!
         -1 as ptr b.until!
         b sa-entry
-        cur-def @
+        cur-def@
         let e od in
             cur-def e !
             b ct-eager
             r.end@ src-end @ == if c r.cur@ sa-close-check end
             cur r.cur@ ! src-end r.end@ ! lineno r.line@ ! mdepth r.depth@ !
             cur-def od !
-            ct-floor @ ct-args @ ct-eb-base @ emit-direct @ ct-sp @
+            ct-floor@ ct-args@ ct-eb-base @ emit-direct @ ct-sp@
             let ofl oargs oeb odir osp in
                 ct-floor osp !
-                ct-args 0 ! emit-direct 0 !
+                0 ct-args! emit-direct 0 !
                 ct-eb-base ct-eb-n @ !
                 e ct-call
                 # (at the `end`, where the parser goes on after an error)
@@ -5102,10 +5102,10 @@ end
 # compiler only (only the words main reaches are emitted).
 [*] -> [*]
 word ct-only-last
-    last-entry @ 0 == if
+    last-entry@ 0 == if
         ret
     end
-    peek-token find-name last-entry @ != if
+    peek-token find-name last-entry@ != if
         ret
     end
     0
@@ -5121,13 +5121,13 @@ word ct-only-last
         end
     end
     if
-        on last-on @ ! last-entry @ rc-drop
+        on last-on @ ! last-entry@ rc-drop
         nrefs last-nrefs @ !
         pushed -1 !
-        last-entry @ 6 Entry.kind!
-        last-entry @ -1 Entry.label!
+        last-entry@ 6 Entry.kind!
+        last-entry@ -1 Entry.label!
         # (still a runtime word, which main does not reach)
-        last-entry @ 0x4000004 Entry.flags!
+        last-entry@ 0x4000004 Entry.flags!
     end
 end
 

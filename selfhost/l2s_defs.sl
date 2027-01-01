@@ -82,15 +82,15 @@ end
 
 # The places of the names of definitions cloned or renamed (their names
 # new text; OldName)
-var na-tab
+var na-tab:OldName
 var na-n
 
 # The definition's name is at addr in the source.
 [*, entry:Entry | addr:ptr] -> [*]
 word name-at-add
     let e a in
-        na-tab @ 0 == if "na-tab" grow-table na-tab swap ! end
-        na-tab @ na-n @ OldName.[]
+        na-tab@ 0 == if "na-tab" grow-table na-tab! end
+        na-tab@ na-n @ OldName.[]
         let q:OldName in e q.entry! a q.at! end
         na-n na-n @ 1 + !
     end
@@ -103,7 +103,7 @@ word def-name-at
     let e:Entry i in
         while i 0 > do
             -1 i+!
-            na-tab @ i OldName.[]
+            na-tab@ i OldName.[]
             let q:OldName in
                 q.entry@ e == if q.at@ ret end
             end
@@ -951,7 +951,7 @@ word extern-run
             e x extern-code-once
             "dstack_top" sym-find as ptr "rstack_top" sym-find as ptr
             let argc fn top rtop in
-                ct-sp @ ct-floor @ - 16 / argc < if
+                ct-sp@ ct-floor@ - 16 / argc < if
                     "compile-time stack underflow" fail-tok
                 end
                 top argc 8 * -

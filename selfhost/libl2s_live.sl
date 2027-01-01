@@ -411,7 +411,7 @@ word live-rename-file
                 let be in
                     ns-nskip 0 !
                     b be ns-names
-                    file @ let f:File in f.dev@ f.ino@ f.path@ f.path_len@ end ns-prefixes
+                    file@ let f in f.dev@ f.ino@ f.path@ f.path_len@ end ns-prefixes
                     b be ns-only-scan or
                     ns-nskip 0 !
                     s e ns-only-scan drop
@@ -453,7 +453,7 @@ word live-compile-text
                 s2 ow-forget
                 rec s2 compile-source-nested
             end
-            file 0 !
+            0 file!
             pl-base
         end
     end
@@ -898,7 +898,7 @@ word live-apply
 end
 
 [*] -> [* | any]
-word live-again tl-file 0 ! stack-checks dg-n 0 ! dg-errs 0 ! dg-warns 0 ! 0 end
+word live-again 0 tl-file! stack-checks dg-n 0 ! dg-errs 0 ! dg-warns 0 ! 0 end
 
 # What l2s_live_patch is given.
 struct LiveRequest
@@ -934,7 +934,7 @@ word livepatch
         let marks:CtMarks in
         marks ct-marks
         ev-mark
-        last-def 0 ! last-entry 0 !
+        0 last-def! 0 last-entry!
         ev-before
         &live-body live-run
         let b ok in

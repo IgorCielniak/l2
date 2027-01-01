@@ -15,11 +15,11 @@
 # hold their ints in 4 bytes and their flags in 1.
 
 var cstk                        # the struct and array locals' stack (its top)
-var tx-stk                      # the texts being formatted (24 bytes each:
+var tx-stk:CBuf                      # the texts being formatted (24 bytes each:
 var tx-n                        # address, length, room), how many
 var ssa-ctx                     # the form's EmitContext, the Dictionary, the
 var ssa-dict                    # Parser (the definitions), the builder
-var ssa-parser
+var ssa-parser:Parser
 var ssa-builder
 var ssa-bad                     # a word the form cannot take was met: the
                                 # definition's code is l2s's own
@@ -27,9 +27,9 @@ var ssa-strs                    # each string literal's label (C string), by
                                 # its number; the room
 var ssa-scap
 var ssa-ready                   # its structures made
-var ssa-alias                   # the definition's merged labels: pairs of label and the one it is
+var ssa-alias:SsaAlias                   # the definition's merged labels: pairs of label and the one it is
 var ssa-nalias                  # their count
-var ssa-ext                     # the C calls l2s wrote as text: where in the code, the
+var ssa-ext:ExtCall                     # the C calls l2s wrote as text: where in the code, the
 var ssa-next                    # function, the count a variadic one took, its text and
 var ssa-extcap                  # whether its result is pushed (48 bytes each), how many, the room
 var ca-bins                     # the C world's heap: its free blocks by size class,
@@ -938,11 +938,11 @@ word vec-free dup CBuf.data@ c-free vec-init end
 
 # The text being made.
 [*] -> [* | text:CBuf]
-word tx-top tx-stk @ tx-n @ 1 - CBuf.[] end
+word tx-top tx-stk@ tx-n @ 1 - CBuf.[] end
 
 [*] -> [*]
 word tx-begin
-    tx-stk @ 0 == if tx-stk 64 CBuf.size * ca-alloc ! tx-stk @ 64 CBuf.size * 0 fill-bytes end
+    tx-stk@ 0 == if tx-stk 64 CBuf.size * ca-alloc ! tx-stk@ 64 CBuf.size * 0 fill-bytes end
     tx-n @ 64 >= if "texts formatted inside each other too deep" l2s-die end
     tx-n tx-n @ 1 + !
     tx-top 0 CBuf.len!
@@ -1233,8 +1233,8 @@ word ssa-unalias
     0
     let l i in
         while i ssa-nalias @ < do
-            ssa-alias @ i SsaAlias.[] SsaAlias.from@ l == if
-                ssa-alias @ i SsaAlias.[] SsaAlias.to@ ret
+            ssa-alias@ i SsaAlias.[] SsaAlias.from@ l == if
+                ssa-alias@ i SsaAlias.[] SsaAlias.to@ ret
             end
             1 i+!
         end
@@ -1254,8 +1254,8 @@ word ssa-label ssa-unalias tx-begin "L" tx-append tx-int tx-string end
 word ssa-aliases
     let p n in
         ssa-nalias 0 !
-        ssa-alias @ dup if ca-free else drop end
-        n 1 + SsaAlias.size * ca-alloc ssa-alias swap !
+        ssa-alias@ dup if ca-free else drop end
+        n 1 + SsaAlias.size * ca-alloc ssa-alias!
         n 1 -
         let i in
             while i 0 > do
@@ -1265,7 +1265,7 @@ word ssa-aliases
                         o.x@
                         let l in
                             l 0 >= l pv-lmc @ < and and-if pv-lm @ l 8 * + @ end 0 == if
-                                ssa-alias @ ssa-nalias @ SsaAlias.[]
+                                ssa-alias@ ssa-nalias @ SsaAlias.[]
                                 dup l SsaAlias.from!
                                 p i CodeOp.[] CodeOp.x@ ssa-unalias SsaAlias.to!
                                 ssa-nalias ssa-nalias @ 1 + !
@@ -1481,12 +1481,12 @@ word ssa-ext-note
         ssa-next @ ssa-extcap @ >= if
             ssa-extcap @ 2 * 64 max
             let c in
-                ssa-ext @ if ssa-ext @ c ExtCall.size * ca-realloc else c ExtCall.size * ca-alloc end
-                ssa-ext swap !
+                ssa-ext@ if ssa-ext@ c ExtCall.size * ca-realloc else c ExtCall.size * ca-alloc end
+                ssa-ext!
                 ssa-extcap c !
             end
         end
-        ssa-ext @ ssa-next @ ExtCall.[]
+        ssa-ext@ ssa-next @ ExtCall.[]
         let r:ExtCall in
             s r.start!
             on @ s - r.len!
@@ -1509,7 +1509,7 @@ word ssa-ext-at
         let i in
             while i 0 > do
                 -1 i+!
-                ssa-ext @ i ExtCall.[]
+                ssa-ext@ i ExtCall.[]
                 let r:ExtCall in
                     code r.start@ + a == r.len@ n <= and if
                         a r.len@ r.text@ r.len@ s= if r ret end
@@ -2027,7 +2027,7 @@ word ssa-cov-plan
         e.kind@ dup 0 == swap 2 == or
         e.flags@ 0x200010 band 0 == and if e else 0 end
         cv-emw swap ! cv-def 0 ! 0 pt-block!
-        rc-ep @ rc-en @ rc-ei @ rc-dep @
+        rc-ep@ rc-en @ rc-ei @ rc-dep @
         e rc-dl-slot @ n 1 max CovText.size * c-zalloc 0
         let sp sn si sd pl t:CovText i in
             # (an inline word's ops copied: no call in it a jump)
@@ -2206,11 +2206,11 @@ word place-key
     let ln f:File in
         f 0 == ln 0 == or if 0 ret end
         # (the files' keys: a list of file and keys, the last one read first)
-        g_ir_pk @
+        g_ir_pk@
         while dup and-if dup FileKeys.file@ f != end do FileKeys.next@ end
         dup 0 == if
             drop FileKeys.size c-zalloc
-            dup g_ir_pk @ FileKeys.next! dup f FileKeys.file! dup f line-keys-make FileKeys.keys!
+            dup g_ir_pk@ FileKeys.next! dup f FileKeys.file! dup f line-keys-make FileKeys.keys!
             g_ir_pk over !
         end
         FileKeys.keys@
@@ -2250,19 +2250,19 @@ end
 word pgo-slot
     let key in
         key g_ir_pgo_cap @ 1 - band
-        while dup g_ir_pgo @ swap LineCount.[] LineCount.key@ dup 0 != swap key != and do 1 + g_ir_pgo_cap @ 1 - band end
-        g_ir_pgo @ swap LineCount.[]
+        while dup g_ir_pgo@ swap LineCount.[] LineCount.key@ dup 0 != swap key != and do 1 + g_ir_pgo_cap @ 1 - band end
+        g_ir_pgo@ swap LineCount.[]
     end
 end
 
 # The samples counted by line (once).
 [*] -> [*]
 word pgo-load
-    g_ir_pgo @ if ret end
+    g_ir_pgo@ if ret end
     opt-pgo @ text-of
     let a:ProfHead n in
         16 while dup a.rows@ 2 * < do 2 * end
-        g_ir_pgo_cap over ! LineCount.size * c-zalloc g_ir_pgo swap !
+        g_ir_pgo_cap over ! LineCount.size * c-zalloc g_ir_pgo!
         # (every line with code has a record)
         a.rows@ for
             a ProfHead.size + as LineRow r@ 1 - LineRow.[] LineRow.key@ dup if dup pgo-slot swap LineCount.key! else drop end
@@ -3624,8 +3624,8 @@ word ssa-setup
     StrMap.size c-zalloc ssa-dict swap !
     ssa-dict @ strmap_init
     ssa-ctx @ ssa-dict @ EmitContext.dictionary!
-    Parser.size c-zalloc ssa-parser swap !
-    ssa-parser @ ssa-dict @ Parser.dictionary!
+    Parser.size c-zalloc ssa-parser!
+    ssa-parser@ ssa-dict @ Parser.dictionary!
     FunctionEmitter.size c-zalloc ssa-builder swap !
     ssa-builder @ 24 c-zalloc FunctionEmitter.text!
     emit_inline_ops rc-inline-ops !
@@ -3671,13 +3671,13 @@ word ssa-setup
                                 Form.size c-zalloc
                                 dup 0 Form.kind!
                                 dup w.definition@ Form.ptr!
-                                ssa-parser @ Parser.module.addr over Form.size vec-push-agg
+                                ssa-parser@ Parser.module.addr over Form.size vec-push-agg
                                 ca-free
                             elif w.asm_def@ if
                                 Form.size c-zalloc
                                 dup 1 Form.kind!
                                 dup w.asm_def@ Form.ptr!
-                                ssa-parser @ Parser.module.addr over Form.size vec-push-agg
+                                ssa-parser@ Parser.module.addr over Form.size vec-push-agg
                                 ca-free
                             end
                         end
@@ -3688,7 +3688,7 @@ word ssa-setup
         end
     end
     vl-laws-n @ if vl-read end
-    ssa-ctx @ ssa-parser @ 0 ir_plan_register_words
+    ssa-ctx @ ssa-parser@ 0 ir_plan_register_words
 end
 
 # A word with a register body: its cells moved into the

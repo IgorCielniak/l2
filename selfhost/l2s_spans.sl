@@ -431,7 +431,7 @@ word dw-rewrite? Region.entry@ 0 == end
 
 # Where the name of the definition being compiled was written.
 [*] -> [* | addr:ptr]
-word dw-def-at cur-def @ dup if def-name-at else drop kw-addr @ end end
+word dw-def-at cur-def@ dup if def-name-at else drop kw-addr @ end end
 
 # The text the token at the address has its line from (0: it has none) and
 # the expansion it is of.  A token compile-time code made outside of macros
@@ -538,7 +538,7 @@ word dw-start
         # (a word of text the compiler made, a struct's: no line)
         "%line 1+1 \"<generated>\"" say 0 dw-line-a! ret
     end
-    file @ dw-path tok-line @ 0 0 dw-line
+    file@ dw-path tok-line @ 0 0 dw-line
 end
 
 # The definition's end: what follows is no macro's (its line the call's).

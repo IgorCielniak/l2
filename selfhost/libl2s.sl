@@ -647,7 +647,7 @@ word st-slot
     let a n i in
         a n st-hash st-cap @ 1 - band i!
         begin
-            st-tab @ i NameAt.[]
+            st-tab@ i NameAt.[]
             dup NameAt.name@ 0 == if ret end
             dup NameAt.name@ over NameAt.name_len@ a n s= if ret end
             drop
@@ -686,10 +686,10 @@ end
 # The table twice as large (65536 slots at first).
 [*] -> [*]
 word st-grow
-    st-tab @ st-cap @
+    st-tab@ st-cap @
     let ot oc in
         oc 2 * 65536 max st-cap swap !
-        0 st-cap @ NameAt.size * 3 0x22 -1 0 syscall.mmap st-tab swap !
+        0 st-cap @ NameAt.size * 3 0x22 -1 0 syscall.mmap st-tab!
         st-n 0 !
         oc for
             ot oc r@ - NameAt.[]
@@ -1129,7 +1129,7 @@ word lib-begin
     publish
     lib-dirs
     ev-asm-out "L2S_EVAL_ASM" lib-getenv 0 != !
-    file 0 !
+    0 file!
     "top-list" grow-table top-list swap !
     st-grow
     asm-init
@@ -1330,7 +1330,7 @@ end
 word ct-marks
     let m:CtMarks in
         ct-calls @ m.calls! cs-n @ m.frames! ct-cfloor @ m.floor!
-        ct-bind-n @ m.binds! ct-save-n @ m.saves! ct-args @ m.args!
+        ct-bind-n @ m.binds! ct-save-n @ m.saves! ct-args@ m.args!
         ct-eb-base @ m.emitted! emit-direct @ m.direct!
         ev-run-n @ m.handlers! ev-excl-n @ m.left_out! ev-jb-on @ m.caught!
         events-off @ m.off! ev-map @ m.event!
@@ -1806,7 +1806,7 @@ word ev-epilogue
     mlate-n @ mlate-from @ - for
         mlate-n @ r@ -
         let i in
-            "__l2s_mv" put i put-dec ": dq " put mlate @ i LateName.[] LateName.value@ put-hex nl
+            "__l2s_mv" put i put-dec ": dq " put mlate@ i LateName.[] LateName.value@ put-hex nl
         end
     end
     mlate-from mlate-n @ !
@@ -1982,7 +1982,7 @@ word entries-clear
         # (a const's kind, what its calls move the return stack by, its
         # inputs' and outputs' kinds)
         kc-tab @ lo hi kc-tabc @ min lo max 8 rows-clear
-        li-rfx @ lo hi li-rcap @ min lo max RstackMove.size rows-clear
+        li-rfx@ lo hi li-rcap @ min lo max RstackMove.size rows-clear
         hi ft-tabc @ min lo - 0 max for i in ft-tab@ lo i + FloatSig.[] FloatSig.sig@ sig-free end
         ft-tab@ lo hi ft-tabc @ min lo max FloatSig.size rows-clear
         # (what an :asm word declares)
@@ -2042,13 +2042,13 @@ word ev-rollback
     ev-rc-rollback
     dg-errs 0 ! dg-warns 0 ! dg-n 0 !
     mdepth 0 ! mfloor 0 ! ctl-n 0 ! ctl-base 0 ! 0 dfr-ctl!
-    cur-def 0 ! in-rword 0 ! wdepth 0 ! lst-n 0 ! tail-n 0 !
+    0 cur-def! in-rword 0 ! wdepth 0 ! lst-n 0 ! tail-n 0 !
     top-ctl 0 ! top-eval 0 ! top-cnt 0 !
-    prio 0 ! prio-set 0 ! last-entry 0 ! pres 0 !
+    prio 0 ! prio-set 0 ! 0 last-entry! pres 0 !
     pushed -1 !
     ct-sp ct-stack ! ct-floor ct-stack !
     ct-rp ct-rstack ! ct-lp ct-lstack !
-    file 0 !
+    0 file!
 end
 
 # The ops of the definitions the failed eval made dropped (their
@@ -2058,15 +2058,15 @@ word ev-rc-rollback
     # (the ops of the definition the error came in, and of those it is in,
     # when none was being read before the text)
     m-rc-cur @ 0 == rc-cur @ 0 != and if
-        rc-ops @ hfree
-        rc-sp @ for rc-stk @ r@ 1 - OpenCode.[] OpenCode.ops@ hfree end
+        rc-ops@ hfree
+        rc-sp @ for rc-stk@ r@ 1 - OpenCode.[] OpenCode.ops@ hfree end
     end
     rc-off 0 ! rc-ns 0 ! rc-cur 0 ! rc-sp 0 ! rc-mute 0 ! 0 ic-n! obuf code !
     rc-isp 0 ! rc-sfx 0 ! rc-dep 0 !
     text-floor @
     let i in
         while i rc-dcap @ < do
-            rc-defs @ i CodeOps.[]
+            rc-defs@ i CodeOps.[]
             dup CodeOps.at@ dup if hfree else drop end
             dup 0 CodeOps.at! 0 CodeOps.count!
             1 i+!
@@ -2236,7 +2236,7 @@ word ev-reclaim
             let i in
                 while i hi < do
                     i rc-dcap @ < if
-                        rc-defs @ i CodeOps.[]
+                        rc-defs@ i CodeOps.[]
                         dup CodeOps.at@ dup if hfree else drop end
                         dup 0 CodeOps.at! 0 CodeOps.count!
                     end
@@ -2435,7 +2435,7 @@ word st-cut
     0
     let mark data kept in
         st-cap @ for i in
-            st-tab @ i NameAt.[]
+            st-tab@ i NameAt.[]
             let s:NameAt in
                 s.name@ mark >= s.name@ ct-free @ < and if
                     data and-if s.at@ data >= s.at@ code-next @ < and end if
@@ -2503,7 +2503,7 @@ word ev-release
         # (the C calls written)
         while ssa-next @ b.ssa_next@ > do
             ssa-next ssa-next @ 1 - !
-            ssa-ext @ ssa-next @ ExtCall.[] ExtCall.text@ ca-free
+            ssa-ext@ ssa-next @ ExtCall.[] ExtCall.text@ ca-free
         end
         # (its names and values)
         ran not st-n @ b.st_n@ != and if b.ct_free@ 0 st-cut drop end
@@ -2562,7 +2562,7 @@ word ceval
         lib-init? not if ev-failed 1 ! t ret end
         # (a modifier names a definition of this text, not one an earlier
         # eval or the prelude made)
-        last-def 0 ! last-entry 0 !
+        0 last-def! 0 last-entry!
         # (the tables as they were, and after the text was read: its
         # top-level code given back after it ran, see ev-reclaim)
         ev-snap ev-before
@@ -2790,10 +2790,10 @@ end
 word lib-ct-main
     ct-floor ct-stack !
     ct-sp ct-stack !
-    ct-args 0 ! emit-direct 0 !
+    0 ct-args! emit-direct 0 !
     ct-eb-base ct-eb-n @ !
     ct-call
-    ct-sp @ ct-stack > if ct-sp @ 8 - @ else 0 end
+    ct-sp@ ct-stack > if ct-sp@ 8 - @ else 0 end
 end
 
 # In a child process (eval_program's): the lock its parent's thread held

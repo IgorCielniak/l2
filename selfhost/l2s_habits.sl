@@ -191,7 +191,7 @@ word hab-read-ct
         while i cgf-floor @ >= do
             cgf i CtFrame.[] let b:CtFrame in
                 b.w.addr WordFrame.def@ dup if BlockWord.isfor@ end l cli-floor @ >= and if
-                    cli-stk @ l CtLoop.[] CtLoop.name_len@ 0 == if
+                    cli-stk@ l CtLoop.[] CtLoop.name_len@ 0 == if
                         b found!
                         k 0 == if break end
                         -1 k+!
@@ -239,9 +239,9 @@ word hab-read
     tok @ tok-len @ let a n in
         n 1 == a u8@ ';' != and if a u8@ dup 'i' >= swap 'k' <= and if a u8@ 'i' - hab-loop end ret end
         a n + 1 - u8@ dup '!' == swap '@' == or if hab-local ret end
-        hb-def @ cur-def @ == hb-end @ and if ret end
+        hb-def @ cur-def@ == hb-end @ and if ret end
         a n hab-ends 2drop nip if
-            a hb-end! n hb-endn! tok-line @ hb-line! tok-column hb-col! file @ hb-file! cur-def @ hb-def!
+            a hb-end! n hb-endn! tok-line @ hb-line! tok-column hb-col! file@ hb-file! cur-def@ hb-def!
         end
     end
 end
@@ -393,7 +393,7 @@ end
 # file: an end.
 [* | p:ptr] -> [*]
 word hab-semi
-    tl-file @ File.end@ tl-line @
+    tl-file@ File.end@ tl-line @
     let p e line in
         p 1 +
         while dup e < do
@@ -415,7 +415,7 @@ end
 # A number outside a definition (the token): Forth's `5 constant five`.
 [*] -> [*]
 word hab-constant
-    tl-file @ File.end@ tok @ tok-len @ + let e p in
+    tl-file@ File.end@ tok @ tok-len @ + let e p in
         p e hint-token let a z in
             a z over - "constant" s= not if ret end
             z e hint-token over - let na nn in
@@ -434,7 +434,7 @@ end
 # `const N = 5` (the token is the 5): no = there.
 [*] -> [*]
 word hab-const-is
-    tok @ tl-file @ File.start@ let p from in
+    tok @ tl-file@ File.start@ let p from in
         while p from > and-if p 1 - u8@ '\n' != end do -1 p+! end
         p tok @ hint-token let a z in
             a z over - "const" s= not if ret end
@@ -595,8 +595,8 @@ end
 word hab-there?
     let a n line col in
         line 0 <= if 0 ret end
-        file @ 0 == if 0 ret end
-        file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
+        file@ 0 == if 0 ret end
+        file@ File.path@ file@ File.path_len@ line source-line not if 2drop 0 ret end
         2dup col 1 - cp-offset let t tn i in
             i 0 < if 0 ret end
             0 i tn < and-if t i + u8@ '&' == end if drop 1 end
@@ -762,7 +762,7 @@ end
 word hab-dot
     let line col in
         line 0 <= if 0 ret end
-        file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
+        file@ File.path@ file@ File.path_len@ line source-line not if 2drop 0 ret end
         2dup col 1 - cp-offset let a n i in
             i a+! n i - n!
             n 3 < if 0 ret end
@@ -789,7 +789,7 @@ end
 word hab-and?
     let line col in
         line 0 <= if 0 ret end
-        file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
+        file@ File.path@ file@ File.path_len@ line source-line not if 2drop 0 ret end
         2dup col 1 - cp-offset let a n i in
             n i - 2 < if 0 else a i + 2 "&&" s= end
         end
@@ -801,7 +801,7 @@ end
 word hab-call?
     let line col in
         line 0 <= col 2 < or if 0 ret end
-        file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
+        file@ File.path@ file@ File.path_len@ line source-line not if 2drop 0 ret end
         2dup col 1 - cp-offset let a n i in
             i 1 < i n >= or if 0 else a i + 1 - u8@ dup is_alnum? swap is? ['_' | '?' | '!'] or end
         end
@@ -813,7 +813,7 @@ end
 word hab-set?
     let line col len in
         line 0 <= col 1 < or if 0 ret end
-        file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
+        file@ File.path@ file@ File.path_len@ line source-line not if 2drop 0 ret end
         2dup col cp-offset let a n i in
             a n + let e in
                 a e hint-token drop a i + 1 - != if 0 ret end
@@ -1074,7 +1074,7 @@ word import-near
         in-namen @ 3 - 3 / 1 max 3 min in-dist!
         a u8@ '/' == if "" a d in-dir
         else
-            file @ if file @ File.path@ dup file @ File.path_len@ dir-length a d in-dir end
+            file@ if file@ File.path@ dup file@ File.path_len@ dir-length a d in-dir end
             "" a d in-dir "stdlib/" a d in-dir
             nincs @ for i in i incs entry dup Text.at@ swap Text.len@ a d in-dir end
         end
@@ -1116,7 +1116,7 @@ end
 # the definition has a word that ends a block elsewhere (`then`), and it is
 # unknown, that is the error.
 [*] -> [*]
-word hab-end-fail cur-def @ hab-end-fail-in end
+word hab-end-fail cur-def@ hab-end-fail-in end
 
 [* | def:ptr] -> [*]
 word hab-end-fail-in

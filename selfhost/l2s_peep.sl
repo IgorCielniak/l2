@@ -69,24 +69,24 @@ var ao-lcap
 var ao-mem                      # the records, how much of the room for them is used
 var ao-mn-used
 var ao-mcount                   # how many are in the table at its start (AO_MEMO)
-var ao-cur                      # the record of the line read (ao-rec)
+var ao-cur:AsmLine                      # the record of the line read (ao-rec)
 var ao-cell-k                   # a data stack cell's offset read
 var ao-chg                      # a rule changed the code
-var ao-labs                     # the labels, how many, the room
+var ao-labs:AsmLabel                     # the labels, how many, the room
 var ao-labn
 var ao-labcap
-var ao-cells                    # the data stack cells registers hold
+var ao-cells:AsmCell                    # the data stack cells registers hold
 var ao-celln                    # (F) or that were stored to (G)
 var ao-offs                     # the rules off (bits; 1 << 62: read)
 var ao-off                      # r12's offset from where the run began
 [*] -> [* | ptr]
-inline word ao-mn ao-cur @ AsmLine.len.addr end
+inline word ao-mn ao-cur@ AsmLine.len.addr end
 [*] -> [* | ptr]
-inline word ao-mb ao-cur @ AsmLine.mnem.addr end
+inline word ao-mb ao-cur@ AsmLine.mnem.addr end
 [*] -> [* | ptr]
-inline word ao-nops ao-cur @ AsmLine.nops.addr end
+inline word ao-nops ao-cur@ AsmLine.nops.addr end
 [*] -> [* | Text]
-inline word ao-ops ao-cur @ AsmLine.ops.addr end
+inline word ao-ops ao-cur@ AsmLine.ops.addr end
 
 # The rule is on (1 nop, 2 self-move, 4 trivial-arith, 8
 # thread-jumps, 16 jump-to-next, 32 unreachable, 64 invert-branch, 128
@@ -269,7 +269,7 @@ word ao-line-new
     let a0 n a in
         a0 a n copy-bytes
         a n + 7 + -8 band as AsmLine
-        ao-cur @
+        ao-cur@
         let r:AsmLine cur in
             ao-cur r !
             a r.text! n r.text_len! 0 r.more! 0 r.nops!
@@ -426,7 +426,7 @@ end
 
 # Line i is an instruction (the current one).
 [* | i:int] -> [* | bool]
-inline word ao-parse-line ao-rec dup ao-cur swap ! AsmLine.class@ 2 == end
+inline word ao-parse-line ao-rec dup ao-cur! AsmLine.class@ 2 == end
 
 # Line i as `mnemonic operand`, its indent kept.
 [*, ma:ptr, mn:int, oa:ptr, on:bool | i:int] -> [*]
@@ -679,8 +679,8 @@ word ao-facts
         ao-nops @ 1 - for ao-nops @ r@ - ao-op ao-names-r12? bor end
         if 2048 bor end
     end
-    ao-cur @ swap AsmLine.facts!
-    ao-cur @
+    ao-cur@ swap AsmLine.facts!
+    ao-cur@
     let r:AsmLine in
         ao-nops @ 0 > if 0 ao-op ao-family 0 ao-op ao-gpr64 0 ao-op ao-mem-kind else -1 -1 0 end
         0 r.mems[] swap AsmMem.kind! r.g0! r.fam0!
@@ -693,7 +693,7 @@ end
 
 # The instruction's facts (as ao-facts has them).
 [*] -> [* | v:int]
-word ao-mid ao-cur @ AsmLine.facts@ end
+word ao-mid ao-cur@ AsmLine.facts@ end
 [*] -> [* | int]
 word ao-id ao-mid 255 band end
 [*] -> [* | bool]
@@ -701,19 +701,19 @@ word ao-dw? ao-mid 256 band 0 != end
 [*] -> [* | bool]
 word ao-nw? ao-mid 512 band 0 != end
 [*] -> [* | int]
-word ao-fam0 ao-cur @ AsmLine.fam0@ end
+word ao-fam0 ao-cur@ AsmLine.fam0@ end
 [*] -> [* | int]
-word ao-g0 ao-cur @ AsmLine.g0@ end
+word ao-g0 ao-cur@ AsmLine.g0@ end
 [*] -> [* | int]
-word ao-g1 ao-cur @ AsmLine.g1@ end
+word ao-g1 ao-cur@ AsmLine.g1@ end
 # What memory operand i (0 or 1) names (see ao-mem-kind).
 [* | i:int] -> [* | s:int]
-word ao-mk ao-cur @ swap AsmLine.mems[] AsmMem.kind@ end
+word ao-mk ao-cur@ swap AsmLine.mems[] AsmMem.kind@ end
 # The data stack cell operand i (0 or 1) names.
 [* | i:int] -> [* | cell:int]
-word ao-cell ao-cur @ swap AsmLine.mems[] AsmMem.cell@ ao-off @ + end
+word ao-cell ao-cur@ swap AsmLine.mems[] AsmMem.cell@ ao-off @ + end
 [*] -> [* | int]
-word ao-imm1 ao-cur @ AsmLine.imm1@ end
+word ao-imm1 ao-cur@ AsmLine.imm1@ end
 
 # `add r12, K` or `sub r12, K` read: r12's offset moved by it.
 [*] -> [* | bool]
@@ -738,10 +738,10 @@ word ao-label-table
             i ao-label? if
                 ao-labn @ ao-labcap @ >= if
                     ao-labcap ao-labcap @ 2 * 64 max !
-                    ao-labs @ if ao-labs @ ao-labcap @ AsmLabel.size * hrealloc else ao-labcap @ AsmLabel.size * halloc end
-                    ao-labs swap !
+                    ao-labs@ if ao-labs@ ao-labcap @ AsmLabel.size * hrealloc else ao-labcap @ AsmLabel.size * halloc end
+                    ao-labs!
                 end
-                i ao-label-name ao-labs @ ao-labn @ AsmLabel.[]
+                i ao-label-name ao-labs@ ao-labn @ AsmLabel.[]
                 let na nn r:AsmLabel in na r.name! nn r.name_len! i r.line! end
                 ao-labn ao-labn @ 1 + !
             end
@@ -783,13 +783,13 @@ word ao-label-index
     0
     let i in
         while i ao-labn @ < do
-            ao-labs @ i AsmLabel.[]
+            ao-labs@ i AsmLabel.[]
             let e:AsmLabel in
                 e.name@ e.name_len@ ao-lhash ao-lhcap @ 1 - band
                 begin
                     ao-lht @ over 8 * + @
                     dup 0 == if drop ao-lht @ swap 8 * + i 1 + ! break end
-                    ao-labs @ swap 1 - AsmLabel.[]
+                    ao-labs@ swap 1 - AsmLabel.[]
                     dup AsmLabel.name_len@ e.name_len@ == and-if dup AsmLabel.name@ over AsmLabel.name_len@ e.name@ e.name_len@ s= end
                     nip if drop break end
                     1 + ao-lhcap @ 1 - band
@@ -809,7 +809,7 @@ word ao-label-at
         begin
             ao-lht @ over 8 * + @
             dup 0 == if 2drop -1 ret end
-            ao-labs @ swap 1 - AsmLabel.[]
+            ao-labs@ swap 1 - AsmLabel.[]
             dup AsmLabel.name_len@ n == if dup AsmLabel.name@ n a n s= if AsmLabel.line@ nip ret end end
             drop
             1 + ao-lhcap @ 1 - band
@@ -921,7 +921,7 @@ word ao-rule-a
     0 0
     let i k in
         while i ao-ln @ < do
-            i ao-parse-line and-if ao-cur @ AsmLine.more@ 1 band end
+            i ao-parse-line and-if ao-cur@ AsmLine.more@ 1 band end
             if
                 ao-chg 1 !
                 # (-v's count: a nop, a self move or trivial arithmetic)
@@ -1184,7 +1184,7 @@ word ao-rule-e
         0
         let i in
             while i ao-ln @ < do
-                i ao-parse-line and-if ao-cur @ AsmLine.more@ 2 band end if
+                i ao-parse-line and-if ao-cur@ AsmLine.more@ 2 band end if
                     ao-nops @ for
                         ao-nops @ r@ - ao-op ao-refs-of nref+!
                     end
@@ -1274,7 +1274,7 @@ word ao-cells-reset ao-off 0 ! ao-celln 0 ! end
 word ao-cell-find
     let c in
         ao-celln @ for
-            ao-cells @ ao-celln @ r@ - AsmCell.[]
+            ao-cells@ ao-celln @ r@ - AsmCell.[]
             dup AsmCell.cell@ c == if ret end
             drop
         end
@@ -1285,7 +1285,7 @@ end
 # A cell's record gone.
 [* | rec:AsmCell] -> [*]
 word ao-cell-remove
-    dup dup AsmCell.size + ao-cells @ ao-celln @ AsmCell.[] 2 pick AsmCell.size + - memmove
+    dup dup AsmCell.size + ao-cells@ ao-celln @ AsmCell.[] 2 pick AsmCell.size + - memmove
     drop
     ao-celln ao-celln @ 1 - !
 end
@@ -1301,7 +1301,7 @@ word ao-cell-rec
         c ao-cell-find dup if ret end
         drop
         ao-celln @ 256 >= if 0 ret end
-        ao-cells @ ao-celln @ AsmCell.[] dup c AsmCell.cell! dup 0 AsmCell.count!
+        ao-cells@ ao-celln @ AsmCell.[] dup c AsmCell.cell! dup 0 AsmCell.count!
         ao-celln ao-celln @ 1 + !
     end
 end
@@ -1322,7 +1322,7 @@ word ao-forget
         0
         let i in
             while i ao-celln @ < do
-                ao-cells @ i AsmCell.[]
+                ao-cells@ i AsmCell.[]
                 let rec:AsmCell in
                     0 0
                     let k j in
@@ -1590,8 +1590,8 @@ end
 # code), its time counted for the time report.
 [* | start:int] -> [*]
 word ao-region
-    tr @ 0 == if ao-region-run ret end
-    tr-tsc swap ao-region-run tr-tsc swap - tr @ TimeState.asm_t.addr dup @ rot + !
+    tr@ 0 == if ao-region-run ret end
+    tr-tsc swap ao-region-run tr-tsc swap - tr@ TimeState.asm_t.addr dup @ rot + !
 end
 
 [* | start:int] -> [*]
@@ -1609,7 +1609,7 @@ word ao-region-run
             p e >= if ret end
             ao-ln 0 !
             ao-memo-trim
-            ao-cells @ 0 == if ao-cells 256 AsmCell.size * halloc ! end
+            ao-cells@ 0 == if ao-cells 256 AsmCell.size * halloc ! end
             p
             let q in
                 while q e < do

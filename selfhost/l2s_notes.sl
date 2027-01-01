@@ -3,7 +3,7 @@
 
 var bc-on                       # the build cache is used: what the compile reads recorded
 var bc-fx                       # compile-time code with effects ran
-var bc-deps                     # the files read ('f' and the path) and the places not found ('a'), a list
+var bc-deps:CtList                     # the files read ('f' and the path) and the places not found ('a'), a list
 var bc-key                      # the options' text (a string record)
 var bc-dir                      # the cache's directory (a C string)
 var bc-man                      # the entry's manifest (a C string)
@@ -152,14 +152,14 @@ end
 # What the compile depends on, its kind first, recorded once.
 [*, addr:ptr | n:int] -> [* | new:bool]
 word bc-dep
-    bc-deps @ 0 == if bc-deps list-make ! end
+    bc-deps@ 0 == if bc-deps list-make ! end
     0
     let t tn i in
-        while i bc-deps @ CtList.count@ < do
-            bc-deps @ i list-text t tn s= if 0 ret end
+        while i bc-deps@ CtList.count@ < do
+            bc-deps@ i list-text t tn s= if 0 ret end
             1 i+!
         end
-        bc-deps @ 1 t tn ct-str list-push
+        bc-deps@ 1 t tn ct-str list-push
         1
     end
 end
@@ -220,8 +220,8 @@ global bc-mmap          # the standard library's mmap, run at compile time
 [*] -> [*]
 word bc-mmap-note
     bc-on @ 0 == if ret end
-    ct-sp @ ct-floor @ - Value.size / 2 >= if
-        ct-sp @ 2 Value.size * - val@ -1 == swap 0 == and if ret end
+    ct-sp@ ct-floor@ - Value.size / 2 >= if
+        ct-sp@ 2 Value.size * - val@ -1 == swap 0 == and if ret end
     end
     bc-fx 1 !
 end
@@ -321,10 +321,10 @@ end
 # from; 0: a file of it is not as it was read.
 [* | from:int] -> [* | bool]
 word tb-dep-lines
-    bc-deps @ 0 == if drop 1 ret end
+    bc-deps@ 0 == if drop 1 ret end
     let i in
-        while i bc-deps @ CtList.count@ < do
-            bc-deps @ i list-text
+        while i bc-deps@ CtList.count@ < do
+            bc-deps@ i list-text
             let a n in
                 a u8@ 'a' == if
                     "absent " tb-append a 1 + n 1 - tb-append '\n' tb-byte

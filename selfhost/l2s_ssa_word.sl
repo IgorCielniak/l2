@@ -831,7 +831,7 @@ word ir_lower_word
         fr.L.nvals@ 1 + 1 ir_calloc fr.L.div_shift!
         fr.L.addr ir_intervals
         fr.L.addr ir_allocate
-        g_ir_fcls @ if fr.L.addr ir_allocate_fp end
+        g_ir_fcls@ if fr.L.addr ir_allocate_fp end
         "ir_share_slots" drop ir_pass_off not if fr.L.addr ir_share_slots end
         fr.L.frame_head@ 0 >= and-if fr.L.addr ir_frame_split_ok not end if
             -1 fr.L.frame_head!
@@ -846,7 +846,7 @@ word ir_lower_word
         "ir_find_ext" drop ir_pass_off not if fr.L.addr ir_find_ext end
         fr.L.nvals@ 1 + 8 ir_calloc fr.L.ldop!
         fr.L.addr ir_find_ldop
-        g_ir_fcls @ and-if "ir_float_loads" drop ir_pass_off not end if fr.L.addr ir_find_fp_ldop end
+        g_ir_fcls@ and-if "ir_float_loads" drop ir_pass_off not end if fr.L.addr ir_find_fp_ldop end
         fr.L.nvals@ 1 + 8 ir_calloc fr.L.late!
         fr.L.nvals@ 1 + 24 ir_calloc fr.L.store_before!
         "ir_late_saves" drop ir_pass_off not if
@@ -871,7 +871,7 @@ word ir_lower_word
         end
         g_ir_cold @ 0 == if "ir_never_return" drop ir_pass_off not if b ir_never_return end end
         fr.L.addr ir_lower
-        g_ir_fcls @ if g_ir_fcls @ c-free g_ir_fcls 0 ! end
+        g_ir_fcls@ if g_ir_fcls@ c-free 0 g_ir_fcls! end
         g_ir_cold @ if g_ir_cold @ ca-free g_ir_cold 0 ! end
         fr.L.div_shift@ c-free
         fr.L.slot_op@ c-free

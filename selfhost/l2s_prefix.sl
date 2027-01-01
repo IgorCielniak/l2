@@ -377,7 +377,7 @@ word pi-set-cell pi-to @ @ ! 8 pi-to+! end
 [*] -> [* | bool]
 word pi-want?
     pi-off @ bc-on @ 0 == or map-next @ 0 == or mem-fd @ -2 != or if 0 ret end
-    tr @ 0 != opt-live @ or live-open @ or opt-force @ or opt-tokens @ or if 0 ret end
+    tr@ 0 != opt-live @ or live-open @ or opt-force @ or opt-tokens @ or if 0 ret end
     in-path @ u8@ '-' == if 0 ret end
     "L2_PREFIX_IMAGE" env-value dup if dup strlen "off" s= end not
 end
@@ -873,7 +873,7 @@ word pi-resume
         # (a file saved by a rename is another one)
         fd statbuf syscall.fstat drop
         ns-nunits @ for i in
-            ns-units @ i Unit.[]
+            ns-units@ i Unit.[]
             let u:Unit in
                 u.dev@ f.dev@ == u.ino@ f.ino@ == and if statbuf Stat.dev@ u.dev! statbuf Stat.ino@ u.ino! end
             end
@@ -906,9 +906,9 @@ end
 # source's.
 [*] -> [*]
 word pi-import
-    pi-file@ 0 == file @ pi-file@ != or pi-nimps @ PI-IMPORTS >= or if ret end
+    pi-file@ 0 == file@ pi-file@ != or pi-nimps @ PI-IMPORTS >= or if ret end
     pi-imps @ pi-nimps @ 16 * +
-    dup tok-line @ ! 8 + bc-deps @ if bc-deps @ CtList.count@ else 0 end !
+    dup tok-line @ ! 8 + bc-deps@ if bc-deps@ CtList.count@ else 0 end !
     pi-nimps 1 +!
 end
 
@@ -917,7 +917,7 @@ end
 # line: pi-flags-line.)
 [*, kind:int, a:ptr | n:int] -> [*]
 word pi-directive
-    file @ pi-source? and-if 2 pick 6 != end if
+    file@ pi-source? and-if 2 pick 6 != end if
         let k a n in pi-flags @ k + a n fnv-bytes 1 + pi-flags! end
     else
         drop 2drop
@@ -926,13 +926,13 @@ end
 
 # add-define, once.
 [*, a:ptr | n:int] -> [*]
-word pi-define file @ pi-source? pi-on @ and if 2drop else add-define end end
+word pi-define file@ pi-source? pi-on @ and if 2drop else add-define end end
 
 # defined?; when an image is gone on from the answer the source's line had, as
 # other files may have defined the name since.
 [*, a:ptr | n:int] -> [* | bool]
 word pi-defined?
-    file @ pi-source? not if defined? ret end
+    file@ pi-source? not if defined? ret end
     pi-condn @ dup 1 + pi-condn!
     let k in
         k 512 >= if 1 pi-lines! defined? ret end
@@ -945,7 +945,7 @@ end
 # not taken them.
 [*, a:ptr | n:int] -> [*]
 word pi-flags-line
-    file @ pi-source? if
+    file@ pi-source? if
         2dup pi-flags @ -rot fnv-bytes 1 + pi-flags!
         pi-on @ if 2drop ret end
     end
@@ -1156,7 +1156,7 @@ word pi-read
         pi-on @ if
             ains-n @ pi-ains @ - pi-naside!
             pi-naside @ 1 max Text.size * halloc pi-aside!
-            ains-tab @ if ains-tab @ pi-ains @ Text.[] pi-aside@ pi-naside @ Text.size * copy-bytes end
+            ains-tab@ if ains-tab@ pi-ains @ Text.[] pi-aside@ pi-naside @ Text.size * copy-bytes end
             ains-n 0 !
         end
         1 pi-asked!
@@ -1174,7 +1174,7 @@ word pi-named
             s pi-raw @ != if s e pi-end @ pi-room @ pi-text-again end
             e pi-end1!
             ains-n @ pi-ains!
-            pi-naside @ if pi-aside@ ains-tab @ ains-n @ Text.[] pi-naside @ Text.size * copy-bytes end
+            pi-naside @ if pi-aside@ ains-tab@ ains-n @ Text.[] pi-naside @ Text.size * copy-bytes end
             ains-n pi-naside @ +!
             pi-aside@ hfree
         else
@@ -1275,7 +1275,7 @@ word pi-save
     pi-amount PI-LEAST < if "less than 200 KB of text is before it" pi-no ret end
     pi-amount pi-base @ == if ret end
     pi-amount pi-base @ - PI-MORE < if "less than 100 KB of text is between it and the last image" pi-no ret end
-    pi-changed @ 0 >= if bc-deps @ CtList.count@ pi-changed @ > if "a file that is read before it changed" pi-no ret end end
+    pi-changed @ 0 >= if bc-deps@ CtList.count@ pi-changed @ > if "a file that is read before it changed" pi-no ret end end
     # (no errors, no effects, nothing half read, nothing of this process alone;
     # what was told is in the image, see pi-continue)
     bc-notes @ dg-errs @ or if "a message was told before it that the cache does not keep" pi-no ret end
@@ -1482,7 +1482,7 @@ end
 [* | i:int] -> [*]
 word pi-dep-id
     let i in
-        bc-deps @ i list-text 1 - swap 1 + swap bc-dep-id
+        bc-deps@ i list-text 1 - swap 1 + swap bc-dep-id
         bc-ids@ i list-at bc-ids@ dup CtList.count@ 1 - list-at Value.payload@ Value.payload!
         bc-ids@ dup CtList.count@ 1 - CtList.count!
     end
@@ -1493,7 +1493,7 @@ end
 # keep nothing).
 [*] -> [*]
 word pi-renew-ids
-    pi-head@ bc-deps @ CtList.count@
+    pi-head@ bc-deps@ CtList.count@
     let h:PrefixHead n in
         1
         let i in
@@ -1501,7 +1501,7 @@ word pi-renew-ids
                 bc-ids@ i list-text
                 let a an in
                     an and-if a u8@ '-' != end if
-                        bc-deps @ i list-text drop 1 +
+                        bc-deps@ i list-text drop 1 +
                         ct-tb-n @
                         let path s in
                             path tb-identity and-if ct-tb s + ct-tb-n @ s - a an s= end not if

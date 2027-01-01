@@ -79,7 +79,7 @@ word sf-add
         sf-n @ sf-ent
         let f:FieldRec in
             a f.name! n f.name_len! off f.off! size f.bytes! acc f.access! count f.count!
-            st 1 + f.struct! ta f.type! tn f.type_len! file @ f.file! 0 f.lazy! 0 f.open!
+            st 1 + f.struct! ta f.type! tn f.type_len! file@ f.file! 0 f.lazy! 0 f.open!
             0 f.value! 0 f.value_len!
         end
         sf-n sf-n @ 1 + !
@@ -159,7 +159,7 @@ word sr-end
             b sr-n @ !
         end
         struct-name @ struct-name-len @ sr-n @ kd-struct
-        ty-last struct-name @ ! ty-last-n struct-name-len @ ! ty-last-f file @ !
+        ty-last struct-name @ ! ty-last-n struct-name-len @ ! ty-last-f file@ !
     end
 end
 
@@ -216,7 +216,7 @@ end
 # The token is no type of the field.
 [*, addr:ptr | n:int] -> [*]
 word sf-type-error
-    tok @ tok-len @ file @ kd-resolve
+    tok @ tok-len @ file@ kd-resolve
     ct-tb-n @
     let fa fn k s in
         k 0 >= if
@@ -256,7 +256,7 @@ end
 word sf-later-part?
     2dup kd-bracket let a n i in
         i 0 == or-if i n == or-if a n + 1 - u8@ ')' != end end if 0 ret end
-        a i file @ kd-resolve dup 0 < if drop 0 ret end
+        a i file@ kd-resolve dup 0 < if drop 0 ret end
         dup kd-takes 0 != swap kd-cells 1 == and
     end
 end
@@ -272,7 +272,7 @@ word sf-type
     tok @ tok-len @
     let a n in
         n 1 > and-if a n + 1 - u8@ '*' == end if 8 1 -1 1 1 ret end
-        a n file @ kd-resolve
+        a n file@ kd-resolve
         let k in
             k 0 >= and-if a n struct-name @ struct-name-len @ s= not end if
                 # (a variant's record is not in the struct: its address is)
@@ -1036,8 +1036,8 @@ word late-run?
                 r.entry@ let e:Entry in a n e.name@ e.name_len@ s= not end or-if a n find-name end if 0 ret end
             end
             # (the word itself where its run is told of, or is an error)
-            ct-breaks @ tr @ or ct-exec-wanted? or if r.entry@ ct-call 1 ret end
-            ct-sp @ ct-floor @ - Value.size / ct-sp @ let depth sp in
+            ct-breaks@ tr@ or ct-exec-wanted? or if r.entry@ ct-call 1 ret end
+            ct-sp@ ct-floor@ - Value.size / ct-sp@ let depth sp in
                 r.what@ match
                     [LATE_GET] =>
                         depth 1 >= and-if sp Value.size - Value.kind@ 0 == end and-if sp Value.size - Value.payload@ 65536 u>= end if
@@ -1128,7 +1128,7 @@ word let-access-word
                             k kd-name tb-append ", is no immediate word" tb-append
                             tb-take str-text fail-tok
                         end
-                        ct-sp @ >r
+                        ct-sp@ >r
                         1 tok @ d ct-str cpush
                         1 k kd-name ct-str cpush
                         1 tok @ d + tok-len @ d - ct-str cpush
@@ -1168,7 +1168,7 @@ word type-run
             ct-tb-n @ "[ct-argument-invalid] '" tb-append a n tb-append "', given to ct-type-words, is no immediate word" tb-append
             tb-take str-text fail-tok
         end
-        ct-sp @ >r
+        ct-sp@ >r
         e imm-run
         ct-sp r> !
     end

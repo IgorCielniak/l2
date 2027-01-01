@@ -1740,7 +1740,7 @@ word ir_share_slots
             1 i+!
         end
         base n + L.nslots!
-        g_ir_fcls @ if L ir_simd_slots end
+        g_ir_fcls@ if L ir_simd_slots end
         ends c-free weight c-free place c-free slots c-free
         vals vec-free
         cstk fr !

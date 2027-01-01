@@ -1202,7 +1202,7 @@ word ir_emit_insn
         result and-if L v ir_has_loc not end and-if val.kind@ 14 != end and-if val.kind@ 15 != end and-if val.kind@ 17 != end and-if val.kind@ 18 != end and-if val.kind@ 34 != end and-if val.kind@ 37 != end if
             cstk fr ! ret
         end
-        g_ir_fcls @ if L v ir_emit_fp if cstk fr ! ret end end
+        g_ir_fcls@ if L v ir_emit_fp if cstk fr ! ret end end
         val.kind@ sw!
         sw
         dup 27 == over 31 == or if drop 0 else

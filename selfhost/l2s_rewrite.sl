@@ -72,7 +72,7 @@ word rw-fail
         let s in
             r.stage@ stage-name tb-append " rewrite '" tb-append r.name@ str-text tb-append
             "' (handle " tb-append r.id@ tb-dec ") " tb-append ma mn tb-append
-            s tb-take str-text 0 0 file @ tok-line @ fail-at
+            s tb-take str-text 0 0 file@ tok-line @ fail-at
         end
     end
 end
@@ -91,7 +91,7 @@ end
 
 # (fails).
 [*, addr:ptr | n:int] -> [*]
-word rw-error 0 0 file @ tok-line @ fail-at end noreturn
+word rw-error 0 0 file@ tok-line @ fail-at end noreturn
 
 # $NAME, $*NAME or $NUMBER, with :CONSTRAINT (cp-var,
 # cp-name, cp-cons: whether it is $*, the name, the constraint or 0).
@@ -981,11 +981,11 @@ word guard-ok?
                 end
                 m "captures" 8 cm map-sput
             end
-            ct-sp @
+            ct-sp@
             let sp0 in
                 8 m cpush
                 e ct-call
-                ct-sp @ sp0 Value.size + != if
+                ct-sp@ sp0 Value.size + != if
                     "stack effect must be 'payload -- applies?' with an integer or boolean result" r guard-fail
                 end
                 cpop swap 0 != if
@@ -1440,8 +1440,8 @@ end
 [*, start:ptr, end:ptr | list:CtList] -> [*]
 word rwp-add
     let a e l in
-        rwp-tab @ 0 == if "rwp-tab" grow-table rwp-tab swap ! end
-        rwp-tab @ rwp-n @ Applied.[]
+        rwp-tab@ 0 == if "rwp-tab" grow-table rwp-tab! end
+        rwp-tab@ rwp-n @ Applied.[]
         dup a Applied.start! dup e Applied.end! dup l Applied.list! dup 0 Applied.text! 0 Applied.text_len!
         rwp-n rwp-n @ 1 + !
     end
@@ -1452,7 +1452,7 @@ end
 word rwp-text
     let a n in
         rwp-n @ 0 > if
-            rwp-tab @ rwp-n @ 1 - Applied.[] dup a Applied.text! n Applied.text_len!
+            rwp-tab@ rwp-n @ 1 - Applied.[] dup a Applied.text! n Applied.text_len!
         end
     end
 end
@@ -1464,7 +1464,7 @@ word rwp-made?
         0
         let i in
             while i rwp-n @ < do
-                rwp-tab @ i Applied.[]
+                rwp-tab@ i Applied.[]
                 dup Applied.text@ a <= over Applied.text@ rot Applied.text_len@ + a > and if 1 ret end
                 1 i+!
             end
@@ -1480,7 +1480,7 @@ word rwp-at
         rwp-n @
         while dup 0 > do
             1 -
-            rwp-tab @ over Applied.[]
+            rwp-tab@ over Applied.[]
             dup Applied.start@ a <= over Applied.end@ a > and if nip ret end
             drop
         end
@@ -1553,7 +1553,7 @@ word rw-preview
         end
         line 2 - 1 max first! line 2 + last!
         # (the file its token is in, when the reader reads it there)
-        0 tw-lexeme drop file @
+        0 tw-lexeme drop file@
         let a f:File in
             f and-if a f.start@ >= a f.end@ < and end if f fr! end
         end
@@ -1729,7 +1729,7 @@ word rw-applied
             m "before" 2 0 en tw-strings map-sput
             m "after" 2 after list-copy map-sput
             m "priority" 0 r.priority@ map-sput
-            0 tw-lexeme file @
+            0 tw-lexeme file@
             let a n f:File in
                 f and-if a f.start@ >= a f.end@ < and end if
                     m "source-origin" 8
@@ -2203,7 +2203,7 @@ word rw-classify
                                     # (not the word being read: its body is not
                                     # all there yet)
                                     k 0 == r.code@ 0 == and hooks-live? not and
-                                    e cur-def @ != and if
+                                    e cur-def@ != and if
                                         dup -2 == pk or if
                                             e rw-freeze
                                         end
@@ -2213,7 +2213,7 @@ word rw-classify
                                     # words it may use; the word being read,
                                     # whose rest they change for too; a word's
                                     # when the token hooks change)
-                                    dup -2 == k is? [2 | 3] pk and or e cur-def @ == or
+                                    dup -2 == k is? [2 | 3] pk and or e cur-def@ == or
                                     k 0 == r.code@ 0 == and hk-chg @ and or if
                                         drop
                                         snap 0 == if

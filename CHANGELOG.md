@@ -13,6 +13,8 @@ l2c's said `(l2c)`).
   - `l2s --emit-touches FILE` lists what was read off the `:asm` words a program calls.
   - Address 0 given to an `:asm` word of your own, and memory it uses after it was freed, are told as for the library's.
   - An input that a word frees needs `own` in its effect for `-W memory=marks`, whatever the word is called: names ending in `_free` say nothing any more. The library's have it.
+- Words with a `defer`, and most with a `try`, are compiled like all others at `-O3` and where they have a loop: a loop beside `defer xs da_free end` ran at the speed of `-O2`, and is up to 2.5 times faster now. 24 words of lev were left to `-O2`, 2 are.
+- Fixed: a throw out of a `foreach` over a generator, in a scope whose `defer`s call nothing that throws, did not run them.
 - `exists_in?` and `is_file_in?` ([fs.sl](stdlib/fs.sl)): whether a directory has something, or a file, of that name.
 - Fixed: 31 places in the tools that lost a path or a text in each round of a loop, found by the new check.
 - **One way to fail.** A word of the library that can fail leaves an error on top of its results, an `Err`: 0 when all went well, else a negative number (`-2` for ENOENT). Where it once left a negative number in the place of a value, a flag, or how many bytes it had written, it is now `open_file  # fd err`, `file_read  # addr len err`, `write_all  # err`. The values under an error mean nothing.

@@ -750,6 +750,7 @@ word dfr-unknown-call?
     tok @ u8@ '0' >= tok @ u8@ '9' <= and if 0 ret end
     tok @ u8@ '-' == tok-len @ 1 > and if tok @ 1 + u8@ is? ['0'..'9'] if 0 ret end end
     parse-number? nip if 0 ret end
+    "ret" tok= "break" tok= or "continue" tok= or if 0 ret end
     "in" tok= "do" tok= or "else" tok= or "=>" tok= or "when" tok= or "|" tok= or "_" tok= or
     "catch" tok= or "finally" tok= or "(" tok= or ")" tok= or "{" tok= or "}" tok= or if 0 ret end
     dfr-base dfr-name? local-add? if tok-len @ 2 - dfr-name? or end if 0 else tok @ tok-len @ sw-read 0 == end
@@ -779,22 +780,42 @@ word dfr-taint
     end
 end
 
+# The name of a loop's index (`for NAME in`), the next token, kept for dfr-name?; the
+# input stays where it is.
+[*] -> [*]
+word dfr-scan-index
+    dfr-names @ 0 == if "dfr-names" grow-table dfr-names! end
+    lex-keep
+    token
+    tok @ dfr-base
+    let st at n in
+        token
+        "in" tok= if
+            dfr-names @ dfr-nn @ Text.[] let e:Text in at e.at! n e.len! end
+            1 dfr-nn+!
+        end
+        st lex-back
+    end
+end
+
 # Reads the scope's tokens ahead (to its end, put back after): whether a
 # `defer` is in it (not in a scope inside it), one of them inside an if or
-# a match of it, and whether a call in it may throw.
-[*] -> [*, has:any, cond:any | throws:any]
+# a match of it, and whether a call in it may throw (one in a defer of its own only
+# when it has another: nothing of the scope is left to run when its last defer throws).
+# own: how many it has that are not in its text.
+[* | own:int] -> [*, has:any, cond:any | throws:any]
 word dfr-scan
     dfr-sstk @ 0 == if "dfr-sstk" grow-table dfr-sstk! end
     0 dfr-nn!
     cur @ src-end @ mdepth @ 0
     lex-keep
-    0 0 0 0 0 -1
-    let c0 e0 d0 any st depth sd has cond thr elm in
+    0 0 0 0 0 -1 -1 0
+    let own c0 e0 d0 any st depth sd has cond thr elm in_own own_thr in
         begin
             token
             tok-len @ 0 == if break end
             scan-word? not if
-                thr 0 == if dfr-throws? if 1 thr! end end
+                thr 0 == if dfr-throws? if in_own 0 >= if 1 own_thr! else 1 thr! end end end
                 continue
             end
             tok-role let role in
@@ -807,6 +828,7 @@ word dfr-scan
                 role ROLE_CLOSES == if
                     depth 0 == if break end
                     -1 depth+!
+                    depth in_own == if -1 in_own! end
                     dfr-sstk @ depth + u8@ if -1 sd+! end
                     continue
                 end
@@ -814,23 +836,35 @@ word dfr-scan
                     bw-tok let d:BlockWord in
                         # (a registered word's block is taken for a loop's: foreach, range)
                         d if
-                            d.later@ if 1 any! sd 0 == if 1 has! depth 0 > if 1 cond! end end end
+                            d.later@ if
+                                1 any!
+                                sd 0 == if
+                                    1 has! depth 0 > if 1 cond! end
+                                    1 own+! in_own 0 < if depth in_own! end
+                                end
+                            end
                             d.scope_in@
                         else "try" tok= not end
                         let scope in dfr-sstk @ depth + scope u8! 1 depth+! sd scope + sd! end
-                        d and-if d.binds@ end if dfr-scan-names end
+                        # (one whose loop may throw: foreach over a generator)
+                        d 0 == and-if tok @ tok-len @ find-name dup if Entry.flags@ 0x80000000000 band end end if
+                            in_own 0 >= if 1 own_thr! else 1 thr! end
+                        end
+                        d and-if d.binds@ end if dfr-scan-names elif thr 0 == if dfr-scan-index end
                     end
                     continue
                 end
             end
-            thr 0 == if dfr-throws? if 1 thr! end end
+            # (the type of `as TYPE` is no call)
+            "as" tok= if token continue end
+            thr 0 == if dfr-throws? if in_own 0 >= if 1 own_thr! else 1 thr! end end end
         again
         # (nor is one in the scopes in it: they are not scanned)
         any d0 mdepth @ bor bor 0 == src-end @ e0 == and if
             c0 dfr-clear! cur @ dfr-clear-to! e0 dfr-clear-in!
         end
         st lex-back
-        has cond thr
+        has cond thr own_thr own 1 > and or
     end
 end
 
@@ -928,9 +962,13 @@ word dfr-tls-rcx
         "    cmp qword [rel l2_tls_on], 0" say
         "    je " put lb put-label nl
         "    mov rcx, [gs:8]" say
-        lg-mute lg-mute @ 1 + !
-        lb def-label
-        lg-mute lg-mute @ 1 - !
+        # (in the text: what it is a part of stays one op)
+        rc-st? if lb put-label ":" say
+        else
+            lg-mute lg-mute @ 1 + !
+            lb def-label
+            lg-mute lg-mute @ 1 - !
+        end
     end
 end
 
@@ -955,6 +993,7 @@ word dfr-frame-linked
             1 s.linked! lb s.landing!
             1 0 0 lg-op 3 "_dfr_link" lg-op
             rc-flush
+            gs-main? if LN_GS else 0 end let gs in
             "    sub r13, 32" say
             "    mov [r13 + 24], rbp" say
             "    lea rbp, [r13 + 24]" say
@@ -965,9 +1004,19 @@ word dfr-frame-linked
             "    mov [rbp - 8], rax" say
             # (the block still in rcx, without GS)
             gs-main? if "    mov [gs:152], rbp" else "    mov [rcx + 24], rbp" end say
-            rc-flush
+            LN_ENTER gs bor ln-note
+            end
         end
     end
+end
+
+# The text written since the last op, marked for l2s_landing.sl.
+[* | mark:int] -> [*]
+word ln-note
+    rc-st? not if drop ret end
+    rc-flush
+    rc-mute @ rc-n @ 0 == or if drop ret end
+    rc-ops @ rc-n @ 1 - CodeOp.[] swap CodeOp.z!
 end
 
 # The scope's frame entered: three cells 0, and when it is linked the
@@ -1027,14 +1076,14 @@ word dfr-scope-open
             dsc-n @ 1 == if 0 dfr-clear-in! end
             dfr-force @ if
                 0 dfr-force!
-                dfr-scan
+                1 dfr-scan
                 let has cond thr in
                     thr cond or if s thr dfr-frame end
                 end
                 1 s.has!
             else
                 dfr-ahead? if
-                    dfr-scan
+                    0 dfr-scan
                     let has cond thr in
                         has s.has!
                         has thr and cond or if s has thr and dfr-frame end
@@ -1163,6 +1212,7 @@ word dfr-add
                     3 0 2 wl-name lg-op 3 "dup" lg-op 3 "@" lg-op 1 1 r.bit@ shl 0 lg-op 3 "bor" lg-op 3 "!" lg-op
                     rc-flush
                     "    or qword [rbp - 24], " put 1 r.bit@ shl put-dec nl
+                    LN_ARM r.bit@ + ln-note
                 else
                     s 2 dfr-cell "dup" dfr-call "@" dfr-call 1 r.bit@ shl dfr-lit "bor" dfr-call "!" dfr-call
                 end
@@ -1386,7 +1436,7 @@ word dfr-unlink
             "    mov rax, [rax - 8]" say
         end
         "rax" dfr-chain!
-        rc-flush
+        LN_UNLINK gs-main? if LN_GS else 0 end bor dd 255 min LN_DEPTH * bor ln-note
     end
 end
 
@@ -1432,11 +1482,14 @@ word dfr-scope-close
                     # (on the chain again until the last defer: see dfr-run)
                     "rbp" dfr-chain!
                 end
+                LN_START gs-main? if LN_GS else 0 end bor dfr-n @ s.defers@ - 1 > if LN_DEPTH bor end ln-note
                 6 dfr-how!
                 s 1 dfr-run
+                rc? if rc-flush end
                 "    pop r13" say
                 "    pop rbp" say
                 "    ret" say
+                LN_END ln-note
                 skip def-label
                 lg-mute lg-mute @ 1 - !
             end

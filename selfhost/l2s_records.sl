@@ -426,6 +426,16 @@ struct CodeOp
     field z
 end
 
+# The marks of the text of a linked scope, in its op's z (see l2s_landing.sl).
+const LN_MARK 0xc00             # which one, in the mark
+const LN_ENTER 0x400
+const LN_UNLINK 0x800
+const LN_START 0xc00            # (LN_DEPTH 1: it puts the frame on the chain again)
+const LN_END 3
+const LN_ARM 16               # a defer of a scope with a frame met: its bit set (plus the bit)
+const LN_GS 1                   # the thread's block is found through GS
+const LN_DEPTH 2                # times the number (255 at most)
+
 # A definition's (rc-rec, by entry).
 struct CodeOps
     field at CodeOp*

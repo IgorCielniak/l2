@@ -257,6 +257,7 @@ struct Word
     field ct_intrinsic ptr
     field intrinsic ptr
     field with_op int       # 1 opens the frame of a `let`, 2 closes it, 3 a local's cell
+    field with_mem bool     # ... in memory
     field with_a int
     field with_b int
     field l2s_entry Entry*  # its dictionary entry
@@ -1282,7 +1283,9 @@ word ssa-op
                 o.x@ o.y@ c-str-of op.data!
             elif k 17 == if
                 1 op.kind!
-                tx-begin "__wl_" tx-append o.x@ tx-int "_" tx-append o.y@ tx-int tx-string op.data!
+                # (a frame in memory: its cells in the order the plain code has them, downwards)
+                tx-begin o.z@ if "__wm_" else "__wl_" end tx-append o.x@ tx-int "_" tx-append
+                o.z@ if o.z@ 1 - o.y@ - else o.y@ end tx-int tx-string op.data!
             elif k 18 == if
                 1 op.kind!
                 tx-begin "__with_enter_" tx-append o.x@ tx-int tx-string op.data!
@@ -1308,6 +1311,9 @@ word ssa-op
             elif k 13 == k 27 == or if
                 7 op.kind!
                 k 27 == if 1 else 0 end op.lit_kind!
+            elif k 33 == if
+                14 op.kind!
+                o.x@ o.y@ find-name ssa-name op.data!
             elif k 32 == if
                 18 op.kind!
                 err-exits o.x@ ErrorExit.[] op.data!
@@ -1550,6 +1556,16 @@ word ssa-text-ops
                 a m ssa-label-push
                 dup if
                     let e:Entry in
+                        # (a name that reads otherwise too, `w___fault` as _ and a byte fa: the
+                        # word is the one of the op before)
+                        e 1 == i 0 > and if
+                            p i 1 - CodeOp.[] let o:CodeOp in
+                                o.kind@ 22 == o.x@ 1 == and o.y@ 0 != and if
+                                    o.y@ str-text find-name
+                                    dup and-if dup Entry.flags@ 0x20000 band 0 == end if e! else drop end
+                                end
+                            end
+                        end
                         e 1 == if drop drop -1 ret end
                         14 def ssa-push-kind e ssa-name Op.data!
                     end
@@ -2872,7 +2888,7 @@ word ssa-num
 end
 
 # The word made for one of the form's with words (__with_enter_N,
-# __with_leave, __wl_LEVEL_CELL).
+# __with_leave, __wl_LEVEL_CELL, and __wm_LEVEL_CELL of a frame that is in memory).
 [*, name:ptr | word:Word] -> [* | bool]
 word ssa-with-word
     0 0 0
@@ -2888,7 +2904,8 @@ word ssa-with-word
             dup w.with_a!
             tx-begin "    sub r13, 8\n    mov [r13], rbp\n    mov rbp, r13\n    sub r13, " tx-append 8 * tx-int "\n" tx-append
             tx-string body!
-        elif a n "__wl_" ssa-starts? if
+        elif a n "__wl_" ssa-starts? a n "__wm_" ssa-starts? or if
+            a 3 + u8@ 'm' == w.with_mem!
             a 5 + ssa-num not if drop 0 ret end
             dup w.with_a!
             a 5 +

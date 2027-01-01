@@ -48,8 +48,10 @@ end
 #  18 N       a let frame of N cells entered
 #  19         a let frame left
 #  32 I       the start of a return with an error (err-exits I)
+#  33 A N     the address of the word named by the N bytes at A pushed
 #
-# (an op 3's fourth value is 2 for a float's bits)
+# (an op 3's fourth value is 2 for a float's bits; an op 17's, when it is not 0,
+# the cells of its frame, which is in memory: see l2s_landing.sl)
 #
 # Ops 7 to 15 are made in a plain build (not --debug, --coverage,
 # --annotate-asm, --profile, --leak-check, --check-rstack or
@@ -3001,6 +3003,7 @@ word rc-emit-plain
             ret
         end
         k 32 == if err-exits o.x@ ErrorExit.[] put-err-exit ret end
+        k 33 == if "    lea rax, [rel " put o.x@ o.y@ put-name "]" say push-rax ret end
         k 29 == if o.y@ if "    add r13, " put o.y@ 8 * put-dec nl end ret end
         k 30 == if
             o.x@ li-marked? if

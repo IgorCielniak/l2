@@ -681,6 +681,26 @@ word main 1 \"hi\\n\" 1 raw drop 3 sq puti cr 0 end
     end
 end
 
+test "a word with a defer or a try is compiled at -O3 like any other"
+    "df.sl" "import stdlib.sl
+import dyn_arr.sl
+import except.sl
+[* | n:int] -> [* | s:int]
+word kept let n in 8 da_new let d in defer d da_free end
+    0 n for i in d i da_push d! i + end
+end end end noinline
+[* | n:int] -> [* | r:int]
+word tried 0 let n r in try n kept r! catch drop -1 r! end r end end noinline
+word main 10 tried puti cr 0 end
+" write-scratch
+    let src srcn in
+        l2s src srcn cmd_arg "-O3 --o3-fallbacks --no-cache -o" args "df" scratch-path cmd_arg run
+        "compiling with -O3 --o3-fallbacks" ok
+        err "[info] -O3: none of" assert-contains
+        "df" scratch-path stdout-of "45\n" assert-str=
+    end
+end
+
 # (gcd2 is small: put in place, but where its call merges with another;
 # dm divides: not moved out of a loop that may not make it (maybe: in some
 # rounds), or may do something else first (late))

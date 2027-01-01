@@ -735,7 +735,7 @@ word ir_rs_reach
                                 -1 fr.frames.len+! fr.frames.data@ fr.frames.len@ 3 shl + @ depth!
                             end
                         else
-                            name "__wl_" drop 5 c-strncmp 0 != if
+                            name "__wl_" drop 5 c-strncmp 0 != and-if name "__wm_" drop 5 c-strncmp 0 != end if
                                 dict name c-dictionary_lookup callee!
                                 fr.c.addr dict callee ir_rs_reach IrRsReach.size memmove
                                 pc if body_2.data@ pc 1 - Op.[] else 0 end lit!

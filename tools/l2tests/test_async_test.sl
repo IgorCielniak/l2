@@ -119,13 +119,15 @@ end
 end
 
 test-each "a race is found, and shown by its shortest run" ( "" ) ( "-O3" ) ( "--check-memory" ) ( "--debug" )
-    let f fn in RACE f fn program end
+    let f fn in
+    RACE f fn program
     "" tests
     code 1 assert=
     "0 passed, 1 failed (seed 7)" shown
     "of 100 runs fail, the shortest with " shown
     "      the steps of the tasks:\n            0 ms  task 2 (t.sl:9): yields, in " shown
-    "            0 ms  task 4 (t.sl:9): sleeps until 20 ms, in async_sleep_ms < t.sl:9\n" shown
+    # (-O3 puts async_sleep_ms in place where it is called)
+    "            0 ms  task 4 (t.sl:9): sleeps until 20 ms, in " f fn "-O3" streq if "t.sl:9\n" else "async_sleep_ms < t.sl:9\n" end str_cat shown
     "           25 ms  task 5 (t.sl:10): ends\n" shown
     # (the run it names is the same again)
     seed-named str_copy
@@ -137,6 +139,7 @@ test-each "a race is found, and shown by its shortest run" ( "" ) ( "-O3" ) ( "-
         steps a an assert-str=
         seed sn seeded
         steps a an assert-str=
+    end
     end
 end
 

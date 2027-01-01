@@ -686,13 +686,13 @@ compile-only
 # started in it have (see the top of the file).
 [*] -> [*]
 word task-group "_group_open" _group_block end
-immediate compile-only
+immediate compile-only throws
 
 # Compile time: `MS task-group-ms BODY end`: a task-group that fails with
 # -ETIMEDOUT when it has not ended after so many milliseconds.
 [*] -> [*]
 word task-group-ms "_group_open_ms" _group_block end
-immediate compile-only
+immediate compile-only throws
 
 # Compile time: the blocks end with an `end`, for the scans ahead for one.
 [*] -> [*]

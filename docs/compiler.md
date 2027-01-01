@@ -158,7 +158,9 @@ also gets a register body: `-O3` callers pass its arguments in
 and `r14`), and its usual entry moves the cells in and out for every other caller.
 Such a body may itself call words on the stack (it moves `r12` below its arguments
 for them, and keeps `rbx` and `r14` around each such call when it does not use them
-and no such call is in a loop), and its call in tail position is a jump. A word the form does not take
+and no such call is in a loop), and its call in tail position is a jump. The code that a throw runs for the
+`defer`s of a scope is a word of its own, `NAME[defer]`, called with the scope's frame, so a word with a `defer` is compiled like any
+other; in a word with a `try` the locals live in its frame, where they are found again after a throw. A word the form does not take
 (one that takes the address of its own code with `get_addr`, ways into a join with
 return stacks or `let` blocks that differ, a guard that returns, a list literal of
 a number of values not known, a syscall whose number or count is not known) is

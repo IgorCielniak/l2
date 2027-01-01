@@ -183,6 +183,7 @@ import l2s_show.sl              # what definitions leave, and values shown by th
 
 import l2s_ops.sl               # operations written, the stack cache
 import l2s_opt.sl               # the optimizer, hot words, dead code
+import l2s_landing.sl           # the code a throw runs for a defer, a word of its own
 import l2s_peep.sl              # the pass over the code written
 import l2s_ssa.sl               # -O3's SSA form
 import l2s_overflow.sl          # --check-overflow

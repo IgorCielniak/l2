@@ -250,7 +250,8 @@ test "--no-gs, and which programs find the thread's block through GS"
         "call l2_gs_start" count-lines-with 1 assert=
         p pn "--no-gs" asm-of 2dup "[gs:152]" count-lines-with 0 assert=
         "l2_gs_start" count-lines-with 0 assert=
-        p pn "--artifact obj" asm-of "[gs:152]" count-lines-with 0 assert=
+        # (an object has all words: the two that reach it, which nothing calls there)
+        p pn "--artifact obj" asm-of "[gs:152]" count-lines-with 2 assert=
         # (no such scope: no system call)
         prog "" asm-of "l2_gs_start" count-lines-with 0 assert=
         "gs" p pn "-o gs --no-gs" build code 0 assert=

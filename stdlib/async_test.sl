@@ -300,7 +300,7 @@ end
 word __inner?
     dup strlen
     let s:str in
-        s "_" starts_with? if 1 ret end
+        s "_" starts_with? s "sched_" starts_with? or if 1 ret end
         s is? ["yield" | "await_fd" | "current_task" | "qcall"] if 1 ret end
         s "_3a__" index_of 0 >= if s "test_2esl" starts_with? not ret end
         0

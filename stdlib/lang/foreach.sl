@@ -292,6 +292,8 @@ word foreach
 end
 immediate
 compile-only
+# (a generator, or a stream, gives its next value by a word that may throw)
+throws
 
 # `lo hi range NAME in ... end` runs the body with NAME lo, lo+1, ... hi-1 (not
 # at all when hi <= lo): a for loop of hi - lo turns, with hi kept on the

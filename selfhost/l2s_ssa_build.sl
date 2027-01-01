@@ -58,8 +58,10 @@ word ir_call
             b ir_jump_word
             ret
         end
-        word_ ir_returns_twice and-if b.st.nlocals@ 0 >= end if
-            b tx-begin "calls " tx-append word_.name@ tx-cstr ", which returns twice, in a `let` block" tx-append tx-string ir_fail
+        # (in a `let` block: the locals are as they were left at its second return too when
+        # each is in the frame)
+        word_ ir_returns_twice and-if b.st.nlocals@ 0 >= b.mem_all@ not and end if
+            1 b.mem_locals! 1 b.mem_all! 1 b.restart!
             ret
         end
         # (the cells are taken off the return stack after the call, and what
@@ -313,6 +315,10 @@ word ir_word
                 cstk fr ! ret
             end
             start word_.with_b@ + k!
+            word_.with_mem@ if
+                1 b.mem_locals!
+                k 256 < if k 6 sar b.mem_local[] dup @ 1 k 63 band shl bor ! else 1 b.mem_all! end
+            end
             b.mem_all@ if 1 elif k 256 < if k 6 sar b.mem_local@[] k 63 band shr 1 band 0 != else 0 end if
                 k b.nframe_locals@ >= if
                     k 1 + b.nframe_locals!

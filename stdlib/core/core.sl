@@ -1375,6 +1375,31 @@ returns-twice
 }
 ;
 
+# The chain read; both for a program whose main thread has its block in GS
+# from the start.  (What -O3 makes of a scope with defers: see l2s_landing.sl.)
+[*] -> [* | scope:ptr:rax]
+:asm _dfr_head@ {
+    lea rcx, [rel __tls_main]
+    cmp qword [rel l2_tls_on], 0
+    je .tls1
+    mov rcx, [gs:8]
+.tls1:
+    mov rax, [rcx + 24]
+}
+;
+
+[*] -> [* | scope:ptr:rax]
+:asm _dfr_gs@ { mov rax, [gs:152] }
+;
+
+[* | scope:ptr:rax] -> [*]
+:asm _dfr_gs! { mov [gs:152], rax }
+;
+
+# The word l2s makes the code of a scope's defers for a throw from.
+[* | frame:ptr] -> [*]
+word _dfr_code drop end
+
 # The time of a clock: 0 the real time (since 1970), 1 the monotonic one, or
 # another of clock_gettime(2)'s (2 this process' CPU time, 3 this thread's).
 # An error's negative number and 0 for one there is not.

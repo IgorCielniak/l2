@@ -104,7 +104,7 @@ in the wrong file is just moved.
 | | `l2s_image`, `l2s_prefix` | the compiler's memory in a file, and the start of a compile kept for the next one |
 | Checking | `l2s_stack`, `l2s_touch`, `l2s_lints`, `l2s_kind_check`, `l2s_infer`, `l2s_memory`, `l2s_maybe` | the operations followed: the two stacks, what an `:asm` word does with memory, the lints, the types, types found, `-W memory`, `-W maybe` |
 | | `l2s_fmt_kinds`, `l2s_show` | what the types found are used for: `%v`, values shown |
-| Code | `l2s_ops`, `l2s_opt`, `l2s_peep`, `l2s_ssa` | operations written as assembly through the stack cache, the optimizer, the pass over the text, `-O3`'s SSA form (its parts are `l2s_ssa_*.sl`, which `l2s_ssa.sl` imports) |
+| Code | `l2s_ops`, `l2s_opt`, `l2s_landing`, `l2s_peep`, `l2s_ssa` | operations written as assembly through the stack cache, the optimizer, the code a throw runs for a scope's defers made words, the pass over the text, `-O3`'s SSA form (its parts are `l2s_ssa_*.sl`, which `l2s_ssa.sl` imports) |
 | | `l2s_overflow`, `l2s_threads`, `l2s_data` | `--check-overflow` and `--check-threads` put in, data nothing names left out |
 | | `l2s_asm`, `l2s_x86` | the own assembler, and its table of instructions (`l2s_x86_table.sl`, written by `tools/gen/x86_table.sl`) |
 | Output | `l2s_checks`, `l2s_emit`, `l2s_link`, `l2s_elf` | the run-time checks' code, libraries and `--leak-check`, the program around its words, linking, the own linker |

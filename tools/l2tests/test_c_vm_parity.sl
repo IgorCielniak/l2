@@ -979,7 +979,7 @@ immediate compile-only
 [*] -> [* | err:Err]
 word ways
   defer way end
-  1 for defer way end 0 if break end 0 if continue end end
+  1 for defer way end 0 if break end 0 if continue end 0 if ways ignore end end
   1 let n in defer way end -1 as Err ?ret n if n as Err ret end end
   0 as Err
 end

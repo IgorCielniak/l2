@@ -2912,14 +2912,31 @@ word qs-calls
     end
 end
 
-# A definition of the word's name and [a n] (or [&a n]), in the program after it (flag
+# A definition like the word, of another name, in the program after it (flag
 # 0x20000000000000: no definition of the program's to those that read it).
-[*, entry:Entry, a:ptr, n:int | addr:bool] -> [* | copy:Entry]
-word qs-define
+[*, entry:Entry, name:ptr | len:int] -> [* | copy:Entry]
+word entry-copy
     dict nwords @ Entry.[]
-    let e:Entry a n ad cp:Entry in
+    let e:Entry t tn cp:Entry in
         e cp 128 copy-bytes
         e lw-rec cp lw-rec 64 copy-bytes
+        nwords nwords @ 1 + !
+        cp t tn link-entry
+        1 cp.seen!
+        0 cp.before!
+        cp.flags@ 0x20000000000000 bor cp.flags!
+        reached cp dict - Entry.size / + 1 u8!
+        # (its record made: not an earlier word's of that number)
+        cp rc-rec dup 0 CodeOps.at! 0 CodeOps.count!
+        cp rc-irec e rc-irec @ -8 band !
+        cp
+    end
+end
+
+# The word's copy named by its name and [a n] (or [&a n]).
+[*, entry:Entry, a:ptr, n:int | addr:bool] -> [* | copy:Entry]
+word qs-define
+    let e:Entry a n ad in
         e.name@ e.name_len@ n + 2 + ad +
         let w wn in
             wn halloc
@@ -2929,20 +2946,11 @@ word qs-define
                 ad if t e.name_len@ + 1 + '&' u8! end
                 a t e.name_len@ + 1 + ad + n copy-bytes
                 t wn + 1 - ']' u8!
-                nwords nwords @ 1 + !
-                cp t wn link-entry
+                e t wn entry-copy
                 t hfree
+                e over qs-calls
             end
         end
-        1 cp.seen!
-        0 cp.before!
-        cp.flags@ 0x20000000000000 bor cp.flags!
-        reached cp dict - Entry.size / + 1 u8!
-        # (its record made: not an earlier word's of that number)
-        cp rc-rec dup 0 CodeOps.at! 0 CodeOps.count!
-        cp rc-irec e rc-irec @ -8 band !
-        e cp qs-calls
-        cp
     end
 end
 
@@ -3130,6 +3138,7 @@ word rc-optimize
         "copies for quotations" tr-in rc-quot-copies tr-out
         rch-idx @ hfree rch-off @ hfree
     end
+    opt-o3 @ ssa-on? and hot-build? or rc-from @ 0 == and text-floor @ 0 == and if "defer words" tr-in rc-landings tr-out end
     opt-nopass @ 1 band 0 == if "loop unrolling" tr-in 0 rc-pass-all tr-out end
     opt-nopass @ 2 band 0 == if "peephole" tr-in 1 rc-pass-all tr-out end
     opt-nopass @ 4 band 0 == if "constant folding" tr-in 2 rc-pass-all tr-out end

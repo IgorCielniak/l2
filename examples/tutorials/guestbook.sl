@@ -26,7 +26,7 @@ const MAX_ENTRY 1000        # the longest entry
 global entries
 
 # A whole response of plain text.
-[*, fd:Fd, status:ptr, status_len:int, text:ptr | text_len:int] -> [*]
+[*, fd:Fd, status:str | text:str] -> [*]
 word answer
   let fd status:str text:str in
     fd status "text/plain; charset=utf-8" text 1 http_respond ignore
@@ -38,10 +38,9 @@ word show-entries
   256 strbuf_new
   let fd page in
     defer page strbuf_free end
-    entries @ as List(str) foreach i in
-      page i 1 + strbuf_append_int ". " strbuf_append drop
-      page -rot strbuf_append "\n" strbuf_append drop
-    end
+    entries@ as List(str) foreach i in let entry:str in
+      page i 1 + strbuf_append_int ". " strbuf_append entry strbuf_append "\n" strbuf_append drop
+    end end
     fd "200 OK" page strbuf_str answer
   end
 end
@@ -58,7 +57,7 @@ word add-entry
       end
       # (a line break in it would look like two entries)
       text "\n" " " replace text str_free
-      entries @ -rot strlist_push entries!
+      entries@ -rot strlist_push entries!
       fd "201 Created" "thank you\n" answer
     end
   end
@@ -96,10 +95,8 @@ word serve
 end
 
 word main
-  8080 argc 2 >= if
-    drop 1 arg parse_int not if "bad port" die end
-  end
-  let port in
+  8080 let port in
+    argc 2 >= if 1 arg parse_int not if "bad port" die end port! end
     SIGPIPE signal_ignore ignore              # a client that went away
     strlist_new entries!
     INADDR_LOOPBACK port 4096 tcp_listen

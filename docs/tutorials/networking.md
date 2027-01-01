@@ -21,7 +21,7 @@ reads. `net.sl` has a word for each step:
 | `sock_local_port` | `[* \| fd:Fd] -> [*, port:int \| err:Err]`: the port it got |
 | `tcp_accept` | `[* \| fd:Fd] -> [*, client:Fd \| err:Err]`: waits for the next client |
 | `tcp_connect` | `[*, ip:int \| port:int] -> [*, fd:Fd \| err:Err]` |
-| `sock_send_all` | `[*, fd:Fd, buf:ptr \| len:int] -> [* \| err:Err]` |
+| `sock_send_all` | `[*, fd:Fd \| data:str] -> [* \| err:Err]` |
 | `sock_recv` | `[*, fd:Fd, buf:ptr \| len:int] -> [*, n:int \| err:Err]`: how many bytes came, 0 when the other side closed |
 | `sock_close` | `[* \| fd:Fd] -> [*]` |
 
@@ -38,7 +38,7 @@ import bufio.sl
 import str.sl
 
 # Sends a line and prints the answer.
-[*, fd:Fd, reader:ptr, line:ptr | len:int] -> [*]
+[*, fd:Fd, reader:BufReader | line:str] -> [*]
 word ask
   let fd reader line:str in
     fd line sock_send_all ignore
@@ -51,8 +51,7 @@ end
 word client
   INADDR_LOOPBACK swap tcp_connect if "cannot connect" die end
   let fd in
-    fd 4096 br_new
-    let reader in
+    fd 4096 br_new let reader in
       fd reader "hello\n" ask
       fd reader "how are you\n" ask
       fd SHUT_WR sock_shutdown ignore        # nothing more to say
@@ -67,17 +66,13 @@ end
 word serve-one
   tcp_accept if "cannot accept" die end
   let fd in
-    fd 4096 br_new
-    let reader in
-      while reader br_line do
-        let line:str in
-          "server: " write_buf line puts
-          line to_upper! 2drop
-          fd line sock_send_all ignore
-          fd "\n" sock_send_all ignore
-        end
-      end
-      2drop
+    fd 4096 br_new let reader in
+      reader foreach let line:str in
+        "server: " write_buf line puts
+        line to_upper! 2drop
+        fd line sock_send_all ignore
+        fd "\n" sock_send_all ignore
+      end end
       reader br_free
     end
     fd sock_close
@@ -111,8 +106,8 @@ half of what the other side sent, or two pieces at once. So both sides must agre
 message ends. Here it is the end of the line, and the reader of `bufio.sl` puts the lines
 together. In HTTP it is an empty line after the headers, and then a length.
 
-`sock_shutdown` with `SHUT_WR` tells the server that no more lines come. Its `br_line` then
-gives 0, as at the end of a file.
+`sock_shutdown` with `SHUT_WR` tells the server that no more lines come. Its `foreach` then
+ends, as at the end of a file.
 
 ### Try it: say hello
 
@@ -202,7 +197,7 @@ import net.sl
 import bufio.sl
 import str.sl
 
-[* | fd:Fd] -> [* | line:str]
+[* | fd:Fd] -> [* | own line:str]
 word get-line
   256 alloc let fd:Fd buf in
     defer buf 256 free end
@@ -265,7 +260,7 @@ import net.sl
 import bufio.sl
 import str.sl
 
-[* | fd:Fd] -> [* | line:str]
+[* | fd:Fd] -> [* | own line:str]
 word get-line
   256 br_new let reader in
     defer reader br_free end
@@ -274,8 +269,8 @@ word get-line
 end
 ```
 
-Worth keeping: a connection is a stream of bytes. Where a message ends, you have to find yourself, and
-a reader does it for lines.
+Worth keeping: a connection is a stream of bytes. Where a message ends, you have to find
+yourself, and a reader does it for lines.
 
 </details>
 
@@ -288,10 +283,10 @@ a body. `web/client.sl` reads one and writes the answer:
 |---|---|
 | `http_request_new` | `[* \| capacity:int] -> [* \| req:ptr]`: room for the request line and the headers |
 | `http_read` | `[*, req:ptr \| fd:Fd] -> [* \| ok:bool]` |
-| `http_method`, `http_path`, `http_query` | `[* \| req:ptr] -> [*, addr:ptr \| len:int]`: views into the request |
-| `http_header` | `[*, req:ptr, name:ptr \| name_len:int] -> [*, addr:ptr, len:int \| found:bool]` |
-| `http_read_body` | `[*, req:ptr, fd:Fd \| max:int] -> [*, addr:ptr\|0, len:int \| ok:bool]`: a new string |
-| `http_respond` | `[*, fd:Fd, status:ptr, status_len:int, type:ptr, type_len:int, body:ptr, body_len:int \| with_body:bool] -> [* \| err:Err]` |
+| `http_method`, `http_path`, `http_query` | `[* \| req:ptr] -> [* \| text:str]`: views into the request |
+| `http_header` | `[*, req:ptr \| name:str] -> [*, value:str \| found:bool]` |
+| `http_read_body` | `[*, req:ptr, fd:Fd \| max:int] -> [*, own text:str \| ok:bool]` |
+| `http_respond` | `[*, fd:Fd, status:str, type:str, body:str \| with_body:bool] -> [* \| err:Err]` |
 
 `guestbook` answers a `GET` with the entries and a `POST` by adding one. The word for one
 request reads almost like that sentence:
@@ -331,7 +326,7 @@ word add-entry
       end
       # (a line break in it would look like two entries)
       text "\n" " " replace text str_free
-      entries @ -rot strlist_push entries!
+      entries@ -rot strlist_push entries!
       fd "201 Created" "thank you\n" answer
     end
   end
@@ -415,8 +410,8 @@ word page
 end
 ```
 
-Worth keeping: keep what to answer apart from the sending. A word like this one is tested without any
-network.
+Worth keeping: keep what to answer apart from the sending. A word like this one is tested
+without any network.
 
 </details>
 
@@ -506,7 +501,7 @@ Worth keeping: a server is this word in a loop, after `tcp_accept` and before `s
 
 ## The client
 
-`http_get` (`[*, url:ptr | url_len:int] -> [*, resp:ptr|0 | err:Err]`) fetches a URL. `http_fetch` sends
+`http_get` (`[* | url:str] -> [*, own resp:ptr|0 | err:Err]`) fetches a URL. `http_fetch` sends
 any method with a body. Both leave the response, and an error when there was none:
 
 ```l2
@@ -534,8 +529,8 @@ end
 
 No answer at all and an answer such as 404 are different failures. The client checks both.
 
-`http_fetch` speaks plain `http://`. For `https://` there is `tls.sl`, which needs the
-OpenSSL library.
+`http_get` and `http_fetch` speak plain `http://`. `web/client_tls.sl` has `https_ask` for
+`https://` too. It needs the OpenSSL library.
 
 ### Try it: the text or nothing
 
@@ -549,7 +544,7 @@ import stdlib.sl
 import web/client.sl
 import str.sl
 
-[* | url:str] -> [* | text:str]
+[* | url:str] -> [* | own text:str]
 word fetch
   http_get let resp err in
     # your code goes here
@@ -618,7 +613,7 @@ import stdlib.sl
 import web/client.sl
 import str.sl
 
-[* | url:str] -> [* | text:str]
+[* | url:str] -> [* | own text:str]
 word fetch
   http_get let resp err in
     err if "" str_copy ret end
@@ -677,6 +672,173 @@ GET /about
 Any other HTTP client works too. Run `./guestbook` without an argument and try
 `curl -d "Hello from curl" http://127.0.0.1:8080/`, or open the address in a browser.
 
+## A site with pages
+
+`guestbook` does by hand what every web server does. That shows how it works. For a site there
+is `web/server.sl`, which serves many clients at once, sets limits for all of them, and keeps
+connections open. Two other modules go with it: `web/routes.sl` says which word answers which
+address, and `web/html.sl` makes pages:
+
+<!-- file: site.sl -->
+
+```l2
+import stdlib.sl
+import fmt.sl
+import web/server.sl
+import web/html.sl
+import web/routes.sl
+
+page home-page
+  <!DOCTYPE html>
+  <title>Hello</title>
+  <p>Say hello to <a href="/hello/Ada">Ada</a>.</p>
+end
+
+page hello-page(name:str)
+  <!DOCTYPE html>
+  <title>Hello</title>
+  <p>Hello, {name}!</p>
+end
+
+[* | x:HttpExchange] -> [*]
+word home resp_html home-page end
+
+[*, x:HttpExchange | name:str] -> [*]
+word hello let x name:str in name x resp_html hello-page end end
+
+routes site
+  GET /              home
+  GET /hello/{name}  hello
+end
+
+word main
+  http_server_new let server in
+    server "127.0.0.1" 0 &site http_listen_new let door in
+      door http_listener_open if "cannot listen" die end
+      door http_listener_port "http://127.0.0.1:%d/\n" printf
+    end
+    server http_run
+    server http_server_free
+  end
+end
+```
+
+```bash
+l2s site.sl -o site
+./site > site.txt &
+until [ -s site.txt ]; do sleep 0.1; done
+url=$(cat site.txt)
+./guest "$url"; echo
+./guest "${url}hello/%3Cb%3E"; echo
+./guest "${url}bye" > /dev/null
+kill $!
+```
+
+```text
+[info] built site
+<!DOCTYPE html>
+<title>Hello</title>
+<p>Say hello to <a href="/hello/Ada">Ada</a>.</p>
+<!DOCTYPE html>
+<title>Hello</title>
+<p>Hello, &lt;b&gt;!</p>
+guest: the server said 404
+```
+
+- A `page` is text with L2 code in braces. Somebody called himself `<b>`, and the page shows
+  just that: what is in braces is always text, never HTML.
+- The compiler reads the pages. Leave out `</a>`, and it says so. Write a link that no line of
+  `routes` answers, and it warns.
+- `{name}` in an address is a value, which the word gets on the stack.
+- `http_run` returns when the program is asked to stop.
+
+The port is 0 here, so the kernel picks a free one. A real site says
+`server "127.0.0.1" 8080 &site http_listen` in place of the block with `door`. The reference has
+more: [forms, cookies, files and HTTPS](../reference/stdlib.md#a-web-server-webserversl),
+[log-in](../reference/stdlib.md#logging-in-webloginsl) and
+[pages that change in place](../reference/stdlib.md#pages-that-change-in-place-weblive_pagessl).
+[examples/web](../../examples/web) has whole sites.
+
+### Try it: a list of guests
+
+<!-- exercise: guest-list -->
+
+`guest-list` shall write a list with one `<li>` for each name. Now it writes only an empty list.
+
+```l2 start
+import stdlib.sl
+import str.sl
+import web/html.sl
+
+page guest-list(names:List(str))
+  <ul>
+  </ul>
+end
+```
+
+```l2 tests
+import test.sl
+import strbuf.sl
+
+[* | names:List(str)] -> [* | own html:str]
+word written
+  64 strbuf_new let names sb in
+    names sb guest-list
+    sb strbuf_str str_copy
+    sb strbuf_free
+  end
+end
+
+test "two guests"
+  strlist_new "Ada" strlist_push "Bo" strlist_push let names in
+    names written let html:str in
+      html "<li>Ada</li>" assert-contains
+      html "<li>Bo</li>" assert-contains
+      html str_free
+    end
+    names da_free
+  end
+end
+
+test "a guest with a strange name"
+  strlist_new "<script>" strlist_push let names in
+    names written let html:str in
+      html "<li>&lt;script&gt;</li>" assert-contains
+      html str_free
+    end
+    names da_free
+  end
+end
+```
+
+<details>
+<summary>Hints</summary>
+
+1. The loop is L2 as always, each piece of it in braces:
+   `{names foreach let name:str in}`, then the HTML for one, then `{end end}`.
+2. In the HTML for one name, `{name}` writes it.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```l2 solution
+import stdlib.sl
+import str.sl
+import web/html.sl
+
+page guest-list(names:List(str))
+  <ul>
+    {names foreach let name:str in}<li>{name}</li>{end end}
+  </ul>
+end
+```
+
+Worth keeping: what people typed goes into a page as `{name}`, and can do no harm there.
+
+</details>
+
 ## Names
 
 The client took an address with a number in it, but `http_get` also takes names. `dns.sl`
@@ -710,7 +872,8 @@ found
 ## Many clients at once
 
 `guestbook` serves one client at a time. For a page that is ready at once, this is enough.
-When an answer takes long, other clients have to wait. L2 has three ways to do better:
+When an answer takes long, other clients have to wait. `web/server.sl` has solved that. For a
+protocol of your own there are three ways:
 
 - a thread for each client, or a few that share the work: [threads.md](threads.md);
 - `async.sl`, where each client is a cooperative task that waits without stopping the
@@ -733,7 +896,7 @@ When an answer takes long, other clients have to wait. L2 has three ways to do b
 ```l2
 # docs:skip-check (an addition to examples/tutorials/guestbook.sl)
 req http_path "/count" streq if
-  entries @ strlist_len "%d\n" sprintf
+  entries@ strlist_len "%d\n" sprintf
   let text:str in fd "200 OK" text answer text str_free end
   ret
 end

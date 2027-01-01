@@ -15,8 +15,8 @@ import ../../lang/short_circuit.sl
 [* | defs:any] -> [*]
 word run
     drop
-    ct-program-imports defined-names kept-files map-new
-    let imports names kept words in
+    ct-program-imports defined-names kept-files map-new own-files map-new
+    let imports names kept words own reads in
         imports imports-of let edges in
             imports list-length for i in
                 imports i list-get let g in
@@ -27,7 +27,7 @@ word run
                             words f map-has? not if words f f ct-file-words map-set drop end
                             edges g "resolved" map-get drop reached
                             let files in files words f map-get drop names import-used? files kept any-in? or
-                                or-if edges files names words needed-elsewhere? end
+                                or-if edges files names words own reads needed-elsewhere? end
                             end not if
                                 "unused-import"
                                 "nothing that the import of '" g "path" map-get drop string-append
@@ -169,13 +169,14 @@ end
 compile-only
 
 # A file of the program's that reads none of the files names a word they
-# define.
-[*, edges:any, files:any, names:any | words:any] -> [* | bool]
+# define.  reads: what each file reads, by its path, as found so far.
+[*, edges:any, files:any, names:any, words:any, own:any | reads:any] -> [* | bool]
 word needed-elsewhere?
-    own-files let edges files names words own in
+    let edges files names words own reads in
         own list-length for i in
             own i list-get let f in
-                files edges f reached as-keys any-in? if continue end
+                reads f map-has? not if reads f edges f reached as-keys map-set drop end
+                files reads f map-get drop any-in? if continue end
                 words f map-has? not if words f f ct-file-words map-set drop end
                 files words f map-get drop names names-one? if 1 ret end
             end
@@ -185,16 +186,20 @@ word needed-elsewhere?
 end
 compile-only
 
-# The program's own files with a definition.
+# The program's own files with a definition (code that was made may name a
+# file that is none).
 [*] -> [* | files:any]
 word own-files
-    map-new list-new let seen files in
+    map-new list-new map-new let seen files read in
+        ct-program-files let l in
+            l list-length for i in read l i list-get 1 map-set drop end
+        end
         ct-program-defs let l in
             l list-length for i in
                 l i list-get let h in
                     h ct-def-own? if
                         h ct-def-place "path" map-get drop let f in
-                            seen f map-has? not if seen f 1 map-set drop files f list-append drop end
+                            seen f map-has? not read f map-has? and if seen f 1 map-set drop files f list-append drop end
                         end
                     end
                 end

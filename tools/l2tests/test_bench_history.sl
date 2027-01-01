@@ -1,8 +1,8 @@
-# The speed history's trend (tools/bench_history.sl, built by selfhost/l2s)
+# The speed history's trend (tools/bench/bench_history.sl, built by selfhost/l2s)
 # on histories written by the tests: a slow drift that no single step shows
 # is found and fails, noise and too few runs do not, instructions are
 # compared when every run has them, and CPU models are kept apart.  And
-# tools/bench_runtime.sl's comparison of two checkouts (stand-ins).
+# tools/bench/bench_runtime.sl's comparison of two checkouts (stand-ins).
 #
 #   tools/l2tests/run.sh tools/l2tests/test_bench_history.sl
 
@@ -11,7 +11,7 @@ import ./support.sl
 [*] -> [*, addr:ptr | len:int]
 word build-tool
     "bh" scratch-path
-    root "selfhost/l2s" root-path _sup_command "tools/bench_history.sl" root-path cmd_arg
+    root "selfhost/l2s" root-path _sup_command "tools/bench/bench_history.sl" root-path cmd_arg
     "--no-cache" cmd_arg "--temp-dir" cmd_arg "bh-build" scratch-path cmd_arg
     "-o" cmd_arg 2 pick 2 pick cmd_arg 300000 cmd_timeout run
     code 0 != if err fail-test end
@@ -97,11 +97,11 @@ word checkout
     end
 end
 
-# tools/bench_runtime.sl as the checkout new's build/br.
+# tools/bench/bench_runtime.sl as the checkout new's build/br.
 [*] -> [*]
 word build-runtime
     "new/build" scratch-path mkdir_p ignore
-    root "selfhost/l2s" root-path _sup_command "tools/bench_runtime.sl" root-path cmd_arg
+    root "selfhost/l2s" root-path _sup_command "tools/bench/bench_runtime.sl" root-path cmd_arg
     "--no-cache" cmd_arg "--temp-dir" cmd_arg "br-build" scratch-path cmd_arg
     "-o" cmd_arg "new/build/br" scratch-path cmd_arg 300000 cmd_timeout run
     code 0 != if err fail-test end

@@ -650,7 +650,7 @@ l2s assembles the program with its own assembler and writes the executable
 itself (an object that the own linker links when the program has externs or libraries,
 or for `--artifact`, `--pie` and `--libc`). The encoder writes nasm's bytes for every
 instruction nasm takes in 64-bit mode: the common ones by hand-written cases, the rest
-from nasm's instruction table (`tools/gen_x86_table.sl` turns nasm's `insns.dat` into
+from nasm's instruction table (`tools/gen/x86_table.sl` turns nasm's `insns.dat` into
 it), matched and encoded as nasm does (`tools/l2tests/test_x86_encoder.sl` checks it against
 nasm). `--backend nasm` (or `L2_BACKEND=nasm`) uses `nasm` instead, as does
 any program the own assembler cannot build.

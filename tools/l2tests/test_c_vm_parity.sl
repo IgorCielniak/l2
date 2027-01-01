@@ -2,11 +2,11 @@
 # Each snippet runs in the VM of the target's eval library (eval_program,
 # which runs `main` at compile time, called by a host program built with
 # the compiler under test and linked with lib-so) and its printed output
-# must be the one recorded in tools/goldens/test_c_vm_parity.json.
+# must be the one recorded in tools/l2tests/data/goldens/test_c_vm_parity.json.
 # After a deliberate change, record it again and review the diff:
 #
 #   L2_UPDATE_GOLDENS=1 build/l2tests/test_c_vm_parity
-#   git diff tools/goldens
+#   git diff tools/l2tests/data/goldens
 #
 # Snippets are grouped per word; a snippet is (name, prelude, body): the
 # prelude holds helper definitions (immediate words for the parser words),
@@ -1279,7 +1279,7 @@ end
 [*, names:ptr, preludes:ptr | bodies:ptr] -> [*]
 word c-outputs
     let names pres bodies in
-        lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+        lib-so 2dup "the target's eval library (tools/scripts/build_l2_lib.sh)" require
         let lib libn in
             1024 strbuf_new "extern eval_program 2 1\nimport stdlib.sl\nword main\n" strbuf_append
             names strlist_len for j in
@@ -1334,7 +1334,7 @@ word output-of
     end
 end
 
-# Under L2_UPDATE_GOLDENS=1: drops the keys of tools/goldens/
+# Under L2_UPDATE_GOLDENS=1: drops the keys of tools/l2tests/data/goldens/
 # test_c_vm_parity.json no test of this suite asks for (snippets gone
 # since), under golden-record's lock, written as golden-record writes it.
 [*] -> [*]
@@ -1409,7 +1409,7 @@ end
 
 @timeout 300000
 test "a running program cannot call compile-time words"
-    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a 2dup "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     let lib libn in
         "extern eval 2 0
 extern l2_eval_last_failed 0 1

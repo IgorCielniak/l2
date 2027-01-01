@@ -1,5 +1,5 @@
 # The x86-64 instructions l2s encodes by a table: written by
-# tools/gen_x86_table.sl, not by hand.
+# tools/gen/x86_table.sl, not by hand.
 
 # The registers, a line each.
 [*] -> [* | text:ptr]

@@ -260,7 +260,7 @@ word eval-lib-file
 end
 
 # l2s's library for the link, quoted: L2S_LIB's path, else build/libl2s.a
-# under the root l2s reads its stdlib from (tools/build_libl2s.sh makes it).
+# under the root l2s reads its stdlib from (tools/scripts/build_libl2s.sh makes it).
 [*] -> [*]
 word tb-eval-lib
     # (L2S_LIB's has no words for --live)

@@ -36,7 +36,7 @@ end
 
 @timeout 300000
 test "eval checks no effects: none, a wrong one, a wrong argument"
-    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a 2dup "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     let la ln in
         "quiet.sl" "extern eval 2 0
 import stdlib.sl
@@ -58,7 +58,7 @@ end
 
 @timeout 300000
 test "a quotation eval made, called by the program between evals"
-    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a 2dup "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     let la ln in
         "host.sl" host-source write-scratch
         let p pn in
@@ -101,7 +101,7 @@ end
 
 @timeout 300000
 test "a throw eval'd code does not catch ends the eval, not the program"
-    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a 2dup "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     let la ln in
         "throw.sl" throw-source write-scratch
         let p pn in
@@ -144,7 +144,7 @@ end
 
 @timeout 300000
 test "l2_words_forget: the definitions between two marks taken away"
-    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a 2dup "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     let la ln in
         "forget.sl" forget-source write-scratch
         let p pn in
@@ -184,7 +184,7 @@ end
 # compile: its definitions go, the ones they hid are seen again.
 @timeout 300000
 test "a fault in eval'd code undoes its definitions"
-    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a 2dup "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     let la ln in
         "fault.sl" fault-source write-scratch
         let p pn in
@@ -242,7 +242,7 @@ end
 # What a text that failed had imported and defined does not hinder the next.
 @timeout 300000
 test "a failed eval leaves no import, type, token hook or rewrite rule behind"
-    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a 2dup "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     let la ln in
         "retry.sl" retry-source write-scratch
         let p pn in
@@ -300,7 +300,7 @@ end
 
 @timeout 300000
 test "--source-embed: eval knows the program's words whatever forms its text uses"
-    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a 2dup "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     let la ln in
         "forms.sl" embed-source write-scratch
         let p pn in
@@ -320,7 +320,7 @@ end
 
 @timeout 300000
 test "an immediate word with an `if` of control.sl's, used in a word the eval runs"
-    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a 2dup "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     let la ln in
         "imm.sl" "extern eval 2 0
 extern l2_eval_last_failed 0 1

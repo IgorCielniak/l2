@@ -9,7 +9,7 @@
 #   "Straße" "STRASSE" utf8_eq_ci            # 0: simple folding keeps ß
 #
 # The tables come from the Unicode Character Database (the version is in
-# unicode_tables.sl, which tools/gen_unicode.sl writes); a program that
+# unicode_tables.sl, which tools/gen/unicode.sl writes); a program that
 # imports this module carries them, about 50 KB.
 #
 # Widths are the columns a terminal gives a character: 2 for East Asian
@@ -34,7 +34,7 @@ import lang/quot.sl
 import lang/short_circuit.sl
 import lang/is.sl
 
-# The property cell's fields (see tools/gen_unicode.sl).
+# The property cell's fields (see tools/gen/unicode.sl).
 const GCB_OTHER 0
 const GCB_CR 1
 const GCB_LF 2

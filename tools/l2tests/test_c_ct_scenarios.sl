@@ -1,10 +1,10 @@
 # The compiler under test (support.sl's compiler-path) accepts and rejects the
 # L2 scenarios of the compile-time tests as recorded: each scenario of
-# tools/goldens/ct_scenarios.json (its files, and which of them is
+# tools/l2tests/data/goldens/ct_scenarios.json (its files, and which of them is
 # compiled) is built with --emit-asm (parse,
 # compile-time code, emission), and the verdict, "accepted" (exit status
 # 0) or "rejected", is the one recorded in
-# tools/goldens/test_c_ct_scenarios.json (l2s's).  A failure names the scenario and the compiler's
+# tools/l2tests/data/goldens/test_c_ct_scenarios.json (l2s's).  A failure names the scenario and the compiler's
 # first error line.
 #
 #   selfhost/l2s tools/l2tests/test_c_ct_scenarios.sl -o build/l2tests/test_c_ct_scenarios
@@ -12,14 +12,14 @@
 
 import ./parity_support.sl
 
-# tools/goldens/ct_scenarios.json: {key: {"main": file name, "files":
+# tools/l2tests/data/goldens/ct_scenarios.json: {key: {"main": file name, "files":
 # {name: text}}}, a key being the test it came from and its number there.
 [*] -> [* | node:ptr]
 word scenarios
-    "tools/goldens/ct_scenarios.json" root-path file_read not if
-        2drop "cannot read tools/goldens/ct_scenarios.json" fail-test 0 ret
+    "tools/l2tests/data/goldens/ct_scenarios.json" root-path file_read not if
+        2drop "cannot read tools/l2tests/data/goldens/ct_scenarios.json" fail-test 0 ret
     end
-    json_parse dup 0 == if "tools/goldens/ct_scenarios.json is not JSON" fail-test end
+    json_parse dup 0 == if "tools/l2tests/data/goldens/ct_scenarios.json is not JSON" fail-test end
 end
 
 # The first line of the text that starts with "error" ("" when none
@@ -84,7 +84,7 @@ word replay
 end
 
 # The text is the one recorded for the scenario in
-# tools/goldens/test_c_ct_scenarios.json (recorded instead under
+# tools/l2tests/data/goldens/test_c_ct_scenarios.json (recorded instead under
 # L2_UPDATE_GOLDENS=1); a failure shows the key and the error line, and
 # does not end the test.
 [*, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
@@ -94,14 +94,14 @@ word verdict-is-recorded
         "test_c_ct_scenarios" golden-doc k kn json_get
         dup 0 == if
             drop "no recorded verdict for '" k kn str_cat
-            "' in tools/goldens/test_c_ct_scenarios.json (record it: L2_UPDATE_GOLDENS=1)" str_cat
+            "' in tools/l2tests/data/goldens/test_c_ct_scenarios.json (record it: L2_UPDATE_GOLDENS=1)" str_cat
             "" assert-str=
             ret
         end
         json_str
         let r rn in
             v vn r rn
-            "tools/goldens/test_c_ct_scenarios.json"
+            "tools/l2tests/data/goldens/test_c_ct_scenarios.json"
             k kn _l2t_streq
         end
     end

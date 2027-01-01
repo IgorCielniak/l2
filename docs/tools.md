@@ -242,16 +242,16 @@ sockets of `--live` programs that were killed, and temporary files of a compiler
 
 ### Trying the packages
 
-`tools/try_packages.sh` tries both packages with the real package managers in roots that are thrown
+`tools/scripts/try_packages.sh` tries both packages with the real package managers in roots that are thrown
 away: it installs the package, uses it as a user without rights (programs built and run, the tools,
 lev and `l2 docs` on a terminal, the manual, a C program with `libl2`), upgrades it to a newer
 version with a file more and one less, uses that, removes it, and compares the files with those from
 before. It stops at the first thing that is wrong.
 
 ```sh
-tools/try_packages.sh          # both
-tools/try_packages.sh deb      # on Debian and its relatives
-tools/try_packages.sh arch     # on any system, with the network
+tools/scripts/try_packages.sh          # both
+tools/scripts/try_packages.sh deb      # on Debian and its relatives
+tools/scripts/try_packages.sh arch     # on any system, with the network
 ```
 
 | | `deb` | `arch` |

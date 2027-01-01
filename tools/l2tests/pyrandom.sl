@@ -3,7 +3,7 @@
 # the words of a text, or the cells of a { } block) and sample, as
 # random.py makes them from _randbelow, so a generator ported from Python
 # makes the programs Python's makes for a seed.  The suites' recorded
-# results (tools/goldens) depend on it.
+# results (tools/l2tests/data/goldens) depend on it.
 #
 #   12345 mt_new                   # random.Random(12345)
 #   dup "a b c" py-choice puts     # rng.choice(["a", "b", "c"])

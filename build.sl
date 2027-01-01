@@ -801,19 +801,19 @@ word targets
     "l2migrate" "tools/migrate/main.sl" "build/l2migrate" program
     "asm_same" tool
     "l2matrix" "tools/matrix/main.sl" "build/l2matrix" program
-    "gen_man" tool
+    "gen_man" "tools/gen/man.sl" "build/gen_man" program
 
     "bin" 0 target-add "bin/l2s bin/lev bin/l2db bin/test" deps
     "bin/l2s" q( compiler "bin/l2s" 0o755 put 0 ) target-add by-l2s "bin/l2s" target-output
     "bin/lev" q( "build/lev" "bin/lev" 0o755 put 0 ) target-add "lev" target-dep "bin/lev" target-output
     "bin/l2db" q( "build/l2db" "bin/l2db" 0o755 put 0 ) target-add "l2db" target-dep "bin/l2db" target-output
-    "bin/test" "tools/testsuite.sl" "bin/test" program
+    "bin/test" "tools/matrix/testsuite.sl" "bin/test" program
 
     "bench" 0 target-add "bench_compile bench_runtime bench_sqlite bench_history" deps
-    "bench_compile" tool
-    "bench_runtime" tool
-    "bench_sqlite" tool
-    "bench_history" tool
+    "bench_compile" "tools/bench/bench_compile.sl" "build/bench_compile" program
+    "bench_runtime" "tools/bench/bench_runtime.sl" "build/bench_runtime" program
+    "bench_sqlite" "tools/bench/bench_sqlite.sl" "build/bench_sqlite" program
+    "bench_history" "tools/bench/bench_history.sl" "build/bench_history" program
 
     # (from what l2s and l2 print with --help and --version, the commit: always)
     "man" q( strlist_new "build/gen_man" strlist_push "build/man" strlist_push build-run ) target-add

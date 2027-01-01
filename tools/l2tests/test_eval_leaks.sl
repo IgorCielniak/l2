@@ -1,5 +1,5 @@
 # Repeated eval through libl2 does not grow the host's memory by more than
-# a small bound per call (tools/l2_eval_leak.c, built with cc against the
+# a small bound per call (tools/l2tests/data/c_api/eval_leak.c, built with cc against the
 # shared library, build/libl2s.so).
 # Each eval kept about 4.4 KB before its tokens, top-level ops, their
 # places and the import map were freed; then about
@@ -38,10 +38,10 @@ test-each "the memory kept per eval"
     ( "definition" "word leak-w dup * end 5 leak-w drop" 8192 )
     let name nn src srcn most in
     "cc" have? not if "needs cc" skip-test end
-    lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+    lib-so 2dup "the target's eval library (tools/scripts/build_l2_lib.sh)" require
     let lib libn in
         "cc" cmd_new "-O1" cmd_arg "-o" cmd_arg "leak" scratch-path cmd_arg
-        "tools/l2_eval_leak.c" root-path cmd_arg lib libn cmd_arg
+        "tools/l2tests/data/c_api/eval_leak.c" root-path cmd_arg lib libn cmd_arg
         "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-ldl" cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -60,7 +60,7 @@ end
 
 test "eval'd code that fills the stack a C host lends it ends that eval, not the host"
     "cc" have? not if "needs cc" skip-test end
-    lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+    lib-so 2dup "the target's eval library (tools/scripts/build_l2_lib.sh)" require
     "host.c" "#include \"l2.h\"
 #include <stdio.h>
 int main(int n, char **v) {
@@ -85,7 +85,7 @@ end
 
 test "what l2_compile and l2_jit_from_asm made stays when a context used before is freed"
     "cc" have? not if "needs cc" skip-test end
-    lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+    lib-so 2dup "the target's eval library (tools/scripts/build_l2_lib.sh)" require
     "ctx.c" "#include \"l2.h\"
 #include <stdio.h>
 int main(void) {
@@ -121,7 +121,7 @@ end
 word evals
     let s sn in
         "cc" have? not if "needs cc" skip-test end
-        lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+        lib-so 2dup "the target's eval library (tools/scripts/build_l2_lib.sh)" require
         "h.c" "#include \"l2.h\"
 #include <stdio.h>
 #include <string.h>
@@ -228,7 +228,7 @@ end
 [*] -> [*, exe:ptr | exe_len:int]
 word grow-host
     "cc" have? not if "needs cc" skip-test end
-    lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+    lib-so 2dup "the target's eval library (tools/scripts/build_l2_lib.sh)" require
     "grow.c" "#include \"l2.h\"
 #include <stdio.h>
 #include <string.h>
@@ -411,7 +411,7 @@ end
 
 @timeout 600000
 test "failing evals keep no memory in an L2 host"
-    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a 2dup "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     let la ln in
         "l2host.sl" l2-host-source write-scratch
         let p pn in

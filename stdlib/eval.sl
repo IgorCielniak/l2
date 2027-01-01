@@ -1,5 +1,5 @@
 # eval.sl: L2 text compiled and run while the program runs, by l2s's
-# library (build/libl2s.a, made by tools/build_libl2s.sh), which l2s links
+# library (build/libl2s.a, made by tools/scripts/build_libl2s.sh), which l2s links
 # into a program that uses these words (L2S_LIB names another: e.g.
 # build/libl2s-full.a, the library with bindings/l2.h's l2_cli, from
 # ./build.sh libl2s-full).

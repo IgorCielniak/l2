@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Makes l2s's seed again from selfhost/l2s.sl: selfhost/seed/l2s, the
-# compiler a fresh checkout is built from (tools/bootstrap_l2s.sh), and
+# compiler a fresh checkout is built from (tools/scripts/bootstrap_l2s.sh), and
 # selfhost/seed/l2s.asm, its assembly (--emit-asm of the same build), which
 # nasm and ld make into the same compiler.
 #
-#   tools/refresh_seed.sh               # from selfhost/l2s (./build.sh's)
-#   tools/refresh_seed.sh --from L2S    # from another l2s
-#   tools/refresh_seed.sh --force       # although the seed still does
+#   tools/scripts/refresh_seed.sh               # from selfhost/l2s (./build.sh's)
+#   tools/scripts/refresh_seed.sh --from L2S    # from another l2s
+#   tools/scripts/refresh_seed.sh --force       # although the seed still does
 #
 # A seed that still builds l2s.sl and reads build.sl is left as it is: each
 # new one adds some 3 MB to the repository for good.
 #
 # The compiler it starts from (selfhost/l2s, or --from's) builds l2s.sl to
-# its fixed point, at -O3 as the build does (tools/bootstrap_l2s.sh); that
+# its fixed point, at -O3 as the build does (tools/scripts/bootstrap_l2s.sh); that
 # fixed point is the new seed, and its --emit-asm the new assembly.  The
 # new seed then builds l2s.sl once more, and must give itself.
 #
@@ -34,7 +34,7 @@
 # fixed point.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 FROM="${ROOT}/selfhost/l2s"
 FORCE=0
 while [[ $# -gt 0 ]]; do
@@ -61,7 +61,7 @@ if [[ ${FORCE} = 0 && -x "${SEED}" ]] \
     echo "[info] the seed still builds the compiler: no new one is needed (--force makes one)"
     exit 0
 fi
-bash tools/bootstrap_l2s.sh --seed "${FROM}" -o "${work}/l2s" --stages "${work}/stages"
+bash tools/scripts/bootstrap_l2s.sh --seed "${FROM}" -o "${work}/l2s" --stages "${work}/stages"
 "${work}/l2s" selfhost/l2s.sl -O3 --no-cache --temp-dir "${work}/tmp" --emit-asm -o "${work}/l2s.asm" >/dev/null
 # (the new seed builds itself)
 "${work}/l2s" selfhost/l2s.sl -O3 --no-cache --temp-dir "${work}/tmp" -o "${work}/l2s.again" >/dev/null

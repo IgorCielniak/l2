@@ -949,7 +949,7 @@ l2/mux|1|the scripts of l2 mux
 l2s|1|build scripts and what compile-time C functions need
 l2/bisect|0|the versions that l2 bisect built
 l2/upgrade|0|the source that l2 upgrade builds from
-l2/try-packages|0|what tools/try_packages.sh works in"
+l2/try-packages|0|what tools/scripts/try_packages.sh works in"
 
 [*] -> [*]
 word check-caches

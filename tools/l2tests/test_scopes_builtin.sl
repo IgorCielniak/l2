@@ -111,7 +111,7 @@ end
 end
 
 test "the forms do what the native ones do"
-    "selfhost/l2s" root-path "the compiler (tools/build_l2_lib.sh)" require
+    "selfhost/l2s" root-path "the compiler (tools/scripts/build_l2_lib.sh)" require
     0 lib 1 lib
     program "" same "99\n" assert-contains
     program "-O0" same "exit 0" assert-contains
@@ -126,7 +126,7 @@ end
 
 # (the body is read at each way out: one warning for each place)
 test "a store in a defer that hides a word is told of as in the native ones"
-    "selfhost/l2s" root-path "the compiler (tools/build_l2_lib.sh)" require
+    "selfhost/l2s" root-path "the compiler (tools/scripts/build_l2_lib.sh)" require
     0 lib 1 lib
     "[* | int] -> [*] word n! drop end [*] -> [*]
 word f 1 let n in defer 10 n! n puti 10 n+! end n 5 > if ret end 3 n+! defer n puti 4 n! end end end
@@ -140,7 +140,7 @@ word main f 0 end" "" same
 end
 
 test "their errors are the native ones"
-    "selfhost/l2s" root-path "the compiler (tools/build_l2_lib.sh)" require
+    "selfhost/l2s" root-path "the compiler (tools/scripts/build_l2_lib.sh)" require
     0 lib 1 lib
     "word main 1 let a b: in a end 0 end" "error[parser-let-invalid]: a 'let' name's kind is missing" wrong
     "word main 1 let a a in a end 0 end" "error[parser-let-invalid]: duplicate variable name in 'let'" wrong

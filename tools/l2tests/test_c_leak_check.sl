@@ -1,8 +1,8 @@
 # The compiler under test (support.sl's compiler-path) runs --leak-check as
-# recorded in tools/goldens/test_c_leak_check.json: the program's output,
+# recorded in tools/l2tests/data/goldens/test_c_leak_check.json: the program's output,
 # the mmap and fd leak reports (call sites included) and the exit status.
 #
-# The programs are the cases in tools/leak_check_cases (each must be
+# The programs are the cases in tools/l2tests/data/leak_check (each must be
 # reported as a leak: exit status 1) and the tests test.py's leak-check
 # mode runs: a tests/**/X.sl with an X.expected, no X.c or X.stdin, not
 # in a build directory, whose meta file asks for none of compile_only,
@@ -25,7 +25,7 @@ import ./parity_support.sl
 # name order.
 [*] -> [* | sl:List(str)]
 word programs
-    "tools/leak_check_cases" ".sl" files-in
+    "tools/l2tests/data/leak_check" ".sl" files-in
     "tests" ".sl" files-under
     let sl tests in
         tests strlist_len for j in
@@ -141,7 +141,7 @@ test-each "reports as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
                     let t tn in
                         "test_c_leak_check" p pn t tn golden-each
                         # every case is reported as a leak
-                        p pn "tools/leak_check_cases/" starts_with? if
+                        p pn "tools/l2tests/data/leak_check/" starts_with? if
                             t tn "exit 1\n" ends_with? not if
                                 p pn ": not reported as a leak" str_cat "" assert-str=
                             end
@@ -154,7 +154,7 @@ test-each "reports as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
 end
 
 test "the cases are there"
-    "tools/leak_check_cases" ".sl" files-in strlist_len 0 assert>
+    "tools/l2tests/data/leak_check" ".sl" files-in strlist_len 0 assert>
 end
 
 # An int3 in a traced program: the tracer passes its SIGTRAP on (an exec's

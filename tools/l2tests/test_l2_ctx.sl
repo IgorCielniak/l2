@@ -1,9 +1,9 @@
 # libl2's contexts (l2_ctx_*) in the shared library (lib-so:
 # build/libl2s.so): separate definitions, the
-# sandbox and evals from threads (tools/c_api/ctx_threads.c, built with
-# cc; ctx_storm.c: with failing evals between), contexts freed (tools/c_api/ctx_many.c), l2_cli and l2_ks_assemble (tools/c_api/cli_asm.c), the arguments
-# the C API refuses and contexts kept apart (tools/c_api/api_edges.c),
-# compiles from texts in memory (tools/c_api/build.c, and stdlib's
+# sandbox and evals from threads (tools/l2tests/data/c_api/ctx_threads.c, built with
+# cc; ctx_storm.c: with failing evals between), contexts freed (tools/l2tests/data/c_api/ctx_many.c), l2_cli and l2_ks_assemble (tools/l2tests/data/c_api/cli_asm.c), the arguments
+# the C API refuses and contexts kept apart (tools/l2tests/data/c_api/api_edges.c),
+# compiles from texts in memory (tools/l2tests/data/c_api/build.c, and stdlib's
 # l2build.sl from L2),
 # and the Python bindings (bindings/l2.py, run as a Python program with
 # L2_LIB naming that library).
@@ -17,7 +17,7 @@ import ./support.sl
 # L2_REQUIRE_TARGET=1, when it is not built).
 [*] -> [*, addr:ptr | len:int]
 word need-lib
-    lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+    lib-so 2dup "the target's eval library (tools/scripts/build_l2_lib.sh)" require
 end
 
 test "C contexts and threads"
@@ -25,7 +25,7 @@ test "C contexts and threads"
     need-lib
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "ctx_threads" scratch-path cmd_arg
-        "tools/c_api/ctx_threads.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
+        "tools/l2tests/data/c_api/ctx_threads.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg
         "-ldl" cmd_arg "-lpthread" cmd_arg run
         code 0 assert=
@@ -53,7 +53,7 @@ test "contexts on eight threads at once, with evals that fail"
     need-lib
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "ctx_storm" scratch-path cmd_arg
-        "tools/c_api/ctx_storm.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
+        "tools/l2tests/data/c_api/ctx_storm.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg "-lpthread" cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -143,7 +143,7 @@ test "50 contexts used and freed leave the address space as it was"
     need-lib
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "ctx_many" scratch-path cmd_arg
-        "tools/c_api/ctx_many.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
+        "tools/l2tests/data/c_api/ctx_many.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -158,7 +158,7 @@ test "l2_cli and l2_ks_assemble from C"
     need-lib
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "cli_asm" scratch-path cmd_arg
-        "tools/c_api/cli_asm.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
+        "tools/l2tests/data/c_api/cli_asm.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end
@@ -203,7 +203,7 @@ test "the C API's refusals and contexts kept apart"
     need-lib
     let lib libn in
         "cc" cmd_new "-o" cmd_arg "api_edges" scratch-path cmd_arg
-        "tools/c_api/api_edges.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
+        "tools/l2tests/data/c_api/api_edges.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg
         "-ldl" cmd_arg "-lpthread" cmd_arg run
         code 0 assert=
@@ -243,7 +243,7 @@ test "builds from C: l2_build_*"
     need-lib
     let lib libn in
         "cc" cmd_new "-Wall" cmd_arg "-Werror" cmd_arg "-o" cmd_arg "builds" scratch-path cmd_arg
-        "tools/c_api/build.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
+        "tools/l2tests/data/c_api/build.c" root-path cmd_arg "-I" "bindings" root-path str_cat cmd_arg
         lib libn cmd_arg "-Wl,-rpath," lib libn path_dir str_cat cmd_arg run
         code 0 assert=
         code 0 != if err fail-test end

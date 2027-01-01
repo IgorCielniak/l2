@@ -1,18 +1,18 @@
-# l2s's seed, the compiler a checkout is built from (tools/bootstrap_l2s.sh),
+# l2s's seed, the compiler a checkout is built from (tools/scripts/bootstrap_l2s.sh),
 # in both of its forms:
 #
 # * selfhost/seed/l2s, the executable, builds selfhost/l2s.sl to its fixed
 #   point (each stage building the next until two are the same), and that
 #   fixed point is selfhost/l2s, the one the build made;
 # * selfhost/seed/l2s.asm, its assembly, assembled by nasm and linked by ld
-#   as tools/refresh_seed.sh documents (nasm -O1: conditional jumps in
+#   as tools/scripts/refresh_seed.sh documents (nasm -O1: conditional jumps in
 #   their long form, as nasm's jump-size passes take some twenty minutes
 #   on the whole file), is the same compiler: it builds selfhost/l2s.sl
 #   byte for byte as the executable does, and so reaches the same fixed
 #   point (its stage 1 is the executable's).
 #
 # A failure here means the seed no longer builds the current l2s.sl (it
-# uses syntax or a word the seed lacks: tools/refresh_seed.sh makes a new
+# uses syntax or a word the seed lacks: tools/scripts/refresh_seed.sh makes a new
 # seed), or that selfhost/l2s is not what the seed builds (./build.sh
 # builds it again).  What the executable builds, stage 1, is built once,
 # before the tests: the first goes on from it, the second compares with it.
@@ -29,12 +29,12 @@ word ok
     "exit " code int>s str_cat ":\n" str_cat out str_cat err str_cat fail-test
 end
 
-# tools/bootstrap_l2s.sh from the seed into OUT (its stages in the scratch
+# tools/scripts/bootstrap_l2s.sh from the seed into OUT (its stages in the scratch
 # directory, kept): the test fails when it does.
 [*, seed:ptr, seed_len:int, out:ptr | out_len:int] -> [*]
 word bootstrap
     let sa sn oa on in
-        "bash" cmd_new "tools/bootstrap_l2s.sh" root-path cmd_arg "--seed" cmd_arg sa sn cmd_arg
+        "bash" cmd_new "tools/scripts/bootstrap_l2s.sh" root-path cmd_arg "--seed" cmd_arg sa sn cmd_arg
         "-o" cmd_arg oa on cmd_arg "--stages" cmd_arg oa on ".stages" str_cat cmd_arg
         root cmd_cwd 900000 cmd_timeout run ok
     end

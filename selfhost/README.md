@@ -20,7 +20,7 @@ library, `libl2s`, is `libl2`, the eval library programs link ([As a library: ev
 |---|---|
 | `l2s.sl` | The compiler (about 78,000 lines, its sections below). It imports `l2s_ssa.sl`, `l2s_ssa_c.sl`, `l2s_elf.sl`, `l2s_kinds.sl`, `l2s_structs.sl`, `l2s_overflow.sl`, `l2s_header.sl`, `l2s_meta.sl`, `l2s_dwarf.sl`, `l2s_crash.sl`, `l2s_fmt.sl` and `l2s_show.sl`. |
 | `l2s_ssa.sl` | The memory and the C library functions that `l2s_ssa_c.sl` calls, and the structures it works on (words, definitions, ops), made from l2s's dictionary and ops. |
-| `l2s_ssa_c.sl` | The `-O3` SSA form and the table-driven part of the x86-64 encoder (about 20,000 lines). The encoder's instruction tables, `x86_reg_text` and `x86_table_text`, are literals in it that `tools/gen_x86_table.sl` writes and checks from NASM's `insns.dat` and `regs.dat`. |
+| `l2s_ssa_c.sl` | The `-O3` SSA form and the table-driven part of the x86-64 encoder (about 20,000 lines). The encoder's instruction tables, `x86_reg_text` and `x86_table_text`, are literals in it that `tools/gen/x86_table.sl` writes and checks from NASM's `insns.dat` and `regs.dat`. |
 | `l2s_elf.sl` | The own linker: executables, shared libraries and archives from ELF objects. |
 | `l2s_kinds.sl` | Kinds: the table of them, `kind`, `as` and the kinds of `let` names and effects. |
 | `l2s_dwarf.sl` | With `--debug`: a macro's expansion as a function inlined where it is called, and the locals the code at each place sees (DWARF). |
@@ -136,14 +136,14 @@ builds), the fixed point, becomes `selfhost/l2s`.
 
 `./build.sh` does it when `selfhost/l2s` is missing or older than its sources
 (`l2s.sl` and the files it imports, `libl2s.sl`), the stdlib or the seed;
-`./build.sh KEEP=1` and `tools/build_l2_lib.sh` when it is missing; `./build.sh -f
-l2s` and `tools/build_l2_lib.sh --rebuild` always (it also builds the libraries).
-`tools/bootstrap_l2s.sh` does it with other paths:
+`./build.sh KEEP=1` and `tools/scripts/build_l2_lib.sh` when it is missing; `./build.sh -f
+l2s` and `tools/scripts/build_l2_lib.sh --rebuild` always (it also builds the libraries).
+`tools/scripts/bootstrap_l2s.sh` does it with other paths:
 
 ```bash
-tools/bootstrap_l2s.sh                          # selfhost/seed/l2s -> selfhost/l2s
-tools/bootstrap_l2s.sh --seed X -o OUT          # another seed, another output
-tools/bootstrap_l2s.sh --stages DIR             # the stages kept in DIR (else in
+tools/scripts/bootstrap_l2s.sh                          # selfhost/seed/l2s -> selfhost/l2s
+tools/scripts/bootstrap_l2s.sh --seed X -o OUT          # another seed, another output
+tools/scripts/bootstrap_l2s.sh --stages DIR             # the stages kept in DIR (else in
                                                 # build/l2s_stages, removed after)
 ```
 
@@ -172,9 +172,9 @@ syntax or a word the seed does not have. Otherwise an older seed builds the curr
 1. add the feature to `l2s.sl` (and the stdlib) without using it there;
 2. build (`./build.sh`): the current seed builds that `l2s.sl`;
 3. use the feature in `l2s.sl`;
-4. run `tools/refresh_seed.sh` (from `selfhost/l2s`, which knows it since step 2, or
+4. run `tools/scripts/refresh_seed.sh` (from `selfhost/l2s`, which knows it since step 2, or
    `--from L2S`): it builds `l2s.sl` to its fixed point at `-O3`
-   (`tools/bootstrap_l2s.sh`), writes that and its `--emit-asm` as the new `seed/l2s`
+   (`tools/scripts/bootstrap_l2s.sh`), writes that and its `--emit-asm` as the new `seed/l2s`
    and `seed/l2s.asm`, and checks that the new seed builds `l2s.sl` into itself. It
    makes none while the old seed still builds the compiler (`--force` does);
 5. commit both files with the change (`git add selfhost/seed/l2s selfhost/seed/l2s.asm`).
@@ -191,7 +191,7 @@ nasm -O1 -f elf64 --before '%use smartalign' --before 'alignmode p6' \
 nasm's passes that shorten them take some twenty minutes on the whole file. The
 executable is larger than the seed and builds `l2s.sl` byte for byte as the seed
 does. `tools/l2tests/test_seed.sl` checks both forms: the executable reaches
-`selfhost/l2s` through `tools/bootstrap_l2s.sh`, and the one from the assembly
+`selfhost/l2s` through `tools/scripts/bootstrap_l2s.sh`, and the one from the assembly
 builds `l2s.sl` as the executable does. When it fails, the seed no longer builds
 `l2s.sl` (refresh it, as above) or `selfhost/l2s` is not what the seed builds
 (`./build.sh` builds it again).
@@ -250,13 +250,13 @@ handlers and to `--events-stream` (see `tests/` for each event's cases).
 ## As a library: eval
 
 `libl2s.sl` is l2s as a library, with libl2's C API (`bindings/l2.h`).
-`./build.sh libl2s` (or `tools/build_libl2s.sh`) builds `build/libl2s.a` (for L2 programs; built with
+`./build.sh libl2s` (or `tools/scripts/build_libl2s.sh`) builds `build/libl2s.a` (for L2 programs; built with
 `--extern-runtime`, so it uses the program's runtime) and `build/libl2s.so` (for C
 and Python hosts) with `selfhost/l2s` (the script takes another from `L2S`, another output
 directory from `L2S_OUT`). The static library leaves out `l2_cli`, the entry that runs l2s's whole
 command line, so that a program with an eval does not carry it; the shared one has
 it (`-D L2S_CLI`). `./build.sh libl2s-full` (the script's `--full`) builds `build/libl2s-full.a`, the
-static library with it (`L2S_LIB` names it for l2s to link). `./build.sh` and `tools/build_l2_lib.sh` copy the
+static library with it (`L2S_LIB` names it for l2s to link). `./build.sh` and `tools/scripts/build_l2_lib.sh` copy the
 library to `build/libl2.a` and `build/libl2.so`.
 
 An eval compiles its text with l2s, in a session kept for the process's life: the
@@ -303,12 +303,12 @@ What the suites about l2s itself check:
   are the same, a stage 0 built at each `-O` level writes the same text,
   `selfhost/tests/features.sl` prints what it should, the errors name the file and
   line, and the options, diagnostics, optimizer and tools do what their recorded
-  texts say (`tools/goldens/test_selfhost.json`, recorded again with
+  texts say (`tools/l2tests/data/goldens/test_selfhost.json`, recorded again with
   `L2_UPDATE_GOLDENS=1`).
 - `test_seed.sl`: the seed, in both forms, builds the current `l2s.sl`.
 - `test_own_asm.sl`, `test_x86_encoder.sl`, `test_asm_same.sl`: the own assembler
   and its encoder against NASM (byte for byte with NASM 2.x), l2s's objects, and its
-  tables (`tools/gen_x86_table.sl --check`).
+  tables (`tools/gen/x86_table.sl --check`).
 - `test_optimizer_mutation.sl`, `test_stack_cache.sl`, `test_ir.sl`, `test_codegen.sl`,
   `test_diff_fuzz.sl`, `test_fold_property.sl`: the optimizer levels, the stack cache
   and the SSA form.

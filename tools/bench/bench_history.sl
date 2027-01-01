@@ -1,6 +1,6 @@
 # The speed history: one line of JSON a run (commit, date, CPU model, the
 # cost of each compile and each benchmark), and the trend over the runs, to
-# see a slow drift that each change's own gate (tools/perf_gate.sh,
+# see a slow drift that each change's own gate (tools/bench/perf_gate.sh,
 # build/bench_compile --ab) lets through.
 #
 #   build/bench_history record              # measure, append to the history
@@ -39,7 +39,7 @@ import json.sl
 import float.sl
 import time.sl
 import chart.sl
-import shared/leftovers.sl
+import ../shared/leftovers.sl
 
 global bh_tmp
 global bh_tmp_n

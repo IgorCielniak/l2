@@ -13,7 +13,7 @@
 #
 # Built with: l2s selfhost/libl2s.sl --artifact static (or shared), the
 # directory of the L2 tree (whose stdlib eval'd code imports) given by
-# l2s_root.sl (tools/build_libl2s.sh writes it) or L2_ROOT.
+# l2s_root.sl (tools/scripts/build_libl2s.sh writes it) or L2_ROOT.
 
 # The library's errors: l2s's paths that end the process (l2s-die, fail,
 # dg-finish: 1 exit) end the eval instead when one is being read (lib-try);

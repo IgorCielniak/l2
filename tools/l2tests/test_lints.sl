@@ -2,7 +2,7 @@
 # --diagnostics-format json/sarif, in the compiler under test (support.sl's
 # compiler-path): each case is checked for what it must report, and its whole
 # report (status, stdout, stderr, the checkout's path as <root>) is the one
-# recorded in tools/goldens/test_lints.json.
+# recorded in tools/l2tests/data/goldens/test_lints.json.
 #
 #   selfhost/l2s tools/l2tests/test_lints.sl -o build/l2tests/test_lints
 #   build/l2tests/test_lints
@@ -28,9 +28,9 @@ word lint root 2swap lint-in end
 [*, key:ptr | key_len:int] -> [*]
 word recorded "test_lints" 2swap golden-report end
 
-# A file of tools/diagnostic_cases, as an absolute path.
+# A file of tools/l2tests/data/diagnostics, as an absolute path.
 [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
-word case "tools/diagnostic_cases/" 2swap str_cat root-path end
+word case "tools/l2tests/data/diagnostics/" 2swap str_cat root-path end
 
 # The codes of the JSON diagnostics in the text (its lines starting with
 # a brace), in order.
@@ -159,7 +159,7 @@ test "--Werror"
 end
 
 test "lints across files"
-    "tools/lint_cases" root-path "main.sl --no-artifact --no-cache --lint --diagnostics-format json" lint-in
+    "tools/l2tests/data/lints" root-path "main.sl --no-artifact --no-cache --lint --diagnostics-format json" lint-in
     "multi-file" recorded
     err records messages
     let sl in
@@ -273,10 +273,10 @@ test "--explain with a code it does not know"
     err "did you mean 'warning-unused'?" assert-contains
 end
 
-# (the case is written next to tools/lint_cases' as the recorded reports
+# (the case is written next to tools/l2tests/data/lints' as the recorded reports
 # name it, and both limits are checked in one test)
 test "--error-limit"
-    "tools/lint_cases/errors.sl" root-path
+    "tools/l2tests/data/lints/errors.sl" root-path
     2dup "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n" file_write drop
     let p pn in
         p pn " --no-artifact --no-cache --error-limit 1" str_cat lint
@@ -284,7 +284,7 @@ test "--error-limit"
         "--error-limit 1" recorded
         err "error[parser-nested-definition]" count_of 1 assert=
     end
-    "tools/lint_cases/errors.sl" root-path
+    "tools/l2tests/data/lints/errors.sl" root-path
     2dup "word a 1 if end\nword b 1 if end\nword c 1 if end\nword d 1 if end\nword main 0 end\n" file_write drop
     let p pn in
         p pn " --no-artifact --no-cache --error-limit 2" str_cat lint
@@ -890,6 +890,12 @@ end
 
 # A main file imports the parts of a program; what only another part names is
 # needed all the same, unless that part imports it itself.
+test "-W unused-import: code made under the name of no file"
+    "made.sl" "import float.sl\nword mk \"word made 5 end\" \"nofile.sl\" ct-tokenizer-run ct-parser-inject end\nimmediate compile-only\nmk\nword main made end\n" "-W unused-import" check-scratch
+    code 0 assert=
+    err "nothing that the import of 'float.sl' defines" assert-contains
+end
+
 test "-W unused-import: a file another file of the program needs"
     "low.sl" "word low-one 1 end\n" write-scratch 2drop
     "own.sl" "word own-one 1 end\n" write-scratch 2drop

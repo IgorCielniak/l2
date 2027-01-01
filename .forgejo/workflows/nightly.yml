@@ -2,8 +2,8 @@ name: Nightly
 
 # Beside test.yml: once a night on the default branch (or started by hand),
 # the complete ./bin/test, the fuzzers with a new seed each night
-# (tools/nightly_fuzz.sh prints it), and one run of the speed history
-# (tools/bench_history.sl).
+# (tools/scripts/nightly_fuzz.sh prints it), and one run of the speed history
+# (tools/bench/bench_history.sl).
 #
 # The history of these runs is the file speed_history.jsonl on the branch
 # speed-history, which only this job writes: it outlives the runner's
@@ -47,7 +47,7 @@ jobs:
 
       - name: Fuzz with a new seed
         if: always()
-        run: bash tools/nightly_fuzz.sh
+        run: bash tools/scripts/nightly_fuzz.sh
         timeout-minutes: 120
 
       - name: Record the speed history

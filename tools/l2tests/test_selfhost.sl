@@ -17,8 +17,8 @@
 #   the test expects, and its options, diagnostics, optimizer, events,
 #   tools and library do what they did when their texts were recorded.
 #
-# The recorded texts are in tools/goldens/test_selfhost.json (gold; record
-# them again with L2_UPDATE_GOLDENS=1 and review git diff tools/goldens):
+# The recorded texts are in tools/l2tests/data/goldens/test_selfhost.json (gold; record
+# them again with L2_UPDATE_GOLDENS=1 and review git diff tools/l2tests/data/goldens):
 # the root's path written as <root>, a test's scratch directory as
 # <scratch> (normed), for the texts of the whole corpus (--emit-tokens,
 # --emit-ir) a hash of each program's (hash-line), and a long text as its
@@ -30,7 +30,7 @@
 # selfhost/l2s.  The long loops are split into tests that run at once
 # (shards: the suite's programs, whose count of passes programs-total adds
 # up after the suite, --emit-tokens, --emit-ir, the compile error suite).
-# The eval library test builds l2s's library with tools/build_libl2s.sh
+# The eval library test builds l2s's library with tools/scripts/build_libl2s.sh
 # into its own scratch directory (L2S_OUT), not build/.  Needs nasm and ld
 # (else the tests are skipped) and the compiler under test (a test without
 # it is skipped, or fails under L2_REQUIRE_TARGET=1).
@@ -1111,7 +1111,7 @@ word shown-later?
 end
 
 # ---------------------------------------------------------------------------
-#  Recorded texts (tools/goldens/test_selfhost.json)
+#  Recorded texts (tools/l2tests/data/goldens/test_selfhost.json)
 # ---------------------------------------------------------------------------
 
 # The text as the goldens record it (a new string): the root's path
@@ -1125,7 +1125,7 @@ word normed
 end
 
 # support.sl's golden of the text, normed, under KEY in
-# tools/goldens/test_selfhost.json (L2_UPDATE_GOLDENS=1 records it).
+# tools/l2tests/data/goldens/test_selfhost.json (L2_UPDATE_GOLDENS=1 records it).
 [*, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word gold
     normed
@@ -1533,13 +1533,13 @@ end
 
 @timeout 300000
 test-each "lints"
-    ( "tools/diagnostic_cases" "lints.sl --lint" )
-    ( "tools/diagnostic_cases" "lints.sl -W all --diagnostics-format json" )
-    ( "tools/diagnostic_cases" "lints.sl -W idiom --diagnostics-format json" )
-    ( "tools/diagnostic_cases" "lints.sl -W unused --Werror" )
-    ( "tools/diagnostic_cases" "lints.sl --lint --diagnostics-format sarif" )
-    ( "tools/diagnostic_cases" "did_you_mean.sl --diagnostics-format json" )
-    ( "tools/lint_cases" "main.sl --lint --diagnostics-format json" )
+    ( "tools/l2tests/data/diagnostics" "lints.sl --lint" )
+    ( "tools/l2tests/data/diagnostics" "lints.sl -W all --diagnostics-format json" )
+    ( "tools/l2tests/data/diagnostics" "lints.sl -W idiom --diagnostics-format json" )
+    ( "tools/l2tests/data/diagnostics" "lints.sl -W unused --Werror" )
+    ( "tools/l2tests/data/diagnostics" "lints.sl --lint --diagnostics-format sarif" )
+    ( "tools/l2tests/data/diagnostics" "did_you_mean.sl --diagnostics-format json" )
+    ( "tools/l2tests/data/lints" "main.sl --lint --diagnostics-format json" )
     ( "tests/ct" "ct_handler_named_stack_word.sl -W redefine" )
     ( "tests/ct" "meta_more_test.sl" )
     ( "tests/general" "cimport_features.sl --lint" )
@@ -1561,16 +1561,16 @@ end
 @timeout 300000
 test "stack checks: the cases"
     need-l2s
-    "tools/stack_check_cases" ".sl" files-in
+    "tools/l2tests/data/stack_check" ".sl" files-in
     let sl in
         sl strlist_len for j in
             j sl swap strlist_get path_base
             2dup "effects_compile_time.sl" streq if 2drop else
                 let nm nmn in
                     "stack checks: the cases: " nm nmn str_cat
-                    "tools/stack_check_cases" root-path nm nmn stack-check-text gold
+                    "tools/l2tests/data/stack_check" root-path nm nmn stack-check-text gold
                     "stack checks: the cases: " nm nmn str_cat " --check-rstack" str_cat
-                    "tools/stack_check_cases" root-path nm nmn " --check-rstack" str_cat stack-check-text gold
+                    "tools/l2tests/data/stack_check" root-path nm nmn " --check-rstack" str_cat stack-check-text gold
                 end
             end
         end
@@ -1579,11 +1579,11 @@ end
 
 @timeout 300000
 test-each "stack checks"
-    ( "tools/stack_check_cases" "effects_definitions.sl --diagnostics-format json" )
-    ( "tools/stack_check_cases" "effects_return_stack.sl --check-rstack --diagnostics-format sarif" )
-    ( "tools/stack_check_cases" "effects_definitions.sl --no-stack-check" )
-    ( "tools/stack_check_cases" "effects_externs.sl --no-extern-type-check" )
-    ( "tools/stack_check_cases" "effects_externs.sl --fast-build" )
+    ( "tools/l2tests/data/stack_check" "effects_definitions.sl --diagnostics-format json" )
+    ( "tools/l2tests/data/stack_check" "effects_return_stack.sl --check-rstack --diagnostics-format sarif" )
+    ( "tools/l2tests/data/stack_check" "effects_definitions.sl --no-stack-check" )
+    ( "tools/l2tests/data/stack_check" "effects_externs.sl --no-extern-type-check" )
+    ( "tools/l2tests/data/stack_check" "effects_externs.sl --fast-build" )
     ( "tests/general" "rstack_check.sl --check-rstack" )
     ( "" "first.sl" )
     need-l2s
@@ -3611,7 +3611,7 @@ word main 0 end
     "nasm.log" scratch-path exists? assert-false
 end
 
-# l2s's library (selfhost/libl2s.sl, built by tools/build_libl2s.sh with
+# l2s's library (selfhost/libl2s.sl, built by tools/scripts/build_libl2s.sh with
 # --library-dce: what its entries reach, not l2s's command line), built by
 # stage 1 into the scratch directory: stdlib/eval.sl's words in a program
 # l2s links it into (the results on the caller's stack, the program's
@@ -3630,7 +3630,7 @@ test "eval library"
             lib libn mkdir_p ignore
             root "cp" cmd-in "build/libl2s.a" cmd_arg "build/libl2s.so" cmd_arg lib libn cmd_arg run ran-ok
         else
-            root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "L2S" s1 cmd_env "L2S_OUT" lib libn cmd_env
+            root "bash" cmd-in "tools/scripts/build_libl2s.sh" root-path cmd_arg "L2S" s1 cmd_env "L2S_OUT" lib libn cmd_env
             1800000 cmd_timeout run ran-ok
             err "[note]" assert-not-contains
         end
@@ -3646,7 +3646,7 @@ test "eval library"
         # (libl2s.a, linked into the programs with an eval: without l2_cli,
         # so fewer words than l2s's, main not among them; --full:
         # libl2s-full.a, the static library with it)
-        root "bash" cmd-in "tools/build_libl2s.sh" root-path cmd_arg "--full" cmd_arg "L2S" s1 cmd_env
+        root "bash" cmd-in "tools/scripts/build_libl2s.sh" root-path cmd_arg "--full" cmd_arg "L2S" s1 cmd_env
         "L2S_OUT" lib libn cmd_env 1800000 cmd_timeout run ran-ok
         # (the stdlib's exit under the library's own is no news)
         err "[note]" assert-not-contains
@@ -3709,7 +3709,7 @@ test "eval library"
         err "f" eval-word split_ws " " join "mov qword [r12], 3 ret" assert-str=
         err "__l2s_top_1" eval-word "w_sq2" assert-not-contains
         err "__l2s_top_3" eval-word "w_sq2" assert-not-contains
-        scratch "cc" cmd-in "-o" cmd_arg "ctx_threads" scratch-path cmd_arg "tools/c_api/ctx_threads.c" root-path cmd_arg
+        scratch "cc" cmd-in "-o" cmd_arg "ctx_threads" scratch-path cmd_arg "tools/l2tests/data/c_api/ctx_threads.c" root-path cmd_arg
         "-I" "bindings" root-path str_cat cmd_arg lib libn "libl2s.so" path_join cmd_arg
         "-Wl,-rpath," lib libn str_cat cmd_arg "-ldl -lpthread" args run ran-ok
         root "ctx_threads" scratch-path cmd-in 300000 cmd_timeout run

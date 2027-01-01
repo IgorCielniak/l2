@@ -249,7 +249,7 @@ test "a promise leaves the program as it is"
 end
 
 test "in an eval, once its text is read; in the REPL, after each input or file"
-    lib-a "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     "evals" "import stdlib.sl
 import eval.sl
 word t eval if \"ok\" else \"failed\" end puts end

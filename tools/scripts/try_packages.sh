@@ -2,7 +2,7 @@
 # try_packages.sh - tries the packages of ./build.sh deb and ./build.sh arch with
 # the real package managers, in roots that are thrown away.
 #
-#   tools/try_packages.sh [deb] [arch] [--dir DIR] [--keep]
+#   tools/scripts/try_packages.sh [deb] [arch] [--dir DIR] [--keep]
 #
 # Each package is installed, used (programs built and run, the tools, the
 # editor on a terminal, the manual), upgraded to a newer version and removed,
@@ -21,7 +21,7 @@
 # builds with selfhost/l2s as it is.  See docs/tools.md.
 
 set -eu
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 
 DIR=${XDG_CACHE_HOME:-$HOME/.cache}/l2/try-packages
 KEEP= WHAT= INSIDE=
@@ -207,7 +207,7 @@ try_deb() {
     new=$(echo "$old" | awk -F. '{ sub(/r/, "", $2); print "0.r" $2 + 1 ".g000000000000" }')
     dpkg --compare-versions "$new" gt "$old" || fail "$new is not newer than $old"
     build/l2package deb "$DIR/deb/tree" "$new" 0000000000000000000000000000000000000000 1800000000 "A Tester <a@b.example>" "$DIR/deb/new.deb"
-    sudo unshare -m -p -f --kill-child sh tools/try_packages.sh --inside deb --dir "$DIR"
+    sudo unshare -m -p -f --kill-child sh tools/scripts/try_packages.sh --inside deb --dir "$DIR"
 }
 
 # newer TREE: what a later version has
@@ -302,7 +302,7 @@ try_arch() {
     ./build.sh ${L2_TRY_KEEP:+KEEP=1} arch >/dev/null
     rm -rf "$DIR/arch/src"
     cp -r build/pkg/arch "$DIR/arch/src"
-    sudo unshare -m -p -f --kill-child sh tools/try_packages.sh --inside arch --dir "$DIR"
+    sudo unshare -m -p -f --kill-child sh tools/scripts/try_packages.sh --inside arch --dir "$DIR"
 }
 
 if [ "$INSIDE" ]; then

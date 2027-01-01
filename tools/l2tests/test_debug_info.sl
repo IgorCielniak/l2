@@ -3,7 +3,7 @@
 # subprogram per word, named as the word (-O3's register body and the
 # plain one alike), and --debug's source lines.  The compiler writes it
 # as text in the assembly, the text recorded in
-# tools/goldens/test_debug_info.json, that nasm and the own assemblers (an
+# tools/l2tests/data/goldens/test_debug_info.json, that nasm and the own assemblers (an
 # executable, and an object ld links) assemble alike; a default or
 # --profile build is without it.  gdb names
 # the frames of bt by their words, breaks at a word (break WORD) and at a

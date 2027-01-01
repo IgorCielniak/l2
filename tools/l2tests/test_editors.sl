@@ -873,7 +873,7 @@ end
 [*, rel:ptr | rel_len:int] -> [* | bool]
 word broken-on-purpose?
     let r rn in
-        r rn "tools/diagnostic_cases/" starts_with?
+        r rn "tools/l2tests/data/diagnostics/" starts_with?
         r rn "tests/general/if_missing_definition_end.sl" starts_with? or
         r rn "tests/general/py_definition_rejected.sl" starts_with? or
     end

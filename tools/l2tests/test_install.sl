@@ -35,7 +35,7 @@ end
 
 # The Debian package installed by dpkg itself, upgraded to a newer one and
 # removed, in a root of its own in the scratch directory.  (As root of a user
-# namespace, which needs no right; tools/try_packages.sh tries it, and Arch's, in
+# namespace, which needs no right; tools/scripts/try_packages.sh tries it, and Arch's, in
 # a whole system.)
 [*] -> [*]
 word with-dpkg

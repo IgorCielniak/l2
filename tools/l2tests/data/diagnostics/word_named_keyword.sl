@@ -1,4 +1,4 @@
-import ../../stdlib/stdlib.sl
+import ../../../../stdlib/stdlib.sl
 
 [* | n:int] -> [* | n:int]
 word again 1 + end

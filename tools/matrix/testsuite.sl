@@ -7,7 +7,7 @@
 #   ./bin/test --changed                      # what a change since the last pass can make fail
 #   ./bin/test --list                         # the planned commands
 #
-# It keeps itself current: when tools/testsuite.sl, a stdlib file or
+# It keeps itself current: when tools/matrix/testsuite.sl, a stdlib file or
 # selfhost/l2s is newer than the program, it compiles itself again (with
 # selfhost/l2s, into its own path) and runs the new program with the same
 # arguments.  Then ./build.sh brings l2s (to its fixed point, from the
@@ -39,7 +39,7 @@ global t_build     # 0 for --no-build
 word root-path t_root @ t_root_n @ 2swap path_join end
 
 # This program's file and the repository: the directory above its own
-# (bin/test), or the current one when that has no tools/testsuite.sl.
+# (bin/test), or the current one when that has no tools/matrix/testsuite.sl.
 [*] -> [*]
 word set-paths
     "/proc/self/exe" realpath
@@ -48,7 +48,7 @@ word set-paths
     end
     2dup t_exe_n! t_exe!
     path_dir path_dir
-    2dup "tools/testsuite.sl" path_join is_file? not if 2drop "." end
+    2dup "tools/matrix/testsuite.sl" path_join is_file? not if 2drop "." end
     t_root_n! t_root!
 end
 
@@ -76,13 +76,13 @@ word newest-stdlib
     end
 end
 
-# Whether tools/testsuite.sl, a stdlib file or selfhost/l2s is newer than
+# Whether tools/matrix/testsuite.sl, a stdlib file or selfhost/l2s is newer than
 # this program.
 [*] -> [* | bool]
 word stale?
     t_exe @ t_exe_n @ file_mtime_ns
     let built in
-        "tools/testsuite.sl" root-path file_mtime_ns built >
+        "tools/matrix/testsuite.sl" root-path file_mtime_ns built >
         newest-stdlib built > or
         "selfhost/l2s" root-path file_mtime_ns built > or
     end
@@ -121,13 +121,13 @@ word rebuild-self
     generation
     let gen in
         gen 2 >= if
-            "test: tools/testsuite.sl is still newer than bin/test after two builds; going on" eputs
+            "test: tools/matrix/testsuite.sl is still newer than bin/test after two builds; going on" eputs
             ret
         end
-        "[test] tools/testsuite.sl or what it is built with changed: building bin/test again" puts
+        "[test] tools/matrix/testsuite.sl or what it is built with changed: building bin/test again" puts
         t_exe @ t_exe_n @ ".new" str_cat
         let na nn in
-            "selfhost/l2s" root-path cmd_new "tools/testsuite.sl" cmd_arg "--no-cache" cmd_arg
+            "selfhost/l2s" root-path cmd_new "tools/matrix/testsuite.sl" cmd_arg "--no-cache" cmd_arg
             "--temp-dir" cmd_arg "build/tools" cmd_arg "-o" cmd_arg na nn cmd_arg
             t_root @ t_root_n @ cmd_cwd
             cmd_run 0 != if "test: building bin/test failed" eputs 1 exit end

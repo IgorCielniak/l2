@@ -2,7 +2,7 @@
 # compiler-path): --artifact module writes an object and a NAME.l2i interface;
 # a program that imports the interface calls the module's words and links
 # the object, with either backend (nasm, native).  The interface is the one
-# recorded in tools/goldens/test_modules.json (the scratch directory
+# recorded in tools/l2tests/data/goldens/test_modules.json (the scratch directory
 # written as <dir>).
 #
 #   selfhost/l2s tools/l2tests/test_modules.sl -o build/l2tests/test_modules

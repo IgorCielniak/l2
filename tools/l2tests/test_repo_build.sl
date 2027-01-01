@@ -43,11 +43,11 @@ esac
 chmod 755 \"$out\"
 echo \"[info] built $out\"
 " write-scratch 493 chmod ignore
-    "mkdir -p t/selfhost/seed t/stdlib/meta t/stdlib/core t/tools && mv seed t/selfhost/seed/l2s && cd t && cp '" root str_cat
-    "'/build.sh . && cp '" str_cat root str_cat "'/tools/build_*.sh '" str_cat root str_cat
-    "'/tools/bootstrap_l2s.sh tools/ && touch selfhost/l2s.sl selfhost/libl2s.sl selfhost/libl2s_live.sl stdlib/core/core.sl stdlib/meta/default.sl" str_cat
-    " && for f in l2fuzz l2docs l2merge l2bisect l2stress l2fail l2upgrade l2find l2doctor asm_same l2package gen_man testsuite bench_compile bench_runtime bench_sqlite bench_history; do touch tools/$f.sl; done" str_cat
-    " && for d in l2 fmt cov prof lsp lev db extract rewrite learn reduce top dbview mux migrate matrix; do mkdir tools/$d && touch tools/$d/main.sl; done" str_cat
+    "mkdir -p t/selfhost/seed t/stdlib/meta t/stdlib/core t/tools/scripts t/tools/bench t/tools/gen && mv seed t/selfhost/seed/l2s && cd t && cp '" root str_cat
+    "'/build.sh . && cp '" str_cat root str_cat "'/tools/scripts/build_*.sh '" str_cat root str_cat
+    "'/tools/scripts/bootstrap_l2s.sh tools/scripts/ && touch selfhost/l2s.sl selfhost/libl2s.sl selfhost/libl2s_live.sl stdlib/core/core.sl stdlib/meta/default.sl" str_cat
+    " && for f in l2fuzz l2docs l2merge l2bisect l2stress l2fail l2upgrade l2find l2doctor asm_same l2package; do touch tools/$f.sl; done && touch tools/gen/man.sl && for f in bench_compile bench_runtime bench_sqlite bench_history; do touch tools/bench/$f.sl; done" str_cat
+    " && for d in l2 fmt cov prof lsp lev db extract rewrite learn reduce top dbview mux migrate matrix; do mkdir tools/$d && touch tools/$d/main.sl; done && touch tools/matrix/testsuite.sl" str_cat
     " && mkdir tools/shared && touch tools/shared/cache.sl tools/fmt/layout.sl" str_cat
     # (what a program imports is found: a part's part too)
     " && echo 'import ../fmt/layout.sl' > tools/fmt/main.sl && echo 'import  ../lsp/analysis.sl' > tools/lsp/main.sl && echo '    import ../fmt/layout.sl as f' > tools/lsp/analysis.sl" str_cat
@@ -154,20 +154,20 @@ end
 
 test "the scripts hand over to it"
     tree
-    "bash tools/build_l2_lib.sh --update" in-tree
+    "bash tools/scripts/build_l2_lib.sh --update" in-tree
     ok out stages "[build] libl2s\n[build] libs\n" str_cat assert-str=
-    "touch selfhost/libl2s.sl; bash tools/build_l2_lib.sh --update" in-tree
+    "touch selfhost/libl2s.sl; bash tools/scripts/build_l2_lib.sh --update" in-tree
     "libl2s libs" built
-    "bash tools/build_l2_lib.sh --update" in-tree
+    "bash tools/scripts/build_l2_lib.sh --update" in-tree
     ok out "[build] libs is up to date\n" assert-str=
-    "bash tools/build_l2_lib.sh" in-tree
+    "bash tools/scripts/build_l2_lib.sh" in-tree
     ok out "[build] l2s is up to date\n[build] libl2s\n[build] libs\n" assert-str=
-    "bash tools/build_l2_lib.sh --rebuild" in-tree
+    "bash tools/scripts/build_l2_lib.sh --rebuild" in-tree
     ok out stages "[build] libl2s\n[build] libs\n" str_cat assert-str=
-    "cd tools && L2S=../selfhost/l2s L2S_OUT=../out L2S_ROOT=/else bash build_libl2s.sh && cd .. && ls out && cat out/libl2s/l2s_root.sl" in-tree
+    "cd tools/scripts && L2S=../../selfhost/l2s L2S_OUT=../../out L2S_ROOT=/else bash build_libl2s.sh && cd ../.. && ls out && cat out/libl2s/l2s_root.sl" in-tree
     ok out "[build] libl2s\nlibl2s\nlibl2s-live.a\nlibl2s.a\nlibl2s.so\n[*] -> [* | dir:str]\nword l2s-root-dir \"/else/\" end\n" assert-str=
-    "bash tools/build_libl2s.sh --full && ls build/libl2s-full.a" in-tree
+    "bash tools/scripts/build_libl2s.sh --full && ls build/libl2s-full.a" in-tree
     ok out "[build] libl2s-full\nbuild/libl2s-full.a\n" assert-str=
-    "cp selfhost/seed/l2s s && bash tools/bootstrap_l2s.sh --seed s -o o/l2s --stages st && ls o st && cmp o/l2s selfhost/l2s" in-tree
+    "cp selfhost/seed/l2s s && bash tools/scripts/bootstrap_l2s.sh --seed s -o o/l2s --stages st && ls o st && cmp o/l2s selfhost/l2s" in-tree
     ok out stages assert-starts-with out "l2s1\nl2s2\n" assert-contains
 end

@@ -1,10 +1,10 @@
 # The compiler under test (support.sl's compiler-path) reports errors as
-# recorded in tools/goldens/test_c_diagnostics.json (l2s's reports): the codes,
+# recorded in tools/l2tests/data/goldens/test_c_diagnostics.json (l2s's reports): the codes,
 # messages, locations, source excerpts, notes and help, several parse
 # errors per compile (at most 20), then the count.  Warnings, notes and the
 # redefinition reports are checked too.
 #
-# The cases are tools/diagnostic_cases/*.sl (a `# flags:` line gives a
+# The cases are tools/l2tests/data/diagnostics/*.sl (a `# flags:` line gives a
 # case its compiler flags) and the test suite's tests that expect a
 # compile error (a tests/**/X.meta.json with expect_compile_error and no
 # compile_args).  Each is compiled from the root with --no-artifact (and
@@ -18,11 +18,11 @@
 import ./parity_support.sl
 import lang/short_circuit.sl
 
-# The cases' paths from the root: tools/diagnostic_cases/*.sl, then the
+# The cases' paths from the root: tools/l2tests/data/diagnostics/*.sl, then the
 # tests expecting a compile error, each in name order.
 [*] -> [* | sl:List(str)]
 word cases
-    "tools/diagnostic_cases" ".sl" files-in
+    "tools/l2tests/data/diagnostics" ".sl" files-in
     "tests" ".meta.json" files-under
     let sl metas in
         metas strlist_len for j in

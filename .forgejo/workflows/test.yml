@@ -72,8 +72,8 @@ jobs:
     # l2s's compile time against the base commit (a pull request's base, or
     # the parent of a push: interleaved A/B runs, so machine noise affects
     # both sides alike), each checkout's l2s at its fixed point
-    # (tools/build_l2_lib.sh --rebuild: from the seed).  Also the
-    # instructions:u of l2s compiling the files (tools/perf_gate.sh): always printed, a failure only above +5%, and
+    # (tools/scripts/build_l2_lib.sh --rebuild: from the seed).  Also the
+    # instructions:u of l2s compiling the files (tools/bench/perf_gate.sh): always printed, a failure only above +5%, and
     # only reported when the runner has no perf counters.
     runs-on: docker
     container:
@@ -106,16 +106,16 @@ jobs:
 
       - name: Build l2s in both checkouts
         run: |
-          bash tools/build_l2_lib.sh --rebuild
+          bash tools/scripts/build_l2_lib.sh --rebuild
           ./build.sh bench_compile
-          (cd ../l2-base && bash tools/build_l2_lib.sh --rebuild)
+          (cd ../l2-base && bash tools/scripts/build_l2_lib.sh --rebuild)
 
       - name: Compare compile time with the base
         run: build/bench_compile --ab ../l2-base --runs 9 --max-file-regression 5 --max-geomean 0
         timeout-minutes: 30
 
       - name: Compare instructions with the base
-        run: bash tools/perf_gate.sh compile ../l2-base 5
+        run: bash tools/bench/perf_gate.sh compile ../l2-base 5
         timeout-minutes: 15
 
   runtime-bench:
@@ -123,7 +123,7 @@ jobs:
     # checkout's l2s, against the base commit (a pull request's base, or the
     # parent of a push), runs interleaved; a program more than 15% slower
     # fails the job.  Also the instructions:u of the programs
-    # (tools/perf_gate.sh): always printed, a failure only above +5%, and
+    # (tools/bench/perf_gate.sh): always printed, a failure only above +5%, and
     # only reported when the runner has no perf counters.
     runs-on: docker
     container:
@@ -156,16 +156,16 @@ jobs:
 
       - name: Build l2s in both checkouts
         run: |
-          bash tools/build_l2_lib.sh --rebuild
+          bash tools/scripts/build_l2_lib.sh --rebuild
           ./build.sh bench_runtime
-          (cd ../l2-base && bash tools/build_l2_lib.sh --rebuild)
+          (cd ../l2-base && bash tools/scripts/build_l2_lib.sh --rebuild)
 
       - name: Compare runtime speed with the base
         run: build/bench_runtime --ab ../l2-base -n 5 --max-regression 15
         timeout-minutes: 20
 
       - name: Compare instructions with the base
-        run: bash tools/perf_gate.sh runtime ../l2-base 5
+        run: bash tools/bench/perf_gate.sh runtime ../l2-base 5
         timeout-minutes: 15
 
   o3-bench:

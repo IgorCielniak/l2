@@ -2775,7 +2775,7 @@ word l2s-newest
     end
 end
 
-# Builds libl2 by tools/build_libl2s.sh when build/libl2s.a or
+# Builds libl2 by tools/scripts/build_libl2s.sh when build/libl2s.a or
 # build/libl2s.so is missing or older than l2s or its sources; the result
 # of the build (0 when nothing needed one).
 [*] -> [* | proc:ptr|0]
@@ -2786,7 +2786,7 @@ word build-libl2
             a an file_mtime_ns so son file_mtime_ns min l2s-newest >=
         end
         if 0 ret end
-        strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/build_libl2s.sh" path_join strlist_push
+        strlist_new "bash" strlist_push g_root @ g_rootn @ "tools/scripts/build_libl2s.sh" path_join strlist_push
         g_base_env @ 0 -1 -1 run
     end
 end
@@ -3006,7 +3006,7 @@ word declare-options
     "l2test" "Runs the L2 test corpus, many cases at a time.\nPATTERN...: glob or substring filters for case names.\nAn option with a / after its dashes (--/update, -/j 4) is commented out: ignored, with its value." ap_new
     "jobs" 'j' "cases at once (default: the CPUs)" ap_option
     "compiler" 0 "the compiler to test (default: $L2C, else selfhost/l2s)" ap_option
-    "libl2" 0 "the libl2 the use_l2 cases link: l2s (build/libl2s.a, by tools/build_libl2s.sh; the only one)" ap_option
+    "libl2" 0 "the libl2 the use_l2 cases link: l2s (build/libl2s.a, by tools/scripts/build_libl2s.sh; the only one)" ap_option
     "flags" 0 "compiler flags for every case, split at spaces (the asm checks are then skipped)" ap_option
     "build-dir" 0 "directory for compiled programs (default build)" ap_option
     "tests-dir" 0 "directory of .sl cases (default tests)" ap_option

@@ -1,6 +1,6 @@
 # The frame table of --crash-handler and --debug builds (as --profile's),
 # and the DWARF call frame information the compiler makes from it
-# (.debug_frame): the text recorded in tools/goldens/test_debug_frame.json,
+# (.debug_frame): the text recorded in tools/l2tests/data/goldens/test_debug_frame.json,
 # written by nasm and by the own assemblers, the labels it needs kept out
 # of the symbols, and a default build without it.  gdb's backtrace (its own
 # unwinder: the CFI) goes from the faulting word to _start at -O0 and -O3,

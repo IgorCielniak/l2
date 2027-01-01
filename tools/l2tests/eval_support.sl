@@ -89,8 +89,8 @@ end
 # the library is not built, and fails when the host does not build.
 [*] -> [*, addr:ptr | len:int]
 word eval-host
-    compiler-path "the compiler under test (L2C, or tools/build_l2_lib.sh)" require
-    lib-so "the target's eval library (tools/build_l2_lib.sh)" require
+    compiler-path "the compiler under test (L2C, or tools/scripts/build_l2_lib.sh)" require
+    lib-so "the target's eval library (tools/scripts/build_l2_lib.sh)" require
     eval-host-prebuild
     __eh_exe @ 0 == if
         "the eval host did not build:\n" __eh_log @ __eh_logn @ str_cat fail-test

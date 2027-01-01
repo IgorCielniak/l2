@@ -13,7 +13,7 @@
 # before the first cell changes, and the code they replace stays there.
 #
 # Built with: l2s selfhost/libl2s_live.sl --artifact static
-# (tools/build_libl2s.sh).
+# (tools/scripts/build_libl2s.sh).
 
 import libl2s.sl
 import lang/short_circuit.sl

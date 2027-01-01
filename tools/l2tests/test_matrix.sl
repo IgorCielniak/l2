@@ -20,10 +20,10 @@ global __lt_tool            # the corpus runner this suite built, or 0
 word repo
     __mx_tool "matrix" _sup_tool drop
     "r.sh" "set -e
-mkdir -p r/tools/l2tests r/selfhost r/stdlib r/libs r/tests r/build/l2tests
+mkdir -p r/tools/l2tests r/tools/scripts r/tools/matrix r/selfhost r/stdlib r/libs r/tests r/build/l2tests
 cd r
 printf 'build/\\nran\\nfail\\nselfhost/l2s\\n' > .gitignore
-echo true > tools/build_l2_lib.sh
+echo true > tools/scripts/build_l2_lib.sh
 cat > tools/l2tests/run.sh <<'X'
 [ \"$1\" = --build-only ] && exit 0
 echo \"$1 large=$L2_OWN_ASM_LARGE store=$L2_NASM_CACHE_DIR nasm=$(command -v nasm) corpus=$L2_CORPUS_JOBS changed=$L2_CHANGED\" >> ran

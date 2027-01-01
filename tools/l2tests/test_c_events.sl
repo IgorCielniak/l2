@@ -428,7 +428,7 @@ end
 # ---------------------------------------------------------------------------
 #
 # The events that name the program's own file are compared with those
-# recorded in tools/goldens/test_c_events.json.  Timestamps, handle ids,
+# recorded in tools/l2tests/data/goldens/test_c_events.json.  Timestamps, handle ids,
 # intrinsic flags, sizes of generated code, rewrite.applied's start and
 # end (positions in the parser's own token list) and the positions in
 # other files are left out, so the stdlib's changes do not

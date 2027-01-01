@@ -1,5 +1,5 @@
 /* The cases of tools/bench/sqlite_speed.sl with SQLite's own library, for
- * tools/bench_sqlite.sl:  PROGRAM CASE DIRECTORY  does the case and prints
+ * tools/bench/bench_sqlite.sl:  PROGRAM CASE DIRECTORY  does the case and prints
  *
  *     processor-us wall-us check
  *

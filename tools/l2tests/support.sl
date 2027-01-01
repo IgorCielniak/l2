@@ -32,7 +32,7 @@
 #   files                     root, root-path, scratch, scratch-path,
 #                             write-scratch, read-scratch
 #   recorded results          golden, golden-report, report, golden-doc,
-#                             rel-root (tools/goldens/NAME.json;
+#                             rel-root (tools/l2tests/data/goldens/NAME.json;
 #                             L2_UPDATE_GOLDENS=1 records)
 #   JSON                      json-sort, py-json (Python's json.dumps with
 #                             sort_keys=True), env-set?, int>s
@@ -550,7 +550,7 @@ word err __sup_err @ __sup_errn @ end
 word out+err out err str_cat end
 
 # ---------------------------------------------------------------------------
-#  Text, JSON as Python writes it, and recorded output (tools/goldens)
+#  Text, JSON as Python writes it, and recorded output (tools/l2tests/data/goldens)
 # ---------------------------------------------------------------------------
 
 # The text with the root's path written as <root> (a new string).
@@ -664,9 +664,9 @@ global __sup_gold
 global __sup_gold_name
 global __sup_gold_namen
 
-# tools/goldens/NAME.json, absolute (a new string).
+# tools/l2tests/data/goldens/NAME.json, absolute (a new string).
 [*, name:ptr | name_len:int] -> [*, addr:ptr | len:int]
-word golden-path "tools/goldens/" 2swap str_cat ".json" str_cat root-path end
+word golden-path "tools/l2tests/data/goldens/" 2swap str_cat ".json" str_cat root-path end
 
 # The file's JSON, or a new empty object when it cannot be read or parsed.
 [*, path:ptr | path_len:int] -> [* | node:ptr]
@@ -675,7 +675,7 @@ word __sup_read_json
     dup 0 == if drop json_new_object end
 end
 
-# The recorded texts of tools/goldens/NAME.json, an object of strings by
+# The recorded texts of tools/l2tests/data/goldens/NAME.json, an object of strings by
 # key (read once in a process; an empty object when there is no file).
 [*, name:ptr | name_len:int] -> [* | node:any]
 word golden-doc
@@ -689,7 +689,7 @@ word golden-doc
     end
 end
 
-# Records the text under KEY in tools/goldens/NAME.json, rewritten as
+# Records the text under KEY in tools/l2tests/data/goldens/NAME.json, rewritten as
 # Python's json.dump first wrote it (sorted keys, an indent of 1, a final
 # newline), under a lock (build/l2tests/goldens-NAME.lock), as tests run at
 # once.
@@ -726,9 +726,9 @@ word no-crash
 end
 
 # Checks the text against the one recorded under KEY in
-# tools/goldens/NAME.json: a failure shows how
+# tools/l2tests/data/goldens/NAME.json: a failure shows how
 # they differ.  Under L2_UPDATE_GOLDENS=1 the text is recorded instead
-# (golden-record); review the change with git diff tools/goldens.  A crash of
+# (golden-record); review the change with git diff tools/l2tests/data/goldens.  A crash of
 # l2s is a failure then too (no-crash): none is recorded.
 [*, name:ptr, name_len:int, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word golden
@@ -737,13 +737,13 @@ word golden
         "L2_UPDATE_GOLDENS" env-set? if nm nmn k kn a an golden-record ret end
         nm nmn golden-doc k kn json_get
         dup 0 == if
-            drop "no recorded output for '" k kn str_cat "' in tools/goldens/" str_cat
+            drop "no recorded output for '" k kn str_cat "' in tools/l2tests/data/goldens/" str_cat
             nm nmn str_cat ".json (record it: L2_UPDATE_GOLDENS=1)" str_cat fail-test 0
         end
         json_str
         let e en in
             a an e en
-            "tools/goldens/" nm nmn str_cat ".json" str_cat
+            "tools/l2tests/data/goldens/" nm nmn str_cat ".json" str_cat
             k kn " (record it again: L2_UPDATE_GOLDENS=1)" str_cat
             _l2t_streq
         end

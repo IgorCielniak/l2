@@ -14,7 +14,7 @@ import ./support.sl
 # it did).
 [*, body:ptr | body_len:int] -> [*]
 word api-run
-    lib-so 2dup "the target's eval library (tools/build_l2_lib.sh)" require
+    lib-so 2dup "the target's eval library (tools/scripts/build_l2_lib.sh)" require
     let b bn lib libn in
         "import stdlib.sl
 import lang/gvars.sl

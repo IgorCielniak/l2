@@ -1,6 +1,6 @@
 # The command-line flags of the compiler under test (support.sl's
 # compiler-path), with its diagnostics and output compared with the text
-# recorded in tools/goldens/test_c_flags.json (the scratch directory and
+# recorded in tools/l2tests/data/goldens/test_c_flags.json (the scratch directory and
 # the root's path written as <dir> and <root>):
 #
 # * commented-out options (a / after the dashes) are ignored with their

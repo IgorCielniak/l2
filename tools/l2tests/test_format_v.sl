@@ -234,7 +234,7 @@ end
 
 @timeout 300000
 test "in an eval"
-    lib-a 2dup "the target's static eval library (tools/build_l2_lib.sh)" require
+    lib-a 2dup "the target's static eval library (tools/scripts/build_l2_lib.sh)" require
     let la ln in
         "host.sl" "extern eval 2 0
 extern l2_eval_last_failed 0 1

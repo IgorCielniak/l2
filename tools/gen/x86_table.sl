@@ -17,7 +17,7 @@
 #   build/gen_x86_table --nasm-src DIR --check   # up to date?
 #   build/gen_x86_table --nasm-src DIR --print   # print the table
 #
-# (build it with selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table)
+# (build it with selfhost/l2s tools/gen/x86_table.sl -o build/gen_x86_table)
 # DIR is a NASM 2.16.03 source tree (the table was made from that release).
 # The two texts, x86_table and x86_reg_text, are literals in
 # selfhost/l2s_x86_table.sl, which the program writes (rebuild the compiler
@@ -1187,7 +1187,7 @@ word table-text
     let sa sn in
         65536 strbuf_new
         "# The x86-64 instructions l2s encodes by a table: written by
-# tools/gen_x86_table.sl, not by hand.
+# tools/gen/x86_table.sl, not by hand.
 
 # The registers, a line each.
 [*] -> [* | text:ptr]

@@ -55,8 +55,8 @@ word var
         name token-lexeme var-label
         let label in
             type nil? if 8 "ptr" type!
-            else type try-string>int if "ptr" type! else drop nil end
-            end
+            elif type try-string>int if "ptr" type!
+            else drop nil end
             let bytes in
                 bytes nil? if
                     # (the size of a struct: known to code compiled here)

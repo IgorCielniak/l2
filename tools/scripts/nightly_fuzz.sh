@@ -1,16 +1,16 @@
 #!/bin/bash
 # The fuzzers with a new random seed (the nightly CI job):
 #
-#   tools/nightly_fuzz.sh          # a random seed
-#   tools/nightly_fuzz.sh 4711     # that seed again
+#   tools/scripts/nightly_fuzz.sh          # a random seed
+#   tools/scripts/nightly_fuzz.sh 4711     # that seed again
 #
 # Each suite's line says how to run it again alone.  The counts are longer
 # than the suites' own; set the variable named to change one.  The exit
 # status is 1 when a suite failed.
 set -u
-cd "$(dirname "$0")/.." || exit 2
+cd "$(dirname "$0")/../.." || exit 2
 seed=${1:-$(($(od -An -N3 -tu4 /dev/urandom)))}
-echo "nightly fuzz: seed $seed (tools/nightly_fuzz.sh $seed runs it all again)"
+echo "nightly fuzz: seed $seed (tools/scripts/nightly_fuzz.sh $seed runs it all again)"
 status=0
 failed=
 

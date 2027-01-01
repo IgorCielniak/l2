@@ -75,7 +75,7 @@ end
 
 @timeout 900000
 test "the corpus builds as with the native modifiers, let, defer and arena-scope"
-    "selfhost/l2s" root-path "the trees' compiler (tools/build_l2_lib.sh)" require
+    "selfhost/l2s" root-path "the trees' compiler (tools/scripts/build_l2_lib.sh)" require
     mb-trees
     tool cmd_new scratch cmd_cwd "TMPDIR" scratch cmd_env
     "--old" cmd_arg "old" cmd_arg "--new" cmd_arg "new" cmd_arg

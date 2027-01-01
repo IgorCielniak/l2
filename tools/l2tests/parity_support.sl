@@ -2,7 +2,7 @@
 # checks share (test_c_diagnostics, test_c_leak_check, test_c_stack_check,
 # test_c_ct_scenarios, test_c_flags, test_c_previews): a run's output as
 # Python's subprocess gives it in text mode, cut into lines as
-# str.splitlines does, so the recorded texts (tools/goldens) still match;
+# str.splitlines does, so the recorded texts (tools/l2tests/data/goldens) still match;
 # the test suite's files and their meta files; a regular expression
 # substitution.
 #
@@ -305,7 +305,7 @@ word golden-each
     let nm nmn k kn t tn in
         "L2_UPDATE_GOLDENS" env-set? not if
             nm nmn golden-doc k kn json_get 0 == if
-                "no recorded output for '" k kn str_cat "' in tools/goldens/" str_cat
+                "no recorded output for '" k kn str_cat "' in tools/l2tests/data/goldens/" str_cat
                 nm nmn str_cat ".json (record it: L2_UPDATE_GOLDENS=1)" str_cat
                 "" assert-str=
                 ret

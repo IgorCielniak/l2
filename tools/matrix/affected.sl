@@ -233,7 +233,7 @@ word __af_changed
             end
         end
         # (recordings of a suite)
-        p "tools/goldens/" starts_with? if "tools/l2tests/" p path_stem str_cat ".sl" str_cat __af_find __af_mark ret end
+        p "tools/l2tests/data/goldens/" starts_with? if "tools/l2tests/" p path_stem str_cat ".sl" str_cat __af_find __af_mark ret end
         p __af_find let i in
             i 0 >= if
                 i __af_mark

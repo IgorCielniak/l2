@@ -1,8 +1,8 @@
 #!/bin/bash
 # Instructions (user space) of this checkout against another one (the base):
 #
-#   tools/perf_gate.sh compile ../l2-base [MAX_PERCENT]   # l2s compiling a fixed set of files
-#   tools/perf_gate.sh runtime ../l2-base [MAX_PERCENT]   # tools/bench/runtime programs, built by each l2s, run
+#   tools/bench/perf_gate.sh compile ../l2-base [MAX_PERCENT]   # l2s compiling a fixed set of files
+#   tools/bench/perf_gate.sh runtime ../l2-base [MAX_PERCENT]   # tools/bench/runtime programs, built by each l2s, run
 #
 # Each checkout's own selfhost/l2s is used (build it first); the files and
 # programs are this checkout's; one the base's l2s cannot build (it uses
@@ -14,7 +14,7 @@ set -u
 mode=${1:?usage: perf_gate.sh compile|runtime BASE_TREE [MAX_PERCENT]}
 base=${2:?usage: perf_gate.sh compile|runtime BASE_TREE [MAX_PERCENT]}
 max=${3:-5}
-cd "$(dirname "$0")/.." || exit 2
+cd "$(dirname "$0")/../.." || exit 2
 here=$PWD
 base=$(cd "$base" && pwd) || exit 2
 tmp=$(mktemp -d)

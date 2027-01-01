@@ -3,10 +3,10 @@
 # libs, with selfhost/l2s kept as it is, when there is one, though its
 # sources changed.
 #
-#   tools/build_l2_lib.sh             # the libraries; selfhost/l2s when missing
-#   tools/build_l2_lib.sh --update    # the same, but nothing when the libraries
+#   tools/scripts/build_l2_lib.sh             # the libraries; selfhost/l2s when missing
+#   tools/scripts/build_l2_lib.sh --update    # the same, but nothing when the libraries
 #                                     # are newer than all they are built from
-#   tools/build_l2_lib.sh --rebuild   # everything again, selfhost/l2s too:
+#   tools/scripts/build_l2_lib.sh --rebuild   # everything again, selfhost/l2s too:
 #                                     # the seed builds it, then it builds itself
 #                                     # until two builds are the same (its
 #                                     # fixed point), which is installed
@@ -29,7 +29,7 @@ for arg in "$@"; do
     esac
 done
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 if [[ "${REBUILD}" == 1 ]]; then exec "${ROOT_DIR}/build.sh" -f libs; fi
 if [[ "${UPDATE}" == 1 ]]; then exec "${ROOT_DIR}/build.sh" libs KEEP=1; fi
 "${ROOT_DIR}/build.sh" l2s KEEP=1

@@ -23,7 +23,7 @@
 # The programs are tools/test_diff_fuzz.py's: made from Python's
 # random.Random(SEED) (+1, +2, +3 for the other kinds), drawn as Python
 # draws by mt.sl and pyrandom.sl, so the texts recorded in
-# tools/goldens/test_diff_fuzz.json for the default seed hold.
+# tools/l2tests/data/goldens/test_diff_fuzz.json for the default seed hold.
 # L2_FUZZ_ITERATIONS scales the counts (the programs past the recorded ones
 # are checked across levels only); L2_FUZZ_SEED picks another seed (then
 # across levels only).  Each kind is split between tests that take the
@@ -58,7 +58,7 @@ end
 [*, prefix:ptr, prefix_len:int | i:int] -> [*, addr:ptr | len:int]
 word named int>s str_cat end
 
-# The text is the one recorded under KEY in tools/goldens/test_diff_fuzz.json.
+# The text is the one recorded under KEY in tools/l2tests/data/goldens/test_diff_fuzz.json.
 [*, key:ptr, key_len:int, text:ptr | text_len:int] -> [*]
 word fuzz-golden
     let k kn t tn in "test_diff_fuzz" k kn t tn golden end

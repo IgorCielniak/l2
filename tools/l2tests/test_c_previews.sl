@@ -1,6 +1,6 @@
 # --preview, --macro-preview and --macro-profile in the compiler under
 # test (support.sl's compiler-path), compared with the output recorded in
-# tools/goldens/test_c_previews.json (the scratch directory and the root's
+# tools/l2tests/data/goldens/test_c_previews.json (the scratch directory and the root's
 # path written as <dir> and <root>):
 #
 # * --preview: the compile-time execution trace and the transformed source

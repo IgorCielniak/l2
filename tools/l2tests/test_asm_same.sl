@@ -18,7 +18,7 @@ import ./tools_support.sl
 # directory (once for each test); skipped without selfhost/l2s.
 [*] -> [*, addr:ptr | len:int]
 word tool
-    "selfhost/l2s" root-path "the trees' compiler (tools/build_l2_lib.sh)" require
+    "selfhost/l2s" root-path "the trees' compiler (tools/scripts/build_l2_lib.sh)" require
     "asm_same" scratch-path
     let p pn in
         p pn exists? not if

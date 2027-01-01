@@ -1,5 +1,5 @@
 # The cases of tools/bench/c/sqlite_speed.c with stdlib/sqlite/sqlite.sl and
-# sqlite/write.sl, for tools/bench_sqlite.sl:  PROGRAM CASE DIRECTORY  does
+# sqlite/write.sl, for tools/bench/bench_sqlite.sl:  PROGRAM CASE DIRECTORY  does
 # the case and prints
 #
 #     processor-us wall-us check

@@ -23,8 +23,8 @@ for the Python bindings, `bindings/l2.py`; no test needs it.
 ./build.sh                             # selfhost/l2s, build/libl2.a, build/libl2.so, the tools,
                                        # and bin/l2s, bin/lev, bin/l2db, bin/test
 ./build.sh l2fmt lev                   # some targets (./build.sh --help)
-bash tools/build_l2_lib.sh             # the libraries (and selfhost/l2s when it is missing)
-bash tools/build_l2_lib.sh --rebuild   # selfhost/l2s again from the seed, to its fixed
+bash tools/scripts/build_l2_lib.sh             # the libraries (and selfhost/l2s when it is missing)
+bash tools/scripts/build_l2_lib.sh --rebuild   # selfhost/l2s again from the seed, to its fixed
                                        # point, then the libraries
 ```
 
@@ -36,7 +36,7 @@ always), the compilations at once (`-j N`: at most N). A new tool is one line th
 
 It builds `selfhost/l2s` again whenever it is older than its sources
 (`selfhost/l2s.sl` and the files it imports, `libl2s.sl`), the stdlib or the
-seed; `./build.sh KEEP=1` and `tools/build_l2_lib.sh` keep one that is there
+seed; `./build.sh KEEP=1` and `tools/scripts/build_l2_lib.sh` keep one that is there
 (`--rebuild` builds it anyway). After changing `selfhost/l2s.sl` (or the stdlib it is written
 with), run `./build.sh`.
 
@@ -56,14 +56,14 @@ Other targets:
 | `./l2 reduce FILE.sl -- COMMAND` | a small program that still fails as FILE does, for a report or a test ([docs/tools.md](docs/tools.md#a-small-program-that-still-fails)) |
 | `./build.sh install`, `./build.sh uninstall` (`PREFIX=/usr/local`, `DESTDIR=`) | installs (removes) `l2s`, `l2`, the libraries, `bindings/l2.h`, `libl2.pc`, the man pages, and the stdlib, `l2s` and the tools under `PREFIX/share/l2` (`SHARE=`) |
 | `./build.sh deb`, `./build.sh arch` (`MAINTAINER=`, `URL=`) | a Debian package, a `PKGBUILD` with its source, in `build/pkg` (`tools/l2package.sl`) |
-| `tools/try_packages.sh [deb] [arch]` | both packages installed, used, upgraded and removed by `apt-get` and `pacman` in roots that are thrown away ([docs/tools.md](docs/tools.md#trying-the-packages)) |
+| `tools/scripts/try_packages.sh [deb] [arch]` | both packages installed, used, upgraded and removed by `apt-get` and `pacman` in roots that are thrown away ([docs/tools.md](docs/tools.md#trying-the-packages)) |
 
 ## The seed
 
 `selfhost/l2s` is not tracked; `selfhost/seed/` is: `l2s`, a static x86-64
 executable (an l2s built from an earlier `selfhost/l2s.sl`, at its fixed point, at
 `-O3`), and `l2s.asm`, its assembly (the `--emit-asm` of the same build).
-`tools/bootstrap_l2s.sh` builds the checkout's compiler from it: the seed builds
+`tools/scripts/bootstrap_l2s.sh` builds the checkout's compiler from it: the seed builds
 `selfhost/l2s.sl` into stage 1, each stage builds the next, and the first stage
 that is byte for byte the compiler that built it (within five builds) is copied to
 `selfhost/l2s` (`--seed X` and `-o OUT` name another seed and output, `--stages DIR`
@@ -72,20 +72,20 @@ keeps the stages there).
 The seed is not refreshed as `l2s.sl` changes: an older seed builds the current
 `l2s.sl`. It must be refreshed only before `selfhost/l2s.sl`, or the stdlib it
 imports, uses syntax or a word the seed does not have (each new seed adds some 3 MB to the
-repository for good, so `tools/refresh_seed.sh` makes none while the old one still
+repository for good, so `tools/scripts/refresh_seed.sh` makes none while the old one still
 builds the compiler; `--force` does):
 
 1. add the feature to `l2s.sl` (and the stdlib) without using it there;
 2. `./build.sh`: the current seed builds the new `l2s.sl`;
 3. use the feature in `l2s.sl`;
-4. `tools/refresh_seed.sh` (from `selfhost/l2s`, which knows it since step 2, or
+4. `tools/scripts/refresh_seed.sh` (from `selfhost/l2s`, which knows it since step 2, or
    `--from L2S`): it builds `l2s.sl` to its fixed point at `-O3`, writes it and its
    `--emit-asm` as the new `selfhost/seed/l2s` and `selfhost/seed/l2s.asm`, and checks
    that the new seed builds itself again;
 5. commit both files of the seed with the change.
 
 `tools/l2tests/test_seed.sl` (a suite of the matrix) checks that both forms of the
-seed reach `selfhost/l2s`: the executable through `tools/bootstrap_l2s.sh`, and its
+seed reach `selfhost/l2s`: the executable through `tools/scripts/bootstrap_l2s.sh`, and its
 assembly, assembled by nasm and linked by ld, which builds `l2s.sl` byte for byte
 as the executable does. A failure means the seed no longer builds `l2s.sl` (refresh
 it as above) or `selfhost/l2s` is not what the seed builds (`./build.sh`). The
@@ -109,8 +109,8 @@ than the seed and builds `l2s.sl` byte for byte as the seed does.
 `./build.sh` brings `selfhost/l2s` (to its fixed point, from the seed, when its
 sources, the stdlib or the seed changed), the libraries, the tools,
 `build/l2matrix`, `bin/l2s`, `bin/lev`, `bin/l2db` and `bin/test` up to date.
-`bin/test` (`tools/testsuite.sl`) compiles itself again with `selfhost/l2s` when
-`tools/testsuite.sl`, the stdlib or `selfhost/l2s` is newer than it and runs the new
+`bin/test` (`tools/matrix/testsuite.sl`) compiles itself again with `selfhost/l2s` when
+`tools/matrix/testsuite.sl`, the stdlib or `selfhost/l2s` is newer than it and runs the new
 build; then it runs `build.sh` (`--no-build` skips it) and the matrix, with the
 matrix's options (`-j N`, `--only TEXT`, `--changed`, `--no-cache`, `--timeout S`, `--list`, `-v`).
 
@@ -303,7 +303,7 @@ build/l2matrix --only selfhost            # only the suites whose name has "self
 ```
 
 It builds `selfhost/l2s` (from the seed when there is none) and `libl2`
-(`tools/build_l2_lib.sh`), and `tools/l2test.sl` (`build/l2tests/l2test`, by
+(`tools/scripts/build_l2_lib.sh`), and `tools/l2test.sl` (`build/l2tests/l2test`, by
 `l2s`) first, then runs in parallel: the corpus through `l2test` with
 `--compiler selfhost/l2s` in each mode above (also at `-O0`, `-O2` and `-O3`, with
 `-O3 --leak-check`, and with the nasm backend), each in a build
@@ -320,7 +320,7 @@ compares l2s's compile time and its programs' run time with the base commit's.
 ## Recorded results
 
 Some suites compare what l2s does with results recorded in
-`tools/goldens/NAME.json`; a change records them again. `support.sl`'s `golden` reads and writes them (sorted keys, an
+`tools/l2tests/data/goldens/NAME.json`; a change records them again. `support.sl`'s `golden` reads and writes them (sorted keys, an
 indent of 1, as the Python tool that first wrote them did); paths are written as `<root>` and `<tmp>`. A change that
 alters a recorded result fails the test with a diff; when the change is meant,
 record again (`L2_UPDATE_GOLDENS=1` with the suite's program) and review the
@@ -329,7 +329,7 @@ diff before committing it:
 ```bash
 tools/l2tests/run.sh --build-only tools/l2tests/test_c_diagnostics.sl
 L2_UPDATE_GOLDENS=1 build/l2tests/test_c_diagnostics
-git diff tools/goldens
+git diff tools/l2tests/data/goldens
 ```
 
 A new corpus case that `--leak-check` traces needs its report recorded the same
@@ -338,10 +338,10 @@ way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
 
 | Suite | Checks against the recordings |
 |---|---|
-| `test_c_diagnostics` | errors, warnings, notes and help (codes, messages, places, counts) over `tools/diagnostic_cases` and the cases that must fail |
-| `test_c_stack_check` | the stack-effect and return-stack warnings over the corpus, the examples and `tools/stack_check_cases`, and the compile-time built-ins' effects against `docs/reference/compile_time_api.md` |
-| `test_c_leak_check` | `--leak-check` reports over the corpus and `tools/leak_check_cases` (addresses masked) |
-| `test_c_ct_scenarios` | the compile-time scenarios taken once from the Python compiler's `tools/test_ct_*.py` (`tools/goldens/ct_scenarios.json`): accepted or rejected, as recorded |
+| `test_c_diagnostics` | errors, warnings, notes and help (codes, messages, places, counts) over `tools/l2tests/data/diagnostics` and the cases that must fail |
+| `test_c_stack_check` | the stack-effect and return-stack warnings over the corpus, the examples and `tools/l2tests/data/stack_check`, and the compile-time built-ins' effects against `docs/reference/compile_time_api.md` |
+| `test_c_leak_check` | `--leak-check` reports over the corpus and `tools/l2tests/data/leak_check` (addresses masked) |
+| `test_c_ct_scenarios` | the compile-time scenarios taken once from the Python compiler's `tools/test_ct_*.py` (`tools/l2tests/data/goldens/ct_scenarios.json`): accepted or rejected, as recorded |
 | `test_c_vm_parity` | every compile-time word of the library's VM, snippet by snippet |
 | `test_c_flags`, `test_c_previews`, `test_c_events`, `test_lints`, `test_modules` | the flags, previews, the program's own events, lints and `.l2i` interfaces |
 | `test_diff_fuzz` | random programs: the same behaviour with no `-O` and at `-O0`, `-O1`, `-O2` and `-O3`, with every fourth one's output recorded for the default seed; random token soup and block nests: the diagnostics recorded |
@@ -350,7 +350,7 @@ way (`test_c_leak_check`); one with stack-effect warnings needs them recorded
 l2s's diagnostic tables (codes, help, `--explain`: `selfhost/l2s_base.sl`), the
 compile-time built-ins' effects (`selfhost/l2s_messages.sl`) and the table of
 its options (`stdlib/meta/compiler_options.sl`: which take a value, `--help` and `--help OPTION`) are
-edited by hand. The man pages come from `--help`: `./build.sh man` runs `tools/gen_man.sl`
+edited by hand. The man pages come from `--help`: `./build.sh man` runs `tools/gen/man.sl`
 (`build/gen_man`), which writes l2s(1) from `selfhost/l2s --help` and l2(1) from
 `build/l2 --help`.
 
@@ -407,7 +407,7 @@ word with a loop or called in one.
 
 The encoder's instruction table comes from NASM's `x86/insns.dat`
 (`build/gen_x86_table --nasm-src DIR`, a NASM 2.16.03 source tree; build it
-with `selfhost/l2s tools/gen_x86_table.sl -o build/gen_x86_table`; it writes
+with `selfhost/l2s tools/gen/x86_table.sl -o build/gen_x86_table`; it writes
 `selfhost/l2s_x86_table.sl`, and `--check` tells whether that is up to date), and
 CI's nasm is 2.16.03. NASM 3 encodes some instructions differently (fewer
 prefixes, shorter forms such as `cdqe` for `movsxd rax, eax`, other jump sizes,
@@ -478,12 +478,12 @@ with the compiler under test (l2s), and that they are what x86-64 gives.
   time of both, and how many times C's it is. The C has the same algorithm, data
   layout and output; the outputs are compared.
 - `build/bench_history record` and `build/bench_history trend`
-  (`./build.sh bench_history`, `tools/bench_history.sl`): one run of the compile
+  (`./build.sh bench_history`, `tools/bench/bench_history.sl`): one run of the compile
   and benchmark CPU times appended to `tools/bench/speed_history.jsonl`, and the
   drift over several runs, which the gates above do not see. Record a run after
   each batch of changes and commit the line with it.
 - The nightly CI job (`.forgejo/workflows/nightly.yml`): `./bin/test`, the
-  fuzzers with a new seed (`tools/nightly_fuzz.sh [SEED]`) and the speed history
+  fuzzers with a new seed (`tools/scripts/nightly_fuzz.sh [SEED]`) and the speed history
   of the runner, kept on the branch `speed-history`.
 - `build/asm_same --old . --new ../rewritten` (`tools/asm_same.sl`, which
   `./build.sh` builds): that a mechanical rewrite of the sources, or a change

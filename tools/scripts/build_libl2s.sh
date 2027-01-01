@@ -21,6 +21,6 @@ case "${1:-}" in
     --full) target=libl2s-full ;;
     *) echo "[error] unknown option '$1' (--full)" >&2; exit 2 ;;
 esac
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=$(cd "$(dirname "$0")/../.." && pwd)
 exec "$root/build.sh" -f $target "L2S=$(realpath -m "${L2S:-$root/selfhost/l2s}")" \
     "LIB_DIR=$(realpath -m "${L2S_OUT:-$root/build}")" "LIB_ROOT=${L2S_ROOT:-$root}"

@@ -1,9 +1,9 @@
 # The stack check of the compiler under test (support.sl's compiler-path) warns
-# as recorded in tools/goldens/test_c_stack_check.json: the data stack
+# as recorded in tools/l2tests/data/goldens/test_c_stack_check.json: the data stack
 # analysis ("warning: stack effect: ..."), the call-site checks
 # ("[stack-check] ...", "[extern-type-check] ...") and the return stack
 # analysis ("warning: return stack: ...", --check-rstack).  The files are
-# the cases in tools/stack_check_cases, written to be warned about (each
+# the cases in tools/l2tests/data/stack_check, written to be warned about (each
 # must compile and be warned about), and the programs of tests, examples
 # and extra_tests (not in a build directory); each is compiled from the
 # root with --no-artifact --check-rstack, and its warnings (in sorted
@@ -142,13 +142,13 @@ end
 # ---------------------------------------------------------------------------
 
 # The files checked: the .sl files under tests, examples, extra_tests and
-# tools/stack_check_cases (not in a build directory), as paths from the
+# tools/l2tests/data/stack_check (not in a build directory), as paths from the
 # root, sorted.
 [*] -> [* | sl:any]
 word sources
     strlist_new
     let sl in
-        "tests" "examples" "extra_tests" "tools/stack_check_cases"
+        "tests" "examples" "extra_tests" "tools/l2tests/data/stack_check"
         4 for
             ".sl" files-under
             let found in
@@ -210,7 +210,7 @@ word as-recorded
         t tn
         "test_c_stack_check" golden-doc k kn json_get json_str
         dup 0 == if 2drop "" end
-        "tools/goldens/test_c_stack_check.json" k kn _l2t_streq
+        "tools/l2tests/data/goldens/test_c_stack_check.json" k kn _l2t_streq
     end
 end
 
@@ -228,7 +228,7 @@ test-each "warnings as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
                     let t tn ok in
                         ok if p pn t tn as-recorded end
                         # every case compiles and is warned about
-                        p pn "tools/stack_check_cases/" starts_with? if
+                        p pn "tools/l2tests/data/stack_check/" starts_with? if
                             ok not tn 0 == or if
                                 p pn ": a case not compiled, or not warned about" str_cat "" assert-str=
                             end
@@ -241,7 +241,7 @@ test-each "warnings as recorded" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
 end
 
 test "the cases are there"
-    "tools/stack_check_cases" ".sl" files-under strlist_len 0 assert>
+    "tools/l2tests/data/stack_check" ".sl" files-under strlist_len 0 assert>
 end
 
 # A program of more ops than l2s's log first held (1400 words of 200

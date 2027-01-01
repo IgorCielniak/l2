@@ -2,7 +2,7 @@
 # the compiler under test (support.sl's compiler-path).
 #
 # Every template of the x86-64 instruction table (selfhost/l2s_x86_table.sl's
-# x86_table: the table tools/gen_x86_table.sl makes from NASM's
+# x86_table: the table tools/gen/x86_table.sl makes from NASM's
 # insns.dat) is written out as instructions (its operands as registers,
 # memory and immediates of the kinds it takes, with the EVEX decorators it
 # allows); NASM assembles the ones it accepts, and the compiler
@@ -30,7 +30,7 @@ import lang/short_circuit.sl
 # ---------------------------------------------------------------------------
 
 # The operand and decorator flags the table's numbers are made of (NASM
-# 2.16.03's, as tools/gen_x86_table.sl derives them from include/opflags.h
+# 2.16.03's, as tools/gen/x86_table.sl derives them from include/opflags.h
 # and include/nasm.h): the ones the forms below are chosen by.
 const X86_REGISTER 0x1
 const X86_IMMEDIATE 0x2

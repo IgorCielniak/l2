@@ -5,20 +5,20 @@
 # is built at -O3, the level l2s is built at.  build.sl's target l2s does
 # it (./build.sh -f l2s, with other paths than its own):
 #
-#   tools/bootstrap_l2s.sh                        # selfhost/seed/l2s -> selfhost/l2s
-#   tools/bootstrap_l2s.sh --seed X -o OUT        # another seed, another output
-#   tools/bootstrap_l2s.sh --stages DIR           # the stages in DIR (default
+#   tools/scripts/bootstrap_l2s.sh                        # selfhost/seed/l2s -> selfhost/l2s
+#   tools/scripts/bootstrap_l2s.sh --seed X -o OUT        # another seed, another output
+#   tools/scripts/bootstrap_l2s.sh --stages DIR           # the stages in DIR (default
 #                                                 # build/l2s_stages), kept
 #
 # The seed (selfhost/seed/l2s, committed with its assembly,
 # selfhost/seed/l2s.asm) is an l2s built from an earlier selfhost/l2s.sl;
-# tools/refresh_seed.sh makes a new one.  The stages live in the repository
+# tools/scripts/refresh_seed.sh makes a new one.  The stages live in the repository
 # (build/l2s_stages by default), where l2s finds the stdlib by looking up
 # from its executable (L2_ROOT names another tree).  The stage directory is
 # removed after a fixed point unless --stages named it.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 args=()
 while [[ $# -gt 0 ]]; do
     case "$1" in

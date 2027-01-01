@@ -808,24 +808,26 @@ end
 # ---------------------------------------------------------------------------
 
 test-each "damaged files give errors, never a wrong read (--check-memory --check-overflow)"
-    ( "bytes" "packed.git" 1500 ) ( "bytes" "loose.git" 1000 ) ( "objects" "loose.git" 1500 ) ( "packs" "loose.git" 800 )
-    let mode:str repo:str rounds in
+    ( "bytes" "packed.git" 1 750 ) ( "bytes" "packed.git" 2 750 ) ( "bytes" "loose.git" 1 500 ) ( "bytes" "loose.git" 2 500 )
+    ( "objects" "loose.git" 1 750 ) ( "objects" "loose.git" 2 750 ) ( "packs" "loose.git" 1 400 ) ( "packs" "loose.git" 2 400 )
+    let mode:str repo:str seed rounds in
         SMALL shell
         l2s "tools/l2tests/git_fuzz.sl" root-path cmd_arg "--no-cache" cmd_arg "--check-memory" cmd_arg "--check-overflow" cmd_arg
         "--temp-dir" cmd_arg "tmp" scratch-path cmd_arg "-o" cmd_arg "fuzz" scratch-path cmd_arg run
         code 0 assert=
-        "fuzz" scratch-path cmd_new mode cmd_arg repo scratch-path cmd_arg "1" cmd_arg rounds int>s cmd_arg run
+        "fuzz" scratch-path cmd_new mode cmd_arg repo scratch-path cmd_arg seed int>s cmd_arg rounds int>s cmd_arg run
         err "" assert-str= code 0 assert= out "1\n" assert-str=
     end
 end
 
-test "without the checks of the compiler too"
-    SMALL shell
-    l2s "tools/l2tests/git_fuzz.sl" root-path cmd_arg "--no-cache" cmd_arg "-O3" cmd_arg
-    "--temp-dir" cmd_arg "tmp" scratch-path cmd_arg "-o" cmd_arg "fuzz" scratch-path cmd_arg run
-    code 0 assert=
-    3 for i in
-        "fuzz" scratch-path cmd_new i match [0] => "bytes" [1] => "objects" [_] => "packs" end cmd_arg "loose.git" scratch-path cmd_arg "77777" cmd_arg "2000" cmd_arg run
+test-each "without the checks of the compiler too"
+    ( "bytes" "77777" ) ( "bytes" "88888" ) ( "objects" "77777" ) ( "objects" "88888" ) ( "packs" "77777" ) ( "packs" "88888" )
+    let mode:str seed:str in
+        SMALL shell
+        l2s "tools/l2tests/git_fuzz.sl" root-path cmd_arg "--no-cache" cmd_arg "-O3" cmd_arg
+        "--temp-dir" cmd_arg "tmp" scratch-path cmd_arg "-o" cmd_arg "fuzz" scratch-path cmd_arg run
+        code 0 assert=
+        "fuzz" scratch-path cmd_new mode cmd_arg "loose.git" scratch-path cmd_arg seed cmd_arg "1000" cmd_arg run
         err "" assert-str= code 0 assert= out "1\n" assert-str=
     end
 end

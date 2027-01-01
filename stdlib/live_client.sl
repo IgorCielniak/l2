@@ -2,7 +2,7 @@
 # takes them in while it runs (see live.sl)
 #
 #   pid "app.sl" 12 "word step 2 * end\n" live_send
-#                         # reply reply_len 0: `live: replaced 'step'`
+#                         # reply reply_len 0 0: `live: replaced 'step'`, status 0, no error
 #
 # The path is the file of the program's that the text is a part of (its
 # private names and its imports are the text's), absolute; the line is the

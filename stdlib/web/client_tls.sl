@@ -1,6 +1,6 @@
 # web/client_tls - requests to http:// and https:// addresses, with headers
 #
-#   import client_tls.sl
+#   import web/client_tls.sl
 #
 #   "GET" "https://example.org/" "" "" 10000 https_ask let r err in
 #       err if err https_error puts

@@ -1,10 +1,10 @@
 # web/client - an HTTP/1.1 server toolkit and a small client
 #
 # The server side:
-#   INADDR_LOOPBACK 8080 4096 tcp_listen         # see net.sl
+#   INADDR_LOOPBACK 8080 4096 tcp_listen ?ret    # see net.sl
 #   8192 http_request_new
-#   ... for each connection, client fd on the stack:
-#   2dup swap http_read if
+#   ... for each connection, client fd on the stack (above the request):
+#   2dup http_read if
 #       over http_path "/hello" streq if
 #           dup "200 OK" "text/plain" "hi\n" 1 http_respond drop
 #       end
@@ -23,6 +23,7 @@
 # first is answered: http_read_next has it, http_read would begin anew.
 #
 # The client side (http:// only, no TLS):
+#   import errno.sl                              # strerror
 #   "http://example.com/" http_get let resp err in
 #       err if "no answer: " write_buf err strerror puts ret end
 #       resp http_resp_status puti cr  resp http_resp_body write_buf

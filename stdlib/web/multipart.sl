@@ -1,6 +1,6 @@
 # web/multipart - a form with files (multipart/form-data), read piece by piece
 #
-#   import multipart.sl
+#   import web/multipart.sl
 #
 #   # <form method="post" enctype="multipart/form-data">
 #   #   <input name="title"> <input type="file" name="file" multiple>

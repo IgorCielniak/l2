@@ -1,6 +1,6 @@
 # web/websocket - messages both ways between a page and web/server.sl (RFC 6455)
 #
-#   import websocket.sl
+#   import web/websocket.sl
 #
 #   [* | w:WebSocket] -> [*]
 #   word echo

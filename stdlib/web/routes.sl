@@ -1,7 +1,7 @@
 # web/routes - what a web application needs between web/server.sl and html.sl: which
 # word answers which address, the values in an address, a form and a cookie
 #
-#   import routes.sl
+#   import web/routes.sl
 #
 #   routes site
 #       GET  /                      home

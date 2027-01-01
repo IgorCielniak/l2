@@ -1,6 +1,6 @@
 # web/login - who is asking: people log in to a site and stay so, in a SQLite file
 #
-#   import login.sl
+#   import web/login.sl
 #
 #   # in the word that a login form sends to:
 #   db name password kept x login_try match         # kept: the account's password_hash, "" for no account

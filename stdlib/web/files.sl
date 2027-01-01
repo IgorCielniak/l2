@@ -1,6 +1,6 @@
 # web/files - files and packed answers for web/server.sl
 #
-#   import files.sl
+#   import web/files.sl
 #
 #   ... in a handler:
 #       x "public" path resp_from               # the file of that path in the folder "public"

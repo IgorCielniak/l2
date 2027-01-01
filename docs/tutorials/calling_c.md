@@ -35,8 +35,8 @@ end
 The arguments are on the stack in the order of C. The result, if there is one, is one cell.
 The types matter:
 
-- `double` and `float` take an L2 float: `3.0`, not `3`. The compiler warns when the
-  [kind](kinds.md) is wrong.
+- `double` and `float` take an L2 float: `3.0`, not `3`. An int there is an
+  error.
 - A result narrower than 64 bits is made a full cell by its type. So write the type the C
   function really has. A function that returns `int`, declared as `long`, gives 4294967295
   where it means -1.
@@ -95,8 +95,8 @@ extern double cbrt(double x)
 word root3 cbrt end
 ```
 
-Worth keeping: the prototype tells the compiler where the arguments go. Copy it from the manual page,
-and do not guess.
+Worth keeping: the prototype tells the compiler where the arguments go. Copy it from the manual
+page, and do not guess.
 
 </details>
 
@@ -318,7 +318,7 @@ import str.sl
 
 extern int snprintf(char* buf, long size, const char* fmt, ...)
 
-[*, r:int, g:int | b:int] -> [* | s:str]
+[*, r:int, g:int | b:int] -> [* | own s:str]
 word colour
   8 alloc let r g b buf in
     # your code goes here
@@ -355,7 +355,7 @@ import str.sl
 
 extern int snprintf(char* buf, long size, const char* fmt, ...)
 
-[*, r:int, g:int | b:int] -> [* | s:str]
+[*, r:int, g:int | b:int] -> [* | own s:str]
 word colour
   8 alloc let r g b buf in
     buf 8 "#%02x%02x%02x" drop r g b 3 snprintf let n in
@@ -558,8 +558,8 @@ After the call `whole` has what C wrote. Two things to know:
 
 - The address is good only inside the `let` block. After its `end` the cell is used for something
   else, and the compiler warns when the address is still on the stack there.
-- A cell has 8 bytes, and so have C's `long`, `double` and pointers. An `int*` gets 4 bytes: start the
-  local with 0 and read it with `&n i32@`, so that a number below 0 is right too.
+- A cell has 8 bytes, and so have C's `long`, `double` and pointers. An `int*` gets 4 bytes:
+  start the local with 0 and read it with `&n i32@`, so that a number below 0 is right too.
 
 The same works between words of your own: `17 5 &q &r divmod`, where the word stores with `!`.
 
@@ -576,9 +576,9 @@ import str.sl
 
 extern long strtol(const char* text, char** end, int base)
 
-[*, text:ptr | len:int] -> [*, n:int | used:int]
+[* | text:str] -> [*, n:int | used:int]
 word read-hex
-  drop 0 let text stop in
+  0 let text:str stop in
     0 0
   end
 end
@@ -599,9 +599,9 @@ end
 <details>
 <summary>Hints</summary>
 
-1. C writes into the local `stop` when you give its address: `text &stop 16 strtol`.
+1. C writes into the local `stop` when you give its address: `text.ptr &stop 16 strtol`.
 2. After the call `stop` is an address in the text.
-3. The address where it stopped, less the one where the text begins: `stop text -`.
+3. The address where it stopped, less the one where the text begins: `stop text.ptr -`.
 
 </details>
 
@@ -614,11 +614,11 @@ import str.sl
 
 extern long strtol(const char* text, char** end, int base)
 
-[*, text:ptr | len:int] -> [*, n:int | used:int]
+[* | text:str] -> [*, n:int | used:int]
 word read-hex
-  drop 0 let text stop in
-    text &stop 16 strtol
-    stop text -
+  0 let text:str stop in
+    text.ptr &stop 16 strtol
+    stop text.ptr -
   end
 end
 ```
@@ -645,7 +645,7 @@ import str.sl
 extern void qsort(void* base, long n, long size, void* compare)
 extern char* secure_getenv(const char* name)
 
-[*, a:ptr | b:ptr] -> [* | any]
+[*, a:ptr | b:ptr] -> [* | order:int]
 word by-value let a b in a @ b @ - end end
 callback int by-value(const void* a, const void* b)
 
@@ -682,8 +682,8 @@ L2's own.)
 ## Next steps
 
 - [Embedding L2](embedding.md): C and Python programs that run L2.
-- [A C library written in L2](c_library.md): the other direction, a library that C programs
-  link. [The reference](../reference/c.md#a-librarys-c-header) has all its rules.
+- [A C library written in L2](c_library.md): the other direction, a library that C and Python
+  programs use. [The reference](../reference/c.md#a-librarys-c-header) has all its rules.
 - [Function pointers](../reference/c.md#function-pointers): calling a C function by its address.
 - `--linker cc` and `--linker ld` link with the tools of your system instead of the
   compiler's own linker.

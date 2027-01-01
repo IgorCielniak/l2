@@ -36,7 +36,7 @@ end
 
 # The text with each {name} replaced by what lookup says, a new string for
 # tmpl_free.  When the text is wrong, out is NULL and err says where.
-[*, text:str, lookup:ptr, user:ptr | err:TmplError] -> [*, out:str | status:TmplStatus]
+[*, text:str, lookup:ptr, user:ptr | err:TmplError] -> [*, own out:str | status:TmplStatus]
 word tmpl-render
   let text:str lookup user err:TmplError in
     text.len 64 + strbuf_new 0 let sb at in
@@ -69,7 +69,7 @@ word tmpl-render
 end
 
 # Gives a string of tmpl_render back.
-[* | out:str] -> [*]
+[* | own out:str] -> [*]
 word tmpl-free
   over if str_free else 2drop end
 end

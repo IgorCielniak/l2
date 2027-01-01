@@ -1,13 +1,13 @@
 # A C library written in L2
 
-You will write `libtmpl`, a small library that fills in templates: `Dear {name}` becomes `Dear Ann`. It is
-written in L2, and a C program uses it like any other library, with a header and `-ltmpl`. On the way,
-numbers, strings, structs, errors and callbacks cross the border between the two languages.
+You will write `libtmpl`, a small library that fills in templates: `Dear {name}` becomes
+`Dear Ann`. It is written in L2, and a C program uses it like any other library, with a header
+and `-ltmpl`. On the way, numbers, strings, structs, errors and callbacks cross the border
+between the two languages.
 
-The whole library is in [examples/tutorials/tmpl/](../../examples/tutorials/tmpl/): `tmpl.sl`, and the C
-program `card.c`. Read [structs.md](structs.md) and
-[calling_c.md](calling_c.md) first. That one is about the other direction, L2 that calls C.
-You need a C compiler, `cc`.
+The whole library is in [examples/tutorials/tmpl/](../../examples/tutorials/tmpl/): `tmpl.sl`,
+and the C program `card.c`. Read [structs.md](structs.md) and [calling_c.md](calling_c.md)
+first. That one is about the other direction, L2 that calls C. You need a C compiler, `cc`.
 
 ## The first function
 
@@ -89,7 +89,7 @@ loop over the bytes is there.
 import stdlib.sl
 import str.sl
 
-[* | name:str] -> [* | c:str]
+[* | name:str] -> [* | own c:str]
 word c-name
   str_copy let copy:str in
     copy.len for i in
@@ -126,7 +126,7 @@ end
 import stdlib.sl
 import str.sl
 
-[* | name:str] -> [* | c:str]
+[* | name:str] -> [* | own c:str]
 word c-name
   str_copy let copy:str in
     copy.len for i in
@@ -143,10 +143,10 @@ Worth keeping: two names that differ only in such a byte are one name in C. Look
 
 </details>
 
-## The comment is a promise
+## The effect is a promise
 
-The C compiler believes the header, and the header believes your comment. So here a wrong
-comment is an error, and not a warning:
+The C compiler believes the header, and the header is made from your effects. So the L2 compiler
+must be able to check each of them. This one is wrong:
 
 <!-- file: wrong.sl -->
 
@@ -177,14 +177,16 @@ error[c-header-effect]: 'half' takes 1 and leaves 1 (cells), its effect says 1 a
 2 error(s) emitted
 ```
 
-A wrong kind, `n:float` for an `int`, is only a warning, and the compiler does not always see it. So read
-the header once with your own eyes.
+A wrong type is found too, such as an output `r:float` when the word leaves an int. But what the
+compiler cannot know, an address of what, it has to believe. So read the header once with your own
+eyes.
 [The table of kinds](../reference/c.md#a-librarys-c-header) says which C type each kind becomes.
 
 ## Errors and structs
 
-`tmpl-render` can fail in two ways: a `{` has no `}`, or a name has no value. A library must not print a message or end
-the program. That is the program's decision. It says what happened, in a form that C can test:
+`tmpl-render` can fail in two ways: a `{` has no `}`, or a name has no value. A library must not
+print a message or end the program. That is the program's decision. It says what happened, in a
+form that C can test:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/tmpl/tmpl.sl)
@@ -203,7 +205,7 @@ And the main word:
 # docs:skip-check (a part of examples/tutorials/tmpl/tmpl.sl)
 # The text with each {name} replaced by what lookup says, a new string for
 # tmpl_free.  When the text is wrong, out is NULL and err says where.
-[*, text:str, lookup:ptr, user:ptr | err:TmplError] -> [*, out:str | status:TmplStatus]
+[*, text:str, lookup:ptr, user:ptr | err:TmplError] -> [*, own out:str | status:TmplStatus]
 word tmpl-render
   let text:str lookup user err:TmplError in
     text.len 64 + strbuf_new 0 let sb at in
@@ -236,12 +238,12 @@ word tmpl-render
 end
 ```
 
-Its comment is long, because it is the interface:
+Its effect is long, because it is the interface:
 
 - A word can leave several results. C returns the top one, the status. The others go out through
   pointers, after the parameters: `const char **out, size_t *out_len`.
-- `err:TmplError` is a pointer to the struct. The header defines the struct with the same fields, so C can have
-  one on its stack.
+- `err:TmplError` is a pointer to the struct. The header defines the struct with the same
+  fields, so C can have one on its stack.
 - Pointers from C can be NULL. `__set-place` checks that:
 
 ```l2
@@ -263,8 +265,8 @@ end
 
 Its name begins with `__`, so it is private to the file, and C does not see it.
 
-One more thing about errors: a `throw` that nothing in the library catches ends the whole program, C's part too. Catch it
-in the word that C calls, and return a status.
+One more thing about errors: a `throw` that nothing in the library catches ends the whole
+program, C's part too. Catch it in the word that C calls, and return a status.
 
 ### Try it: say what happened
 
@@ -325,8 +327,8 @@ word port-of
 end
 ```
 
-Worth keeping: the result on top is what the C function returns. So put the status there, and the rest
-below it.
+Worth keeping: the result on top is what the C function returns. So put the status there, and
+the rest below it.
 
 </details>
 
@@ -418,15 +420,15 @@ gives out memory also takes it back:
 ```l2
 # docs:skip-check (a part of examples/tutorials/tmpl/tmpl.sl)
 # Gives a string of tmpl_render back.
-[* | out:str] -> [*]
+[* | own out:str] -> [*]
 word tmpl-free
   over if str_free else 2drop end
 end
 ```
 
-The rule for C programmers is one sentence: what `tmpl_render` gives in `out`, give to `tmpl_free`. The other direction
-is easier. The text belongs to C, and L2 only reads it during the call. If you want to keep it, copy it
-(`str_copy`).
+The rule for C programmers is one sentence: what `tmpl_render` gives in `out`, give to
+`tmpl_free`. The other direction is easier. The text belongs to C, and L2 only reads it during
+the call. If you want to keep it, copy it (`str_copy`).
 
 `strbuf_detach` puts a zero byte after the string, so C can use it as an ordinary C string too.
 
@@ -454,7 +456,7 @@ word remember
 end
 
 [*] -> [* | name:str]
-word remembered kept @ kept_len @ end
+word remembered kept@ kept_len@ end
 ```
 
 ```l2 tests
@@ -482,8 +484,8 @@ end
 <summary>Hints</summary>
 
 1. `str_copy` makes a text of your own. Keep the address and the length of that one.
-2. Before the new one is kept, the old one goes: `kept @ if remembered str_free end`. The first
-   time there is none, and `kept @` is 0.
+2. Before the new one is kept, the old one goes: `kept@ if remembered str_free end`. The first
+   time there is none, and `kept@` is 0.
 
 </details>
 
@@ -501,13 +503,13 @@ global kept_len
 [* | name:str] -> [*]
 word remember
   str_copy let name:str in
-    kept @ if remembered str_free end
+    kept@ if remembered str_free end
     name.ptr kept! name.len kept_len!
   end
 end
 
 [*] -> [* | name:str]
-word remembered kept @ kept_len @ end
+word remembered kept@ kept_len@ end
 ```
 
 Worth keeping: what C gives you is yours until the call ends. To keep it, copy it.
@@ -516,19 +518,19 @@ Worth keeping: what C gives you is yours until the call ends. To keep it, copy i
 
 ## Calling back
 
-Where do the values come from? Only the program knows. It gives us a function, `lookup`, and a pointer
-`user` that we hand on without a look at it. That is the usual way in C.
+Where do the values come from? Only the program knows. It gives us a function, `lookup`, and a
+pointer `user` that we hand on without a look at it. That is the usual way in C.
 
-So we have the address of a C function, and not its name. `extern` can describe such a function too. Write
-the name as C does for a function pointer, `(*NAME)`:
+So we have the address of a C function, and not its name. `extern` can describe such a function
+too. Write the name as C does for a function pointer, `(*NAME)`:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/tmpl/tmpl.sl)
 extern const char* (*call_lookup)(const char* name, size_t len, void* user)
 ```
 
-`call_lookup` is not a function in some library. It is a word that calls any function of this type. It takes the
-arguments, and the address on top of them. In `tmpl-render` that is the line
+`call_lookup` is not a function in some library. It is a word that calls any function of this
+type. It takes the arguments, and the address on top of them. In `tmpl-render` that is the line
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/tmpl/tmpl.sl)
@@ -614,8 +616,8 @@ word length-of
 end
 ```
 
-Worth keeping: a callback comes with a `user` pointer that you hand on and never look at. It is how the
-program finds its own data again.
+Worth keeping: a callback comes with a `user` pointer that you hand on and never look at. It is
+how the program finds its own data again.
 
 </details>
 
@@ -694,7 +696,8 @@ int main(int argc, char **argv)
 }
 ```
 
-`lookup` is an ordinary C function. Its cast to `void *` is there because `ptr` is `void *` in the header.
+`lookup` is an ordinary C function. Its cast to `void *` is there because `ptr` is `void *` in
+the header.
 
 ```bash
 cc -Wall card.c -L. -ltmpl -Wl,-rpath,. -o card
@@ -730,10 +733,31 @@ Dear Bo,
 see you on Friday.
 ```
 
+## From Python
+
+The same library can be a Python module. `l2 python` makes it from the L2 file, and needs no C
+compiler. With the first library of this page:
+
+<!-- not run: Python is not needed to test L2 -->
+
+```bash
+l2 python first.sl
+python3 -c 'import first; print(first.count_names("Dear {name}, see you on {day}."))'
+```
+
+```text
+made ./first.py and ./libfirst.so
+2
+```
+
+The effects become Python's types: a `str` is a `str`, a `List(int)` a list, a struct a class. An
+`Err` on top of the results becomes an exception.
+[The reference](../reference/c.md#a-python-module) has the whole table.
+
 ## Before you give it away
 
-- **Names.** C has one space for all names. We began each word with `tmpl-`. `--emit-header-prefix P` puts `P` before
-  every name in the header, if you did not.
+- **Names.** C has one space for all names. We began each word with `tmpl-`.
+  `--emit-header-prefix P` puts `P` before every name in the header, if you did not.
 - **What is visible.** Look at it. Only the words of the header should be there:
 
 ```bash
@@ -745,10 +769,10 @@ tmpl_free
 tmpl_render
 ```
 
-- **Threads.** Any thread of the program may call the library. Each gets L2 stacks of its own. Your globals are shared, as
-  in C, so protect them. `libtmpl` has none.
-- **The struct is a part of the interface.** A new field in `TmplError` changes its size, and programs
-  built with the old header break.
+- **Threads.** Any thread of the program may call the library. Each gets L2 stacks of its own.
+  Your globals are shared, as in C, so protect them. `libtmpl` has none.
+- **The struct is a part of the interface.** A new field in `TmplError` changes its size, and
+  programs built with the old header break.
 
 ## Exercises
 
@@ -767,8 +791,9 @@ tmpl_render
    end
    ```
 
-2. Give `lookup` one more parameter, `size_t *value_len`, in the `extern` and in `card.c`. In L2 make a cell for it once, with
-   `8 alloc`, pass its address, and read it with `@` after the call. Free it on every way out: `defer` does that.
+2. Give `lookup` one more parameter, `size_t *value_len`, in the `extern` and in `card.c`. In L2
+   make a cell for it once, with `8 alloc`, pass its address, and read it with `@` after the
+   call. Free it on every way out: `defer` does that.
 
 3. It gets the status as before, and no place. `__set-place` returns at once.
 

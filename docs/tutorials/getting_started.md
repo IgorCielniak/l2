@@ -805,7 +805,8 @@ copy of its bytes: the result is another address and length into the same ones.
 top when the text is none.
 
 `let s:str in ... end` takes both cells under one name: `s` pushes the string, `s.len`
-its length and `s.ptr` its address.
+its length and `s.ptr` its address. In an effect `str` stands for the two cells too:
+`puts` is `[* | s:str] -> [*]`.
 
 Printing many values is easier with `fmt.sl`. The values come first, in the order in which the
 text uses them: `%d` is a number, `%s` a string, `%8s` is 8 wide and `\n` ends the line.

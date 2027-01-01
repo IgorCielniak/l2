@@ -11,7 +11,7 @@ You should know the basics of [getting_started.md](getting_started.md): the
 stack, words, strings as two cells.
 
 Every example here is a complete program. Save it as `x.sl` and run it with
-`l2 run x.sl` (or `l2s x.sl -o x && ./x`).
+`l2 run x.sl`.
 
 ## Deciding: `if`, `elif` and `else`
 
@@ -30,7 +30,7 @@ const E_COMMAND -1001
 const E_NUMBER -1002
 const E_FUNDS -1003
 
-[* | code:int] -> [*, addr:ptr | len:int]
+[* | code:int] -> [* | text:str]
 word error-text
   dup E_COMMAND == if drop "unknown command"
   elif dup E_NUMBER == if drop "not a positive number"
@@ -55,8 +55,8 @@ error
 
 Each branch starts with `drop`: the test used a copy of the code (`dup`), and
 the branch throws the original away before it pushes its string. Every branch
-leaves the same thing on the stack, a string. The compiler checks this. A
-branch that leaves a different number of cells is reported.
+leaves the same thing on the stack, a string. The compiler checks this: a
+branch that leaves a different number of cells is an error.
 
 `const NAME VALUE` gives a number a name. The name is replaced by the number
 where it is used.
@@ -198,7 +198,7 @@ when the first holds: there is no first letter in an empty text. `and-if` from
 import stdlib.sl
 import lang/short_circuit.sl
 
-[* | s:str] -> [* | yes:int]
+[* | s:str] -> [* | yes:bool]
 word order?
   let s:str in
     s.len 0 > and-if s.ptr u8@ '/' == end
@@ -239,7 +239,7 @@ for 0 people it crashes.
 import stdlib.sl
 import lang/short_circuit.sl
 
-[*, sum:int | people:int] -> [* | yes:int]
+[*, sum:int | people:int] -> [* | yes:bool]
 word fits?
   let sum people in
     people 0 > sum people % 0 == and
@@ -278,7 +278,7 @@ end
 import stdlib.sl
 import lang/short_circuit.sl
 
-[*, sum:int | people:int] -> [* | yes:int]
+[*, sum:int | people:int] -> [* | yes:bool]
 word fits?
   let sum people in
     people 0 > and-if sum people % 0 == end
@@ -294,33 +294,50 @@ Worth keeping: Write the condition that makes the other one safe first, then `an
 
 When a word compares one value with many constants, `match` is shorter. It
 pops the value and runs the first clause whose pattern fits. `[_]` is the
-default and must come last. A string match compares the bytes:
+default and must come last. So the ledger's `error-text` is:
 
 ```l2
 import stdlib.sl
 
-[*, addr:ptr | len:int] -> [* | n:int]
-word kind
+const E_COMMAND -1001
+const E_NUMBER -1002
+const E_FUNDS -1003
+
+[* | code:int] -> [* | text:str]
+word error-text
+  match
+    [E_COMMAND] => "unknown command"
+    [E_NUMBER] => "not a positive number"
+    [E_FUNDS] => "not enough money"
+    [_] => "error"
+  end
+end
+
+# Whether the command changes the balance.
+[* | command:str] -> [* | yes:bool]
+word changes?
   match
     ["deposit"] => 1
-    ["withdraw" | "take"] => 2
+    ["withdraw" | "take"] => 1
     [_] => 0
   end
 end
 
 word main
-  "deposit" kind puti cr
-  "take" kind puti cr
-  "spend" kind puti cr
+  -1003 error-text puts
+  "take" changes? puti cr
+  "history" changes? puti cr
   0
 end
 ```
 
 ```output
+not enough money
 1
-2
 0
 ```
+
+A match on strings compares their bytes, and `|` stands between patterns that share a clause.
 
 Numbers match too: `[0]`, `[1 | 2 | 3]`, a range `[10..20]` or `['0'..'9']`, or a guard,
 `[*] when 100 > => ...`. See [the reference](../reference/control.md#match-in-runtime-code).
@@ -423,12 +440,12 @@ end
 50
 ```
 
+`n` is the value in the clause's code and in its guard. A guard with a name takes nothing from
+the stack.
+
 And with `lang/match_pattern.sl` a clause can test more than equality: `[starts "GET "] =>`,
 `[above 100] =>`, or a pattern of your own (see
 [Patterns of your own](../reference/control.md#patterns-of-your-own-in-a-match)).
-
-`n` is the value in the clause's code and in its guard. A guard with a name takes nothing from
-the stack.
 
 ### Try it: one hex digit
 
@@ -494,21 +511,21 @@ word hex-value
 end
 ```
 
-Worth keeping: A name after the pattern saves the `dup` before the `match` and the `drop` in the
-other clauses.
+Worth keeping: A name after the pattern saves the `dup` before the `match` and the `drop` in
+the other clauses.
 
 </details>
 
 ## One of several: `is?`
 
-Often you only ask whether a value is one of some. `is?` (`lang/is.sl`) takes the value and leaves 1 or 0.
-Between its brackets stands what a clause of `match` has:
+Often you only ask whether a value is one of some. `is?` (`lang/is.sl`) takes the value and
+leaves 1 or 0. Between its brackets stands what a clause of `match` has:
 
 ```l2
 import stdlib.sl
 import lang/is.sl
 
-[* | c:int] -> [* | yes:int]
+[* | c:int] -> [* | yes:bool]
 word vowel? is? ['a' | 'e' | 'i' | 'o' | 'u'] end
 
 word main
@@ -536,7 +553,7 @@ small letters are there.
 import stdlib.sl
 import lang/is.sl
 
-[* | c:int] -> [* | yes:int]
+[* | c:int] -> [* | yes:bool]
 word name-char? is? ['a'..'z'] end
 ```
 
@@ -575,11 +592,11 @@ end
 import stdlib.sl
 import lang/is.sl
 
-[* | c:int] -> [* | yes:int]
+[* | c:int] -> [* | yes:bool]
 word name-char? is? ['a'..'z' | '0'..'9' | '_'] end
 ```
 
-Worth keeping: `is?` leaves a flag, `match` runs code. Take `is?` when all you want is yes or no.
+Worth keeping: `is?` leaves yes or no, `match` runs code. Take `is?` when that is all you want.
 
 </details>
 
@@ -588,7 +605,8 @@ Worth keeping: `is?` leaves a flag, `match` runs code. Take `is?` when all you w
 Stack code gets hard to read when a word juggles three or four values. `let`
 takes values off the stack and gives them names. The last name gets the top of
 the stack. Inside the block a name pushes its value. `NAME!` gives it a new
-value, `NAME+!` adds to it and `NAME-!` subtracts from it: `3 n+!` is `n 3 + n!`, and `3 n-!` is `n 3 - n!`:
+value, `NAME+!` adds to it and `NAME-!` subtracts from it: `3 n+!` is `n 3 + n!`, and
+`3 n-!` is `n 3 - n!`:
 
 ```l2
 import stdlib.sl
@@ -604,8 +622,8 @@ end
 word count-down
   let n in
     while n 0 > do
-      n puti 32 putc
-      -1 n+!
+      n puti ' ' putc
+      1 n-!
     end
     cr
   end
@@ -623,7 +641,7 @@ end
 5 4 3 2 1 
 ```
 
-A name can have a kind after a colon. The kind `str` takes two cells, the
+`putc` prints one character. A name can have a type after a colon. `str` takes two cells, the
 address and the length of a string. `s` pushes both, and `s.ptr` and `s.len`
 push one each:
 
@@ -646,8 +664,8 @@ hello
 h
 ```
 
-Other kinds (`n:int`, `p:Point`) are notes for readers and tools. They do not
-change the code.
+Most names need no type: the compiler knows it from the value. Where it does not, you say it,
+as with `h:List(int)` or `p:Point` for a struct of yours ([structs.md](structs.md)).
 
 Sometimes another word shall write a result into your local. It needs to know where the local
 is: `&x` is the address of `x`. The word stores with `!`, and `x` has the new value:
@@ -748,8 +766,8 @@ import arr.sl
 
 word main
   3 for "la " write_buf end cr
-  5 for i in i i * puti 32 putc end cr
-  7 10 range n in n puti 32 putc end cr
+  5 for i in i i * puti ' ' putc end cr
+  7 10 range n in n puti ' ' putc end cr
   0
 end
 ```
@@ -761,7 +779,8 @@ la la la
 ```
 
 To go through a list, do not count. `foreach` gives the body each element, and with a name
-before `in` the index too. The ledger prints its history this way:
+before `in` the index too. The ledger keeps its history in an array that grows, of
+`dyn_arr.sl`, and prints it this way:
 
 ```l2
 import stdlib.sl
@@ -783,8 +802,8 @@ end
 3: -80
 ```
 
-It goes over `[ 1 2 3 ]` lists, arrays, lists of strings and generators:
-[containers.md](containers.md#an-array-that-grows) has more.
+It goes over `[ 1 2 3 ]` lists, arrays, lists of strings, maps, sets and the lines of a file
+too: [containers.md](containers.md#an-array-that-grows) has more.
 
 `while COND do BODY end` tests before each run. `begin BODY again` runs for ever,
 until a `break`, a `ret` or an `exit`. `break` leaves the innermost loop and
@@ -799,7 +818,7 @@ word main
   # the odd numbers below 10
   10 for i in
     i 2 % 0 == if continue end
-    i puti 32 putc
+    i puti ' ' putc
   end cr
   # count until 5, then stop
   0 begin 1 + dup 5 == if break end again puti cr
@@ -858,8 +877,8 @@ end
 <summary>Hints</summary>
 
 1. `i` goes from 0 to n - 1, so the number to add is `i 1 +`.
-2. In each round, take the old sum, add the number and store the result: `sum ... sum!`.
-   The body then leaves the stack as it found it.
+2. `NAME+!` adds what is on the stack to a local: push the number, then `sum+!`. The body
+   then leaves the stack as it found it.
 
 </details>
 
@@ -880,7 +899,7 @@ word sum-to
 end
 ```
 
-Worth keeping: `sum x + sum!` adds x to the local `sum`. `x sum+!` is the same, shorter.
+Worth keeping: `x sum+!` adds x to the local `sum`, as `sum x + sum!` does.
 
 </details>
 
@@ -971,21 +990,21 @@ import str.sl
 const E_NUMBER -1002
 
 # The positive number in the text.
-[*, addr:ptr | len:int] -> [*, n:int | err:Err]
+[* | text:str] -> [*, n:int | err:Err]
 word amount
   trim parse_int not if E_NUMBER fail-ret end
   dup 0 <= if E_NUMBER fail-ret end
   0
 end
 
-[*, addr:ptr | len:int] -> [*, n:int | err:Err]
+[* | text:str] -> [*, n:int | err:Err]
 word double-amount
   amount ?ret
   2 *
   0
 end
 
-[*, addr:ptr | len:int] -> [*]
+[* | text:str] -> [*]
 word show-double
   double-amount let n err in
     err if "no positive number" puts else n puti cr end
@@ -1006,7 +1025,7 @@ no positive number
 no positive number
 ```
 
-`parse_int` is `[*, addr:ptr | len:int] -> [*, value:int | ok:bool]`. It leaves a flag and no
+`parse_int` is `[* | text:str] -> [*, value:int | ok:bool]`. It leaves a flag and no
 error, as there is nothing more to tell: when `ok` is 0 the text was not a number. The
 0 at the end of `amount` and `double-amount` is their error: there is none.
 
@@ -1213,21 +1232,20 @@ Worth keeping: Write the `defer` right after what it undoes. Then no way out can
 
 ## The whole ledger
 
-The main loop reads lines with a `bufio.sl` reader. `br_line` is
-`[* | br:any] -> [*, addr:ptr, len:int | ok:bool]`; at the end of the input `ok` is 0. Each line
-is split at its first space with `str_cut` and handed to `run-command`:
+The main loop goes through the lines of a `bufio.sl` reader. Each line is handed to
+`run-command`, which splits it at its first space with `str_cut`:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/ledger.sl)
 # Runs one line's command.
-[*, addr:ptr | len:int] -> [* | err:Err]
+[* | line:str] -> [* | err:Err]
 word run-command
   ' ' str_cut drop             # command, then the rest of the line
   let cmd:str arg:str in
     cmd match
       ["deposit"] => arg deposit
       ["withdraw"] => arg withdraw
-      ["balance"] => "balance: " write_buf balance @ puti cr 0
+      ["balance"] => "balance: " write_buf balance@ puti cr 0
       ["history"] => show-history 0
       [_] => E_COMMAND fail-ret
     end
@@ -1241,33 +1259,30 @@ end
 # docs:skip-check (a part of examples/tutorials/ledger.sl)
 word main
   16 da_new history!
-  defer history @ da_free end
+  defer history@ da_free end
   0 4096 br_new 0
   let reader number in
     defer reader br_free end
-    while reader br_line do
+    reader foreach let line:str in
       1 number+!
-      let line:str in
-        line skip? if continue end
-        line run-command
-        let err in
-          err if
-            "line " write_buf number puti ": " write_buf err error-text puts
-            1 bad-lines+!
-          end
+      line skip? if continue end
+      line run-command
+      let err in
+        err if
+          "line " write_buf number puti ": " write_buf err error-text puts
+          1 bad-lines+!
         end
       end
-    end
-    2drop
+    end end
   end
-  bad-lines @
+  bad-lines@
 end
 ```
 
 `balance`, `history` and `bad-lines` are globals (`import lang/gvars.sl`).
-`global balance` defines `balance` (its address), `balance@` (its value, the same as
-`balance @`), `balance!` (store) and `balance+!` (add). The `continue` inside the `let` leaves the block and starts
-the next line; the two defers still run at the end of `main`.
+`global balance` defines `balance@` (its value), `balance!` (store), `balance+!` (add),
+`balance-!` (subtract) and `balance` (its address). The `continue` inside the `let` leaves the
+block and starts the next line; the two defers still run at the end of `main`.
 
 Run it on the sample input:
 
@@ -1294,11 +1309,11 @@ The exit status is the value `main` leaves: here the number of bad lines.
 ## Exercises
 
 1. Add a command `undo` that removes the last history entry and gives its
-   amount back. Use `da_pop` (`[* | arr:ptr] -> [*, arr:ptr | x:any]`). An empty history is
+   amount back. Use `da_pop` (`[* | arr:List(a)] -> [*, arr:List(a) | a]`). An empty history is
    an error.
 2. Write `clamp` (`[*, x:int, lo:int | hi:int] -> [* | y:int]`) with `let` and `elif`.
-3. Write `first-negative` (`[* | arr:any] -> [* | index:int]`): the index of the first
-   negative number in a `dyn_arr`, or -1. Use a named `for` index and `ret`.
+3. Write `first-negative` (`[* | xs:List(int)] -> [* | index:int]`): the index of the first
+   negative number in an array, or -1. Use `foreach` with an index, and `ret`.
 
 ### Solutions
 
@@ -1311,8 +1326,8 @@ const E_EMPTY -1004
 # Takes back the last entry.
 [*] -> [* | err:Err]
 word undo
-  history @ da_len 0 == if E_EMPTY fail-ret end
-  history @ da_pop nip neg balance+!
+  history@ da_len 0 == if E_EMPTY fail-ret end
+  history@ da_pop nip balance-!
   0
 end
 ```
@@ -1323,7 +1338,7 @@ end
 import stdlib.sl
 import dyn_arr.sl
 
-[*, any, lo:any | hi:any] -> [* | y:any]
+[*, x:int, lo:int | hi:int] -> [* | y:int]
 word clamp
   let x lo hi in
     x lo < if lo
@@ -1340,8 +1355,8 @@ word first-negative
 end
 
 word main
-  -5 0 10 clamp puti 32 putc
-  5 0 10 clamp puti 32 putc
+  -5 0 10 clamp puti ' ' putc
+  5 0 10 clamp puti ' ' putc
   50 0 10 clamp puti cr
   4 da_new 3 da_push 1 da_push -4 da_push
   dup first-negative puti cr

@@ -142,41 +142,41 @@ struct LxPlan
     field to_at int
 end
 
-global __lx_ar              # the arena of the walk
-global __lx_f               # the file walked through (the document: 0),
-global __lx_a               # its text
+global __lx_ar                    # the arena of the walk
+global __lx_f                     # the file walked through (the document: 0),
+global __lx_a                     # its text
 global __lx_n
-global __lx_toks            # and tokens
-global __lx_k               # the token the walk is at,
-global __lx_to              # and where it ends
-global __lx_from            # the body's first token
-global __lx_st              # the stack (a LxNode*; 0: the code is not reached)
+global __lx_toks                  # and tokens
+global __lx_k                     # the token the walk is at,
+global __lx_to                    # and where it ends
+global __lx_from                  # the body's first token
+global __lx_st:LxNode             # the stack (0: the code is not reached)
 global __lx_gens
-global __lx_locals          # every name met (a dyn_arr of LxLocal*)
-global __lx_scope           # those in scope
-global __lx_part            # the branch the walk is in
-global __lx_parts           # per token of the body: the branch before it
-global __lx_brk             # the innermost loop: the stack its breaks leave (0: none yet),
-global __lx_loop            # and its LxPart (0: no loop)
-global __lx_rs              # the return stack: LX_R_ cells (a dyn_arr)
-global __lx_odd             # a token of a block that is not understood (-1: none)
-global __lx_s0              # the selection's first and last token
+global __lx_locals:List(LxLocal)  # every name met
+global __lx_scope:List(LxLocal)   # those in scope
+global __lx_part:LxPart           # the branch the walk is in
+global __lx_parts                 # per token of the body: the branch before it
+global __lx_brk:LxNode            # the innermost loop: the stack its breaks leave (0: none yet),
+global __lx_loop:LxPart           # and its part (0: no loop)
+global __lx_rs:List(int)          # the return stack: LX_R_ cells
+global __lx_odd                   # a token of a block that is not understood (-1: none)
+global __lx_s0                    # the selection's first and last token
 global __lx_s1
-global __lx_in              # the walk is in it
-global __lx_snap0           # the stack before it and after it
-global __lx_snap1
-global __lx_low             # the least depth in it
-global __lx_rbase           # the return stack's depth before it
-global __lx_bad             # the first thing in it that cannot move (a string made, 0: none)
+global __lx_in                    # the walk is in it
+global __lx_snap0:LxNode          # the stack before it and after it
+global __lx_snap1:LxNode
+global __lx_low                   # the least depth in it
+global __lx_rbase                 # the return stack's depth before it
+global __lx_bad                   # the first thing in it that cannot move (a string made, 0: none)
 global __lx_badn
-global __lx_rets            # it has a ret (its token, -1: none)
-global __lx_d               # the word walked through
-global __lx_retst           # and the stack there
-global __lx_effects         # the effects found for words without a comment (per definition: a
-global __lx_neffects        # length and a text, -1 none, 0 not looked for), how many,
-global __lx_depth           # how deep the looking is,
-global __lx_kept            # and whether they are kept after a plan (more follow)
-global __lx_ct              # the word is compile-time code
+global __lx_rets                  # it has a ret (its token, -1: none)
+global __lx_d                     # the word walked through
+global __lx_retst:LxNode          # and the stack there
+global __lx_effects               # the effects found for words without a comment (per definition: a
+global __lx_neffects              # length and a text, -1 none, 0 not looked for), how many,
+global __lx_depth                 # how deep the looking is,
+global __lx_kept                  # and whether they are kept after a plan (more follow)
+global __lx_ct                    # the word is compile-time code
 
 const LX_R_LOOP 1           # a for's counter
 const LX_R_FRAME 2          # a let's frame
@@ -189,7 +189,7 @@ const LX_R_CELL 3           # what >r moved there
 # The file whose tokens the words here mean.
 [* | file:int] -> [*]
 word __lx_file!
-    let f in f __lx_f! ll_texts @ f strlist_get __lx_n! __lx_a! f _ll_ftoks __lx_toks! end
+    let f in f __lx_f! ll_texts@ f strlist_get __lx_n! __lx_a! f _ll_ftoks __lx_toks! end
 end
 
 # Token i's text.
@@ -326,7 +326,7 @@ end
 [*, why:ptr | len:int] -> [*]
 word __lx_lose
     let a n in
-        __lx_st @ 0 == if ret end
+        __lx_st@ 0 == if ret end
         __lx_in @ if __lx_k @ a n __lx_cannot end
         __lx_unknown __lx_st!
     end
@@ -335,7 +335,7 @@ end
 [* | c:LxCell] -> [*]
 word __lx_push
     let c:LxCell in
-        __lx_st @
+        __lx_st@
         let st:LxNode in
             st 0 == if ret end
             LxNode.size __lx_new
@@ -350,7 +350,7 @@ end
 # The top cell off.
 [*] -> [* | c:LxCell]
 word __lx_pop
-    __lx_st @
+    __lx_st@
     let st:LxNode in
         st 0 == if "" "" __lx_cell ret end
         st.below@
@@ -422,7 +422,7 @@ end
 [* | i:int] -> [* | c:LxCell]
 word __lx_peek
     let i in
-        __lx_st @
+        __lx_st@
         let st:LxNode in
             i for st if st.below@ st! end end
             st 0 == if 0 ret end
@@ -500,7 +500,7 @@ word __lx_local
                 na l.name! nn l.namen! a l.note! n l.noten! how l.how! from l.from! __lx_to @ l.to!
                 nn n < if a nn + 1 + l.kind! n nn - 1 - l.kindn! end
                 8 da_new l.uses!
-                __lx_locals @ l da_push __lx_locals! __lx_scope @ l da_push __lx_scope!
+                __lx_locals@ l da_push __lx_locals! __lx_scope@ l da_push __lx_scope!
                 l
             end
         end
@@ -511,11 +511,11 @@ end
 [*, name:ptr | name_len:int] -> [* | l:LxLocal]
 word __lx_find
     let a n in
-        __lx_scope @ da_len
+        __lx_scope@ da_len
         let i in
             while i do
                 -1 i+!
-                __lx_scope @ i da_get
+                __lx_scope@ i da_get
                 let l:LxLocal in l.name@ l.namen@ a n streq if l ret end end
             end
         end
@@ -536,8 +536,8 @@ word __lx_tuple?
             d 3 ll_def _ll_ftoks d 3 ll_def d 4 ll_def ll_tok_index 1 +
             let toks i in
                 i toks ll_ntoks >= if 0 ret end
-                ll_texts @ d 3 ll_def strlist_get toks i ll_text "(" streq
-                ll_texts @ d 3 ll_def strlist_get d 5 ll_def - swap d 5 ll_def + swap "type" starts_with? and
+                ll_texts@ d 3 ll_def strlist_get toks i ll_text "(" streq
+                ll_texts@ d 3 ll_def strlist_get d 5 ll_def - swap d 5 ll_def + swap "type" starts_with? and
             end
         end
     end
@@ -555,8 +555,8 @@ word __lx_use let l:LxLocal how in l.uses@ __lx_k @ da_push how da_push l.uses! 
 [* | n:int] -> [*]
 word __lx_unscope
     let n in
-        __lx_scope @ da_len n - 0 max for i in __lx_scope @ n i + da_get __lx_k @ LxLocal.to! end
-        __lx_scope @ n da_truncate drop
+        __lx_scope@ da_len n - 0 max for i in __lx_scope@ n i + da_get __lx_k @ LxLocal.to! end
+        __lx_scope@ n da_truncate drop
     end
 end
 
@@ -643,7 +643,7 @@ end
 # A branch of the block that token OPEN starts; the one around it.
 [*, kind:int | open:int] -> [* | up:LxPart]
 word __lx_enter
-    __lx_part @
+    __lx_part@
     let kind open up in
         LxPart.size __lx_new
         let p:LxPart in up p.up! kind p.kind! open p.open! -1 p.close! p __lx_part! end
@@ -657,7 +657,7 @@ word __lx_leave
     let up:LxPart in
         __lx_parts @
         let ps in
-            __lx_part @ LxPart.open@
+            __lx_part@ LxPart.open@
             let open in
                 __lx_k @ open - 0 max for i in
                     ps open i + 1 + __lx_from @ - 8 * + @
@@ -674,14 +674,14 @@ end
 # The token the walk is at: its branch noted, the selection's ends seen.
 [*] -> [*]
 word __lx_mark
-    __lx_part @ __lx_parts @ __lx_k @ __lx_from @ - 8 * + swap !
+    __lx_part@ __lx_parts @ __lx_k @ __lx_from @ - 8 * + swap !
     __lx_k @ __lx_s0 @ == if
-        1 __lx_in! __lx_st @ __lx_snap0! __lx_rs @ da_len __lx_rbase!
-        __lx_st @ if __lx_st @ LxNode.depth@ else 0 end __lx_low!
+        1 __lx_in! __lx_st@ __lx_snap0! __lx_rs@ da_len __lx_rbase!
+        __lx_st@ if __lx_st@ LxNode.depth@ else 0 end __lx_low!
     end
     __lx_in @ __lx_k @ __lx_s1 @ > and if
-        0 __lx_in! __lx_st @ __lx_snap1!
-        __lx_rs @ da_len __lx_rbase @ != if __lx_s1 @ "the selection does not leave the return stack as it found it" __lx_cannot end
+        0 __lx_in! __lx_st@ __lx_snap1!
+        __lx_rs@ da_len __lx_rbase @ != if __lx_s1 @ "the selection does not leave the return stack as it found it" __lx_cannot end
     end
 end
 
@@ -752,18 +752,18 @@ word __lx_if
         LR_BRANCH open __lx_enter
         let up in
             begin
-                "" "" __lx_take drop __lx_st @
+                "" "" __lx_take drop __lx_st@
                 let else_ in
                     up __lx_part! LR_BRANCH open __lx_enter drop
                     __lx_pass 0 __lx_run
                     __lx_k @ "elif" __lx_is? if
-                        out __lx_st @ __lx_join out! else_ __lx_st!
+                        out __lx_st@ __lx_join out! else_ __lx_st!
                         up __lx_part! LR_BRANCH open __lx_enter drop
                         __lx_pass LX_ELIF __lx_run
                         "if" __lx_expect if continue end break
                     end
                     __lx_k @ "else" __lx_is? if
-                        out __lx_st @ __lx_join out! else_ __lx_st!
+                        out __lx_st@ __lx_join out! else_ __lx_st!
                         up __lx_part! LR_BRANCH open __lx_enter drop
                         __lx_pass 0 __lx_run
                     else
@@ -772,7 +772,7 @@ word __lx_if
                     "end" __lx_expect drop break
                 end
             again
-            out __lx_st @ __lx_join __lx_st!
+            out __lx_st@ __lx_join __lx_st!
             up __lx_leave
         end
     end
@@ -783,14 +783,14 @@ end
 # stack after the loop is AFTER, or what its breaks leave.
 [*, open:int, up:LxPart, after:LxNode, end:ptr | end_len:int] -> [*]
 word __lx_loop_body
-    __lx_brk @ __lx_loop @
+    __lx_brk@ __lx_loop@
     let open up after ea en brk loop in
-        0 __lx_brk! __lx_part @ __lx_loop!
+        0 __lx_brk! __lx_part@ __lx_loop!
         __lx_pass 0 __lx_run
         ea en __lx_expect drop
         # (a turn leaves the stack as it found it)
-        after __lx_st @ and if after __lx_st @ __lx_join after! end
-        after __lx_brk @ __lx_join __lx_st!
+        after __lx_st@ and if after __lx_st@ __lx_join after! end
+        after __lx_brk@ __lx_join __lx_st!
         brk __lx_brk! loop __lx_loop!
         up __lx_leave
     end
@@ -801,12 +801,12 @@ word __lx_while
     __lx_k @ dup LR_LOOP swap __lx_enter
     let open up in
         # (a break in the condition is the loop's)
-        __lx_loop @ __lx_part @ __lx_loop!
+        __lx_loop@ __lx_part@ __lx_loop!
         __lx_pass 0 __lx_run __lx_loop!
         "do" __lx_expect not if up __lx_part! ret end
         "" "" __lx_take drop
         up __lx_part! LR_LOOP open __lx_enter drop
-        open up __lx_st @ "end" __lx_loop_body
+        open up __lx_st@ "end" __lx_loop_body
     end
     __lx_pass
 end
@@ -814,7 +814,7 @@ end
 # The for, range or foreach at the token.
 [*] -> [*]
 word __lx_for
-    __lx_k @ dup __lx_text __lx_scope @ da_len __lx_rs @ da_len
+    __lx_k @ dup __lx_text __lx_scope@ da_len __lx_rs@ da_len
     let open a n scope rs in
         # (a list of texts gives two cells)
         0 let texts in
@@ -832,8 +832,8 @@ word __lx_for
                         let l:LxLocal in a n "for range" __lx_in? if "int" l.kindn! l.kind! end end
                         i __lx_next __lx_step_to
                     end
-                    __lx_rs @ named a n "for" streq or if LX_R_LOOP else LX_R_FRAME end da_push __lx_rs!
-                    __lx_st @
+                    __lx_rs@ named a n "for" streq or if LX_R_LOOP else LX_R_FRAME end da_push __lx_rs!
+                    __lx_st@
                     named not if
                         texts if "addr" "ptr" __lx_cell __lx_push "len" "int" __lx_cell __lx_push
                         elif a n "for" streq not if "x" "" __lx_cell __lx_push
@@ -846,7 +846,7 @@ word __lx_for
                 end
             end
         end
-        __lx_rs @ rs da_truncate __lx_rs!
+        __lx_rs@ rs da_truncate __lx_rs!
         scope __lx_unscope
         end
     end
@@ -864,7 +864,7 @@ end
 [*] -> [*]
 word __lx_let
     __lx_k @
-    __lx_scope @ da_len __lx_rs @ da_len 8 da_new
+    __lx_scope@ da_len __lx_rs@ da_len 8 da_new
     let open scope rs names in
         LR_HEAD open __lx_enter
         let up in
@@ -893,10 +893,10 @@ word __lx_let
                 of da_free
             end
             names da_free
-            __lx_rs @ LX_R_FRAME da_push __lx_rs!
+            __lx_rs@ LX_R_FRAME da_push __lx_rs!
             up __lx_part! LR_LET open __lx_enter drop
             __lx_pass 0 __lx_run "end" __lx_expect drop
-            __lx_rs @ rs da_truncate __lx_rs!
+            __lx_rs@ rs da_truncate __lx_rs!
             up __lx_leave
         end
         scope __lx_unscope
@@ -920,11 +920,11 @@ end
 # The match at the token: each clause from the stack without the value.
 [*] -> [*]
 word __lx_match
-    __lx_k @ __lx_st @ 0 __lx_scope @ da_len 0 0 0
+    __lx_k @ __lx_st@ 0 __lx_scope@ da_len 0 0 0
     let open before out scope dflt text name in
         __lx_toks @ open __lx_next __lx_next 4 ll_tok LK_STRING == text!
         text if 2 else 1 end for "" "" __lx_take drop end
-        __lx_st @
+        __lx_st@
         let after in
             LR_HEAD open __lx_enter
             let up in
@@ -957,7 +957,7 @@ word __lx_match
                     after __lx_st!
                     up __lx_part! LR_BRANCH open __lx_enter drop
                     __lx_pass LX_CLAUSE __lx_run
-                    out __lx_st @ __lx_join out!
+                    out __lx_st@ __lx_join out!
                     scope __lx_unscope
                 end
                 "end" __lx_expect drop
@@ -976,7 +976,7 @@ end
 
 [*] -> [*]
 word __lx_defer
-    __lx_k @ __lx_st @ __lx_rs @ da_len
+    __lx_k @ __lx_st@ __lx_rs@ da_len
     let open st rs in
         __lx_in @ if open "a % runs when the word it is in ends" __lx_cannot end
         LR_DEFER open __lx_enter
@@ -985,7 +985,7 @@ word __lx_defer
             __lx_pass 0 __lx_run "end" __lx_expect drop
             up __lx_leave
         end
-        __lx_rs @ rs da_truncate __lx_rs!
+        __lx_rs@ rs da_truncate __lx_rs!
         st __lx_st!
     end
     __lx_pass
@@ -994,13 +994,13 @@ end
 # The and-if or or-if at the token: its body, or the cell it leaves without.
 [*] -> [*]
 word __lx_and_if
-    "" "" __lx_take drop __lx_st @
+    "" "" __lx_take drop __lx_st@
     LR_BRANCH __lx_k @ __lx_enter
     let without up in
         __lx_pass 0 __lx_run
-        __lx_st @ let with_ in
+        __lx_st@ let with_ in
             without __lx_st! "" "int" __lx_cell __lx_push
-            with_ __lx_st @ __lx_join __lx_st!
+            with_ __lx_st@ __lx_join __lx_st!
         end
         "end" __lx_expect drop
         up __lx_leave
@@ -1012,11 +1012,11 @@ end
 [*] -> [*]
 word __lx_arena
     LR_LET __lx_k @ __lx_enter
-    __lx_rs @ da_len
+    __lx_rs@ da_len
     let up rs in
-        __lx_rs @ LX_R_FRAME da_push __lx_rs!
+        __lx_rs@ LX_R_FRAME da_push __lx_rs!
         __lx_pass 0 __lx_run "end" __lx_expect drop
-        __lx_rs @ rs da_truncate __lx_rs!
+        __lx_rs@ rs da_truncate __lx_rs!
         up __lx_leave
     end
     __lx_pass
@@ -1025,24 +1025,24 @@ end
 # The try at the token, its catch and its finally.
 [*] -> [*]
 word __lx_try
-    __lx_k @ __lx_st @ 0
+    __lx_k @ __lx_st@ 0
     let open before out in
         LR_TRY open __lx_enter
         let up in
             __lx_pass 0 __lx_run
             __lx_k @ "catch" __lx_is? if
-                out __lx_st @ __lx_join out! before __lx_st! 0 before!
+                out __lx_st@ __lx_join out! before __lx_st! 0 before!
                 "err" "" __lx_cell __lx_push
                 up __lx_part! LR_TRY open __lx_enter drop
                 __lx_pass 0 __lx_run
             end
             __lx_k @ "finally" __lx_is? if
-                out __lx_st @ __lx_join __lx_st! 0 out! 0 before!
+                out __lx_st@ __lx_join __lx_st! 0 out! 0 before!
                 up __lx_part! LR_TRY open __lx_enter drop
                 __lx_pass 0 __lx_run
             end
             "end" __lx_expect drop
-            out __lx_st @ __lx_join before __lx_join __lx_st!
+            out __lx_st@ __lx_join before __lx_join __lx_st!
             up __lx_leave
         end
     end
@@ -1052,16 +1052,16 @@ end
 # The ifdef or ifndef at the token, up to its endif.
 [*] -> [*]
 word __lx_ifdef
-    __lx_k @ __lx_st @
+    __lx_k @ __lx_st@
     let open before in
         LR_IFDEF open __lx_enter
         let up in
             __lx_k @ 1 + __lx_step_to
             __lx_pass 0 __lx_run
             __lx_k @ "elsedef" __lx_is? if
-                __lx_st @ before __lx_st! __lx_pass 0 __lx_run
-                __lx_st @ __lx_join __lx_st!
-            else before __lx_st @ __lx_join __lx_st! end
+                __lx_st@ before __lx_st! __lx_pass 0 __lx_run
+                __lx_st@ __lx_join __lx_st!
+            else before __lx_st@ __lx_join __lx_st! end
             "endif" __lx_expect drop
             up __lx_leave
         end
@@ -1073,12 +1073,12 @@ end
 [*, open:int, close:ptr | len:int] -> [*]
 word __lx_list
     let open ca cn in
-        __lx_st @ LR_LIST open __lx_enter
+        __lx_st@ LR_LIST open __lx_enter
         let st up in
             __lx_pass 0 __lx_run ca cn __lx_expect drop
             up __lx_leave
             st if
-                __lx_st @
+                __lx_st@
                 let e:LxNode in
                     e if e.gen@ st LxNode.gen@ != e.depth@ st LxNode.depth@ < or if "the values of the list at % are not known" __lx_lose else st __lx_st! end end
                 end
@@ -1284,11 +1284,11 @@ end
 word __lx_rstack
     let a n in
         a n ">r r> r@ rdrop rswap rpick" __lx_in? not if 0 ret end
-        __lx_rs @ da_len dup if __lx_rs @ da_last else 0 end
+        __lx_rs@ da_len dup if __lx_rs@ da_last else 0 end
         let len top in
             __lx_in @ and-if len __lx_rbase @ <= end
             let out in
-                a n ">r" streq if "" "" __lx_take drop __lx_rs @ LX_R_CELL da_push __lx_rs! 1 ret end
+                a n ">r" streq if "" "" __lx_take drop __lx_rs@ LX_R_CELL da_push __lx_rs! 1 ret end
                 a n "r@" streq if
                     out top LX_R_FRAME == __lx_in @ and or if __lx_k @ "% reads the return stack of the code around the selection" __lx_cannot end
                     "" "" __lx_cell
@@ -1297,7 +1297,7 @@ word __lx_rstack
                 end
                 a n "r>" streq a n "rdrop" streq or if
                     out top LX_R_CELL != __lx_in @ and or if __lx_k @ "% takes from the return stack what the selection did not put there" __lx_cannot
-                    elif top LX_R_CELL == if __lx_rs @ len 1 - da_truncate __lx_rs! end
+                    elif top LX_R_CELL == if __lx_rs@ len 1 - da_truncate __lx_rs! end
                     a n "r>" streq if "" "" __lx_cell __lx_push end
                     1 ret
                 end
@@ -1317,13 +1317,13 @@ word __lx_counted
         a n "pick syscall loop-index" __lx_in? not if 0 ret end
         __lx_pop
         let c:LxCell in
-            c.lit?@ not __lx_st @ 0 != and if "how far % reaches is not known: there is no number right before it" __lx_lose
+            c.lit?@ not __lx_st@ 0 != and if "how far % reaches is not known: there is no number right before it" __lx_lose
             elif a n "pick" streq if
                 c.lit@ __lx_peek dup if __lx_push else drop "" "" __lx_cell __lx_push end 1 ret
             elif a n "syscall" streq if
                 __lx_pop
                 let m:LxCell in
-                    m.lit?@ not __lx_st @ 0 != and if "how many cells % takes is not known: there is no number before it" __lx_lose
+                    m.lit?@ not __lx_st@ 0 != and if "how many cells % takes is not known: there is no number before it" __lx_lose
                     else m.lit@ 0 max 6 min for "" "" __lx_take drop end end
                 end
                 "result" "" __lx_cell __lx_push 1 ret
@@ -1332,7 +1332,7 @@ word __lx_counted
                 __lx_in @ if
                     0 __lx_rbase @
                     let loops i in
-                        while i __lx_rs @ da_len < do __lx_rs @ i da_get LX_R_LOOP == if 1 loops+! end 1 i+! end
+                        while i __lx_rs@ da_len < do __lx_rs@ i da_get LX_R_LOOP == if 1 loops+! end 1 i+! end
                         c.lit@ loops >= if __lx_k @ "% reads the index of a loop around the selection" __lx_cannot end
                     end
                 end
@@ -1351,7 +1351,7 @@ word __lx_leaving
     let a n in
         # (in compile-time code exit leaves the word too)
         a n "ret" streq a n "exit" streq __lx_ct @ and or if
-            __lx_in @ if __lx_rets @ 0 < if __lx_k @ __lx_rets! end __lx_st @ __lx_retst! end
+            __lx_in @ if __lx_rets @ 0 < if __lx_k @ __lx_rets! end __lx_st@ __lx_retst! end
             __lx_in @ not if __lx_returned end
             0 __lx_st! 1 ret
         end
@@ -1363,10 +1363,10 @@ word __lx_leaving
         end
         a n "?fail" streq if "err" "Err" __lx_take drop __lx_k @ 1 + __lx_step_to 1 ret end
         a n "break continue" __lx_in? if
-            __lx_loop @
+            __lx_loop@
             let p:LxPart in
                 __lx_in @ if p if p.open@ __lx_s0 @ < else 1 end if __lx_k @ "% leaves a loop that starts before the selection" __lx_cannot end end
-                a n "break" streq if __lx_brk @ __lx_st @ __lx_join __lx_brk! end
+                a n "break" streq if __lx_brk@ __lx_st@ __lx_join __lx_brk! end
             end
             0 __lx_st! 1 ret
         end
@@ -1430,10 +1430,10 @@ word __lx_field_kind
             f _ll_ftoks f d 4 ll_def ll_tok_index 1 +
             let toks i in
                 i toks ll_ntoks >= if "" ret end
-                ll_texts @ f strlist_get toks i ll_text
+                ll_texts@ f strlist_get toks i ll_text
                 let a n in
                     # (a field of the struct that this field is: S.v.F@, by its own word V.F@)
-                    d ll_def_name ll_texts @ f strlist_get toks i 1 - ll_text a n __lx_inner_field
+                    d ll_def_name ll_texts@ f strlist_get toks i 1 - ll_text a n __lx_inner_field
                     let inner in
                         inner 0 >= if inner __lx_field_kind ret end
                         inner -2 == if "" ret end
@@ -1495,7 +1495,7 @@ end
 [* | d:int] -> [*, ins:ptr, outs:ptr | ok:bool]
 word __lx_effect_items
     let d in
-        d ll_effect dup 0 == if 2drop __lx_part @ if d __lx_infer else "" end end d ll_def_name _ll_items
+        d ll_effect dup 0 == if 2drop __lx_part@ if d __lx_infer else "" end end d ll_def_name _ll_items
         let ins outs ok in
             ok if
                 0
@@ -1601,7 +1601,7 @@ word __lx_syscall
         a n ".argc" __lx_part_name ll_find
         let c in
             c 0 < if 0 ret end
-            __lx_st @ c __lx_const __lx_st @ LxNode.cell@ swap __lx_st!
+            __lx_st@ c __lx_const __lx_st@ LxNode.cell@ swap __lx_st!
             let k:LxCell in k.lit@ for "" "" __lx_take drop end end
         end
         "result" "" __lx_cell __lx_push
@@ -1627,7 +1627,7 @@ word __lx_const
             let toks i in
                 i toks ll_ntoks >= if "" "" __lx_cell __lx_push ret end
                 toks i 4 ll_tok LK_STRING == if "" "ptr" __lx_cell __lx_push "" "int" __lx_cell __lx_push ret end
-                ll_texts @ f strlist_get toks i ll_text
+                ll_texts@ f strlist_get toks i ll_text
                 let a n in
                     a n parse_int
                     let v ok in
@@ -1826,8 +1826,8 @@ word __lx_def_tok let d in d 3 ll_def d 5 ll_def ll_tok_index end end
 [*] -> [*]
 word __lx_walk_end
     __lx_ar @ 0 == if ret end
-    __lx_locals @ da_len for i in __lx_locals @ i da_get LxLocal.uses@ da_free end
-    __lx_locals @ da_free __lx_scope @ da_free __lx_rs @ da_free
+    __lx_locals@ da_len for i in __lx_locals@ i da_get LxLocal.uses@ da_free end
+    __lx_locals@ da_free __lx_scope@ da_free __lx_rs@ da_free
     __lx_ar @ arena_free 0 __lx_ar!
     __lx_bad @ if __lx_bad @ __lx_badn @ str_free 0 __lx_bad! end
 end
@@ -1855,10 +1855,10 @@ word __lx_walk
                 ins strlist_free outs strlist_free
             end
         end
-        LR_BODY -1 __lx_enter drop __lx_part @ __lx_to @ LxPart.close!
+        LR_BODY -1 __lx_enter drop __lx_part@ __lx_to @ LxPart.close!
         __lx_mark
         0 __lx_run
-        __lx_in @ not __lx_st @ 0 != and if __lx_returned end
+        __lx_in @ not __lx_st@ 0 != and if __lx_returned end
         __lx_k @ __lx_to @ < __lx_odd @ 0 < and if __lx_k @ __lx_odd! end
     end
 end
@@ -1902,12 +1902,12 @@ word __lx_infer
             0 __lx_ar!
             d 3 ll_def __lx_file!
             d d ll_body 1 - __lx_walk
-            __lx_odd @ 0 < __lx_bad @ 0 == and __lx_snap0 @ 0 != and if
+            __lx_odd @ 0 < __lx_bad @ 0 == and __lx_snap0@ 0 != and if
                 LxPlan.size __lx_new 64 strbuf_new __lx_effect
                 let sb in
-                    __lx_snap1 @ dup 0 == if drop __lx_retst @ end
+                    __lx_snap1@ dup 0 == if drop __lx_retst@ end
                     let e:LxNode in
-                        e and-if e.gen@ __lx_snap0 @ LxNode.gen@ == end
+                        e and-if e.gen@ __lx_snap0@ LxNode.gen@ == end
                     end
                     if
                         sb strbuf_len 9 + halloc
@@ -2100,8 +2100,8 @@ word __lx_uses let l b0 b1 in 0 LU_ADD 1 + for i in l b0 b1 i __lx_tally + end e
 [* | k:int] -> [*, l:LxLocal | how:int]
 word __lx_use_at
     let k in
-        __lx_locals @ da_len for i in
-            __lx_locals @ i da_get
+        __lx_locals@ da_len for i in
+            __lx_locals@ i da_get
             let l:LxLocal in
                 l.uses@ da_len 2 / for j in
                     l.uses@ j 2 * da_get k == if l l.uses@ j 2 * 1 + da_get ret end
@@ -2120,8 +2120,8 @@ word __lx_outer? let l:LxLocal b0 in l.from@ b0 <= l.to@ b0 > and end end
 [*, p:LxPlan, b0:int | b1:int] -> [*]
 word __lx_pass_locals
     let p:LxPlan b0 b1 in
-        __lx_locals @ da_len for i in
-            __lx_locals @ i da_get
+        __lx_locals@ da_len for i in
+            __lx_locals@ i da_get
             let l:LxLocal in
                 0 l.pass! 0 l.out!
                 l b0 __lx_outer? and-if l b0 b1 __lx_uses end if
@@ -2205,8 +2205,8 @@ word __lx_strip_reads
             end
             i b0 == if b0 ret end
             # (others are used after them: a let names them all)
-            __lx_locals @ da_len for j in
-                __lx_locals @ j da_get
+            __lx_locals@ da_len for j in
+                __lx_locals@ j da_get
                 let l in l b0 __lx_outer? l i b1 __lx_uses and if b0 ret end end
             end
             b0
@@ -2363,13 +2363,13 @@ end
 # the selection and the locals it is given; the plan's counts and kinds.
 [*, p:LxPlan | sb:ptr] -> [* | sb:ptr]
 word __lx_effect
-    __lx_snap0 @ __lx_low @ __lx_cells
-    __lx_snap1 @ dup 0 == if drop __lx_retst @ end __lx_low @ __lx_cells
+    __lx_snap0@ __lx_low @ __lx_cells
+    __lx_snap1@ dup 0 == if drop __lx_retst@ end __lx_low @ __lx_cells
     strlist_new strlist_new strlist_new strlist_new strlist_new
     let p:LxPlan sb ins outs taken in_ ik on ok in
         # (the locals it is given keep their names)
-        __lx_locals @ da_len for i in
-            __lx_locals @ i da_get
+        __lx_locals@ da_len for i in
+            __lx_locals@ i da_get
             let l:LxLocal in l.pass@ if taken l.name@ l.namen@ strlist_push taken! end end
         end
         ins da_len p.nin! outs da_len p.nout!
@@ -2383,8 +2383,8 @@ word __lx_effect
                 ik c __lx_in_kind strlist_push ik!
             end
         end
-        __lx_locals @ da_len for i in
-            __lx_locals @ i da_get
+        __lx_locals@ da_len for i in
+            __lx_locals@ i da_get
             let l:LxLocal in
                 l.pass@ if
                     l __lx_str? if
@@ -2415,8 +2415,8 @@ word __lx_effect
                 end
             end
         end
-        __lx_locals @ da_len for i in
-            __lx_locals @ i da_get
+        __lx_locals@ da_len for i in
+            __lx_locals@ i da_get
             let l:LxLocal in
                 l.out@ if
                     l __lx_str? if
@@ -2557,8 +2557,8 @@ end
 word __lx_binds
     let sb in
         0
-        __lx_locals @ da_len for i in
-            __lx_locals @ i da_get
+        __lx_locals@ da_len for i in
+            __lx_locals@ i da_get
             let l:LxLocal in
                 l.pass@ if
                     1 +
@@ -2594,8 +2594,8 @@ word __lx_def_text
                     sb c0 c1 to __lx_code drop
                     # (what comes back)
                     0
-                    __lx_locals @ da_len for i in
-                        __lx_locals @ i da_get
+                    __lx_locals@ da_len for i in
+                        __lx_locals@ i da_get
                         let l:LxLocal in
                             l.out@ if
                                 dup 0 == if sb 10 strbuf_append_char to __lx_spaces else sb 32 strbuf_append_char end
@@ -2624,8 +2624,8 @@ word __lx_call_text
     64 strbuf_new
     let p:LxPlan pre post sb in
         sb pre strbuf_str strbuf_append drop
-        __lx_locals @ da_len for i in
-            __lx_locals @ i da_get
+        __lx_locals@ da_len for i in
+            __lx_locals@ i da_get
             let l:LxLocal in
                 l.pass@ if
                     sb l.name@ l.namen@ strbuf_append 32 strbuf_append_char drop
@@ -2634,8 +2634,8 @@ word __lx_call_text
         end
         sb strbuf_len
         sb p.name@ p.namen@ strbuf_append drop
-        __lx_locals @ da_len for i in
-            __lx_locals @ dup da_len 1 - i - da_get
+        __lx_locals@ da_len for i in
+            __lx_locals@ dup da_len 1 - i - da_get
             let l:LxLocal in l.out@ if sb 32 strbuf_append_char l.name@ l.namen@ strbuf_append "!" strbuf_append drop end end
         end
         sb post strbuf_str strbuf_append strbuf_detach rot
@@ -2735,7 +2735,7 @@ word lx_name_ok
         let d in
             d 0 >= if
                 "there is a word '" a n str_cat "' already, in " __lx_cat
-                ll_paths @ d 3 ll_def strlist_get path_base __lx_cat ret
+                ll_paths@ d 3 ll_def strlist_get path_base __lx_cat ret
             end
         end
         0 0
@@ -2760,18 +2760,18 @@ word __lx_checks
                 q.up@ q!
             end
         end
-        __lx_snap0 @ 0 == if p p.s0@ "the code at % is never reached" __lx_no_at ret end
+        __lx_snap0@ 0 == if p p.s0@ "the code at % is never reached" __lx_no_at ret end
         __lx_rets @ 0 >= if
             p.s0@ p.s1@ __lx_tail? not if p __lx_rets @ "% leaves the word, and code follows the selection" __lx_no_at ret end
         end
-        __lx_rets @ 0 >= __lx_snap1 @ 0 == and __lx_retst @ 0 == and if
+        __lx_rets @ 0 >= __lx_snap1@ 0 == and __lx_retst@ 0 == and if
             p __lx_rets @ "the selection has no end but %, which does not tell what the word leaves" __lx_no_at ret
         end
         0 p.noreturn!
-        __lx_snap1 @ 0 == __lx_rets @ 0 < and if 1 p.noreturn! end
-        __lx_snap1 @ dup 0 == if drop __lx_retst @ end
+        __lx_snap1@ 0 == __lx_rets @ 0 < and if 1 p.noreturn! end
+        __lx_snap1@ dup 0 == if drop __lx_retst@ end
         let e:LxNode in
-            e if e.gen@ __lx_snap0 @ LxNode.gen@ != if p "what the selection does to the stack is not known" __lx_say_no end end
+            e if e.gen@ __lx_snap0@ LxNode.gen@ != if p "what the selection does to the stack is not known" __lx_say_no end end
         end
     end
 end
@@ -2798,8 +2798,8 @@ word lx_plan
             p __lx_checks
             p.why@ not if p d __lx_make end
             p.why@ not if
-                __lx_locals @ da_len for i in
-                    __lx_locals @ i da_get
+                __lx_locals@ da_len for i in
+                    __lx_locals@ i da_get
                     let l:LxLocal in l.name@ l.namen@ na nn streq na nn l __lx_sets? or if p "the word has a local of that name" __lx_say_no end end
                 end
             end
@@ -2815,8 +2815,8 @@ end
 [*, p:LxPlan, b0:int | b1:int] -> [*]
 word __lx_binding
     let p:LxPlan b0 b1 in
-        __lx_locals @ da_len for i in
-            __lx_locals @ i da_get
+        __lx_locals@ da_len for i in
+            __lx_locals@ i da_get
             let l:LxLocal in
                 l.pass@ l.how@ LX_LET != and if
                     b1 b0 - 1 + for j in

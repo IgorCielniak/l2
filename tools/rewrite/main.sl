@@ -65,15 +65,15 @@ global o_in
 global o_in_n
 global o_compiler
 global o_compiler_n
-global g_rule           # what is looked for (a Lrw*)
+global g_rule:Lrw              # what is looked for
 global g_color
 global g_status
-global g_places         # how many places there are,
-global g_kept           # and how many of them are to be replaced
-global g_changes        # the files that change (a dyn_arr of Change*)
-global g_input          # the answers (a buffered reader)
-global g_quit           # q was answered
-global g_all            # a was
+global g_places                # how many places there are,
+global g_kept                  # and how many of them are to be replaced
+global g_changes:List(Change)  # the files that change
+global g_input:BufReader       # the answers
+global g_quit                  # q was answered
+global g_all                   # a was
 
 # A file that changes.
 struct Change
@@ -203,7 +203,7 @@ end
 word answer
     begin
         "Replace this one? [y,n,a,q] " write_buf
-        g_input @ br_line
+        g_input@ br_line
         let a n ok in
             ok not if cr 'q' ret end
             a n trim
@@ -249,8 +249,8 @@ word search-file
         let t tn err in
             err if t tn str_free p pn "cannot read %s" sprintf say-error ret end
             # (binary, or without the pattern's words)
-            g_rule @ t tn lrw_may? not if t tn str_free ret end
-            g_rule @ t tn o_in @ o_in_n @ lrw_scan
+            g_rule@ t tn lrw_may? not if t tn str_free ret end
+            g_rule@ t tn o_in @ o_in_n @ lrw_scan
             let list in
                 list da_len 0 == if t tn str_free ret end
                 list da_len g_places+!
@@ -269,7 +269,7 @@ word search-file
                     let c:Change in
                         p c.path! pn c.pathn! t c.old! tn c.oldn! n c.places! 0 c.effects!
                         lrw_result c.newn! c.new!
-                        g_changes @ c da_push g_changes!
+                        g_changes@ c da_push g_changes!
                     end
                 end
             end
@@ -404,7 +404,7 @@ end
 # code of their own; nothing when one of them is none).
 [*] -> [*]
 word check-rule
-    g_rule @
+    g_rule@
     let r:Lrw in
         r.pat@ sample r.rep@ sample
         let a an b bn in
@@ -434,8 +434,8 @@ end
 # What the files that change are before the change.
 [*] -> [*]
 word check-before
-    g_changes @ da_len for i in
-        g_changes @ i da_get
+    g_changes@ da_len for i in
+        g_changes@ i da_get
         let c:Change in
             c.path@ c.pathn@ effects-of c.effects!
             c.effects@ 0 == if
@@ -467,8 +467,8 @@ end
 # The files that would change checked: each as a copy beside it.
 [*] -> [*]
 word check-shown
-    g_changes @ da_len for i in
-        g_changes @ i da_get
+    g_changes@ da_len for i in
+        g_changes@ i da_get
         let c:Change in
             c.effects@ 0 == if continue end
             getpid ".l2rewrite-%d.sl" sprintf let name:str in c.path@ c.pathn@ path_dir name path_join name str_free end
@@ -493,8 +493,8 @@ end
 word write-changes
     1
     let ok in
-        g_changes @ da_len for i in
-            g_changes @ i da_get
+        g_changes@ da_len for i in
+            g_changes@ i da_get
             let c:Change in
                 c.path@ c.pathn@ c.new@ c.newn@ file_write_atomic if
                     "cannot write " c.path@ c.pathn@ str_cat let what:str in what say-error what str_free end 0 c.places!
@@ -502,13 +502,13 @@ word write-changes
             end
         end
         o_check @ if
-            g_changes @ da_len for i in
-                g_changes @ i da_get
+            g_changes@ da_len for i in
+                g_changes@ i da_get
                 let c:Change in c c.path@ c.pathn@ check-changed ok and ok! end
             end
             ok not if
-                g_changes @ da_len for i in
-                    g_changes @ i da_get
+                g_changes@ da_len for i in
+                    g_changes@ i da_get
                     let c:Change in
                         c.places@ if c.path@ c.pathn@ c.old@ c.oldn@ file_write_atomic ignore end
                     end
@@ -516,8 +516,8 @@ word write-changes
                 "nothing is changed" say-error ret
             end
         end
-        g_changes @ da_len for i in
-            g_changes @ i da_get
+        g_changes@ da_len for i in
+            g_changes@ i da_get
             let c:Change in
                 c.places@ if
                     o_files @ if c.path@ c.pathn@ puts else c.path@ c.pathn@ c.places@ dup 1 == if "" else "s" end "%s: %d place%s\n" printf end
@@ -529,15 +529,15 @@ end
 
 [*] -> [*]
 word show-changes
-    g_changes @ da_len for i in
-        g_changes @ i da_get
+    g_changes@ da_len for i in
+        g_changes@ i da_get
         let c:Change in
             o_files @ if c.path@ c.pathn@ puts else c.path@ c.pathn@ c.old@ c.oldn@ c.new@ c.newn@ show-diff end
         end
     end
     o_check @ if check-shown end
     o_files @ not if
-        g_kept @ g_kept @ 1 == if "" else "s" end g_changes @ da_len dup 1 == if "" else "s" end g_kept @ 1 == if "it" else "them" end
+        g_kept @ g_kept @ 1 == if "" else "s" end g_changes@ da_len dup 1 == if "" else "s" end g_kept @ 1 == if "it" else "them" end
         "%d place%s in %d file%s; --write changes %s" sprintf eputs
     end
 end
@@ -590,7 +590,7 @@ word main
                 end
             end
             names 0 strlist_get o_find @ if "" 0 else names 1 strlist_get 1 end lrw_compile g_rule!
-            g_rule @
+            g_rule@
             let r:Lrw in r.why@ if r.why@ r.whyn@ give-up end end
             strlist_new
             let paths in
@@ -607,7 +607,7 @@ word main
         end
     end
     o_find @ o_check @ not or not if check-rule check-before end
-    o_find @ not g_changes @ da_len 0 > and if o_write @ if write-changes else show-changes end end
+    o_find @ not g_changes@ da_len 0 > and if o_write @ if write-changes else show-changes end end
     g_status @ if g_status @ exit end
     o_ask @ if g_kept else g_places end @ 0 == exit
 end

@@ -76,13 +76,13 @@ word __ll_punct?
     end
 end
 
-global __ll_forms        # an smap: an effect -> which of the texts is its form (-1: it is the form)
-global __ll_form_texts   # the texts, as comments have effects (a string list; freed by ll_free)
-global __ll_hole_t      # the token list with a hole (0: none)
-global __ll_hole_at     # the tokens before it
-global __ll_hole_n      # how many tokens it has room for
-global __ll_hole_off    # what the offsets after it lack,
-global __ll_hole_line   # and the lines
+global __ll_forms:Map(str int)    # an effect -> which of the texts is its form (-1: it is the form)
+global __ll_form_texts:List(str)  # the texts, as comments have effects (freed by ll_free)
+global __ll_hole_t                # the token list with a hole (0: none)
+global __ll_hole_at               # the tokens before it
+global __ll_hole_n                # how many tokens it has room for
+global __ll_hole_off              # what the offsets after it lack,
+global __ll_hole_line             # and the lines
 
 [*, toks:ptr, start:int, end:int, line:int, col:int | kind:int] -> [* | toks:ptr]
 word __ll_push_tok
@@ -475,24 +475,24 @@ const LD_CALLBACK 8
 const LD_ENUM 9         # enum.sl's: an enum's, bits' or variant's type
 const LD_MEMBER 10      # and its member or case
 
-global ll_paths         # the files' paths (a string list)
-global ll_texts         # their texts (a string list)
-global ll_toks          # their token lists
-global ll_seen          # path -> file index (with "PREFIX\n" before it for a prefixed import)
-global ll_defs          # the definitions
-global ll_names         # name -> the newest definition's index
-global ll_made          # the names the stacks made (a|b, name.ptr)
-global ll_made_at       # each by its text (a smap)
-global ll_root          # the L2 tree (its stdlib is ROOT/stdlib)
+global ll_paths:List(str)       # the files' paths
+global ll_texts:List(str)       # their texts
+global ll_toks                  # their token lists
+global ll_seen:Map(str int)     # path -> file index (with "PREFIX\n" before it for a prefixed import)
+global ll_defs                  # the definitions
+global ll_names:Map(str int)    # name -> the newest definition's index
+global ll_made:List(str)        # the names the stacks made (a|b, name.ptr)
+global ll_made_at:Map(str ptr)  # each by its text
+global ll_root                  # the L2 tree (its stdlib is ROOT/stdlib)
 global ll_root_n
-global ll_doc_text      # the document's own text (its file is file 0)
+global ll_doc_text              # the document's own text (its file is file 0)
 global ll_doc_n
-global ll_kept          # 1 when ll_reanalyse kept the last analysis and only moved it:
-global ll_kept_from     # ... the text before this offset is as it was,
-global ll_kept_to       # ... and so is the old one's from here on,
-global ll_kept_off      # ... now this many bytes further
-global __ll_stamps      # when each file was changed last, as it was read (the document: 0)
-global __ll_missed      # the imports that named no file: a directory, a path each (a string list)
+global ll_kept                  # 1 when ll_reanalyse kept the last analysis and only moved it:
+global ll_kept_from             # ... the text before this offset is as it was,
+global ll_kept_to               # ... and so is the old one's from here on,
+global ll_kept_off              # ... now this many bytes further
+global __ll_stamps:List(int)    # when each file was changed last, as it was read (the document: 0)
+global __ll_missed:List(str)    # the imports that named no file: a directory, a path each
 
 # Field 0 (name) .. 7 of definition i.
 [*, i:int | field:int] -> [* | any]
@@ -512,7 +512,7 @@ word _ll_add_def
     let na nn k f at kw ea en in
         na nn
         let ca cn in
-            ll_names @ ca cn ll_ndefs smap_set ll_names!
+            ll_names@ ca cn ll_ndefs smap_set ll_names!
             en if ea en str_copy else 0 0 end
             let xa xn in
                 ll_defs @ ca da_push cn da_push k da_push f da_push at da_push kw da_push
@@ -525,7 +525,7 @@ end
 # The definition the name means (the newest), or -1.
 [*, name:ptr | name_len:int] -> [* | index:int]
 word ll_find
-    ll_names @ -rot smap_find not if drop -1 end
+    ll_names@ -rot smap_find not if drop -1 end
 end
 
 # The length of NAME in a global's NAME@, NAME! or NAME+!, and in the NAME:TYPE it is
@@ -564,7 +564,7 @@ word ll_drop_defs
         ll_ndefs from - 0 max for j in
             j from + dup ll_def_name
             let d na nn in
-                ll_names @ na nn smap_remove drop ll_names!
+                ll_names@ na nn smap_remove drop ll_names!
                 d 7 ll_def 0 > if d 6 ll_def d 7 ll_def str_free end
                 na nn str_free
             end
@@ -605,16 +605,16 @@ end
 [*, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | file:int]
 word __ll_file
     let pa pn ta tn in
-        ll_paths @ strlist_len
-        ll_paths @ pa pn str_copy strlist_push ll_paths!
-        ll_texts @ ta tn strlist_push ll_texts!
+        ll_paths@ strlist_len
+        ll_paths@ pa pn str_copy strlist_push ll_paths!
+        ll_texts@ ta tn strlist_push ll_texts!
         ll_toks @ ta tn ll_tokens da_push ll_toks!
-        __ll_stamps @ 0 da_push __ll_stamps!
+        __ll_stamps@ 0 da_push __ll_stamps!
     end
 end
 
 [* | file:int] -> [*, addr:ptr | len:int]
-word _ll_ftext ll_texts @ swap strlist_get end
+word _ll_ftext ll_texts@ swap strlist_get end
 
 [* | file:int] -> [* | toks:any]
 word _ll_ftoks ll_toks @ swap da_get end
@@ -884,7 +884,7 @@ word __ll_struct
                 na nn ll_find let was in
                     na nn LD_STRUCT f f _ll_ftoks s 0 ll_tok f _ll_ftoks i 0 ll_tok 0 0 _ll_add_def
                     # (in a template its name is the template)
-                    was __ll_template_def? if ll_names @ na nn was smap_set ll_names! end
+                    was __ll_template_def? if ll_names@ na nn was smap_set ll_names! end
                 end
                 pa pn na nn ".size" __ll_name_with LD_FIELD f f _ll_ftoks s 0 ll_tok
                 f _ll_ftoks i 0 ll_tok "[*] -> [* | int]" _ll_add_def
@@ -1481,27 +1481,27 @@ word __ll_import
                     end
                 end
                 let xa xn in
-                    ll_paths @ f strlist_get path_dir f j _ll_tok_text __ll_resolve not if
+                    ll_paths@ f strlist_get path_dir f j _ll_tok_text __ll_resolve not if
                         2drop
-                        __ll_missed @ ll_paths @ f strlist_get path_dir str_copy strlist_push
+                        __ll_missed@ ll_paths@ f strlist_get path_dir str_copy strlist_push
                         f j _ll_tok_text str_copy strlist_push __ll_missed! ret
                     end
                     let ra rn in
                         xa xn "\n" str_cat 2dup ra rn str_cat 2swap str_free
                         let ka kn in
-                            ll_seen @ ka kn smap_contains?
-                            dup not if ll_seen @ ka kn 1 smap_set ll_seen! end
+                            ll_seen@ ka kn smap_contains?
+                            dup not if ll_seen@ ka kn 1 smap_set ll_seen! end
                             ka kn str_free
                             if ra rn str_free ret end
                         end
                         ra rn file_mtime_ns ignore
                         ra rn file_read if
                             # (a file that cannot be read now may be later)
-                            2drop drop __ll_missed @ "" str_copy strlist_push ra rn strlist_push __ll_missed! ret
+                            2drop drop __ll_missed@ "" str_copy strlist_push ra rn strlist_push __ll_missed! ret
                         end
                         let ns ta tn in
                             ra rn ta tn __ll_file
-                            __ll_stamps @ ns 2 pick swap da_set_at
+                            __ll_stamps@ ns 2 pick swap da_set_at
                             ra rn str_free
                             xa xn rot __ll_scan
                         end
@@ -1516,15 +1516,15 @@ end
 # not the analysis's).
 [*] -> [*]
 word __ll_free
-    ll_paths @ 0 == if ret end
+    ll_paths@ 0 == if ret end
     __ll_hole_t 0 !
-    __ll_stamps @ da_free
-    __ll_missed @ strlist_len for j in j __ll_missed @ swap strlist_get str_free end
-    __ll_missed @ strlist_free
+    __ll_stamps@ da_free
+    __ll_missed@ strlist_len for j in j __ll_missed@ swap strlist_get str_free end
+    __ll_missed@ strlist_free
     0
-    while dup ll_paths @ strlist_len < do
-        ll_paths @ over strlist_get str_free
-        dup if ll_texts @ over strlist_get str_free end
+    while dup ll_paths@ strlist_len < do
+        ll_paths@ over strlist_get str_free
+        dup if ll_texts@ over strlist_get str_free end
         ll_toks @ over da_get da_free
         1 +
     end
@@ -1536,14 +1536,14 @@ word __ll_free
         1 +
     end
     drop
-    ll_paths @ strlist_free ll_texts @ strlist_free ll_toks @ da_free ll_defs @ da_free
-    ll_names @ smap_free ll_seen @ smap_free
-    ll_made @ strlist_len for j in j ll_made @ swap strlist_get str_free end
-    ll_made @ strlist_free ll_made_at @ smap_free
-    __ll_forms @ if
-        __ll_forms @ smap_free 0 __ll_forms!
-        __ll_form_texts @ strlist_len for i in __ll_form_texts @ i strlist_get str_free end
-        __ll_form_texts @ strlist_free
+    ll_paths@ strlist_free ll_texts@ strlist_free ll_toks @ da_free ll_defs @ da_free
+    ll_names@ smap_free ll_seen@ smap_free
+    ll_made@ strlist_len for j in j ll_made@ swap strlist_get str_free end
+    ll_made@ strlist_free ll_made_at@ smap_free
+    __ll_forms@ if
+        __ll_forms@ smap_free 0 __ll_forms!
+        __ll_form_texts@ strlist_len for i in __ll_form_texts@ i strlist_get str_free end
+        __ll_form_texts@ strlist_free
     end
     0 ll_paths!
 end
@@ -1558,7 +1558,7 @@ word ll_analyse
         16 smap_new ll_made_at! 16 da_new __ll_stamps! strlist_new __ll_missed!
         64 smap_new ll_seen! 1024 da_new ll_defs! 1024 smap_new ll_names!
         ta tn ll_doc_n! ll_doc_text!
-        "\n" pa pn str_cat 2dup ll_seen @ -rot 1 smap_set ll_seen! str_free
+        "\n" pa pn str_cat 2dup ll_seen@ -rot 1 smap_set ll_seen! str_free
         pa pn ta tn __ll_file
         "" rot __ll_scan
     end
@@ -1747,11 +1747,11 @@ end
 # named none still do.
 [*] -> [* | bool]
 word __ll_files_same?
-    ll_paths @ strlist_len 1 - for j in
-        j 1 + dup ll_paths @ swap strlist_get file_mtime_ns ignore swap __ll_stamps @ swap da_get != if 0 ret end
+    ll_paths@ strlist_len 1 - for j in
+        j 1 + dup ll_paths@ swap strlist_get file_mtime_ns ignore swap __ll_stamps@ swap da_get != if 0 ret end
     end
-    __ll_missed @ strlist_len 2 / for j in
-        j 2 * dup __ll_missed @ swap strlist_get rot 1 + __ll_missed @ swap strlist_get
+    __ll_missed@ strlist_len 2 / for j in
+        j 2 * dup __ll_missed@ swap strlist_get rot 1 + __ll_missed@ swap strlist_get
         __ll_resolve if str_free 0 ret end 2drop
     end
     1
@@ -1852,7 +1852,7 @@ word __ll_update
                                     new da_free
                                     p aq m n - a n __ll_shift_defs
                                     b m ll_doc_n! ll_doc_text!
-                                    ll_texts @ 0 b da_set_at ll_texts @ 1 m da_set_at
+                                    ll_texts@ as List(any) let cells in cells 0 b da_set_at cells 1 m da_set_at end
                                     # (a struct after it may be a type's name now, or no more)
                                     k __ll_structs_at ==
                                 end
@@ -1911,8 +1911,8 @@ end
 [*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word ll_reanalyse
     let pa pn ta tn in
-        ll_paths @ if
-            ll_paths @ 0 strlist_get pa pn streq and-if __ll_files_same? end if
+        ll_paths@ if
+            ll_paths@ 0 strlist_get pa pn streq and-if __ll_files_same? end if
                 ta tn __ll_update if ll_kept 1 ! ret end
             end
         end
@@ -2131,17 +2131,17 @@ word __ll_kept_form
     let a n in
         # (an extern's, `[long x] -> [long]`, is C's)
         a n "[*" starts_with? not if 0 0 ret end
-        __ll_forms @ 0 == if 64 smap_new __ll_forms! strlist_new __ll_form_texts! end
-        __ll_forms @ a n smap_find
-        if dup 0 < if drop 0 0 ret end __ll_form_texts @ swap strlist_get ret end drop
+        __ll_forms@ 0 == if 64 smap_new __ll_forms! strlist_new __ll_form_texts! end
+        __ll_forms@ a n smap_find
+        if dup 0 < if drop 0 0 ret end __ll_form_texts@ swap strlist_get ret end drop
         a n ll_effect_form
         let fa fn in
-            fa fn a n streq if __ll_forms @ a n -1 smap_set __ll_forms! fa fn str_free 0 0 ret end
+            fa fn a n streq if __ll_forms@ a n -1 smap_set __ll_forms! fa fn str_free 0 0 ret end
             fa fn _ll_effect_in fa fn str_free
-            not if 2drop __ll_forms @ a n -1 smap_set __ll_forms! 0 0 ret end
+            not if 2drop __ll_forms@ a n -1 smap_set __ll_forms! 0 0 ret end
             let ga gn in
-                __ll_forms @ a n __ll_form_texts @ strlist_len smap_set __ll_forms!
-                __ll_form_texts @ ga gn strlist_push __ll_form_texts!
+                __ll_forms@ a n __ll_form_texts@ strlist_len smap_set __ll_forms!
+                __ll_form_texts@ ga gn strlist_push __ll_form_texts!
                 ga gn
             end
         end
@@ -2310,9 +2310,9 @@ word __ll_st_free dup 0 > if strlist_free else drop end end
 word __ll_name2
     str_cat
     let a n in
-        ll_made_at @ a n smap_find if a n str_free n ret end drop
-        ll_made @ a n strlist_push ll_made!
-        ll_made_at @ a n a smap_set ll_made_at!
+        ll_made_at@ a n smap_find if a n str_free n ret end drop
+        ll_made@ a n strlist_push ll_made!
+        ll_made_at@ a n a smap_set ll_made_at!
         a n
     end
 end
@@ -3023,10 +3023,10 @@ const LS_PAREN 1            # a ( )
 const LS_QUOTATION 2        # a q( ), which sees its copies alone
 const LS_MATCH 3
 
-global __lu_blocks          # those open (a dyn_arr of LlScope)
-global __lu_names           # the names in scope: the token, and what it declares (a token)
-global __lu_floor           # the first one that can be seen
-global __lu_of              # per token from __lu_from on: the declaration it names + 1, 0 for none
+global __lu_blocks:List(LlScope)  # those open
+global __lu_names:List(int)       # the names in scope: the token, and what it declares (a token)
+global __lu_floor                 # the first one that can be seen
+global __lu_of                    # per token from __lu_from on: the declaration it names + 1, 0 for none
 global __lu_from
 global __lu_to
 global __lu_f
@@ -3040,23 +3040,23 @@ word __lu_is? let i a n in i __lu_to @ < and-if __lu_f @ i a n _ll_tok_is? end e
 [* | kind:int] -> [*]
 word __lu_open
     LlScope.size halloc let b:LlScope in
-        b.kind! __lu_names @ da_len b.names! __lu_floor @ b.floor!
-        __lu_blocks @ b da_push __lu_blocks!
+        b.kind! __lu_names@ da_len b.names! __lu_floor @ b.floor!
+        __lu_blocks@ b da_push __lu_blocks!
     end
 end
 
 [*] -> [*]
 word __lu_close
-    __lu_blocks @ da_len 0 == if ret end
-    __lu_blocks @ da_pop swap __lu_blocks! let b:LlScope in
-        __lu_names @ b.names@ da_truncate __lu_names! b.floor@ __lu_floor!
+    __lu_blocks@ da_len 0 == if ret end
+    __lu_blocks@ da_pop swap __lu_blocks! let b in
+        __lu_names@ b.names@ da_truncate __lu_names! b.floor@ __lu_floor!
         b hfree
     end
 end
 
 # The kind of the innermost block (-1: none).
 [*] -> [* | kind:int]
-word __lu_inner __lu_blocks @ dup da_len if da_last LlScope.kind@ else drop -1 end end
+word __lu_inner __lu_blocks@ dup da_len if da_last LlScope.kind@ else drop -1 end end
 
 [*, i:int | decl:int] -> [*]
 word __lu_mark let i d in __lu_of @ i __lu_from @ - 8 * + d 1 + ! end end
@@ -3066,7 +3066,7 @@ word __lu_mark let i d in __lu_of @ i __lu_from @ - 8 * + d 1 + ! end end
 word __lu_declare
     let i d in
         i d __lu_mark
-        __lu_names @ i da_push d da_push __lu_names!
+        __lu_names@ i da_push d da_push __lu_names!
     end
 end
 
@@ -3074,10 +3074,10 @@ end
 [*, name:ptr | len:int] -> [* | decl:int]
 word __lu_find
     let a n in
-        __lu_names @ da_len let i in
+        __lu_names@ da_len let i in
             while i __lu_floor @ > do
                 -2 i+!
-                __lu_names @ i da_get __lu_text 58 _ll_cut a n streq if __lu_names @ i 1 + da_get ret end
+                __lu_names@ i da_get __lu_text 58 _ll_cut a n streq if __lu_names@ i 1 + da_get ret end
             end
         end
         -1
@@ -3123,7 +3123,7 @@ word __lu_quotation
         let bar in
             bar "|" __lu_is? not if i 1 + bar! end
             LS_QUOTATION __lu_open
-            __lu_names @ da_len let first in
+            __lu_names@ da_len let first in
                 bar i 2 + - 0 max for k in
                     i 2 + k + dup __lu_text 58 _ll_cut __lu_find let t d in
                         t d 0 < if t else d end __lu_declare
@@ -3140,7 +3140,7 @@ end
 [* | i:int] -> [* | j:int]
 word __lu_clause
     let i in
-        __lu_names @ __lu_blocks @ da_last LlScope.names@ da_truncate __lu_names!
+        __lu_names@ __lu_blocks@ da_last LlScope.names@ da_truncate __lu_names!
         __lu_f @ i __lu_to @ _ll_clause_end let e in
             i 1 + __lu_text 46 index_of_byte 0 > i 2 + "|" __lu_is? not and __lu_f @ i 1 + _ll_tok_kind LK_WORD == and if
                 e i - 2 - 0 max for k in i 2 + k + dup __lu_declare end
@@ -3172,7 +3172,7 @@ word __lu_step
         __lu_f @ i _ll_tok_kind LK_PUNCT == if
             i "(" __lu_is? if LS_PAREN __lu_open i 1 + ret end
             i ")" __lu_is? if
-                while __lu_blocks @ da_len and-if __lu_inner dup LS_PAREN != swap LS_QUOTATION != and end do __lu_close end
+                while __lu_blocks@ da_len and-if __lu_inner dup LS_PAREN != swap LS_QUOTATION != and end do __lu_close end
                 __lu_close i 1 + ret
             end
             i "[" __lu_is? __lu_inner LS_MATCH == and if __lu_f @ i __lu_to @ _ll_clause_end 0 >= if i __lu_clause ret end end
@@ -3214,8 +3214,8 @@ word ll_local_places
             16 da_new __lu_blocks! 32 da_new __lu_names! 0 __lu_floor!
             __lu_from @ dup "word" __lu_is? if LS_BLOCK __lu_open 2 + end
             while dup __lu_to @ < do __lu_step end drop
-            while __lu_blocks @ da_len do __lu_close end
-            __lu_blocks @ da_free __lu_names @ da_free
+            while __lu_blocks@ da_len do __lu_close end
+            __lu_blocks@ da_free __lu_names@ da_free
             __lu_of @ at __lu_from @ - 8 * + @ let want in
                 want if 16 da_new else 0 end let out in
                     want if

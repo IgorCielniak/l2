@@ -38,33 +38,33 @@ import ../shared/effects.sl
 import lang/short_circuit.sl
 import lang/is.sl
 
-global __lf_quote       # the closing byte of a quotation open at a line's end (0: none)
-global __lf_stack       # the open blocks: what closes each ('e' end, 'S' a struct's, 'R' a routes' or table's, ';', '}', ')', ']' an is?'s, 'F' a `T{`, 'L' a list in one or a const's; 'M' a match, 'C' its clause, 'b' a begin)
-global __lf_from        # the line each opened on (a line opening several is one level)
-global __lf_asm         # 1 inside an :asm body (until its `}`), 2 between an :asm word's name and its `{`
-global __lf_pieces      # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
-global __lf_out         # the formatted text
-global __lf_loops       # 1 when `range` opens a block (the text defines no word of the name)
-global __lf_try         # 1 when except.sl's `try` opens a block, `catch` and `finally` sit as else (the
-                        # text names except.sl, or taskgroup.sl, which imports it, and
-                        # defines no word try)
-global __lf_quot        # 1 when quot.sl's `q(` opens a block its `)` closes (the text defines no word q)
-global __lf_extra       # more words opening blocks: test.sl's, and those the text registers (a string list)
-global __lf_closers      # the text's block words (block-word): those that close a block as `again` does,
-global __lf_mids         # those that go on with one as `else` and `do` do,
-global __lf_chains       # those that do as `elif` does,
-global __lf_thens        # and the words after their conditions
-global __lf_derive      # the line of a derive whose `for` was not read, plus 1
-global __lf_page        # in a page (html.sl), a query (sqlite/tables.sl) or a language (highlight.sl), whose text stays as it is: 1 in
-                        # its first line, whose ( ) may go on over lines, 2 after it (0: not in one)
-global __lf_texts       # the words that start one: 1 page, 2 query, 4 language (the text defines no word of the name)
-global __lf_page_col    # the column it starts at, where its `end` is
-global __lf_page_open   # how many ( are open in its first line
-global __lf_named       # 1 after a token whose next one is a name (word, block-opener): not tracked
-global __lf_is          # 1 after an is? (is.sl), whose [ opens a block its ] closes
-global __lf_const       # 1 after a const's name, whose `[` or `T{` may go on over lines
-global __lf_lineno      # the line being formatted
-global __lf_elif        # the depths at which an elif waits for the if continuing its chain (a dyn array)
+global __lf_quote              # the closing byte of a quotation open at a line's end (0: none)
+global __lf_stack:List(int)    # the open blocks: what closes each ('e' end, 'S' a struct's, 'R' a routes' or table's, ';', '}', ')', ']' an is?'s, 'F' a `T{`, 'L' a list in one or a const's; 'M' a match, 'C' its clause, 'b' a begin)
+global __lf_from:List(int)     # the line each opened on (a line opening several is one level)
+global __lf_asm                # 1 inside an :asm body (until its `}`), 2 between an :asm word's name and its `{`
+global __lf_pieces:List(int)   # a line's pieces: kind (0 a token, 1 a quotation's text), offset, length
+global __lf_out                # the formatted text
+global __lf_loops              # 1 when `range` opens a block (the text defines no word of the name)
+global __lf_try                # 1 when except.sl's `try` opens a block, `catch` and `finally` sit as else (the
+                               # text names except.sl, or taskgroup.sl, which imports it, and
+                               # defines no word try)
+global __lf_quot               # 1 when quot.sl's `q(` opens a block its `)` closes (the text defines no word q)
+global __lf_extra:List(str)    # more words opening blocks: test.sl's, and those the text registers
+global __lf_closers:List(str)  # the text's block words (block-word): those that close a block as `again` does,
+global __lf_mids:List(str)     # those that go on with one as `else` and `do` do,
+global __lf_chains:List(str)   # those that do as `elif` does,
+global __lf_thens:List(str)    # and the words after their conditions
+global __lf_derive             # the line of a derive whose `for` was not read, plus 1
+global __lf_page               # in a page (html.sl), a query (sqlite/tables.sl) or a language (highlight.sl), whose text stays as it is: 1 in
+                               # its first line, whose ( ) may go on over lines, 2 after it (0: not in one)
+global __lf_texts              # the words that start one: 1 page, 2 query, 4 language (the text defines no word of the name)
+global __lf_page_col           # the column it starts at, where its `end` is
+global __lf_page_open          # how many ( are open in its first line
+global __lf_named              # 1 after a token whose next one is a name (word, block-opener): not tracked
+global __lf_is                 # 1 after an is? (is.sl), whose [ opens a block its ] closes
+global __lf_const              # 1 after a const's name, whose `[` or `T{` may go on over lines
+global __lf_lineno             # the line being formatted
+global __lf_elif:List(int)     # the depths at which an elif waits for the if continuing its chain
 
 # ---------------------------------------------------------------------------
 #  Bytes and text
@@ -141,21 +141,21 @@ end
 [*, kind:int, offset:any | len:int] -> [*]
 word __lf_piece
     let k o l in
-        __lf_pieces @ k da_push o da_push l da_push __lf_pieces!
+        __lf_pieces@ k da_push o da_push l da_push __lf_pieces!
     end
 end
 
 [*] -> [* | n:int]
-word __lf_npieces __lf_pieces @ da_len 3 / end
+word __lf_npieces __lf_pieces@ da_len 3 / end
 
 [* | i:int] -> [* | kind:any]
-word __lf_kind 3 * __lf_pieces @ swap da_get end
+word __lf_kind 3 * __lf_pieces@ swap da_get end
 
 # Piece i of the line at addr.
 [*, line:ptr | i:int] -> [*, addr:ptr | len:int]
 word __lf_text
     3 * let a i in
-        a __lf_pieces @ i 1 + da_get + __lf_pieces @ i 2 + da_get
+        a __lf_pieces@ i 1 + da_get + __lf_pieces@ i 2 + da_get
     end
 end
 
@@ -185,7 +185,7 @@ word __lf_bracket? let c in c is? ['[' | '(' | '{'] end end
 # A quotation open at the end of the line stays open (__lf_quote).
 [*, addr:ptr | len:int] -> [* | comment:any]
 word __lf_split
-    __lf_pieces @ dup if da_free else drop end
+    __lf_pieces@ dup if da_free else drop end
     32 da_new __lf_pieces!
     0
     let a n i in
@@ -242,15 +242,15 @@ end
 
 [* | closer:int] -> [*]
 word __lf_push
-    __lf_stack @ swap da_push __lf_stack!
-    __lf_from __lf_from @ __lf_lineno @ da_push !
+    __lf_stack@ swap da_push __lf_stack!
+    __lf_from __lf_from@ __lf_lineno @ da_push !
 end
 
 # The innermost block closed.
 [*] -> [*]
 word __lf_pop
-    __lf_stack @ da_pop drop drop
-    __lf_from @ da_pop drop drop
+    __lf_stack@ da_pop drop drop
+    __lf_from@ da_pop drop drop
 end
 
 # The indentation level inside the outermost depth blocks: the lines that
@@ -259,7 +259,7 @@ end
 word __lf_level
     0 let d n in
         d for i in
-            i 0 == or-if __lf_from @ i da_get __lf_from @ i 1 - da_get != end
+            i 0 == or-if __lf_from@ i da_get __lf_from@ i 1 - da_get != end
             if 1 n+! end
         end
         n
@@ -272,25 +272,25 @@ end
 word __lf_open_level
     __lf_depth 1 -
     let k in
-        while k 0 > and-if __lf_from @ k 1 - da_get __lf_from @ k da_get == end do -1 k+! end
+        while k 0 > and-if __lf_from@ k 1 - da_get __lf_from@ k da_get == end do -1 k+! end
         k __lf_level
     end
 end
 
 [*] -> [* | n:int]
-word __lf_depth __lf_stack @ da_len end
+word __lf_depth __lf_stack@ da_len end
 
 # The innermost block closed, when that closes it.
 [* | closer:int] -> [*]
 word __lf_pop_if
     __lf_depth 0 == if drop ret end
-    __lf_stack @ __lf_depth 1 - da_get == if __lf_pop end
+    __lf_stack@ __lf_depth 1 - da_get == if __lf_pop end
 end
 
 # In a struct or a format.
 [*] -> [* | bool]
 word __lf_in_fields?
-    __lf_depth for i in __lf_stack @ i da_get is? ['S' | 'R'] if 1 ret end end
+    __lf_depth for i in __lf_stack@ i da_get is? ['S' | 'R'] if 1 ret end end
     0
 end
 
@@ -307,7 +307,7 @@ word __lf_opener?
         __lf_loops @ if a n "range" streq or end
         __lf_try @ if a n "try" streq or end
         # (test.sl's blocks, a text's own block-opener words)
-        dup not if drop __lf_extra @ a n strlist_contains? end
+        dup not if drop __lf_extra@ a n strlist_contains? end
     end
 end
 
@@ -320,7 +320,7 @@ word __lf_end? "end" streq end
 [*] -> [*]
 word __lf_end
     __lf_depth 0 == if ret end
-    __lf_stack @ __lf_depth 1 - da_get
+    __lf_stack@ __lf_depth 1 - da_get
     let top in
         top 'C' == if
             __lf_pop
@@ -333,7 +333,7 @@ end
 
 # The innermost block's closer (0: none).
 [*] -> [* | closer:any]
-word __lf_top __lf_depth 0 == if 0 ret end __lf_stack @ __lf_depth 1 - da_get end
+word __lf_top __lf_depth 0 == if 0 ret end __lf_stack@ __lf_depth 1 - da_get end
 
 # A line in a match's clause starting the next clause (`[PATTERN] ... =>`)
 # or with the match's `end`: the clause's body ends before it.
@@ -361,16 +361,16 @@ word __lf_clause_start
 end
 
 [*, addr:ptr | len:int] -> [* | bool]
-word __lf_closer? 2dup __lf_end? if 2drop 1 ret end 2dup "again" streq if 2drop 1 ret end __lf_closers @ -rot strlist_contains? end
+word __lf_closer? 2dup __lf_end? if 2drop 1 ret end 2dup "again" streq if 2drop 1 ret end __lf_closers@ -rot strlist_contains? end
 
 # The depth at which the innermost elif waits for the if continuing its
 # chain, 0 when none does (one whose block closed waits no more).
 [*] -> [* | depth:any]
 word __lf_elif_wait
-    while __lf_elif @ da_len 0 > and-if __lf_elif @ da_last __lf_depth > end do
-        __lf_elif @ da_pop drop drop
+    while __lf_elif@ da_len 0 > and-if __lf_elif@ da_last __lf_depth > end do
+        __lf_elif@ da_pop drop drop
     end
-    __lf_elif @ da_last
+    __lf_elif@ da_last
 end
 
 # Whether an elif waits at the innermost block's level, which is taken:
@@ -379,7 +379,7 @@ end
 word __lf_elif_take
     __lf_depth 0 == if 0 ret end
     __lf_elif_wait __lf_depth != if 0 ret end
-    __lf_elif @ da_pop drop drop 1
+    __lf_elif@ da_pop drop drop 1
 end
 
 # A struct's name may start with it.
@@ -419,10 +419,10 @@ word __lf_track
         # (an elif: the first if after it in its block, the blocks of the
         # condition between them closed, continues its chain, opening no
         # block: the chain's end closes the first if's)
-        a n "elif" streq __lf_chains @ a n strlist_contains? or if
-            __lf_depth if __lf_elif __lf_elif @ __lf_depth da_push ! end ret
+        a n "elif" streq __lf_chains@ a n strlist_contains? or if
+            __lf_depth if __lf_elif __lf_elif@ __lf_depth da_push ! end ret
         end
-        a n "if" streq __lf_thens @ a n strlist_contains? or if __lf_elif_take if ret end end
+        a n "if" streq __lf_thens@ a n strlist_contains? or if __lf_elif_take if ret end end
         a n "match" streq if 'M' __lf_push ret end
         # (a private block, at the top level: its definitions one level in)
         a n "private" streq __lf_depth 0 == and if 'P' __lf_push ret end
@@ -456,7 +456,7 @@ word __lf_track
         end
         a n "=>" streq if __lf_top 'M' == if 'C' __lf_push end ret end
         a n __lf_end? if __lf_elif_take drop __lf_end ret end
-        a n "again" streq __lf_closers @ a n strlist_contains? or if __lf_top is? ['b' | 'e'] if __lf_pop end ret end
+        a n "again" streq __lf_closers@ a n strlist_contains? or if __lf_top is? ['b' | 'e'] if __lf_pop end ret end
         a n ";" streq if ';' __lf_pop_if ret end
         a n "}" streq n 1 > a u8@ '}' == and or if '}' __lf_pop_if end
     end
@@ -578,7 +578,7 @@ word __lf_format_line
                 let t tn in
                     __lf_top 'W' != if
                         t tn __lf_closer? t tn "else" streq or t tn "elif" streq or
-                        __lf_chains @ t tn strlist_contains? or __lf_mids @ t tn strlist_contains? __lf_extra @ t tn strlist_contains? not and or
+                        __lf_chains@ t tn strlist_contains? or __lf_mids@ t tn strlist_contains? __lf_extra@ t tn strlist_contains? not and or
                         __lf_try @ if t tn "catch" streq or t tn "finally" streq or end
                         t tn "do" streq __lf_depth 0 > and or
                         t tn ";" streq or t tn "}" streq or
@@ -739,11 +739,11 @@ word l2fmt_blocks_start
         __lf_quot a n "q" __lf_defines? not !
         0 __lf_named! 0 __lf_derive! 0 __lf_is!
         a n __lf_extras
-        __lf_stack @ dup if da_free else drop end
+        __lf_stack@ dup if da_free else drop end
         16 da_new __lf_stack!
-        __lf_from @ dup if da_free else drop end
+        __lf_from@ dup if da_free else drop end
         16 da_new __lf_from!
-        __lf_elif @ dup if da_free else drop end
+        __lf_elif@ dup if da_free else drop end
         16 da_new __lf_elif!
     end
 end
@@ -847,9 +847,9 @@ end
 word __lf_extra_add
     let a n na nn in
         nn 0 == if ret end
-        __lf_extra @ na nn strlist_contains? if ret end
+        __lf_extra@ na nn strlist_contains? if ret end
         a n na nn __lf_defines? not if
-            __lf_extra __lf_extra @ na nn str_copy strlist_push !
+            __lf_extra __lf_extra@ na nn str_copy strlist_push !
         end
     end
 end
@@ -917,10 +917,10 @@ word __lf_block_words
                     again
                     after not if a n na nn __lf_extra_add
                     elif then_n if
-                        __lf_chains __lf_chains @ na nn str_copy strlist_push !
-                        __lf_thens __lf_thens @ then_a then_n str_copy strlist_push !
-                    elif ends if __lf_mids __lf_mids @ na nn str_copy strlist_push !
-                    else __lf_closers __lf_closers @ na nn str_copy strlist_push ! end
+                        __lf_chains __lf_chains@ na nn str_copy strlist_push !
+                        __lf_thens __lf_thens@ then_a then_n str_copy strlist_push !
+                    elif ends if __lf_mids __lf_mids@ na nn str_copy strlist_push !
+                    else __lf_closers __lf_closers@ na nn str_copy strlist_push ! end
                 end
             end
         again
@@ -948,7 +948,7 @@ end
 [*, addr:ptr | len:int] -> [*]
 word __lf_extras
     let a n in
-        __lf_extra @ dup if
+        __lf_extra@ dup if
             dup strlist_len for j in j over swap strlist_get str_free end strlist_free
         else drop end
         strlist_new __lf_extra!

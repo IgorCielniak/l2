@@ -68,24 +68,24 @@ global o_inline
 global o_here
 global o_no_check
 global o_time
-global o_program        # --program (absolute), 0: none
+global o_program           # --program (absolute), 0: none
 global o_program_len
-global o_at             # --at
+global o_at                # --at
 global o_at_len
 global o_compiler
 global o_compiler_len
 global o_l2
 global o_l2_len
-global o_build          # what goes to the compiler (a string list)
-global g_args           # the others
-global g_dir            # a directory of this run's own, 0: not made yet
+global o_build:List(str)   # what goes to the compiler
+global g_args:List(str)    # the others
+global g_dir               # a directory of this run's own, 0: not made yet
 global g_dir_len
-global g_copies         # the copies beside the files (a string list)
+global g_copies:List(str)  # the copies beside the files
 
 # What the run made is removed.
 [*] -> [*]
 word clean
-    g_copies @ strlist_len for i in g_copies @ i strlist_get unlink ignore end
+    g_copies@ strlist_len for i in g_copies@ i strlist_get unlink ignore end
     g_dir @ if g_dir @ g_dir_len @ rm_tree ignore end
 end
 
@@ -294,7 +294,7 @@ word beside
     let a n e en in
         32 strbuf_new ".l2extract-" strbuf_append getpid as int strbuf_append_int e en strbuf_append strbuf_detach
         let b bn in a n path_dir b bn path_join end
-        2dup g_copies @ -rot strlist_push g_copies!
+        2dup g_copies@ -rot strlist_push g_copies!
     end
 end
 
@@ -330,7 +330,7 @@ end
 
 # The options that go to the compiler.
 [* | cmd:ptr] -> [* | cmd:ptr]
-word add-build o_build @ strlist_len for i in o_build @ i strlist_get cmd_arg end end
+word add-build o_build@ strlist_len for i in o_build@ i strlist_get cmd_arg end end
 
 # The compiler's first error, without its code.
 [*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
@@ -1003,11 +1003,11 @@ word take-args
                         elif a n "--at" streq if v vn path_abs o_at_len! o_at!
                         elif a n "--compiler" streq if v vn o_compiler_len! o_compiler!
                         elif a n "--l2" streq if v vn o_l2_len! o_l2!
-                        else o_build @ a n strlist_push v vn strlist_push o_build! end
+                        else o_build@ a n strlist_push v vn strlist_push o_build! end
                     end
-                elif a n "-I" starts_with? a n "-D" starts_with? or a n "-l" starts_with? or a n "-L" starts_with? or if o_build @ a n strlist_push o_build!
+                elif a n "-I" starts_with? a n "-D" starts_with? or a n "-l" starts_with? or a n "-L" starts_with? or if o_build@ a n strlist_push o_build!
                 elif a n "-" starts_with? n 1 > and if "there is no option " a n str_cat " (l2 extract --help lists them)" str_cat fail
-                else g_args @ a n strlist_push g_args! end
+                else g_args@ a n strlist_push g_args! end
             end
         end
     end
@@ -1030,25 +1030,25 @@ word set-file path_abs g_path_len! g_path! g_path @ g_path_len @ read-text g_tex
 
 [*, least:int | most:int] -> [*]
 word arg-count
-    let lo hi in g_args @ strlist_len dup lo < swap hi > or if "wrong arguments: l2 extract --help tells them" fail end end
+    let lo hi in g_args@ strlist_len dup lo < swap hi > or if "wrong arguments: l2 extract --help tells them" fail end end
 end
 
 [*] -> [* | status:int]
 word run-repeated
     1 3 arg-count
-    g_args @ 0 strlist_get set-file
+    g_args@ 0 strlist_get set-file
     findings in-file
     let l in
-        g_args @ strlist_len 1 == if l list-findings ret end
-        g_args @ 1 strlist_get parse_int
+        g_args@ strlist_len 1 == if l list-findings ret end
+        g_args@ 1 strlist_get parse_int
         let k ok in
             ok k 1 >= and k l da_len <= and not if
-                "there is no number " g_args @ 1 strlist_get str_cat " (without it the findings are listed)" str_cat fail
+                "there is no number " g_args@ 1 strlist_get str_cat " (without it the findings are listed)" str_cat fail
             end
             g_path @ g_path_len @ g_text @ g_text_len @ ll_analyse
             l k 1 - da_get
             let f:RpFind in
-                g_args @ strlist_len 3 == if g_args @ 2 strlist_get else "" end
+                g_args@ strlist_len 3 == if g_args@ 2 strlist_get else "" end
                 let na nn in
                     f.call@ 0 == if na nn check-name end
                     f g_path @ g_path_len @ na nn rp_plan
@@ -1067,10 +1067,10 @@ word check-name lx_name_ok let w wn in w if w wn fail end end end
 [*] -> [* | status:int]
 word run-lines
     3 3 arg-count
-    g_args @ 0 strlist_get set-file
+    g_args@ 0 strlist_get set-file
     g_path @ g_path_len @ g_text @ g_text_len @ ll_analyse
-    g_args @ 2 strlist_get check-name
-    g_args @ 1 strlist_get take-lines g_args @ 2 strlist_get lx_plan
+    g_args@ 2 strlist_get check-name
+    g_args@ 1 strlist_get take-lines g_args@ 2 strlist_get lx_plan
     let p:LxPlan in
         p.why@ 0 == o_here @ not and if p lx_repeats drop end
         p change
@@ -1080,8 +1080,8 @@ end
 [*] -> [* | status:int]
 word run-check
     2 2 arg-count
-    o_at @ if o_at @ o_at_len @ else g_args @ 1 strlist_get path_abs end g_path_len! g_path!
-    g_args @ 0 strlist_get read-text g_args @ 1 strlist_get read-text check-texts
+    o_at @ if o_at @ o_at_len @ else g_args@ 1 strlist_get path_abs end g_path_len! g_path!
+    g_args@ 0 strlist_get read-text g_args@ 1 strlist_get read-text check-texts
 end
 
 [*] -> [* | status:int]

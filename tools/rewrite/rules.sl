@@ -107,17 +107,17 @@ end
 # The text searched.
 global __lrw_a
 global __lrw_n
-global __lrw_t              # its tokens (ll_tokens')
-global __lrw_toks           # those that are not comments: __LRW_CELLS each
-global __lrw_ar             # the arena of its places
-global __lrw_r              # what is looked for (a Lrw*)
-global __lrw_places         # what lrw_scan found (a dyn_arr of LrwPlace*)
-global __lrw_els            # the match being tried: LrwPlace's els and slots
+global __lrw_t:List(int)            # its tokens (ll_tokens')
+global __lrw_toks:List(int)         # those that are not comments: __LRW_CELLS each
+global __lrw_ar                     # the arena of its places
+global __lrw_r:Lrw                  # what is looked for
+global __lrw_places:List(LrwPlace)  # what lrw_scan found
+global __lrw_els                    # the match being tried: LrwPlace's els and slots
 global __lrw_slots
-global __lrw_env            # the text that says which words open blocks,
+global __lrw_env                    # the text that says which words open blocks,
 global __lrw_env_n
-global __lrw_openers        # and what lrw_opener adds to it (a strbuf, 0: nothing)
-global __lrw_open           # what __lrw_make wrote last ends in a comment
+global __lrw_openers                # and what lrw_opener adds to it (a strbuf, 0: nothing)
+global __lrw_open                   # what __lrw_make wrote last ends in a comment
 
 const __LRW_CELLS 7
 const __LRW_START 0         # a token's bytes
@@ -137,10 +137,10 @@ const __LRW_NAME 4          # the name a definition defines
 # ---------------------------------------------------------------------------
 
 [*, i:int | cell:int] -> [* | any]
-word __lrw_tk swap __LRW_CELLS * + __lrw_toks @ swap da_get end
+word __lrw_tk swap __LRW_CELLS * + __lrw_toks@ swap da_get end
 
 [*] -> [* | n:int]
-word __lrw_ntk __lrw_toks @ da_len __LRW_CELLS / end
+word __lrw_ntk __lrw_toks@ da_len __LRW_CELLS / end
 
 [* | i:int] -> [*, addr:ptr | len:int]
 word __lrw_text
@@ -191,14 +191,14 @@ word __lrw_read
     let a n in
         a n ll_tokens __lrw_t!
         __lrw_env @ __lrw_env_n @ l2fmt_blocks_start
-        __lrw_t @ ll_ntoks __LRW_CELLS * 16 + da_new
+        __lrw_t@ ll_ntoks __LRW_CELLS * 16 + da_new
         0 0 0 0
         let out depth par asm named in
-            __lrw_t @ ll_ntoks for i in
-                __lrw_t @ i 4 ll_tok
+            __lrw_t@ ll_ntoks for i in
+                __lrw_t@ i 4 ll_tok
                 let kind in
                     kind LK_COMMENT == if continue end
-                    a n __lrw_t @ i ll_text
+                    a n __lrw_t@ i ll_text
                     let t tn in
                         depth par + 0
                         let before flags in
@@ -210,7 +210,7 @@ word __lrw_read
                             else
                                 named kind LK_WORD == and if __LRW_NAME flags! end
                                 kind LK_WORD == kind LK_PUNCT == or if
-                                    t tn __lrw_t @ i 2 ll_tok l2fmt_block
+                                    t tn __lrw_t@ i 2 ll_tok l2fmt_block
                                     let now in
                                         now depth == kind LK_WORD == and named not and if
                                             t tn __lrw_parts? t tn "if" streq or if __LRW_PARTS flags! end
@@ -226,7 +226,7 @@ word __lrw_read
                                 # (match's => opens its clause)
                                 t tn "=>" streq if flags __LRW_PARTS bor flags! end
                             end
-                            out __lrw_t @ i 0 ll_tok da_push __lrw_t @ i 1 ll_tok da_push kind da_push
+                            out __lrw_t@ i 0 ll_tok da_push __lrw_t@ i 1 ll_tok da_push kind da_push
                             before da_push depth par + da_push flags da_push i da_push out!
                         end
                     end
@@ -388,7 +388,7 @@ end
 # or outside of one, where static-assert, private, enum open blocks.
 [*, addr:ptr, len:int | inside:bool] -> [*, open:int | whole:bool]
 word __lrw_blocks
-    __lrw_toks @ __lrw_a @ __lrw_n @ __lrw_t @
+    __lrw_toks@ __lrw_a @ __lrw_n @ __lrw_t@
     let a n inside toks0 a0 n0 t0 in
         inside if "word _ " else "" end a n str_cat n! a!
         a __lrw_a! n __lrw_n! a n __lrw_read __lrw_toks!
@@ -407,7 +407,7 @@ word __lrw_blocks
                         i __LRW_BEFORE __lrw_tk base == i __LRW_PARTS __lrw_flag? and if 0 whole! end
                     end
                 end
-                __lrw_toks @ da_free __lrw_t @ da_free a n str_free
+                __lrw_toks@ da_free __lrw_t@ da_free a n str_free
                 toks0 __lrw_toks! a0 __lrw_a! n0 __lrw_n! t0 __lrw_t!
                 last closed - last 0 == whole and
             end
@@ -579,7 +579,7 @@ end
 # it does not match).
 [*, e:int, i:int | to:int] -> [* | j:int]
 word __lrw_match
-    __lrw_r @
+    __lrw_r@
     let e i to r:Lrw in
         e r.pat@ da_len == if i ret end
         r.pat@ e da_get e 16 * __lrw_els @ + 0
@@ -672,7 +672,7 @@ end
 # word that ends their block.
 [* | pl:LrwPlace] -> [*]
 word __lrw_bounds
-    __lrw_r @
+    __lrw_r@
     let pl:LrwPlace r:Lrw in
         r.pat@ da_len for e in
             pl.els@ e 32 * + r.pat@ e da_get
@@ -749,7 +749,7 @@ end
 # longest common subsequence, tokens counting more than holes.
 [* | m:LrwMake] -> [*]
 word __lrw_align
-    __lrw_r @
+    __lrw_r@
     let m:LrwMake r:Lrw in
         m.np@ m.nq@ m.nq@ 1 +
         let np nq w in
@@ -829,7 +829,7 @@ end
 # What goes between the replacement's elements j - 1 and j.
 [*, sb:ptr, pl:LrwPlace, m:LrwMake | j:int] -> [* | sb:ptr]
 word __lrw_before
-    __lrw_r @
+    __lrw_r@
     let sb pl:LrwPlace m:LrwMake j r:Lrw in
         m.to_p@ j 8 * + @ m.to_p@ j 1 - 8 * + @ -1
         let p prev k in
@@ -905,7 +905,7 @@ end
 # What replaces the place.
 [* | pl:LrwPlace] -> [*]
 word __lrw_make
-    __lrw_r @ LrwMake.size __lrw_new
+    __lrw_r@ LrwMake.size __lrw_new
     let pl:LrwPlace r:Lrw m:LrwMake in
         r.pat@ da_len 8 * 8 + __lrw_new m.ps!
         r.pat@ da_len 8 * 8 + __lrw_new m.used!
@@ -962,7 +962,7 @@ end
 # The places from token from up to to, added to the list.
 [*, from:int, to:int, level:int | into:ptr] -> [* | into:ptr]
 word __lrw_range
-    __lrw_r @
+    __lrw_r@
     let i to level into:ptr r:Lrw in
         while i to < do
             i __LRW_NAME __lrw_flag? if 1 i+! continue end
@@ -976,14 +976,14 @@ word __lrw_range
                 let pl:LrwPlace in
                     i pl.from! j pl.to!
                     i __LRW_START __lrw_tk pl.start! j 1 - __LRW_END __lrw_tk pl.end!
-                    __lrw_t @ i __LRW_TOK __lrw_tk 2 ll_tok pl.line!
-                    __lrw_t @ i __LRW_TOK __lrw_tk 3 ll_tok pl.col!
+                    __lrw_t@ i __LRW_TOK __lrw_tk 2 ll_tok pl.line!
+                    __lrw_t@ i __LRW_TOK __lrw_tk 3 ll_tok pl.col!
                     level pl.level! 4 da_new pl.inside!
                     r.pat@ da_len 32 * __lrw_new pl.els!
                     r.pat@ da_len for e in pl.els@ e 32 * + __lrw_els @ e 16 * + 16 memcpy 2drop end
                     r.names@ strlist_len LrwSlot.size * 8 + __lrw_new pl.slots!
                     pl.slots@ __lrw_slots @ r.names@ strlist_len LrwSlot.size * memcpy 2drop
-                    __lrw_places @ pl da_push __lrw_places!
+                    __lrw_places@ pl da_push __lrw_places!
                     into pl da_push into!
                     r.pat@ da_len for e in
                         r.pat@ e da_get
@@ -1005,12 +1005,12 @@ end
 # What lrw_scan holds of the last text.
 [*] -> [*]
 word lrw_scan_free
-    __lrw_places @ 0 == if ret end
-    __lrw_places @ da_len for i in
-        __lrw_places @ i da_get
+    __lrw_places@ 0 == if ret end
+    __lrw_places@ da_len for i in
+        __lrw_places@ i da_get
         let pl:LrwPlace in pl.inside@ da_free end
     end
-    __lrw_places @ da_free __lrw_toks @ da_free __lrw_t @ da_free __lrw_ar @ arena_free
+    __lrw_places@ da_free __lrw_toks@ da_free __lrw_t@ da_free __lrw_ar @ arena_free
     0 __lrw_places! 0 __lrw_toks! 0 __lrw_t! 0 __lrw_ar!
 end
 
@@ -1056,7 +1056,7 @@ word lrw_scan
                 end
             end
         end
-        __lrw_places @
+        __lrw_places@
     end
 end
 
@@ -1071,7 +1071,7 @@ word lrw_defines?
         __lrw_ntk for i in
             i __LRW_NAME __lrw_flag? if i __lrw_text da dn streq if drop 1 break end end
         end
-        __lrw_toks @ da_free __lrw_t @ da_free 0 __lrw_toks! 0 __lrw_t!
+        __lrw_toks@ da_free __lrw_t@ da_free 0 __lrw_toks! 0 __lrw_t!
     end
 end
 
@@ -1108,8 +1108,8 @@ end
 [*] -> [* | n:int]
 word lrw_outer
     0
-    __lrw_places @ da_len for i in
-        __lrw_places @ i da_get
+    __lrw_places@ da_len for i in
+        __lrw_places@ i da_get
         let pl:LrwPlace in pl lrw_changes? pl.off@ not and if 1 + end end
     end
 end
@@ -1120,8 +1120,8 @@ end
 word lrw_result
     __lrw_n @ 64 + strbuf_new 0
     let sb pos in
-        __lrw_places @ da_len for i in
-            __lrw_places @ i da_get
+        __lrw_places@ da_len for i in
+            __lrw_places@ i da_get
             let pl:LrwPlace in
                 pl lrw_changes? pl.off@ not and if
                     sb __lrw_a @ pos + pl.start@ pos - strbuf_append pl.text@ pl.textn@ strbuf_append drop

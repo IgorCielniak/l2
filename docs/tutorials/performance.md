@@ -1,9 +1,9 @@
 # Performance: measure, change, measure
 
-This tutorial takes a program that works and makes it 3.7 times faster. `stations` reads lines such
-as `Oslo;-12.3`, and prints the least, the mean and the greatest temperature of each place. You will
-find out where its time goes, change one thing at a time, and look at what the compiler makes
-of your words.
+This tutorial takes a program that works and makes it more than twice as fast. `stations` reads
+lines such as `Oslo;-12.3`, and prints the least, the mean and the greatest temperature of each
+place. You will find out where its time goes, change one thing at a time, and look at what the
+compiler makes of your words.
 
 The fast program is
 [examples/tutorials/stations.sl](../../examples/tutorials/stations.sl). Read
@@ -30,7 +30,7 @@ import lang/gvars.sl
 
 sized_global rng 32
 
-[* | i:int] -> [*, addr:ptr | len:int]
+[* | i:int] -> [* | name:str]
 word station
   match
     [0] => "Oslo" [1] => "Lima" [2] => "Hamburg" [3] => "Nairobi" [4] => "Reykjavik"
@@ -68,19 +68,19 @@ import fmt.sl
 import fs.sl
 
 struct Station
-  field min f64
-  field max f64
-  field sum f64
-  field count i64
+  field min float
+  field max float
+  field sum float
+  field count int
 end
 
 # The station's record, made when the name is new.
-[*, map:ptr, name:ptr | name_len:int] -> [* | s:Station]
+[*, map:Map(str Station) | name:str] -> [* | s:Station]
 word station-of
   let map name:str in
     map name smap_find not if
       drop
-      Station.size alloc let s:Station in
+      Station.size alloc as Station let s in
         1000.0 s.min!  -1000.0 s.max!  0.0 s.sum!  0 s.count!
         map name s smap_set drop
         s
@@ -89,12 +89,12 @@ word station-of
   end
 end
 
-[*, map:ptr, line:ptr | line_len:int] -> [*]
+[*, map:Map(str Station) | line:str] -> [*]
 word add-line
   ';' split_char let map parts in
     map parts 0 strlist_get station-of
     parts 1 strlist_get str>float drop
-    let s:Station t:float in
+    let s t:float in
       t s.min@ fmin s.min!
       t s.max@ fmax s.max!
       t s.sum+!
@@ -104,10 +104,10 @@ word add-line
   end
 end
 
-[*, map:ptr, name:ptr | name_len:int] -> [*]
+[*, map:Map(str Station) | name:str] -> [*]
 word print-station
   let map name:str in
-    map name station-of let s:Station in
+    map name station-of let s in
       name s.min@ s.sum@ s.count@ int>float / s.max@ "%-12s %6.1f %6.1f %6.1f\n" printf
     end
   end
@@ -115,7 +115,7 @@ end
 
 word main
   read_stdin if 2drop "cannot read" eputs 2 ret end
-  16 smap_new let text:str map in
+  16 smap_new as Map(str Station) let text:str map in
     text lines let all in
       all foreach let line:str in map line add-line end end
       all strlist_free
@@ -190,8 +190,9 @@ end
 took some time
 ```
 
-`start elapsed_ns` is the number of nanoseconds since `start`. And `end timed`, with `lang/modifiers.sl`,
-prints it for each call of a word: see [modifiers_and_plugins.md](modifiers_and_plugins.md).
+`start elapsed_ns` is the number of nanoseconds since `start`. And `end timed`, with
+`lang/modifiers.sl`, prints it for each call of a word: see
+[modifiers_and_plugins.md](modifiers_and_plugins.md).
 
 One number hides much. A word may be fast 98 times and slow twice, and the sum looks fine.
 `metrics.sl` counts how often each time came, and `chart.sl` draws it:
@@ -211,15 +212,14 @@ end
 
 word main
     "answer_seconds" "Time for an answer." METRIC_NS histogram_new g_took!
-    1000 for i in i g_took @ q( answer drop ) timed end
-    g_took @ histogram_count puti cr
-    g_took @ 99.0 histogram_percentile g_took @ 50.0 histogram_percentile 10 * > if "the slow ones are more than ten times as slow" puts end
+    1000 for i in i g_took@ q( answer drop ) timed end
+    g_took@ histogram_count puti cr
+    g_took@ 99.0 histogram_percentile g_took@ 50.0 histogram_percentile 10 * > if "the slow ones are more than ten times as slow" puts end
     chart_new q( metrics_report ) chart_print
     metrics_free
     0
 end
 ```
-
 
 ```text
 1000
@@ -253,8 +253,8 @@ The compiler has a default and four levels. This is the first version at each of
 - `-O0` puts small `:asm` words in the place of their calls, and checks the stack effects.
 - `-O1` keeps values in registers inside a piece of a word, computes constants, and puts other small
   words in the place of their calls.
-- The default is `-O1`, but the words with loops, and those they call there, are compiled as at `-O3`:
-  a program spends its time in them, and few words are of this kind.
+- The default is `-O1`, but the words with loops, and those they call there, are compiled as at
+  `-O3`: a program spends its time in them, and few words are of this kind.
 - `-O2` is the default with larger words put in the place of their calls, and more words with loops
   compiled as at `-O3`.
 - `-O3` looks at every word as a whole. Values stay in registers through its loops, and are handed
@@ -279,40 +279,39 @@ l2 prof stations1.sl < small.txt
 With the 2 million lines it said this (the two tables are cut here):
 
 ```text
-1013 samples (1013 ms of CPU time); 100.0% with their whole call chain
-     %  samples  word                  total%
- 18.76      190  str>float              27.64
- 10.76      109  index_of_byte          10.76
-  7.31       74  da_push                13.03
-  4.34       44  da_get                  6.02
-  3.46       35  smap.sl:__smap_hash     3.46
-  3.16       32  da_len                  3.16
-  3.16       32  split_char             39.68
+541 samples (541 ms of CPU time); 100.0% with their whole call chain
+     %  samples  word                 total%
+ 15.71       85  da_push               21.81
+  8.87       48  float.sl:__fp_scan    10.35
+  6.28       34  index_of_byte          6.28
+  5.36       29  da_get                 7.39
+  5.18       28  float.sl:__fp_near     7.02
+  4.07       22  da_data                4.07
 ...
 
 total%  samples  word (in it or its callees)
-100.00     1013  _start
-100.00     1013  main
- 82.72      838  add-line
- 39.68      402  split_char
- 27.64      280  str>float
- 13.03      132  da_push
- 11.85      120  lines
- 11.06      112  da_new
- 10.76      109  index_of_byte
+100.00      541  _start
+100.00      541  main
+ 77.26      418  add-line
+ 41.59      225  split_char
+ 21.81      118  da_push
+ 19.04      103  str>float
+ 14.97       81  strlist_push
+ 12.01       65  lines
 ```
 
 The first table counts a word's own code. Its right column, and the second table, count the words it
-called as well. Read the second table from the top. `add-line` is 83% of the time. In it:
+called as well. Read the second table from the top. `add-line` is 77% of the time. In it:
 
-- `split_char` is 40%. It makes a list with two parts for each line, with `halloc`, and we free it
+- `split_char` is 42%. It makes a list with two parts for each line, with `halloc`, and we free it
   at once.
-- `str>float` is 28%.
+- `str>float` is 19%.
 
-`lines`, which `main` calls, is 12% more. Printing does not even show up. So no work on `print-station` could make this program faster.
+`lines`, which `main` calls, is 12% more. Printing does not even show up. So no work on
+`print-station` could make this program faster.
 
-The program left its samples in `l2prof.out`, and `l2prof` reads them again for another view. For that,
-build the program yourself. `--tree` shows who called whom:
+The program left its samples in `l2prof.out`, and `l2prof` reads them again for another view.
+For that, build the program yourself. `--tree` shows who called whom:
 
 <!-- not run: it takes seconds, and the times are another machine's -->
 
@@ -324,17 +323,20 @@ l2prof stations1p --tree --min 8
 
 ```text
 total%  samples  call tree (at least 8%)
-100.00      964  _start
-100.00      964    main
- 82.47      795      add-line
- 29.05      280        split_char
-  9.96       96          da_new
-  9.54       92            halloc
-...
- 28.63      276        str>float
-  8.92       86        station-of
-...
+100.00      548  _start
+100.00      548    main
+ 79.01      433      add-line
+ 29.56      162        split_char
+ 10.04       55          da_new
+ 18.07       99        str>float
+  9.67       53          float.sl:__fp_scan
+  8.94       49        station-of
+  8.21       45          smap_find
+ 11.31       62      lines
+ 11.31       62        split_char
 ```
+
+(The second `split_char` is the one that `lines` calls.)
 
 - `--callers halloc` prints who called one word, `--callees add-line` what a word called.
 - `--lines` prints the source lines. Build with `--debug` too for this one.
@@ -371,12 +373,13 @@ other from it:
 | first version | 222 ms | 211 ms |
 | no lists | 138 ms | 130 ms |
 
-This is the most common gain in L2 programs, and in most others: the fastest allocation is the one you
-do not make. `smap_find` takes the name as a view too. Only a new station's name is copied, once.
+This is the most common gain in L2 programs, and in most others: the fastest allocation is the
+one you do not make. `smap_find` takes the name as a view too. Only a new station's name is
+copied, once.
 
-You can let the compiler watch over it. With `import lang/never.sl`, `no-alloc` after the `end` of a word
-is a promise: neither the word nor anything it calls takes memory. When somebody breaks it later, the
-program does not compile, and the message shows the way to the call
+You can let the compiler watch over it. With `import lang/never.sl`, `no-alloc` after the `end`
+of a word is a promise: neither the word nor anything it calls takes memory. When somebody
+breaks it later, the program does not compile, and the message shows the way to the call
 ([more of these promises](modifiers_and_plugins.md#never-a-promise-about-what-is-called)).
 
 ### Try it: a part of the line
@@ -440,13 +443,13 @@ length.
 
 ## Step two: use what you know
 
-Now `str>float` is half of the time. It can read `6.02e23` and rounds correctly. Our numbers have
+Now `str>float` is the largest part, more than a third of the time. It can read `6.02e23` and rounds correctly. Our numbers have
 one digit after the point, always. As whole tenths they are integers:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/stations.sl)
 # "-12.3" as -123.
-[*, addr:ptr | len:int] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word tenths
   let s:str in
     0 s.len for i in
@@ -459,7 +462,7 @@ word tenths
 end
 ```
 
-The record's fields are `i64` now, and `print-station` divides by ten at the end. There is a second
+The record's fields are `int` now, and `print-station` divides by ten at the end. There is a second
 gain: a sum of integers has no rounding error.
 
 | | default | `-O3` |
@@ -480,8 +483,8 @@ l2s -O3 examples/tutorials/stations.sl -o stations
 same
 ```
 
-A third of the time is now `index_of_byte`, which looks for the `;` and the end of the line. Each byte must be
-looked at, so here we stop. Knowing when to stop is a part of the work.
+At the top is now `index_of_byte`, which looks for the `;` and the end of the line, and it takes
+only some 15% of the time. Each byte must be looked at, so here we stop. Knowing when to stop is a part of the work.
 
 ### Try it: read just what is there
 
@@ -544,8 +547,9 @@ smallest unit: faster, and nothing is rounded.
 
 ## Memory: arenas
 
-`stations` got rid of its allocations. When you do need many small records, and they die together,
-take them from an arena ([memory.md](memory.md)). This program makes and drops lists of 100,000 nodes, 20 times:
+`stations` got rid of its allocations. When you do need many small records, and they die
+together, take them from an arena ([memory.md](memory.md)). This program makes and drops lists
+of 100,000 nodes, 20 times:
 
 <!-- file: nodes.sl -->
 
@@ -556,10 +560,10 @@ import arena.sl
 
 struct Node
   field next ptr
-  field value i64
+  field value int
 end
 
-[* | n:int] -> [* | sum:any]
+[* | n:int] -> [* | sum:int]
 word with-heap
   0 0 let n head sum in
     n for i in
@@ -572,7 +576,7 @@ word with-heap
   end
 end
 
-[* | n:int] -> [* | sum:any]
+[* | n:int] -> [* | sum:int]
 word with-arena
   65536 arena_new 0 0 let n a head sum in
     n for i in
@@ -602,8 +606,8 @@ end
 | `halloc` and `hfree` for each node | 49 ms | 47 ms |
 | an arena | 26 ms | 27 ms |
 
-An arena only moves a pointer, and gives everything back at once. For a buffer that is used again and
-again, `strbuf_reset`, `da_clear` and `smap_clear` empty it and keep its memory.
+An arena only moves a pointer, and gives everything back at once. For a buffer that is used
+again and again, `strbuf_reset`, `da_clear` and `smap_clear` empty it and keep its memory.
 
 Reuse helps with the input too. `stations` reads the whole text first, 25 MB. With a reader of
 `bufio.sl` ([files.md](files.md)) it reuses one buffer of 64 KB, and takes some 8% less
@@ -611,9 +615,9 @@ time.
 
 ## Floats
 
-A float lives in an `xmm` register while the CPU computes with it, but on the stack it is a cell like any
-other. `-O1` moves it to and fro. The default build, in a word with a loop, and `-O3`, in every word,
-keep it in the register through the whole loop:
+A float lives in an `xmm` register while the CPU computes with it, but on the stack it is a cell
+like any other. `-O1` moves it to and fro. The default build, in a word with a loop, and `-O3`,
+in every word, keep it in the register through the whole loop:
 
 <!-- file: floats.sl -->
 
@@ -637,17 +641,79 @@ end
 41665416687500.000000
 ```
 
-With 50 million rounds in the place of 50,000: 475 ms at `-O1`, and 64 ms by default and at `-O3`.
+With 50 million rounds in the place of 50,000: 390 ms at `-O1`, and 62 ms by default and at `-O3`.
 The kinds must be known (`x:float` in the effect),
 or `*` would be the one of integers: see [kinds.md](kinds.md).
 
-(`argc` is 1 here, but the compiler cannot know that. With a plain `50000`, it might do a part of the
-work itself, and you would measure nothing.)
+(`argc` is 1 here, but the compiler cannot know that. With a plain `50000`, it might do a part
+of the work itself, and you would measure nothing.)
 
 ## Several numbers at once
 
-The CPU's `xmm` registers have room for four floats of 32 bits, and one instruction multiplies all
-four. The compiler does not do this to your loops by itself; `simd.sl` has the words for it. A `v4f`
+The CPU's `xmm` registers have room for 16 bytes: two cells, four numbers of 32 bits, or 16 single
+bytes. One instruction adds or compares all of them. The compiler uses this for simple loops over
+arrays, by default in words with a loop, and at `-O3`. `--opt-notes` says for each line what was
+done, and what not:
+
+<!-- file: sum.sl -->
+
+```l2
+import stdlib.sl
+
+[*, a:ptr | n:int] -> [* | found:int]
+word blanks
+  0 let a n found in
+    n for i in a i + u8@ ' ' == if 1 found+! end end
+    found
+  end
+end
+
+[*, a:ptr | n:int] -> [* | s:int]
+word total
+  0 let a n s in
+    n for i in s a i 8 * + @ + s! end
+    s
+  end
+end
+
+word main
+  "one two three" blanks puti cr
+  8000 alloc let a in
+    1000 for i in a i 8 * + i ! end
+    a 1000 total puti cr
+    a 8000 free
+  end
+  0
+end
+```
+
+```output
+2
+499500
+```
+
+```bash
+l2s -O3 --opt-notes sum.sl -o sum
+```
+
+```text
+sum.sl:6: vectors: 16 rounds at once, in vectors
+sum.sl:6: vectors: one round after the other: too few rounds
+sum.sl:14: vectors: 4 rounds at once, in vectors
+sum.sl:20: copied: `blanks` is copied in here
+sum.sl:22: vectors: 4 rounds at once, in vectors
+sum.sl:23: copied: `total` is copied in here
+[info] built sum
+```
+
+(Line 6 has two notes: 13 bytes are too few for the loop where it was copied to.) A division or a
+call in the loop prevents it, and the note says so. It is worth a look at the loops where your
+program spends its time.
+
+### Vectors by hand
+
+One thing the compiler never does by itself is to add up floats in another order, because the sum's
+last digits may then differ. When you may accept that, `simd.sl` has the words for it. A `v4f`
 is a value of four floats: `v4f@` loads four that lie one after the other, `v4f*` and `v4f+` work on
 each of the four *lanes*, and `v4f_sum` adds the lanes up at the end.
 
@@ -729,17 +795,16 @@ With `argc 200000 *` rounds, 800 million products:
 
 | | `-O1` | default, and `-O3` |
 |---|---|---|
-| `dot-1` | 5.3 s | 2.0 s |
-| `dot-4` | 1.8 s | 0.23 s |
+| `dot-1` | 4.5 s | 1.0 s |
+| `dot-4` | 1.9 s | 0.24 s |
 
-By default in a word with a loop, and at `-O3` everywhere, a vector stays in its register, as a float does, and the code is that of a C compiler given
-the same operations: `tools/bench/runtime/simd_*.sl` and `tools/bench/c` have five programs in both
-languages to compare.
+By default in a word with a loop, and at `-O3` everywhere, a vector stays in its register, as a
+float does, and the code is that of a C compiler given the same operations:
+`tools/bench/runtime/simd_*.sl` and `tools/bench/c` have five programs in both languages to
+compare.
 
-Three things to know:
+Two things to know:
 
-- The order of the additions is another one, and with floats the sum's last digits may differ from
-  the plain loop's. That is why no compiler should do it unasked.
 - Write the value that is updated first: `s x v4f+ s!`, not `x s v4f+ s!`. The instruction
   overwrites its first operand, and the other order costs a copy.
 - The loop takes four at a time. When the count may be no multiple of 4, do the last ones with the
@@ -816,8 +881,8 @@ word scale
 end
 ```
 
-Worth keeping: one instruction for four numbers. The loop goes in steps of 4, and the addresses in steps
-of 16 bytes.
+Worth keeping: one instruction for four numbers. The loop goes in steps of 4, and the addresses
+in steps of 16 bytes.
 
 </details>
 
@@ -990,15 +1055,66 @@ compiler makes a multiplication of it. By a number that comes from elsewhere it 
 
 So a `const` is better than a global that never changes.
 
+## Work that is done before the start
+
+A table that is the same in each run need not be made in each run. A word marked `prepared` runs
+while the program is compiled, and what it left in memory is saved in the executable:
+
+<!-- file: primes.sl -->
+
+```l2
+import stdlib.sl
+import lang/gvars.sl
+import lang/prepared.sl
+
+const LIMIT 1000000
+global composite                # one byte for each number below LIMIT: 1 when it is no prime
+
+[*] -> [*]
+word find-primes
+  LIMIT alloc composite!
+  composite@ LIMIT memzero
+  2 while dup dup * LIMIT < do
+    let p in
+      p p * while dup LIMIT < do composite@ over + 1 u8! p + end drop
+      p 1 +
+    end
+  end drop
+end prepared
+
+[* | n:int] -> [* | yes:bool]
+word prime? composite@ + u8@ not end
+
+word main
+  999983 prime? puti cr
+  999984 prime? puti cr
+  0
+end
+```
+
+```output
+1
+0
+```
+
+Without `prepared` this takes 8 ms, nearly all of it for the table. With it, less than the clock
+can see, and the executable is 1 MB larger. What cannot be saved, such as an open file, the time or
+the program's arguments, is an error.
+
+A loop that takes long and whose rounds do not need each other can also run on
+[all cores](threads.md#a-loop-on-all-cores-parallel): the CPU works as much, but you wait less.
+
 ## inline and pure
 
 `inline word` copies a word to each of its calls. l2s does this by itself for small words. With
-`inline` before `tenths`, `stations` takes 94 ms at `-O3`, as without it. It is worth a try for a small word in a hot loop, but keep it only when the numbers
-say so. Copies make the program larger.
+`inline` before `tenths`, `stations` takes 94 ms at `-O3`, as without it. It is worth a try for
+a small word in a hot loop, but keep it only when the numbers say so. Copies make the program
+larger.
 
-`pure` is for a word that computes the same result from the same inputs, always. With numbers from
-the source the compiler makes the call itself ([modifiers_and_plugins.md](modifiers_and_plugins.md)),
-and at `-O3` two calls with the same arguments become one.
+`pure` is for a word that computes the same result from the same inputs, always. With numbers
+from the source the compiler makes the call itself
+([modifiers_and_plugins.md](modifiers_and_plugins.md)), and at `-O3` two calls with the same
+arguments become one.
 
 ## Looking at what the compiler made
 
@@ -1013,7 +1129,7 @@ import stdlib.sl
 [*, a:int | b:int] -> [* | r:int]
 word twice let a b in a b * 1 + a b * 2 + * end end noinline
 
-[*, a:int, b:int | n:int] -> [* | r:any]
+[*, a:int, b:int | n:int] -> [* | r:int]
 word scaled let a b n in 0 n for i in a b * i bxor + end end end noinline
 
 [*, sum:ptr | n:int] -> [*]
@@ -1066,8 +1182,8 @@ sed -n '/^\[ir\] word twice/,/ret/p' ir.txt
     ret base 2 [v8]
 ```
 
-`a b *` stands twice in the source, and once here: `v2`. Behind each `;` stands the register the value
-got. The locals `a` and `b` are gone: they are `v1` and `v0`, the two arguments.
+`a b *` stands twice in the source, and once here: `v2`. Behind each `;` stands the register the
+value got. The locals `a` and `b` are gone: they are `v1` and `v0`, the two arguments.
 
 The optimizer also takes work out of a loop when its result is the same each time. In `scaled`,
 `a b *` is computed once, before the loop. `add-to` cannot win in this way. It reads and
@@ -1078,8 +1194,9 @@ writes the memory at `sum` in each round:
 | `add-to`: the sum in memory | 169 ms |
 | `add-local`: the sum in a local | 33 ms |
 
-The rule from this: **read a cell into a `let` name before the loop, and write it back after it.** The
-compiler does not do it for you, because another address in the loop might be the same cell.
+The rule from this: **read a cell into a `let` name before the loop, and write it back after
+it.** The compiler does not do it for you, because another address in the loop might be the same
+cell.
 
 `--annotate-asm` goes to the bottom. It writes the assembly, with your source lines in it:
 
@@ -1110,17 +1227,18 @@ It does this for you, at `-O3`:
 - small words are put in place of their calls;
 - `let` names, stack words and arguments cost nothing: `swap` and `dup` only say which value is
   meant;
-- a division by a number in the source is a multiplication.
+- a division by a number in the source is a multiplication;
+- [several rounds](#several-numbers-at-once) of a simple loop over an array are done at once.
 
 It does not do this:
 
 - It does not change your algorithm, your data structure or your allocations. Step one and two
   above were ours to make.
 - It does not keep a memory cell in a register across a loop that writes to memory.
-- It does not see through a call of an address (`call`, `qcall`) that only the running program knows.
-- It uses no vector instructions for your loops: an array is added up one element after the other,
-  unless you [write it with vectors](#several-numbers-at-once). (Two doubles next to each other, like
-  the x and y of a point, that a word computes the same way and stores are computed at once.)
+- It does not see through a call of an address (`call`, `qcall`) that only the running program
+  knows.
+- It does not change the order in which floats are added. For that,
+  [write it with vectors](#vectors-by-hand).
 - It must compile some words as at `-O2`. `--o3-fallbacks` lists them, with the reason.
 
 <!-- file: raw.sl -->
@@ -1152,8 +1270,8 @@ raw.sl:5: 'raw-write' is compiled as at -O2: a syscall whose number or count is 
 [info] built raw
 ```
 
-`raw-write` still works, it is only slower. `--ir-report` prints a line for every word: whether it takes
-its arguments in registers, and how many values had to go to memory ("spilled").
+`raw-write` still works, it is only slower. `--ir-report` prints a line for every word: whether
+it takes its arguments in registers, and how many values had to go to memory ("spilled").
 
 ## Comparing two builds
 
@@ -1162,9 +1280,9 @@ its arguments in registers, and how many values had to go to memory ("spilled").
 - Take the best of several runs, and run the two in turn, not one after the other.
 - A difference below a few percent is noise.
 
-The compiler's own benchmarks do it this way. `./build.sh bench_runtime` makes a tool that builds the
-programs in `tools/bench/runtime/` and compares two sets of options, `--flags=-O3 --vs-flags=-O1`, or
-two checkouts, `--ab ../other`.
+The compiler's own benchmarks do it this way. `./build.sh bench_runtime` makes a tool that
+builds the programs in `tools/bench/runtime/` and compares two sets of options,
+`--flags=-O3 --vs-flags=-O1`, or two checkouts, `--ab ../other`.
 
 ## When the compile is slow
 
@@ -1190,9 +1308,9 @@ flame graph tool.
    more.
 
 For a program that will run for years there is one more switch. `-O3 --profile-use l2prof.out`
-lets the compiler read the profile. For `stations` it made no difference worth the name: 92 ms and 93.
-It inlines more in the words the program was found in, and unrolls their short loops. Our hot words
-have little left to inline. Try it last, and measure.
+lets the compiler read the profile. For `stations` it made no difference worth the name: 92 ms
+and 93. It inlines more in the words the program was found in, and unrolls their short loops.
+Our hot words have little left to inline. Try it last, and measure.
 
 ## Exercises
 
@@ -1203,7 +1321,7 @@ have little left to inline. Try it last, and measure.
 
 ### Solutions
 
-1. `index_of_byte`, with about a third of the samples:
+1. `index_of_byte`, with some 15% of the samples, just above the hash of the name:
 
 <!-- run -->
 
@@ -1222,8 +1340,8 @@ l2s -O3 --profile examples/tutorials/stations.sl -o stations
 
 ## Next steps
 
-- [debugging.md](debugging.md): more of the profiler, and the checks to switch on when a fast program is
-  wrong.
+- [debugging.md](debugging.md): more of the profiler, and the checks to switch on when a fast
+  program is wrong.
 - [memory.md](memory.md): arenas and pools.
 - [modifiers_and_plugins.md](modifiers_and_plugins.md): `inline`, `pure`, `timed`.
 - [Compiling](../reference/compilation.md): every option.

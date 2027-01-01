@@ -19,19 +19,19 @@ import fs.sl
 
 # The temperatures in tenths: 12.3 is 123.
 struct Station
-  field min i64
-  field max i64
-  field sum i64
-  field count i64
+  field min int
+  field max int
+  field sum int
+  field count int
 end
 
 # The station's record, made when the name is new.
-[*, map:ptr, name:ptr | name_len:int] -> [* | s:Station]
+[*, map:Map(str Station) | name:str] -> [* | s:Station]
 word station-of
   let map name:str in
     map name smap_find not if
       drop
-      Station.size alloc let s:Station in
+      Station.size alloc as Station let s in
         10000 s.min!  -10000 s.max!  0 s.sum!  0 s.count!
         map name s smap_set drop
         s
@@ -41,7 +41,7 @@ word station-of
 end
 
 # "-12.3" as -123.
-[*, addr:ptr | len:int] -> [* | n:int]
+[* | s:str] -> [* | n:int]
 word tenths
   let s:str in
     0 s.len for i in
@@ -53,12 +53,12 @@ word tenths
   end
 end
 
-[*, map:ptr, line:ptr | line_len:int] -> [*]
+[*, map:Map(str Station) | line:str] -> [*]
 word add-line
   ';' str_cut drop let map name:str number:str in
     map name station-of
     number tenths
-    let s:Station t in
+    let s t in
       t s.min@ min s.min!
       t s.max@ max s.max!
       t s.sum+!
@@ -70,10 +70,10 @@ end
 [* | n:int] -> [* | float]
 word tenth int>float 10.0 / end
 
-[*, map:ptr, name:ptr | name_len:int] -> [*]
+[*, map:Map(str Station) | name:str] -> [*]
 word print-station
   let map name:str in
-    map name station-of let s:Station in
+    map name station-of let s in
       name s.min@ tenth s.sum@ tenth s.count@ int>float / s.max@ tenth
       "%-12s %6.1f %6.1f %6.1f\n" printf
     end
@@ -82,18 +82,18 @@ end
 
 word main
   read_stdin if 2drop "cannot read" eputs 2 ret end
-  16 smap_new let text:str map in
+  16 smap_new as Map(str Station) let text:str map in
     text let rest:str in
       while rest.len do
         rest '\n' str_cut drop rest!
         let line:str in map line add-line end
       end
     end
-    strlist_new map as Map(str Station) foreach drop strlist_push end strlist_sort let names in
-      names strlist_len for i in map names i strlist_get print-station end
+    strlist_new map foreach drop strlist_push end strlist_sort let names in
+      names foreach let name:str in map name print-station end end
       names strlist_free
     end
-    map as Map(str Station) foreach nip nip Station.size free end map smap_free
+    map foreach nip nip Station.size free end map smap_free
     text str_free
   end
   0

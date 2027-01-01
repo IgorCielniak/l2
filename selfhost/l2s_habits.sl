@@ -312,7 +312,7 @@ word hab-word
             end
         end
         a n match
-            ["="] => "" "=="
+            ["="] => "`==` compares two values; a local or a global is set with its name and a `!`: `5 n!`" "=="
             ["==="] => "" "=="
             ["<>"] => "" "!="
             ["/="] => "" "!="
@@ -345,6 +345,8 @@ word hab-word
             ["return"] => "" "ret"
             ["elseif"] => "" "elif"
             ["elsif"] => "" "elif"
+            ["True" | "TRUE"] => "true is 1, any number but 0" "1"
+            ["False" | "FALSE"] => "false is 0" "0"
             ["true"] => "true is 1, any number but 0" "1"
             ["false"] => "false is 0" "0"
             ["null"] => "no address is 0" "0"
@@ -753,6 +755,18 @@ word hab-and?
     end
 end
 
+# A `(` right after a name: a call as other languages write it.
+[*, line:int | col:int] -> [* | bool]
+word hab-call?
+    let line col in
+        line 0 <= col 2 < or if 0 ret end
+        file @ File.path@ file @ File.path_len@ line source-line not if 2drop 0 ret end
+        2dup col 1 - cp-offset let a n i in
+            i 1 < i n >= or if 0 else a i + 1 - u8@ dup is_alnum? swap is? ['_' | '?' | '!'] or end
+        end
+    end
+end
+
 # The help for an unknown word at that place of the file (line 0: run by
 # compile-time code), if it is one of those here.
 [*, a:ptr, n:int, line:int | col:int] -> [* | told:bool]
@@ -766,6 +780,8 @@ word hab-help
                 1 ret
             end
         end
+        a n "(" s= and-if line col hab-call? end if "what a word takes stands before it, without brackets: `\"hi\" puts`, `1 2 add`" "" line col 1 hab-tell ret end
+        n 3 > and-if a u8@ is_digit? a n ".." has-text? and end if "`10 for i in ... end` counts from 0 to 9, `2 5 range i in ... end` from 2 to 4" "" line col n hab-tell ret end
         a n "." s= if line col hab-dot if 1 ret end end
         a n "&" s= if line col hab-and? if "" "and" line col 2 hab-tell ret end end
         a n hab-base dup if a swap find-name end let e in

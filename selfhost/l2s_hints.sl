@@ -530,6 +530,28 @@ word hint-swallowed
     0
 end
 
+# The last definition ended at an `end` that stands further right than the line that it began
+# on: one `end` too many before, or that one.
+[*] -> [* | told:bool]
+word def-end-hint
+    last-def @ 0 == or-if last-def @ lw-rec Def.line@ def-ended @ >= end if 0 ret end
+    last-def @ lw-rec let r:Def in
+        r.file@ 0 == if 0 ret end
+        r.file@ file-abs-path str-text r.line@ source-line let a n found in
+            found not if 0 ret end
+            1 while dup n <= and-if a over + 1 - u8@ 33 < end do 1 + end
+            def-ended-col @ >= if 0 ret end
+        end
+        ct-tb-n @ let s in
+            "'" tb-append last-def @ Entry.name@ last-def @ Entry.name_len@ tb-append "' (line " tb-append r.line@ tb-dec
+            ") ended at the `end` at " tb-append def-ended @ tb-dec ":" tb-append def-ended-col @ tb-dec
+            ": is there an `end` too many in it?" tb-append
+            s tb-take str-text help+
+        end
+        1
+    end
+end
+
 # An `end` that closes nothing: the word before it that would have opened a
 # block may be one of a library that is not imported.  The first code outside a
 # definition, else the unknown words of the definition before.  A definition
@@ -537,6 +559,7 @@ end
 [*] -> [*]
 word top-end-hint
     last-def @ if last-def @ dup lw-rec hint-swallowed if ret end end
+    def-end-hint if ret end
     tl-file @ if
         tl-tok @ tl-len @ find-name 0 == if tl-tok @ tl-len @ std-hint if ret end end
     end

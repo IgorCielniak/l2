@@ -300,7 +300,7 @@ test "columns and lengths count characters"
     let pa pn in
         scratch "--check --diagnostics-format json " pa pn str_cat lint-in
         err
-        2dup "\"line\":3,\"column\":14,\"length\":1," assert-contains
+        2dup "\"line\":3,\"column\":14,\"length\":5," assert-contains
         "\"fixes\":[{\"line\":3,\"column\":14,\"length\":5,\"replacement\":\"puti\",\"certain\":true}]" assert-contains
         scratch "--check " pa pn str_cat lint-in
         err "chars.sl:3:14\n" assert-contains
@@ -702,7 +702,7 @@ word stops dup 2 % if fail-ret 1 drop end 2 / end
 compile-only
 word main 0 end
 " "-W unreachable" check-scratch
-    err "1 warning(s) emitted" assert-contains
+    err "unreachable code" count_of 1 assert=
     err "q.sl:4:" assert-contains
 end
 

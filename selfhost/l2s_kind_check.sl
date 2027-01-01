@@ -79,6 +79,12 @@ global kw-wn0
 [*, op:LogOp, what:int, any, y:any | z:any] -> [*]
 word kw-warn
     let o what x y z in
+        # (a text where a number belongs: said once for its two cells)
+        what 23 == kw-wn @ kw-wn0 @ > and and-if
+            kw-w @ kw-wn @ 1 - KindWarning.[] let r:KindWarning in
+                r.op@ o == r.what@ what == and r.x@ x == and r.y@ y == and r.z@ z == and
+            end
+        end if ret end
         kw-w kw-wn kw-wc KindWarning.size sr-room
         kw-w @ kw-wn @ KindWarning.[]
         let r:KindWarning in kw-e @ r.entry! o r.op! what r.what! x r.x! y r.y! z r.z! 0 r.u! end

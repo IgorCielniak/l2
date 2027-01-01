@@ -2793,12 +2793,41 @@ word eof-errors
     dg-finish
 end
 
+# An `end` too few: the first block of the definition whose `end` stands further left than
+# the line that it began on closed what is around it, and lacks its own.
+[* | file:File|0] -> [*]
+word end-help
+    let f in
+        f 0 == if ret end
+        f file-abs-path str-text let pa pn in
+            end-noted @ for i in
+                end-notes @ i EndNote.[] let n:EndNote in
+                    pa pn n.line@ source-line let a an found in
+                        found not if ret end
+                        1 while dup an <= and-if a over + 1 - u8@ 33 < end do 1 + end
+                        n.end_col@ > if
+                            ct-tb-n @ let s in
+                                "the `end` at " tb-append n.end_line@ tb-dec ":" tb-append n.end_col@ tb-dec " closes the `" tb-append
+                                a n.col@ + 1 - pa pn n.line@ n.col@ token-length-at tb-append
+                                "` at " tb-append n.line@ tb-dec ":" tb-append n.col@ tb-dec
+                                ", and stands further left than it: is that one's own `end` missing?" tb-append
+                                s tb-take str-text help+
+                            end
+                            ret
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 # The definition read has an if on an else's line, a block of its own:
 # the help of an error of an end too few, for code written when such an if
 # continued the else's chain.
 [*] -> [*]
 word elif-help
-    elif-hint @ 0 == if ret end
+    elif-hint @ 0 == if file @ dup 0 == if drop dsp-file @ end end-help ret end
     ct-tb-n @
     let s in
         "did you mean `elif`? the `if` at " tb-append elif-hint @ tb-dec ":" tb-append elif-hint-col @ tb-dec
@@ -3795,6 +3824,20 @@ word compile-body
     again
 end
 
+# The token ends the block of that frame: noted when it began on a line before.
+[* | frame:BlockFrame] -> [*]
+word end-note
+    let f:BlockFrame in
+        f.line@ dup 0 == swap tok-line @ == or if ret end
+        "end" tok= end-noted @ END_NOTES < and not if ret end
+        end-notes @ 0 == if END_NOTES EndNote.size * halloc end-notes! end
+        end-notes @ end-noted @ EndNote.[] let n:EndNote in
+            f.line@ n.line! f.col@ n.col! tok-line @ n.end_line! tok-column n.end_col!
+        end
+        end-noted @ 1 + end-noted!
+    end
+end
+
 # A block's body.  The block is on the control stack while it is read: kind 0
 # a definition's body, 2 a block closed by end.
 [* | kind:int] -> [* | ending:int]
@@ -3833,6 +3876,7 @@ word block-body
             end
         end
         ctl-n ctl-n @ 1 - !
+        kind if ctl-fr ctl-n @ BlockFrame.[] end-note end
     end
 end
 

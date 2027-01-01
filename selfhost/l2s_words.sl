@@ -1384,6 +1384,10 @@ word shadow-notice
             else
                 "[warn] redefining word " tb-append e.name@ e.name_len@ tb-append " (priority " tb-append
                 now tb-dec ")" tb-append
+                file @ if
+                    " at " tb-append file @ File.path@ file @ File.path_len@ file-base tb-append ":" tb-append
+                    rd-tok @ if rd-line @ else tok-line @ end tb-dec
+                end
             end
             '\n' tb-byte
             ct-tb s + ct-tb-n @ s - notice-out

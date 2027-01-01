@@ -156,7 +156,7 @@ test "comparisons and operators"
     "7 3 mod puti" "7 3 % puti" main-becomes
     "3 negate puti" "3 neg puti" main-becomes
     "3 puti 0 return" "3 puti 0 ret" main-becomes
-    "3 4 = puti" in-main "write `==`" says
+    "3 4 = puti" in-main "`==` compares two values; a local or a global is set with its name and a `!`: `5 n!`" says
 end
 
 test "words that write"
@@ -504,6 +504,10 @@ test-each "what a first program often has is told how it is written"
     ( "word main [1, 2] drop 0 end" "values stand beside each other with a blank between them" )
     ( "( hello )\nword main 0 end" "a comment goes from `#` to the end of its line" )
     ( "/* hello */\nword main 0 end" "a comment goes from `#` to the end of its line" )
+    ( "word main puts(\"hi\") 0 end" "what a word takes stands before it, without brackets" )
+    ( "word main 0..10 for i in i puti end 0 end" "`10 for i in ... end` counts from 0 to 9" )
+    ( "word main True if 1 puti end 0 end" "true is 1, any number but 0" )
+    ( "word main 5 let n in n 1 + n = end 0 end" "a local or a global is set with its name and a `!`: `5 n!`" )
     let code:str said:str in
         "a.sl" "import stdlib.sl\n" code str_cat "\n" str_cat write-scratch 2drop
         scratch l2s-in "a.sl --no-artifact" args run
@@ -523,5 +527,18 @@ test-each "the word that is wrong is marked"
         scratch l2s-in "at.sl --no-cache --no-artifact" args run
         err told assert-contains
         err "at.sl" at str_cat assert-contains
+    end
+end
+
+# An `end` too few or too many: which one it may be, by where each stands.
+test-each "the `end` that is missing, or one too many, is named"
+    ( "word main\n    5 for i in\n        i 2 % if\n            i puti\n    end\n    0\nend" "the `end` at 6:5 closes the `if` at 4:15, and stands further left than it: is that one's own `end` missing?" )
+    ( "word f\n    1 if 2 puti\n    0\nend\nword main 0 end" "the `end` at 5:1 closes the `if` at 3:7" )
+    ( "word main\n    1 if\n        5 puti\n        end\n    end\n    0\nend" "'main' (line 2) ended at the `end` at 6:5: is there an `end` too many in it?" )
+    ( "word f\n    1 if 2 puti end end\n    0\nend\nword main 0 end" "'f' (line 2) ended at the `end` at 3:21" )
+    let code:str said:str in
+        "ends.sl" "import stdlib.sl\n" code str_cat "\n" str_cat write-scratch 2drop
+        scratch l2s-in "ends.sl --no-cache --no-artifact" args run
+        err said assert-contains
     end
 end

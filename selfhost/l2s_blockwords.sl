@@ -309,6 +309,7 @@ word bw-take
             end
             d.loop@ d.scoped@ or if 0 dfr-scope-close drop end
             ctl-n ctl-n @ 1 - !
+            ctl-fr ctl-n @ BlockFrame.[] end-note
             w.used@ bw-used!
             d.binds@ if frame-leave nlocals w.first@ ! w.nst@ let-nst! end
         end

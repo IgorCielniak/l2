@@ -2975,7 +2975,7 @@ test "a script is read again: what it had made is taken back first"
             "two" mux-ok "2\n" assert-str=
         end
         "\"a\" set" script
-        "source-file" mux code 1 assert= err "mux.sl:2)" assert-contains
+        "source-file" mux code 1 assert= err "mux.sl:2:1\n" assert-contains
         "\"base-index\" \"1\"
 set
 3 4" script

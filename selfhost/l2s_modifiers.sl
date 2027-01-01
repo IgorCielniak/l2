@@ -3944,7 +3944,7 @@ word top-form-check
                 find-word 0 != if "word '" else "unknown word '" end tb-append tl-tok @ tl-len @ tb-append
                 find-word 0 != if "' used outside a definition" else "' outside a definition" end tb-append
             end
-            tl-op @ find-word 0 != or if 0 else
+            def-end-hint if 1 elif tl-op @ find-word 0 != or if 0 else
                 tok @ tok-len @ hab-form tl-line @ tl-col @ tok @ tok-len @ cp-count hab-tell
                 dup 0 == if drop tok @ tok-len @ std-hint end
             end if
@@ -3962,7 +3962,7 @@ word top-form-check
             else
                 drop
             end
-            dg-col tl-col @ ! dg-len 1 ! dg-line tl-line @ ! dg-noctx 1 !
+            tl-file @ tl-line @ tl-col @ mark-at dg-noctx 1 !
             s tb-take str-text 0 0 tl-file @ tl-line @ fail-at
         end
     end

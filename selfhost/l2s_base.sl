@@ -802,6 +802,19 @@ var run-from                    # the argument after --, or 0
 var in-path                     # the input file's path, or 0
 var asm-out                     # the assembly goes to stdout
 var elif-hint-col
+# The blocks of the definition read that began on one line and ended on another:
+# for the error of an `end` too few (end-help).
+struct EndNote
+    field line int          # where the block's word is
+    field col int
+    field end_line int      # and its `end`
+    field end_col int
+end
+const END_NOTES 4096
+global end-notes
+global end-noted
+global def-ended            # the last definition's `end`: its line and column
+global def-ended-col
 var def-cur                     # where the definition's body starts:
 var def-end                     # the input, its end, line and depth
 var def-line

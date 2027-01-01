@@ -60,7 +60,7 @@ test-each "a handler of another effect is told"
         err "error[warning-stack-effect]: " m mn str_cat ", but 'h.handler!' calls its `handler` as (p:P fd:Fd n:int -> r:Fd)\n" str_cat assert-contains
         err "bad.sl:10:11\n" assert-contains
         "bad2" "[*, p:P, fd:Fd | n:int] -> [* | r:Fd]\nhook g &w\n" s sn str_cat "\nword main 0 end\n" str_cat "--check" compile-src
-        err "word 'g.default' has the effect [3 in] -> [1 out]" assert-contains
+        err "'g.default' has the effect [3 in] -> [1 out]" assert-contains
     end
 end
 

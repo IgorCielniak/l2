@@ -62,9 +62,9 @@ test "errors in an action are at its words"
     err "bad.sl:4:16\n" assert-contains
     "bad" "grammar G\noperators a -> int = b\nleft \"+\" { 1 + }\nprefix \"-\" { drop }\nrule b -> int = \"x\" { 1 } / \"y\" { 1 2 }\nend\nword main \"\" G.parse 2drop drop 0 end\n" "-o bad" compile-src
     code 0 assert=
-    err "word 'G.__a_1' has the effect [2 in] -> [1 out] (net -1) but its net effect is +0" assert-contains
-    err "word 'G.__a_2' has the effect" assert-contains
-    err "word 'G.__b' returns with different stack effects" assert-contains
+    err "'G.__a_1' has the effect [2 in] -> [1 out] (net -1) but its net effect is +0" assert-contains
+    err "'G.__a_2' has the effect" assert-contains
+    err "'G.__b' returns with different stack effects" assert-contains
 end
 
 test "a library's grammars, imported as something, one private"

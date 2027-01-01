@@ -81,11 +81,12 @@ word compile-word
     # its parse)
     cur-def @
     cur-def last-entry @ !
-    elif-hint 0 !
+    elif-hint 0 ! 0 end-noted!
     in-rword 1 ! ct-taint 0 !
     cur @ file @ >r >r
     last-entry @ lg-begin
     0 block-body expect-end
+    tok-line @ def-ended! tok-column def-ended-col!
     r> r> last-entry @ word-literal-note
     # (a block compile-time code opened outside a definition is the innermost
     # still: the definition's end closes it, and the definition goes on to the
@@ -475,7 +476,7 @@ word compile-inline
         defining e !
         cur-def @
         cur-def e !
-        elif-hint 0 !
+        elif-hint 0 ! 0 end-noted!
         # (runtime code: a compile-only word it uses is an error where a
         # word the program runs copies it, see check-taints)
         in-rword @ ct-taint @ in-rword 1 ! ct-taint 0 !

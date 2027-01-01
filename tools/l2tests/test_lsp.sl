@@ -685,7 +685,7 @@ test "diagnostics and their quick fixes"
     end-session
     "bad.sl" uri-of published
     # (é: two bytes, one UTF-16 unit)
-    "[{\"range\":{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":14}},\"severity\":1,\"code\":\"emission-unknown-word\",\"source\":\"l2\",\"message\":\"unknown word 'putti'\"}]" assert-str=
+    "[{\"range\":{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":19}},\"severity\":1,\"code\":\"emission-unknown-word\",\"source\":\"l2\",\"message\":\"unknown word 'putti'\"}]" assert-str=
     2 result
     2dup "\"title\":\"write `puti`\",\"kind\":\"quickfix\",\"isPreferred\":true" assert-contains
     "{\"range\":{\"start\":{\"line\":3,\"character\":13},\"end\":{\"line\":3,\"character\":18}},\"newText\":\"puti\"}" assert-contains

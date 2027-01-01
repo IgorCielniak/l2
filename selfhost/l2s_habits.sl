@@ -312,6 +312,7 @@ word hab-word
             end
         end
         a n match
+            ["->"] => "a value gets a name by a `let`: `5 let x in ... end`" ""
             ["="] => "`==` compares two values; a local or a global is set with its name and a `!`: `5 n!`" "=="
             ["==="] => "" "=="
             ["<>"] => "" "!="
@@ -960,6 +961,22 @@ word in-file
     end
 end
 
+# The library's file for what other languages call a file so ("": none).
+[*, a:ptr | n:int] -> [* | file:str]
+word import-other
+    match
+        ["string.sl" | "strings.sl" | "string" | "strings"] => "str.sl"
+        ["stdio.sl" | "stdio" | "io.sl" | "io" | "console.sl"] => "stdlib.sl"
+        ["vector.sl" | "vector" | "vec.sl" | "array.sl" | "list.sl"] => "dyn_arr.sl"
+        ["map.sl" | "map" | "dict.sl" | "hash_map.sl"] => "hashmap.sl"
+        ["thread.sl" | "thread"] => "threads.sl"
+        ["random.sl" | "random"] => "rand.sl"
+        ["http.sl" | "http" | "web.sl" | "web"] => "web/server.sl"
+        ["args.sl" | "getopt.sl"] => "argparse.sl"
+        [_] => ""
+    end
+end
+
 # The help for an import (the token) that is found nowhere: the file of the
 # places looked in whose name is nearest.
 [*] -> [*]
@@ -967,6 +984,15 @@ word import-near
     tok @ tok-len @ 2dup dir-length
     let a n d in
         n d == n d - 60 > or if ret end
+        a n import-other let other:str in
+            other.len if
+                ct-tb-n @ let s in
+                    "the library has that in '" tb-append other tb-append "': `import " tb-append other tb-append '`' tb-byte
+                    s tb-take str-text help+
+                end
+                ret
+            end
+        end
         512 halloc in-best! 0 in-bestn! 0 in-tie!
         ct-tb-n @ let s in
             a d + n d - tb-append

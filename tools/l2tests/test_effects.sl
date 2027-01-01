@@ -796,7 +796,7 @@ test \"what may be nothing\" 0 place u8@ puti end
 suite \"with a value\"\nbefore-each 5 end\nafter-each drop end\ntest \"has it\" dup 5 assert= end\n" write-scratch 2drop
     scratch l2s-in "tb.sl --no-cache --no-artifact" args run code 1 assert=
     # (that it takes one too many is a warning: the word it tests may be unfinished)
-    err "warning[effect-wrong]: the test takes 1 cell, and is to leave the stack as it was\n" assert-contains err "tb.sl:6:1" assert-contains
+    err "warning[effect-wrong]: the test takes 1 cell, and is to leave the stack as it was; `!` at line 7 takes more than there is\n" assert-contains err "tb.sl:6:1" assert-contains
     err "error[warning-kinds]: 'rest' is a str; an int is stored in it" assert-contains
     err "may leave 0" assert-not-contains
     "tb.sl" "import stdlib.sl\nimport test.sl\nimport str.sl\ntest \"right\" \"a b\" ' ' cut_char 2drop \"a\" assert-str= end\n" write-scratch 2drop

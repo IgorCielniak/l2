@@ -116,6 +116,60 @@ word fx-tb-extra
     end
 end
 
+# "; the `for` at line 4 leaves 2 more each time round", for the first one that does
+# not leave the stack as it was, into ct-tb.
+[*] -> [* | told:bool]
+word fx-tb-loop
+    fx-lt-ops @ fx-lt-seen @ fx-lt-sdep @ fx-lt-n @ let ops seen sdep n in
+        ops 0 == if 0 ret end
+        n for i in
+            ops i LogOp.[] let o:LogOp in
+                o.kind@ 7 == and-if i 1 + n < end and-if seen i 1 + + u8@ end if
+                    # (its end)
+                    i 1 + 1 let j open in
+                        while j n < do
+                            ops j LogOp.[] LogOp.kind@ dup 7 == if 1 open+! end 8 == if -1 open+! end
+                            open 0 == if break end
+                            1 j+!
+                        end
+                        j n < and-if seen j + u8@ end if
+                            sdep j 8 * + @ sdep i 1 + 8 * + @ - let each in
+                                each if
+                                    "; the `for` at line " tb-append o.line@ tb-dec
+                                    each 0 > if " leaves " else " takes " end tb-append each dup 0 < if neg end tb-dec
+                                    " more each time round" tb-append
+                                    1 ret
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+# "; `puts` at line 4 takes more than there is", for the first op after which the stack
+# is lower than what the word takes, into ct-tb.
+[*] -> [*]
+word fx-tb-taker
+    fx-lt-ops @ fx-lt-seen @ fx-lt-sdep @ fx-lt-n @ let ops seen sdep n in
+        ops 0 == if ret end
+        n 1 - 0 max for i in
+            ops i LogOp.[] let o:LogOp in
+                seen i 1 + + u8@ and-if sdep i 1 + 8 * + @ fd-in @ + 0 < end if
+                    o.kind@ 3 == if
+                        "; `" tb-append o.a@ o.n@ fx-source-name tb-append "` at line " tb-append o.line@ tb-dec
+                        " takes more than there is" tb-append
+                    end
+                    ret
+                end
+            end
+        end
+    end
+end
+
 # `let own x in`: in a let that is a local called own, which takes a cell too.
 # Whether the line has one: 1, and it is told; 2 when the line begins with `end`.
 [*, file:File | line:int] -> [* | found:int]
@@ -154,7 +208,10 @@ word fx-compare
                 let s in
                     needs 0 >= needs fd-in @ > and if
                         "takes " tb-append needs ef-tb-cells ", but its effect says " tb-append fd-in @ tb-dec
-                        needs fd-in @ 1 + == if e fx-tb-own-in end
+                        ct-tb-n @ let told in
+                            needs fd-in @ 1 + == if e fx-tb-own-in end
+                            ct-tb-n @ told == and-if fx-tb-loop not end if fx-tb-taker end
+                        end
                         e 1 fx-side!
                     elif expected net != fd-in @ net + 0 < and if
                         "takes " tb-append net neg ef-tb-cells ", but its effect says " tb-append fd-in @ tb-dec
@@ -166,7 +223,7 @@ word fx-compare
                             ", but its effect says " tb-append fd-out @ tb-dec
                             tn if ", " tb-append e lw-rec Def.effect@ 2 ef-side-text ef-one-line tb-append end
                         end
-                        net expected fx-tb-extra
+                        fx-tb-loop not if net expected fx-tb-extra end
                         e 2 fx-side!
                     else ret end
                     e s tb-take fx-problem

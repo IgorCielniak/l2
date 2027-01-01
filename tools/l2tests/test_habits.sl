@@ -567,3 +567,15 @@ test-each "a name past its end, a struct as a word, then, const N = 5 and a clau
         err said assert-contains
     end
 end
+
+test-each "a wrong effect names the loop or the word it comes from"
+    ( "[*] -> [* | int]\nword main\n    0 let sum in\n        10 for i in sum i + sum end\n        sum puti\n    end\n    0\nend" "'main' leaves 21 cells, but its effect says 1; the `for` at line 5 leaves 2 more each time round" )
+    ( "[*] -> [* | int]\nword main\n    5 let x:int in x puts end\n    0\nend" "'main' takes 1 cell, but its effect says 0; `puts` at line 4 takes more than there is" )
+    ( "[*] -> [* | int]\nword main\n    5 -> x\n    0\nend" "a value gets a name by a `let`: `5 let x in ... end`" )
+    ( "import string.sl\nword main 0 end" "the library has that in 'str.sl': `import str.sl`" )
+    let code:str said:str in
+        "from.sl" "import stdlib.sl\n" code str_cat "\n" str_cat write-scratch 2drop
+        scratch l2s-in "from.sl --no-cache --no-artifact" args run
+        err said assert-contains
+    end
+end

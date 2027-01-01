@@ -1,4 +1,4 @@
-error[effect-wrong]: 'take-three' takes 3 cells, but its effect says 1
+error[effect-wrong]: 'take-three' takes 3 cells, but its effect says 1; `drop` at line 7 takes more than there is
   --> stack_check_parsed_ops.sl:5:1
     |
   5 | [* | a:int] -> [*]

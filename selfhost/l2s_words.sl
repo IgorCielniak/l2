@@ -1152,7 +1152,7 @@ end
 
 # The definition of that name that is seen (0: none).  (In assembly: most
 # of what the compiler looks up is looked up here.  The offsets are
-# Entry's: name 0, name_len 8, next 64, seen 80.)
+# Entry's: name 0, name_len 8, next 16, seen 24: one line of the cache.)
 [*, addr:ptr:rsi | n:int:rcx] -> [* | entry:Entry:rax]
 :asm find-name {
     xor eax, eax
@@ -1195,7 +1195,7 @@ end
     jz .done
     cmp [rax + 8], rcx
     jne .next
-    cmp qword [rax + 80], 0
+    cmp qword [rax + 24], 0
     je .next
     mov rdi, [rax]
     mov rdx, rcx
@@ -1216,7 +1216,7 @@ end
     dec rdx
     jmp .rest
 .next:
-    mov rax, [rax + 64]
+    mov rax, [rax + 16]
     jmp .entry
 .done:
 }

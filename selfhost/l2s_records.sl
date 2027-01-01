@@ -4,6 +4,8 @@
 struct Entry
     field name ptr
     field name_len int
+    field next Entry*       # the next one of its hash chain
+    field seen int          # it is the definition of its name that is seen
     field asm ptr           # an :asm body to copy where it is called (0: none)
     field asm_len int
     field kind int          # 0 a word, 1 a const, 2 an inline word, 3 one being
@@ -12,9 +14,7 @@ struct Entry
     field body              # its token, a const's or a macro's text, an extern's signature
     field body_n            # the text's length, or the token's line
     field body_x            # a macro's parameters, or the token's file
-    field next Entry*       # the next one of its hash chain
     field prio int          # its priority
-    field seen int          # it is the definition of its name that is seen
     field label int         # the place of its label in the output (-1: none)
     field before int        # how many definitions of its name came before it
     field ct CtBody*        # its body for compile-time code (0: none)

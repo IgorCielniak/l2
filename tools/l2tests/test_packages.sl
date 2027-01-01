@@ -1,8 +1,9 @@
-# test_packages - the l2 entry point's dependencies (tools/l2/main.sl): l2 add,
-# l2.lock, l2 deps, l2 update, l2 remove, and a build fetching what deps/
+# test_packages - the l2 entry point's dependencies (tools/l2/packages.sl, tools/l2/audit.sl): l2 add,
+# l2.lock, l2 deps, l2 update, l2 remove, l2 audit, and a build fetching what deps/
 # lacks, on git repositories in the scratch directory.
 
 import ./tools_support.sl
+import sandbox.sl
 
 # The l2 entry point in DIR (in the scratch directory) with the arguments,
 # building with the compiler under test.
@@ -124,6 +125,108 @@ test "a REF, a dependency's own dependencies, l2 remove"
     "app/deps/wrap" scratch-path exists? assert-false
     "app" "remove nope" l2
     code 1 assert= err "l2 remove: no dependency named nope" assert-contains
+end
+
+# The compiler cannot be locked in on every machine (namespaces may be off).
+[*] -> [*]
+word require-sandbox sandbox_works? -rot str_free not if "no sandbox here" skip-test end end
+
+test "l2 audit tells what a dependency reaches, and by which words"
+    require-git require-sandbox
+    "net" "net.sl" "import stdlib.sl
+import fs.sl
+import nob.sl
+extern double cos(double x)
+
+[* | n:int] -> [* | twice:int]
+word twice 2 * end
+
+[* | path:str] -> [* | size:int]
+word look file_size ignore end
+
+[*] -> [*]
+word start \"true\" sh drop end
+
+[*, a:int | nr:int] -> [* | int]
+word raw syscall1 end
+
+[*] -> [* | word_:ptr]
+word later &start end
+
+[*] -> [*]
+word note \"note.txt\" \"x\" ct-file-write drop end
+compile-only
+
+compile-time note
+" git-repo
+    app
+    "app" "add ../net" l2 ok
+    "app/src/main.sl" "import stdlib.sl\nimport net/net.sl\n\nword main\n    5 twice puti cr\n    0\nend\n" write-scratch 2drop
+    "app" "audit" l2 ok
+    out "  1 file, " assert-contains
+    out "    files           look: file_size > " assert-contains
+    out "    programs        start: sh > run_shell > ... > execve  (net.sl:13)\n" assert-contains
+    # (an address taken counts as a call)
+    out "                    later: start > sh > ... > execve  (net.sl:19)\n" assert-contains
+    out "    C               cos  (net.sl:4)\n" assert-contains
+    out "    unknown         raw: a system call whose number is not written there  (net.sl:16)\n" assert-contains
+    out "network" assert-not-contains out "twice" assert-not-contains
+    out "  while the program is compiled:\n    changes files   note: ct-file-write  (net.sl:22)\n    runs            net.sl:25: compile-time note\n" assert-contains
+    # (what ran while it was looked at could not write)
+    "app/note.txt" scratch-path exists? assert-false
+    "app" "audit --all net" l2 ok
+    out "start: sh > run_shell > cmd_run > cmd_spawn > " assert-contains
+    "app" "audit nope" l2
+    code 1 assert= err "l2: no dependency named nope" assert-contains
+end
+
+test "a dependency that stays in the program"
+    require-git require-sandbox
+    "mathlib" "math.sl" 0 math git-repo
+    app
+    "app" "add ../mathlib" l2 ok
+    "app" "audit" l2 ok
+    out "  1 file, 1 definition\n    reaches nothing outside of the program\n" assert-ends-with
+end
+
+test "l2 update tells first what the program loses, and what is new"
+    require-git require-sandbox
+    "lib" "lib.sl" "import stdlib.sl\n\n[* | n:int] -> [* | n:int]\nword one 1 + end\n\n[* | n:int] -> [* | n:int]\nword two 2 + end\n\n[*] -> [*]\nword other end\n" git-repo
+    app
+    "app" "add ../lib" l2 ok
+    "app/src/main.sl" "import stdlib.sl\nimport lib/lib.sl\n\nword main\n    5 one two puti cr\n    0\nend\n" write-scratch 2drop
+    "app" "audit --update" l2 ok out "nothing newer\n" assert-str=
+    "lib" "lib.sl" "import stdlib.sl\nimport nob.sl\nflags \"-O2\"\n\n[*, n:int | by:int] -> [* | n:int]\nword two + end\n\n[*] -> [*]\nword shell \"true\" sh drop end\n" commit
+    "app" "audit --update" l2
+    code 1 assert=
+    out "    one is gone; main uses it (main.sl:4)\n" assert-contains
+    out "    two was [* | n:int] -> [* | n:int] and is [*, n:int | by:int] -> [* | n:int]; main uses it (main.sl:4)\n" assert-contains
+    out "    it now reaches programs: shell > sh > run_shell > ... > execve (lib.sl:9)\n" assert-contains
+    out "    while compiling it now runs lib.sl:3: flags \"-O2\"\n" assert-contains
+    out "other" assert-not-contains
+    "app" "update" l2
+    code 1 assert=
+    out "    one is gone" assert-contains
+    err "l2 update: nothing is changed; l2 update --anyway moves them" assert-contains
+    "app" "run" l2 ok out "8\n" assert-str=
+    "app" "update --anyway" l2 ok
+    err "l2: lib at " assert-contains
+    "app" "run" l2 code 0 == assert-false
+end
+
+test "an update that needs another dependency"
+    require-git require-sandbox
+    "mathlib" "math.sl" 0 math git-repo
+    "wrap" "wrap.sl" "import stdlib.sl\n\n[*] -> [* | int]\nword nine 9 end\n" git-repo
+    app
+    "app" "add ../wrap" l2 ok
+    "app/src/main.sl" "import stdlib.sl\nimport wrap/wrap.sl\n\nword main\n    nine puti cr\n    0\nend\n" write-scratch 2drop
+    "wrap/project.sl" "flags \"-I deps\"\n# dep mathlib ../mathlib\n" write-scratch 2drop
+    "cd wrap && git add project.sl" sh-ok
+    "wrap" "wrap.sl" "import stdlib.sl\nimport mathlib/math.sl\n\n[*] -> [* | int]\nword nine 3 triple end\n" commit
+    "app" "update" l2 ok
+    out "mathlib  " assert-contains out " (new: another one needs it)\n" assert-contains
+    "app" "run" l2 ok out "9\n" assert-str=
 end
 
 test "usage"

@@ -5,7 +5,9 @@
 # missing or older than its sources.  An install's l2 is the driver itself.
 root=$(dirname "$(readlink -f "$0")")
 driver="$root/build/l2"
-if [ ! -x "$driver" ] || [ "$root/tools/l2/main.sl" -nt "$driver" ] || [ "$root/tools/l2/editor.sl" -nt "$driver" ]; then
+old=
+for file in "$root"/tools/l2/*.sl; do [ "$file" -nt "$driver" ] && old=1; done
+if [ ! -x "$driver" ] || [ -n "$old" ]; then
     if [ ! -x "$root/selfhost/l2s" ]; then
         echo "l2: $root/selfhost/l2s is missing (./build.sh builds it)" >&2
         exit 1

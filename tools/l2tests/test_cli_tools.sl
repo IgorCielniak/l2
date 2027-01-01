@@ -778,10 +778,10 @@ test "the l2 entry point's compiler"
     code 0 assert!= err "unknown option --theris (did you mean --theirs?)" assert-contains
 end
 
-# The l2 commands: those tools/l2/main.sl registers.
+# The l2 commands: those the files of tools/l2/ register.
 [*] -> [* | names:ptr]
 word commands
-    strlist_new "tools/l2/main.sl" root-path file_read 0 assert= lines
+    strlist_new "cat " "tools/l2/" root-path str_cat "*.sl" str_cat "sh" cmd_new "-c" cmd_arg -rot cmd_arg cmd_output 0 assert= lines
     let names ls in
         ls strlist_len for i in
             ls i strlist_get

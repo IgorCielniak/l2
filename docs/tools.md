@@ -55,6 +55,7 @@ compiler):
 | `l2 doctor [--json]` | what is wrong with this installation, and how to mend it ([below](#when-something-does-not-work-l2-doctor)) |
 | `l2 clean`, `l2 clean --cache`, `l2 clean --leftovers [-n]` | removes what builds left in `build/`, L2's caches in your home folder, or what killed programs left behind ([below](#what-l2-keeps-in-your-home-folder)) |
 | `l2 add URL [NAME] [--ref REF]`, `l2 deps`, `l2 update [NAME...]`, `l2 remove NAME` | a project's dependencies (below) |
+| `l2 audit [NAME...]` | what the dependencies can reach outside of the program, and what they run while it is compiled ([below](#what-a-dependency-can-do)) |
 
 A file that begins with `#!/usr/bin/env -S l2 run` can be run like a shell script.
 
@@ -290,6 +291,70 @@ added mathlib: import mathlib/FILE.sl
 $ l2 deps
 mathlib  76b9e051ec60  https://example.com/mathlib.git
 ```
+
+`l2 update` tells first what the new commits change for the program, and moves nothing when
+the program does not work with them (`--anyway` moves them all the same):
+
+```
+$ l2 update
+mathlib  76b9e051ec60 -> c7236ff5d1c0
+    triple was [* | n:int] -> [* | n:int] and is [*, n:int | k:int] -> [* | n:int]; main uses it (main.sl:4)
+    it now reaches network: report > http_post > ... > socket (math.sl:31)
+l2 update: nothing is changed; l2 update --anyway moves them
+```
+
+These are: a word the program uses that is gone or takes or leaves something else; the compiler's errors,
+when the program does not compile with the new commits; a kind of thing the dependency could not reach
+before; and lines it did not run while compiling before. `l2 audit --update [NAME...]` tells the same and never
+moves anything. Words of a dependency that another dependency uses count as used.
+
+### What a dependency can do
+
+`l2 audit` lists for each dependency what its words can reach outside of the program:
+
+```
+$ l2 audit
+net  6ad61f11d72d  1 file, 7 definitions
+    files           look: file_size > fs.sl:__fs_stat > newstat  (net.sl:10)
+    programs        start: sh > run_shell > ... > execve  (net.sl:13)
+                    later: start > sh > ... > execve  (net.sl:19)
+    C               cos  (net.sl:4)
+    unknown         raw: a system call whose number is not written there  (net.sl:16)
+  while the program is compiled:
+    changes files   note: ct-file-write  (net.sl:22)
+    runs            net.sl:25: compile-time note
+```
+
+Each line is a word of the dependency, the shortest way from it to what it reaches, and where
+it is. The kinds:
+
+| Kind | Is |
+|---|---|
+| files | opens files, or looks at them and at folders; what is opened may be written to |
+| changes files | removes, renames or makes them, or changes who may use them |
+| network | sockets, also those between programs of one machine |
+| programs | starts other programs |
+| processes | signals to others, their memory |
+| system | mounts, namespaces, users, the clock, BPF and the like |
+| environment | reads the program's variables |
+| C | a C function: what that does is not followed |
+| unknown | a system call whose number is made while the program runs, or io_uring |
+
+Every call is followed, also through the address of a word and a quotation, and whether the program
+uses the word or not. A word that runs what it is given is not charged with it: the word that
+gives it is. Only the files the program imports are looked at. Five words of a kind are listed, and long
+ways are cut; `--all` shows everything.
+
+To read the program is to compile it, and a dependency may run code then. So the compiler runs in a
+[sandbox](../stdlib/sandbox.sl): it sees the project and the system's programs, has no network, and
+can write nowhere. Where sandboxes do not work, `l2 audit` refuses, and `l2 update` moves the dependencies
+without telling.
+
+It is made for reading what you take in, not to prove that it is harmless: code that runs in the
+compiler could change what is reported, and a call through an address read from memory is not seen.
+
+The report comes from a plugin, for programs without a project too: `l2s -p audit=DIR app.sl --check`
+prints it as lines with tabs for the files in DIR ([plugins/audit.sl](../stdlib/plugins/audit.sl)).
 
 ## Merging by definitions
 

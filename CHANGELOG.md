@@ -7,6 +7,7 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- **`l2 audit`** tells what each dependency can reach (files, the network, other programs, C), by which words, and what it runs while the program is compiled. The compiler is locked in meanwhile. **`l2 update`** tells first what the new commits change: words the program uses that are gone or have another effect, and what the dependency can reach now and could not before; it moves nothing when the program does not work with them, but with `--anyway` ([the tools](docs/tools.md#what-a-dependency-can-do)).
 - **New libraries**: [toml.sl](stdlib/toml.sl) reads TOML 1.1 into json.sl's tree (all of TOML's own test files), [fuzzy.sl](stdlib/fuzzy.sl) finds what was typed in names, the best first (lev's pickers and the library explorer use it), [lru.sl](stdlib/lru.sl) is a cache with a size limit, and [web/websocket_client.sl](stdlib/web/websocket_client.sl) is the client's end of a WebSocket (`web/websocket_client_tls.sl` for `wss://`).
 - Fixed: a peer that hung up while tls.sl wrote to it ended the program with SIGPIPE; it is an error of the write now.
 - `-W unused-import` says nothing any more of a file that defines a mark (`ct-modifier-define`).

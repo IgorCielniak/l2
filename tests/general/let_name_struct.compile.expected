@@ -5,5 +5,7 @@ error[parser-let-invalid]: invalid variable name in 'let'
     |                   ^^^^^^
     | = note: while parsing definition 'nest'
     | = note: inside 'let' block opened at 6:11
+    |
+    = help: a name has letters, digits and `_`, and is none of the language's words; `in` ends the names
 
 1 error(s) emitted

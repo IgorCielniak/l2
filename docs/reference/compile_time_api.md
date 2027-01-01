@@ -68,9 +68,11 @@ writes a file: it is made again each time. There are no arguments:
 `argc` is 0, `argv` and `argv@` are errors, except in the REPL and in code evaluated by a program
 (`--ct-run-main` runs `main` as a program, with the arguments `--ct-argv` gives).
 
-```
+```l2
+import stdlib.sl
+
 macro mode-text () `$( "MODE" getenv if cells>string else 2drop "debug" end repr )` emit ;
-word main mode-text puts cr 0 end
+word main mode-text puts 0 end
 ```
 
 If you are new to it, begin with [Quotations and macros](macros.md) and the tutorials
@@ -88,8 +90,9 @@ here.
   At the top level it only runs the word.
 
   ```
-  word double-ct dup + end
-  compile-time double-ct
+  [*] -> [*]
+  word hello "compiling" puts end
+  compile-time hello               # printed while the program is compiled
   ```
 - `immediate` (immediate)\
   Mark the preceding word as immediate: it runs at parse
@@ -100,9 +103,8 @@ here.
   called during compilation, its asm is not emitted.
 - `runtime` (immediate)\
   `runtime-only` (immediate)\
-  Mark the preceding word as runtime-only. The word may
-  be emitted and called at runtime, but any compile-time
-  attempt to execute it is rejected.
+  Mark the preceding word as runtime-only. The program can call it;
+  compile-time code that calls it is an error.
 - `inline` (immediate)\
   Mark a word for inline expansion: its body
   is expanded at each call site instead of emitting a call.
@@ -130,12 +132,13 @@ event reaches its next handler.
 
 `on-event <pattern>` subscribes the preceding word as a handler.
 Patterns are case-sensitive globs such as `word.compile.*`,
-`import.*`, or `*`. A handler has stack effect `event --`: it gets
+`import.*`, or `*`. A handler's effect is `[* | event:any] -> [*]`: it gets
 its own copy of the event on an otherwise empty stack and must
 consume it. A failing handler, or one that leaves values, stops
 compilation with `event-handler-failed`.
 
 ```
+[* | event:any] -> [*]
 word inspect_word_compile_event
   event-payload "name" map-get static-assert drop
 end on-event word.compile.begin
@@ -292,6 +295,7 @@ directive's SourceOrigin at key `source-origin`.
   while `program.parsed` or `program.checked` is handled. This turns one step off:
 
   ```
+  [*] -> [*]
   word no-motion
       ct-optimizer-steps dup "ir_licm" list-find if list-remove drop else drop end
       ct-optimizer-set-steps
@@ -370,6 +374,7 @@ To supply missing definitions, a handler calls
 Example repair handler:
 
 ```
+[* | event:any] -> [*]
 word repair_missing
   event-payload dup "recoverable" map-get drop if
     "word missing_word 42 end" ct-def-register-source drop
@@ -378,8 +383,8 @@ word repair_missing
 end on-event compiler.error
 ```
 
-Restore points save parser position/location, not arbitrary CT state.
-Side effects are not rolled back, so handlers should be idempotent.
+A restore point saves the place in the source, not what compile-time code has changed:
+that is not taken back, so a handler may be run twice for one error and must bear it.
 Errors outside parsing and emission (tokenizing, imports, the
 assembler and linker) are published but are not recoverable.
 
@@ -501,9 +506,9 @@ Unicode `White_Space` code points, and case mapping is ASCII-only.
 - `string-equal?` `[*, a:any | b:any] -> [* | bool]`\
   Push 1 if a and b are the same code-point sequence (no
   normalization or case folding), 0 otherwise.
-- `string-length` `[* | str] -> [* | n]`\
+- `string-length` `[* | str:any] -> [* | n:int]`\
   Push the number of code points (not UTF-8 bytes).
-- `string-utf8-length` `[* | str] -> [* | n]`\
+- `string-utf8-length` `[* | str:any] -> [* | n:int]`\
   Push the number of UTF-8 bytes.
 - `string-append` `[*, left:any | right:any] -> [* | result:any]`\
   Concatenate two strings.
@@ -517,7 +522,7 @@ Unicode `White_Space` code points, and case mapping is ASCII-only.
   digits, optional 0x/0b/0o prefix (case-insensitive) after an
   optional sign, underscores only between digits. Pushes
   (value, 1) on success or (0, 0) on failure.
-- `int>string` `[* | n] -> [* | str]`\
+- `int>string` `[* | n:int] -> [* | str:any]`\
   Decimal string of an integer; booleans give "0"/"1". Floats and
   other types are errors.
 - `identifier?` `[* | value:any] -> [* | bool]`\
@@ -681,7 +686,7 @@ capture). Everything is validated at registration.
   Read one property; also accepts `stage name` for a name unique in
   the stage (an ambiguous name is an error). Missing -> nil 0.
 
-A guard is a CT word `payload -- applies?` called when its rule
+A guard is a compile-time word `[* | payload:any] -> [* | bool]` called when its rule
 matches; payload has stage, handle, rule, start, end, pattern,
 replacement, and captures. 0 skips the rule. See
 [examples/powers.sl](../../examples/powers.sl).
@@ -882,7 +887,7 @@ Blocks that need code of their own are frames pushed with `ct-control-push`.
   The type of that let local as a string: the one its `let` gives it
   (`p:Point`), or that of what it holds there; nil when it is not known.
 - `ct-kind-define` `[*, name:any, form:any | parts:any] -> [*]`\
-  Declare a kind, as `kind` does: form is "distinct", "enum" or
+  Declare a type, as `type` does: form is "distinct", "enum" or
   "bits" (its base is in parts), "pointer" (`["ptr"]`) or "tuple" (its
   cells' kinds). parts is a list of names of one-cell kinds. The same
   declaration again is accepted, another of that name is an error.
@@ -1230,6 +1235,7 @@ Unique names come from `gensym`:
   raises `emit-no-input`.
 
   ```
+  [*] -> [*]
   word define_answer `word answer 42 end` emit end
   compile-time define_answer   # answer is defined here
   ```
@@ -1301,13 +1307,13 @@ the whole list before changing the buffer.
   (`ct_execution_error`) at the call site.
   At the top level, `static-assert CODE "message" end` runs CODE and
   checks the condition it leaves (see [`static-assert`](programs.md#static-assert)).
-- `ct-parser-error` `[* | message] -> (aborts)`\
+- `ct-parser-error` `[* | message:any] -> [*]`, does not come back\
   Abort compilation with the given error message. The error is
   located at the parser's current input (the user code being
   processed); the raising CT code is shown as a related note. A
   message that starts with `[a-code] ` has that code, others
   `ct-parser-error-raised` (`ct-parser-error-at` too).
-- `ct-parser-error-at` `[* | message line column] -> (aborts)`\
+- `ct-parser-error-at` `[*, message:any, line:int | column:int] -> [*]`, does not come back\
   Like `ct-parser-error`, at a 1-based line and column of the file
   the parser is currently reading.
 - `ct-parser-warning` `[* | message:any] -> [*]`\
@@ -1338,7 +1344,7 @@ categories, for example `lexer-unterminated-string` -> `lexer_error`,
   `diagnostic-primary` `[* | diagnostic:any] -> [* | origin:any]`\
   `diagnostic-related` `[* | diagnostic:any] -> [* | records:any]`\
   Read one field. `diagnostic-related` returns fresh maps.
-- `ct-diagnostic-raise` `[* | diagnostic] -> (raises)`\
+- `ct-diagnostic-raise` `[* | diagnostic:any] -> [*]`, does not come back\
   Raise an error Diagnostic through normal error handling, keeping
   all its fields: it is reported at its primary origin when that is in
   a file of the program, else at the call. Custom frontends report
@@ -1526,7 +1532,7 @@ none) opens itself to compile-time code:
 selfhost/l2s selfhost/l2s.sl -O3 -D L2S_FULL_EVAL -o l2s-full
 ```
 
-It carries its own word table (`--word-table`, `--no-dce`: about 1.5 MB
+It carries its own word table (`--word-table`, `--no-dce`: about 4 MB
 more), and only compile-time code sees the two below; runtime code
 naming them is an unknown word, as is any code in an l2s built
 without the define. Without it nothing of this is compiled in.
@@ -1564,19 +1570,21 @@ sources you trust.
   [*, place:int | def:ptr] -> [* | ops:int]
   word at-most-20 l2s.ir_inline_limit 20 min end
   compile-only
+  [*] -> [*]
   word smaller "ir_inline_limit" "at-most-20" l2s-replace end
   compile-only
   compile-time smaller
   ```
 - `l2s-eval` (the full l2s only)\
-  Takes a string, or an address and a length, and leaves nothing. The text compiled into the program as if it were written
-  there: at the top level (a compile-time directive) at once, so its
+  Takes a string, or an address and a length, and leaves nothing. The text is compiled into the
+  program as if it were written there: at the top level (a compile-time directive) at once, so its
   definitions are there for what follows and its compile-time
   directives run; inside a definition (an immediate word) right
   after that definition. Its errors are the compile's, at its
   lines in `<l2s-eval>`.
 
   ```
+  [*] -> [*]
   word gen "word sq dup * end" l2s-eval end
   compile-time gen
   word main 7 sq puti cr 0 end

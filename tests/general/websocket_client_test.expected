@@ -1,0 +1,9 @@
+TAP version 13
+ok 1 - websocket_client/messages both ways, in the open and safe
+ok 2 - websocket_client/nothing comes: wsc_look and quiet_ms
+ok 3 - websocket_client/what was sent before the end arrives
+ok 4 - websocket_client/headers of one's own
+ok 5 - websocket_client/addresses that are none
+ok 6 - websocket_client/answers that begin nothing
+ok 7 - websocket_client/parts, pings and mistakes
+1..7

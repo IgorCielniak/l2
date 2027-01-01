@@ -1,0 +1,13 @@
+{
+  "description": "websocket_client.sl: messages both ways with and without TLS, quiet times, refusals, a server's mistakes",
+  "libs": [
+    "libssl.so.3|libssl.so.4",
+    "libcrypto.so.3|libcrypto.so.4"
+  ],
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 4"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  }
+}

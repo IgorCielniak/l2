@@ -39,6 +39,7 @@
 
 import ../stdlib.sl
 import server.sl
+import websocket_frames.sl
 import ../str.sl
 import ../strbuf.sl
 import ../lang/enum.sl
@@ -50,15 +51,6 @@ import ../net.sl
 import ../compress.sl
 import ../lang/quot.sl
 import ../lang/short_circuit.sl
-
-# What ws_next has for its caller.
-enum WsEvent
-    closed      # it is over; code and reason say why
-    text        # a message
-    binary
-    woken       # ws_wake was called
-    quiet       # nothing came for quiet_ms
-end
 
 struct WebSocket
     field exchange HttpExchange*    # the request it began with
@@ -95,19 +87,6 @@ struct WebSocket
     field mask i64                  # its 4 bytes twice, turned so that the next byte's is lowest
 end
 
-const __WS_MORE 0
-const __WS_TEXT 1
-const __WS_BINARY 2
-const __WS_CLOSE 8
-const __WS_PING 9
-const __WS_PONG 10
-
-# In a frame's first byte: its message is compressed.
-const __WS_PACKED 0x40
-
-# For pack_from.
-const WS_NEVER 0x7fffffffffffffff
-
 # How much is sent, or read into a message, at once.
 const __WS_PIECE 65536
 
@@ -122,13 +101,7 @@ word __ws_now monotonic_ns 1000000 / end
 [*, w:WebSocket, op:int | text:str] -> [*]
 word __ws_put
     let w:WebSocket op text:str in
-        w.out@ op 0x80 bor strbuf_append_char
-        text.len 126 < if text.len strbuf_append_char
-        elif text.len 65536 < if 126 strbuf_append_char text.len 8 shr strbuf_append_char text.len 255 band strbuf_append_char
-        else
-            127 strbuf_append_char
-            8 for i in text.len 56 i 8 * - shr 255 band strbuf_append_char end
-        end
+        w.out@ op text.len 0 _ws_frame_head
         text strbuf_append drop
     end
 end
@@ -194,7 +167,7 @@ word __ws_message
             text.len 2 / 64 + strbuf_new text w.pack_bits@ _deflate_message let sb in
                 defer sb strbuf_free end
                 # (its last four bytes are known to the other side)
-                sb strbuf_len 4 - text.len < if w op __WS_PACKED bor sb strbuf_data sb strbuf_len 4 - __ws_say ret end
+                sb strbuf_len 4 - text.len < if w op _WS_PACKED bor sb strbuf_data sb strbuf_len 4 - __ws_say ret end
             end
         end
         w op text __ws_say
@@ -204,11 +177,11 @@ end
 # Sends a message of text, which has to be UTF-8.  It is copied.  After the end nothing
 # is sent, and nothing said about that: ws_next tells it.
 [*, w:WebSocket | text:str] -> [*]
-word ws_send let w:WebSocket text:str in w __WS_TEXT text __ws_message end end
+word ws_send let w:WebSocket text:str in w _WS_TEXT text __ws_message end end
 
 # Sends a message of bytes.
 [*, w:WebSocket | bytes:str] -> [*]
-word ws_send_bytes let w:WebSocket text:str in w __WS_BINARY text __ws_message end end
+word ws_send_bytes let w:WebSocket text:str in w _WS_BINARY text __ws_message end end
 
 # Ends it: the code (1000: all is well; 4000 to 4999: the program's own) and a reason of
 # 123 bytes at the most are told to the other side.  What was sent before still arrives.
@@ -221,7 +194,7 @@ word ws_close
             defer buf 128 free end
             buf code be16!
             buf 2 + reason memcpy 2drop
-            w __WS_CLOSE buf reason.len 2 + __ws_put
+            w _WS_CLOSE buf reason.len 2 + __ws_put
         end
         1 w.closed! code w.code! "" w.reason!
         w __ws_conn _http_rouse
@@ -248,21 +221,7 @@ end
 
 # Undoes the mask of n bytes, and turns it to where the next ones begin.
 [*, w:WebSocket, p:ptr | n:int] -> [*]
-word __ws_unmask
-    let w:WebSocket p n in
-        w.mask@ let mask in
-            while n 8 >= do p p @ mask bxor ! 8 p+! -8 n+! end
-            n for i in p i + p i + u8@ mask i 8 * shr 255 band bxor u8! end
-            n if mask n 8 * shr mask 64 n 8 * - shl bor w.mask! end
-        end
-    end
-end
-wrapping
-
-# The four bytes of a mask twice.
-[* | mask:int] -> [* | mask:int]
-word __ws_twice dup 32 shl bor end
-wrapping
+word __ws_unmask let w:WebSocket p n in p n w.mask@ _ws_mask w.mask! end end
 
 # What is there of a frame's head: 1 when it was whole, 0 when more is needed; `what`
 # is one of WsEvent, or -1: nothing yet.
@@ -275,16 +234,16 @@ word __ws_head
                 p u8@ dup 15 band swap 128 band 0 !=  p 1 + u8@ 127 band  2 let op last len used in
                     # (that a message is compressed is said in its first frame)
                     p u8@ 0x70 band let bits in
-                        bits __WS_PACKED == w.pack_bits@ 0 != and op __WS_TEXT == op __WS_BINARY == or and bits 0 == or not if
+                        bits _WS_PACKED == w.pack_bits@ 0 != and op _WS_TEXT == op _WS_BINARY == or and bits 0 == or not if
                             w 1002 "a frame with an extension's bits" __ws_wrong 0 ret
                         end
                     end
                     p 1 + u8@ 128 band 0 == if w 1002 "a frame without a mask" __ws_wrong 0 ret end
                     op 8 >= if
-                        op __WS_PONG > if w 1002 "a frame of an unknown kind" __ws_wrong 0 ret end
+                        op _WS_PONG > if w 1002 "a frame of an unknown kind" __ws_wrong 0 ret end
                         last not len 125 > or if w 1002 "a control frame that is too long or in parts" __ws_wrong 0 ret end
-                    elif op __WS_BINARY > if w 1002 "a frame of an unknown kind" __ws_wrong 0 ret
-                    elif op __WS_MORE == w.kind@ 0 == == if w 1002 "a part of a message where none may be" __ws_wrong 0 ret end
+                    elif op _WS_BINARY > if w 1002 "a frame of an unknown kind" __ws_wrong 0 ret
+                    elif op _WS_MORE == w.kind@ 0 == == if w 1002 "a part of a message where none may be" __ws_wrong 0 ret end
                     len 126 == if
                         n 4 < if -1 0 ret end
                         p 2 + be16@ len! 4 used!
@@ -296,25 +255,17 @@ word __ws_head
                     end
                     n used 4 + < if -1 0 ret end
                     op 8 < if
-                        op __WS_MORE != if w.message@ strbuf_reset drop op w.kind! 0 w.good! p u8@ __WS_PACKED band 0 != w.packed! end
+                        op _WS_MORE != if w.message@ strbuf_reset drop op w.kind! 0 w.good! p u8@ _WS_PACKED band 0 != w.packed! end
                         # (len may be anything: no sum of it)
                         len w.most@ w.message@ strbuf_len - > if w 1009 "The message is too long." __ws_wrong 0 ret end
                     else 0 w.control_len! end
-                    p used + u32@ __ws_twice w.mask!
+                    p used + u32@ _ws_twice w.mask!
                     op w.op! last w.last! len w.left! 1 w.inside!
                     c.start@ used + 4 + c.start!
                     -1 1
                 end
             end
         end
-    end
-end
-
-# Whether a goodbye may have that code.
-[* | code:int] -> [* | bool]
-word __ws_code?
-    let code in
-        code 1000 >= code 1003 <= and  code 1007 >= code 1014 <= and or  code 3000 >= code 4999 <= and or
     end
 end
 
@@ -327,7 +278,7 @@ word __ws_over
             1005 let code in
                 text.len 2 >= if
                     text.ptr be16@ code!  text.ptr 2 + text.ptr! text.len 2 - text.len!
-                    code __ws_code? not if
+                    code _ws_code? not if
                         w 1002 "a goodbye with a code that does not exist" __ws_wrong ret
                     end
                     text utf8_valid? not if w 1007 "a reason that is not UTF-8" __ws_wrong ret end
@@ -344,7 +295,7 @@ end
 [* | w:WebSocket] -> [* | bool]
 word __ws_text?
     let w:WebSocket in
-        w.kind@ __WS_TEXT != w.packed@ or if 1 ret end
+        w.kind@ _WS_TEXT != w.packed@ or if 1 ret end
         w.message@ strbuf_data w.good@ + w.message@ strbuf_len w.good@ - utf8_whole let n in
             n 0 < if 0 else w.good@ n + w.good! 1 end
         end
@@ -375,13 +326,13 @@ word __ws_frame
     let w:WebSocket in
         0 w.inside!
         w.op@ let op in
-            op __WS_CLOSE == if w __ws_over ret end
-            op __WS_PING == if w __WS_PONG w.control.addr w.control_len@ __ws_say -1 ret end
-            op __WS_PONG == if -1 ret end
+            op _WS_CLOSE == if w __ws_over ret end
+            op _WS_PING == if w _WS_PONG w.control.addr w.control_len@ __ws_say -1 ret end
+            op _WS_PONG == if -1 ret end
         end
         w.last@ not if -1 ret end
         w.packed@ if w __ws_unpack dup 0 >= if ret end drop w __ws_text? not if w __ws_no_text ret end end
-        w.kind@ 0 w.kind! __WS_BINARY == if WsEvent.binary as int ret end
+        w.kind@ 0 w.kind! _WS_BINARY == if WsEvent.binary as int ret end
         w.good@ w.message@ strbuf_len != if w __ws_no_text ret end
         WsEvent.text as int
     end
@@ -431,7 +382,7 @@ word __ws_fill
         __ws_now w.heard@ - w.ask_ms@ >= if
             w.asked@ if w __ws_gone ret end
             1 w.asked!
-            w __WS_PING "" __ws_say
+            w _WS_PING "" __ws_say
         end
         w __ws_flush
         w.closed@ if ret end
@@ -522,16 +473,6 @@ word __ws_refuse
     end
 end
 noreturn
-
-# What the answer has to say to the key, to show that it was understood: a new string.
-[* | key:str] -> [*, own addr:ptr | len:int]
-word ws_accept_key
-    64 strbuf_new -rot strbuf_append "258EAFA5-E914-47DA-95CA-C5AB0DC85B11" strbuf_append 24 alloc let sb digest in
-        defer digest 24 free sb strbuf_free end
-        sb strbuf_str digest sha1
-        digest 20 base64_encode
-    end
-end
 
 # The answer's head goes out: 0 when the client is gone.
 [*, x:HttpExchange, key:str | pack_bits:int] -> [* | ok:bool]

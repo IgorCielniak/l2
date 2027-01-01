@@ -39,6 +39,7 @@
 
 import stdlib.sl
 import net.sl
+import lang/gvars.sl
 
 flags "-l libssl.so.3|libssl.so.4 -l libcrypto.so.3|libcrypto.so.4"
 
@@ -287,13 +288,43 @@ word __tls_result
     checked
 end
 
+# A write to a peer that is gone would end the process with SIGPIPE, and OpenSSL cannot be told to
+# send without it: this thread holds the signal back meanwhile.
+
+global _tls_no_sigpipe          # 1: the program ignores it, as a server does
+
+# SIGPIPE held back: 1 when it was not before.
+[*] -> [* | held:bool]
+word __tls_hold
+    _tls_no_sigpipe @ if 0 ret end
+    4096 0 let pipe before in
+        0 &pipe &before 8 syscall.rt_sigprocmask 0 == before 4096 band 0 == and
+    end
+end
+
+# And no longer: one that waits by now goes, when the write failed.
+[*, held:bool | failed:bool] -> [*]
+word __tls_let_go
+    4096 let held failed pipe in
+        held not if ret end
+        failed if
+            16 alloc let none in
+                none 16 memzero
+                &pipe 0 none 8 syscall.rt_sigtimedwait drop
+                none 16 free
+            end
+        end
+        1 &pipe 0 8 syscall.rt_sigprocmask drop
+    end
+end
+
 # Runs (or goes on with) the handshake: it is done when there is no error
 # (TLS_WANT_READ / TLS_WANT_WRITE: call again when the socket is ready).
 [* | ssl:ptr] -> [* | err:Err]
 word tls_handshake
     # (SSL_get_error reads the error queue: nothing old in it)
     ERR_clear_error
-    dup SSL_do_handshake
+    __tls_hold let held in dup SSL_do_handshake held over 1 != __tls_let_go end
     dup 1 == if 2drop 0 ret end
     __tls_result nip dup 0 == if drop TLS_ERROR end
 end
@@ -329,7 +360,7 @@ word tls_write
     dup 0 == if nip nip 0 else
         ERR_clear_error
         2147483647 min
-        2 pick -rot SSL_write
+        2 pick -rot __tls_hold let held in SSL_write held over 0 <= __tls_let_go end
         dup 0 == if TLS_ERROR fail-ret end __tls_result
     end
 end
@@ -362,7 +393,7 @@ end
 # Sends the close notification (SSL_shutdown's result: 0 when the peer's
 # has not arrived yet, 1 when it has).
 [* | ssl:ptr] -> [* | res:int]
-word tls_shutdown SSL_shutdown end
+word tls_shutdown __tls_hold let held in SSL_shutdown held 1 __tls_let_go end end
 
 # Frees the connection (its socket stays open).
 [* | ssl:ptr] -> [*]
@@ -370,7 +401,7 @@ word tls_free SSL_free end
 
 # tls_shutdown and tls_free.
 [* | ssl:ptr] -> [*]
-word tls_close dup SSL_shutdown drop SSL_free end
+word tls_close dup tls_shutdown drop SSL_free end
 
 # 0 when the peer's certificate verified, else the X509_V_ERR_ code.
 [* | ssl:ptr] -> [* | code:int]

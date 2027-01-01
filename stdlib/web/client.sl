@@ -496,7 +496,7 @@ end
 # Appends the Host header's value: the host (an IPv6 one in brackets),
 # then :port when the URL gives one.
 [*, sb:ptr | url:ptr] -> [* | sb:ptr]
-word __http_host
+word _http_host
     let sb url in
         url url_host 58 index_of_byte 0 >= if
             sb 91 strbuf_append_char url url_host strbuf_append 93 strbuf_append_char drop
@@ -516,7 +516,7 @@ word _http_request_text
         m strbuf_append 32 strbuf_append_char
         url url_path dup 0 == if 2drop "/" end strbuf_append
         url url_query nip if 63 strbuf_append_char url url_query strbuf_append end
-        " HTTP/1.1\r\nHost: " strbuf_append url __http_host
+        " HTTP/1.1\r\nHost: " strbuf_append url _http_host
         "\r\nUser-Agent: l2\r\nAccept: */*\r\nConnection: close\r\n" strbuf_append h strbuf_append
         b.len 0 > or-if m "POST" streq end if "Content-Length: " strbuf_append b.len strbuf_append_uint "\r\n" strbuf_append end
         "\r\n" strbuf_append b strbuf_append

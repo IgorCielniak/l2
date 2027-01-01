@@ -7,7 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
-- **New libraries**: [toml.sl](stdlib/toml.sl) reads TOML 1.1 into json.sl's tree (all of TOML's own test files), [fuzzy.sl](stdlib/fuzzy.sl) finds what was typed in names, the best first (lev's pickers and the library explorer use it), [lru.sl](stdlib/lru.sl) is a cache with a size limit.
+- **New libraries**: [toml.sl](stdlib/toml.sl) reads TOML 1.1 into json.sl's tree (all of TOML's own test files), [fuzzy.sl](stdlib/fuzzy.sl) finds what was typed in names, the best first (lev's pickers and the library explorer use it), [lru.sl](stdlib/lru.sl) is a cache with a size limit, and [web/websocket_client.sl](stdlib/web/websocket_client.sl) is the client's end of a WebSocket (`web/websocket_client_tls.sl` for `wss://`).
+- Fixed: a peer that hung up while tls.sl wrote to it ended the program with SIGPIPE; it is an error of the write now.
 - `-W unused-import` says nothing any more of a file that defines a mark (`ct-modifier-define`).
 - **The compiler reads what it used to know.** What a word does with memory, whether it may be left by a throw, which allocator its memory is from: the compiler had lists of the library's words for that, and words of your own were strangers to it. Now it reads the text of `:asm` words, and the rest is said with marks, the same for the library and for you ([marks.sl](stdlib/core/marks.sl), [the reference](docs/reference/modifiers.md#what-the-checks-are-told-allocator-known-as)).
   - `end allocator NAME`: what is `own` in the word's effect is memory of that allocator. `end known-as WORD`: the word does what the library's does (`known-as +`: its overflow is checked too). `end throws`: a call of it may be left by a throw. All the marks there are stand in one file, `stdlib/core/marks.sl` (it was `core/modifier_words.sl`).

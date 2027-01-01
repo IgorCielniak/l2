@@ -138,6 +138,8 @@ word __https_open
         end
         0 == if 0 ret end
         begin
+            # (http_run has the process ignore it)
+            1 _tls_no_sigpipe!
             c.transport_data@ tls_handshake let err in
                 err 0 == if 1 ret end
                 c err __https_wait not if 0 ret end

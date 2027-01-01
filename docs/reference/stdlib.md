@@ -555,6 +555,7 @@ Import them with their folder: `import tui/tui.sl`.
 | `web/login.sl` | who is asking: people log in to a site and stay so, in a SQLite file (see [Logging in](#logging-in-webloginsl)) |
 | `web/multipart.sl` | forms with files (`multipart/form-data`), read piece by piece: `multipart_open`, `multipart_next`, `multipart_read`, `multipart_text` |
 | `web/client_tls.sl` | requests to `https://` and `http://` addresses, with headers of your own: `https_ask [*, method:str, url:str, headers:str, body:str \| ms:int] -> [*, own resp:ptr\|0 \| err:Err]` |
+| `web/websocket_client.sl`, `web/websocket_client_tls.sl` | the client's end of a WebSocket at `ws://` (`ws_connect`) and `wss://` (`wss_connect`) addresses (see [A WebSocket client](#a-websocket-client)) |
 | `web/client.sl`, `web/client_async.sl` | the small HTTP toolkit: requests read with their headers and bodies, responses written, and a client (`http_get`, `http_fetch`: chunked bodies, no TLS); the server words also for `async.sl`'s tasks |
 | `web/metrics_page.sl` | a server's `/metrics`, from `metrics.sl` (see [Metrics](#metrics-metricssl)) |
 | `web/markdown.sl` | Markdown to HTML that is safe to show, whoever wrote it (see [Markdown](#markdown-webmarkdownsl)) |
@@ -2125,6 +2126,43 @@ a waiting connection keeps no memory for it. `w.most` holds for what a compresse
 After `closed`, `w.code` says why: 1006 stands for a client that went without a word, 1001 also for
 a server that ends. Then the page should connect again. The record is freed when the word returns:
 one that others know has to be taken from their lists in a `defer`.
+
+### A WebSocket client
+
+A program talks to a WebSocket of another server with `web/websocket_client.sl`:
+
+```
+import web/websocket_client.sl
+
+word main
+    "ws://localhost:8080/chat" "" 10000 ws_connect let c:WsClient err in
+        err if err wsc_error eputs 1 exit end
+        c "hello" wsc_send
+        begin
+            c wsc_next let text:str what in
+                what WsEvent.text == if text puts
+                elif what WsEvent.closed == if break end
+            end
+        again
+        c wsc_free
+    end
+    0
+end
+```
+
+| Word | Effect | What it does |
+|---|---|---|
+| `ws_connect` | `[*, address:str, headers:str \| ms:int] -> [*, own c:WsClient\|0 \| err:Err]` | connects to a `ws://` address, waiting `ms` at each step; `headers` are lines `Name: value\r\n` of your own. `wsc_error` tells what an error means |
+| `wss_connect` | the same | `wss://` and `ws://` addresses (`web/websocket_client_tls.sl`, which links OpenSSL); `wss_error` |
+| `wsc_next` | `[* \| c:WsClient] -> [*, text:str \| what:WsEvent]` | waits: `text`, `binary`, `quiet` (after `c.quiet_ms`), `closed`. The text is good until the next call |
+| `wsc_look` | the same | what has come already, `quiet` when that is nothing: for a program that waits for `c.fd` among others |
+| `wsc_send`, `wsc_send_bytes` | `[*, c:WsClient \| text:str] -> [*]` | sends a message |
+| `wsc_close` | `[*, c:WsClient, code:int \| reason:str] -> [*]` | ends it with a code |
+| `wsc_free` | `[* \| own c:WsClient] -> [*]` | ends it with 1000 when it is open, and frees it |
+
+`c.most` is the longest message it takes (16 MiB), `c.ask_ms` how long the server may be quiet before it is asked
+whether it is there. After `closed`, `c.code` and the text say why, as above. The words wait, so a program
+with tasks gives the connection a thread.
 
 ### Several processes
 

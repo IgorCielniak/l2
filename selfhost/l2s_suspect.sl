@@ -23,8 +23,10 @@ const SN_LIT 1              # a number (b: 1 when it has a name)
 const SN_OP 2               # a pure operator on a and b (b: -1 when it has one input)
 const SN_READ 3             # what is at the address a, memory as it was at the time b
 const SN_MEM 4              # memory of a bytes that this word made (b: 1 when nothing wrote there)
+const SR_LEN 20            # a SN_READ that is a length (what it is the length of at a)
 const SN_TEXT 5             # a text of a bytes, with a 0 after it
 
+const SN_INDEX 6            # the index of the `for` at the op a, which makes b rounds (-1: not known)
 # A value nothing is known of has a number from here on.
 const SU_NEW 0x100000000
 
@@ -80,6 +82,7 @@ const SC_ALLOC 81
 const SC_FREE 82
 const SC_COPY 83            # [dst src n]
 const SC_FILL 84            # [addr n value]
+const SC_LENGTH 85          # how long what it is given is
 const SC_NONE 255
 
 # A local's cell.
@@ -150,6 +153,7 @@ global su-nfacts
 global su-memory               # the time of memory: a write is a new one
 global su-times
 global su-at                   # by op: the SuState that branches left there
+global su-rounds               # by op: how many rounds a `for` makes, + 1 (0: not known)
 global su-loops
 global su-nloops
 global su-ops
@@ -193,6 +197,7 @@ word su-names-make
     SC_WRITE "! u8! u16! u32! f32! +!" su-codes
     SC_HALLOC "halloc alloc free memcpy memset" su-codes
     su-names @ "memset_bytes" SC_FILL smap_set drop
+    su-names @ "strlen" SC_LENGTH smap_set drop su-names @ "da_len" SC_LENGTH smap_set drop su-names @ "strbuf_len" SC_LENGTH smap_set drop
     su-names @ "memmove" SC_COPY smap_set drop
 end
 
@@ -260,6 +265,7 @@ word su-same
             x.op@ match
                 [SN_LIT] => x.a@ y.a@ ==
                 [SN_OP] => x.entry@ y.entry@ == and-if x.a@ y.a@ deep 1 - su-same end and-if x.b@ y.b@ == or-if x.b@ 0 >= y.b@ 0 >= and and-if x.b@ y.b@ deep 1 - su-same end end end
+                [SN_INDEX] => x.a@ y.a@ ==
                 [SN_READ] => x.code@ y.code@ == x.b@ y.b@ == and and-if x.a@ y.a@ deep 1 - su-same end
                 [_] => 0
             end
@@ -304,10 +310,12 @@ word su-range
         id su-node? not if 0 0 0 ret end
         id su-node let n:SuNode in
             n.op@ SN_LIT == if n.a@ dup 1 ret end
+            n.op@ SN_INDEX == if n.b@ 0 > if 0 n.b@ 1 - 1 else 0 0 0 end ret end
             n.op@ SN_READ == if
                 n.code@ match
                     [1] => 0 255 1 [2] => -128 127 1 [3] => 0 65535 1 [4] => -32768 32767 1
                     [5] => 0 0xffffffff 1 [6] => -2147483648 2147483647 1
+                    [SR_LEN] => 0 0x7fffffffffffffff 1
                     [_] => 0 0 0
                 end
                 ret
@@ -390,8 +398,9 @@ word su-by-range
     let id in
         id su-op? not if 0 ret end
         id su-node let n:SuNode in
-            n.code@ su-compares? not n.code@ SC_ULT == or if 0 ret end
+            n.code@ su-compares? not if 0 ret end
             n.a@ su-literal? n.b@ su-literal? and if 0 ret end
+            n.code@ SC_ULT == if n.b@ su-literal? and-if n.b@ su-node SuNode.a@ 0 == end if 2 else 0 end ret end
             n.a@ su-range n.b@ su-range let al ah aok bl bh bok in
                 aok bok and not if 0 ret end
                 n.code@ match
@@ -489,8 +498,9 @@ end
 [* | id:int] -> [*]
 word su-tb-why
     su-node let n:SuNode in
+        n.code@ SC_ULT == if "`u<` takes both as numbers without a sign, and none is below 0" tb-append ret end
         n.a@ su-literal? if n.b@ else n.a@ end dup su-range let v low high ok in
-            v su-node SuNode.op@ SN_READ == if "what is read there" else "the value" end tb-append
+            v su-node? and-if v su-node SuNode.op@ SN_READ == end if "what is read there" else "the value" end tb-append
             " is from " tb-append low su-tb-number " to " tb-append high su-tb-number
         end
     end
@@ -606,7 +616,7 @@ wrapping
 word su-access
     let id bytes writes in
         id su-place let mem off in
-            mem 0 < if id su-gone ret end
+            mem 0 < if id bytes writes su-access-along id su-gone ret end
             mem su-node let m:SuNode in
                 m.a@ m.op@ SN_TEXT == if 1 + end let size in
                     size 0 >= off 0 < off bytes + size > or and bytes 0 > and if
@@ -627,6 +637,126 @@ word su-access
                 end
             end
         end
+    end
+end
+
+# The index a loop's body reads: of which `for` (the one around it of that name), a value
+# that is another one in each round.
+[* | op:LogOp] -> [* | id:int]
+word su-index
+    let o:LogOp in
+        o nr-token let t tn in
+            su-pc @ 1 - let p in
+                while p 0 >= su-pc @ p - 2000 < and do
+                    su-ops @ p LogOp.[] let f:LogOp in
+                        f.kind@ 7 == and-if su-tgt @ p 8 * + @ su-pc @ > end if
+                            f su-for-name t tn s= if SN_INDEX p su-rounds @ p 8 * + @ 1 - 0 as Entry 0 su-make ret end
+                        end
+                    end
+                    -1 p+!
+                end
+            end
+        end
+        su-new
+    end
+end
+
+# The name before the `in` of a `for` ("": it has none).
+[* | op:LogOp] -> [*, addr:ptr | n:int]
+word su-for-name
+    nr-token let t tn in
+        t tn "in" s= not if t 0 ret end
+        while t 1 - u8@ is? [' ' | '\t'] do -1 t+! end
+        0 let n in
+            while t n - 1 - u8@ 32 > do 1 n+! end
+            t n - n
+        end
+    end
+end
+
+# An address that goes along with a loop's index: the memory (-1: another's), the first and
+# the last offset it reaches, how far it goes each round, the loop's op (-1: it is no such one).
+[* | id:int] -> [*, mem:int, low:int, high:int, step:int | loop:int]
+word su-along
+    let id in
+        id su-node? not if -1 0 0 0 -1 ret end
+        id su-node let n:SuNode in
+            n.op@ is? [SN_MEM | SN_TEXT] if id 0 0 0 -1 ret end
+            n.op@ SN_LIT == if -1 n.a@ n.a@ 0 -1 ret end
+            n.op@ SN_INDEX == if -1 0 n.b@ 1 - n.b@ 1 < if drop -1 end 1 n.a@ ret end
+            n.op@ SN_OP != if -1 0 0 0 -1 ret end
+            n.code@ SC_ADD == if
+                n.a@ su-along n.b@ su-along let m l h s f m2 l2 h2 s2 f2 in
+                    # (one index, one memory)
+                    f 0 >= f2 0 >= and if -1 0 0 0 -1 ret end
+                    m m2 max l l2 + h h2 + s s2 + f f2 max
+                end
+                ret
+            end
+            n.code@ is? [SC_MUL | SC_SHL | SC_CELLS] if
+                n.code@ SC_CELLS == if 8
+                elif n.b@ su-literal? not if 0
+                elif n.code@ SC_SHL == if 1 n.b@ su-node SuNode.a@ 0 max 20 min shl
+                else n.b@ su-node SuNode.a@ end
+                n.a@ su-along let k m l h s f in
+                    m 0 >= k 1 < or k 1000000 > or if -1 0 0 0 -1 ret end
+                    -1 l k * h k * s k * f
+                end
+                ret
+            end
+            -1 0 0 0 -1
+        end
+    end
+end
+wrapping
+
+# Bytes read or written at an address that goes along with a loop's index.
+[*, address:int, bytes:int | writes:bool] -> [*]
+word su-access-along
+    let id bytes writes in
+        id su-along let mem low high step loop in
+            # (in every round: nothing in the loop goes another way before)
+            loop 0 < or-if loop su-block @ != or-if loop su-goes-on? not end end if ret end
+            su-op su-written-by-program? not if ret end
+            writes bytes step > and step 0 > and if
+                su-begin bytes tb-dec " bytes written every " tb-append step 1 == if "byte" else step tb-dec " bytes" end tb-append
+                ": each round writes over the one before" tb-append
+                step 1 == if " (`" tb-append bytes 8 == if "i 8 *" else "i " tb-append bytes tb-dec " *" end tb-append "` is meant?)" tb-append end
+                su-op su-tell-at ret
+            end
+            mem 0 < high 0 < or if ret end
+            mem su-node let m:SuNode in
+                m.a@ m.op@ SN_TEXT == if 1 + end let size in
+                    size 0 < high bytes + size <= or if ret end
+                    su-begin bytes tb-dec " byte" tb-append bytes 1 != if 's' tb-byte end
+                    writes if " written at " else " read at " end tb-append high tb-dec " in the loop's last round, of" tb-append
+                    m.op@ SN_TEXT == if " a text of " else " a block of " end tb-append m.a@ tb-dec " bytes" tb-append
+                    m.at@ su-tb-line
+                    su-op su-tell-at
+                end
+            end
+        end
+    end
+end
+
+# The op stands in the program's text, whatever word it is of.
+[* | op:LogOp] -> [* | bool]
+word su-written-by-program? nr-token nip 0 > end
+
+# The loop makes all its rounds: nothing in it leaves it.
+[* | for:int] -> [* | bool]
+word su-goes-on?
+    dup 8 * su-tgt @ + @ let p stop in
+        1 p+!
+        while p stop < do
+            su-ops @ p LogOp.[] LogOp.kind@ let k in
+                k is? [9 | 17] if 0 ret end
+                k is? [4 | 5] and-if su-tgt @ p 8 * + @ stop >= end if 0 ret end
+                k 3 == and-if su-ents @ p 8 * + @ dup if Entry.flags@ 0x800000000 band end end if 0 ret end
+            end
+            1 p+!
+        end
+        1
     end
 end
 
@@ -924,6 +1054,17 @@ word su-catch
     end
 end
 
+# An `if` with nothing in it (a comment says that it is meant).
+[*, token:ptr | to:int] -> [*]
+word su-check-empty
+    let t to in
+        to su-pc @ 2 + != if ret end
+        2 t+!
+        while t u8@ 32 <= and-if t u8@ end do 1 t+! end
+        t 3 "end" s= and-if t 3 + u8@ 33 < end if su-begin "nothing between this `if` and its `end`" tb-append su-op su-tell-at end
+    end
+end
+
 # The branch at hand, on 0.
 [* | depth:int] -> [*]
 word su-branch
@@ -932,7 +1073,7 @@ word su-branch
         d 1 - su-get su-tgt @ su-pc @ 8 * + @ let id to in
             su-op nr-token let t tn in
                 t tn is? ["if" | "do" | "elif" | "while" | "until"] if id su-check-test id su-check-loop end
-                t tn "if" s= if su-check-sides end
+                t tn "if" s= if su-check-sides t to su-check-empty end
             end
             su-nfacts @ let was in
                 id su-literal? not if id 0 as bool su-pc @ su-learn end
@@ -1078,6 +1219,7 @@ word su-word
         o.a@ o.n@ let a n in
             a u8@ '_' == if
                 n 12 > and-if a 12 "__let_enter_" s= end if a 12 + n 12 - kw-number nip nip su-enter ret end
+                a n "__local_idx" s= if d o su-index 0 su-put ret end
                 a n "__let_leave" s= if su-frame @ if su-frame @ su-frame-of SuFrame.outer@ su-frame! end ret end
                 n 8 > and-if a 8 "__local_" s= end if a n d su-at-local ret end
             end
@@ -1226,6 +1368,7 @@ word su-known
                         y su-literal? if x y su-node SuNode.a@ 0 su-access w y su-node SuNode.a@ 1 su-access else x su-gone w su-gone end
                         nd 2 - w 0 su-put nd 1 - su-new 0 su-put su-wrote
                     end
+                [SC_LENGTH] => y su-gone d 1 - SN_READ y su-memory @ 0 as Entry SR_LEN su-make 0 su-put
                 [SC_FILL] =>
                     d 3 - su-get x su-literal? if x su-node SuNode.a@ 1 su-access else su-gone end su-wrote
                 [_] =>
@@ -1317,6 +1460,7 @@ word su-go
         frames 2 + SuFrame.size * su-take su-frames! 0 su-nframes! 0 su-frame!
         SU_FACTS 1 + SuFact.size * su-take su-facts! 0 su-nfacts!
         n 2 + 8 * su-take su-at! su-at @ n 2 + 8 * 0 fill-bytes
+        n 2 + 8 * su-take su-rounds!
         heads 1 + SuLoop.size * su-take su-loops! 0 su-nloops!
         0 su-memory! 0 su-times! 0 su-told! 0 su-block!
         64 for i in su-stk @ i 8 * + su-new ! su-via @ i 8 * + 0 ! end
@@ -1339,12 +1483,34 @@ word su-go
                         pc d su-step live!
                     end
                 else
+                    pc su-check-reached
                     0 live!
                 end
                 su-skip @ 1 + pc+! 0 su-skip!
             end
         end
         su-check-locals
+    end
+end
+
+# The op at pc, which no way comes to, right after one that goes elsewhere.
+[* | pc:int] -> [*]
+word su-check-reached
+    dup 1 - let pc q in
+        # (past the label after a loop that nothing leaves)
+        while q 0 > and-if su-seen @ q + u8@ not end and-if su-ops @ q LogOp.[] LogOp.kind@ 6 == end do -1 q+! end
+        q 0 < or-if su-seen @ q + u8@ not end if ret end
+        su-ops @ q LogOp.[] su-ops @ pc LogOp.[] let b:LogOp o:LogOp in
+            b.kind@ is? [5 | 9] not o.kind@ is? [1 | 2 | 3 | 12 | 16] not or if ret end
+            b nr-token o nr-token let w wn t tn in
+                wn 0 == tn 0 == or if ret end
+                w wn is? ["ret" | "break" | "continue" | "again"] not if ret end
+                # (the code of a `defer` stands where its scope ends, and a macro's nowhere)
+                w t >= or-if o.kind@ 3 == and-if o su-written-op? not end end if ret end
+                su-begin "this is never reached: `" tb-append w wn tb-append "` stands right before it" tb-append
+                o su-tell-at
+            end
+        end
     end
 end
 
@@ -1374,7 +1540,10 @@ word su-step
                 [4] => d su-branch 1
                 [5] => su-tgt @ pc 8 * + @ dup if 1 - d su-jump else drop end 0
                 [6] => 1
-                [7] => su-tgt @ pc 8 * + @ dup if nd su-jump else drop end 1
+                [7] =>
+                    # (how many rounds it makes, + 1)
+                    su-rounds @ pc 8 * + d 1 - su-get dup su-literal? if su-node SuNode.a@ 0 max 1 + else drop 0 end !
+                    su-tgt @ pc 8 * + @ dup if nd su-jump else drop end 1
                 [8] => 1
                 [9] => 0
                 [_] => su-nin @ neg d nd max su-forget 1

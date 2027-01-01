@@ -59,8 +59,8 @@ l2c's said `(l2c)`).
   - `l2s --emit-touches FILE` lists what was read off the `:asm` words a program calls.
   - Address 0 given to an `:asm` word of your own, and memory it uses after it was freed, are told as for the library's.
   - New, on by default: `warning-suspicious`, what has the right types and yet cannot be meant: a test that is always true or
-    false, both sides of an operator or an `if` the same, `and` with a mask, a local nothing reads, a loop that cannot end, a
-    block read or written past its end or read before it was written, two arguments in each other's places.
+    false, both sides of an operator or an `if` the same, `and` with a mask, a local nothing reads, a loop that cannot end, code never reached, an
+    `if` with nothing in it, a block read or written past its end (also by a loop's last round) or read before it was written, two arguments in each other's places.
   - `p 0 n memset`, C's order, is told: `memset` takes [addr len value], and with the length 0 it fills nothing.
   - An input that a word frees needs `own` in its effect for `-W memory=marks`, whatever the word is called: names ending in `_free` say nothing any more. The library's have it.
 - **`text:ptr in sb`**: a result's effect says in which input's memory it lives ([reference](docs/reference/definitions.md#memory-that-lives-in-another-in)). The compiler warns where it is used or returned after that was freed, also by a `defer`, and where it is freed on its own. `strbuf_str`, `da_data`, `arena_alloc`, `json_get`, `sq_text` and 25 more words of the library have it.

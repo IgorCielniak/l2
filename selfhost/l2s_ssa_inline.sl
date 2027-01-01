@@ -401,8 +401,6 @@ word ir_flatten
                     copy fr.op.data!
                     goto sw_end_ir_flatten_1
                 end
-                sw 4 == if
-                end
                 label sw_end_ir_flatten_1
             end
             fr.op.kind@ sw_2!
@@ -797,8 +795,6 @@ word ir_binary
                     goto sw_end_ir_binary_1
                 end
                 b kind 14 == if p q / else p q % end ir_const ret
-            end
-            sw 10 == if
             end
             label sw_end_ir_binary_1
         end

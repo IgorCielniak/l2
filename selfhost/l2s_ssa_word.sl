@@ -779,8 +779,6 @@ word ir_lower_word
                     end
                     -1 sw!
                 end
-                sw 2 == if
-                end
                 1 i_3+!
             end
             1 oi_3+!

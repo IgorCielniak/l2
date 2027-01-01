@@ -84,6 +84,14 @@ word t let n in n 1 > n 9 < and end end" silent
     "const DEBUG 1
 [*] -> [* | n:int]
 word t DEBUG 1 == if 1 else 2 end end" silent
+    "suspicious" "[* | n:int] -> [* | r:bool]
+word t let n in n 0 u< end end"
+    told "3:21 this is always false: `u<` takes both as numbers without a sign, and none is below 0
+" assert-str=
+    "suspicious" "[*, a:ptr | n:int] -> [* | r:bool]
+word t drop strlen 0 < end"
+    told "3:22 this is always false: what is read there is from 0 to 9223372036854775807
+" assert-str=
 end
 
 test "a test that one before it has settled"
@@ -219,6 +227,63 @@ word t 24 halloc as Three let p:Three in 1 p.third! p hfree end end" silent
 word t 144 halloc let st in \"/tmp\" drop st syscall.stat 0 == if st 8 + @ else 0 end st hfree end end" silent
     "[*] -> [*]
 word t 4096 alloc let p in p 0 ! p 4096 free end end" silent
+end
+
+test "code that is never reached"
+    "suspicious" "[* | n:int] -> [* | r:int]
+word t 2 == if 7 ret 8 puti end 1 end"
+    told "3:22 this is never reached: `ret` stands right before it
+" assert-str=
+    "suspicious" "[*] -> [*]
+word t 3 for break 9 puti end end"
+    told "3:20 this is never reached: `break` stands right before it
+" assert-str=
+    "suspicious" "[*] -> [*]
+word t begin 1 puti again 5 puti end"
+    told "3:27 this is never reached: `again` stands right before it
+" assert-str=
+    # (what a `defer` does at each way out, a loop that is left, the end after a last `ret`)
+    "[*] -> [*]
+word t 8 halloc let p in defer p hfree end p 1 ! ret end end" silent
+    "[*] -> [*]
+word t 0 let i in begin i 9 > if break end 1 i+! again 5 puti end end" silent
+    "[* | n:int] -> [* | r:int]
+word t 2 == if 7 ret else 8 ret end end" silent
+end
+
+test "memory along a loop"
+    "suspicious" "[*] -> [*]
+word t 24 halloc let p in 4 for i in p i 8 * + i ! end p hfree end end"
+    told "3:50 8 bytes written at 24 in the loop's last round, of a block of 24 bytes on this line
+" assert-str=
+    "suspicious" "[*] -> [*]
+word t 24 halloc let p in 3 for i in p i + i ! end p hfree end end"
+    told "3:46 8 bytes written every byte: each round writes over the one before (`i 8 *` is meant?)
+" assert-str=
+    # (the last round is fine; another loop's index; left before the end; only in some rounds)
+    "[*] -> [*]
+word t 24 halloc let p in 3 for i in p i 8 * + i ! end p hfree end end" silent
+    "[*] -> [*]
+word t 24 halloc let p in 9 for i in 3 for i in p i 8 * + i ! end i puti end p hfree end end" silent
+    "[*] -> [*]
+word t 24 halloc let p in 4 for i in i 3 == if break end p i 8 * + i ! end p hfree end end" silent
+    "[*] -> [*]
+word t 24 halloc let p in 4 for i in i 3 < if p i 8 * + i ! end end p hfree end end" silent
+    "[*, p:ptr | n:int] -> [*]
+word t let p n in n for i in p i 8 * + i ! end end end" silent
+end
+
+test "an `if` with nothing in it"
+    "suspicious" "[* | n:int] -> [*]
+word t 1 > if end end"
+    told "3:12 nothing between this `if` and its `end`
+" assert-str=
+    "[* | n:int] -> [*]
+word t 1 > if
+    # (that is fine)
+end end" silent
+    "[* | n:int] -> [*]
+word t 1 > if else 5 puti end end" silent
 end
 
 test "two arguments in each other's places"

@@ -898,7 +898,6 @@ word me-definition
                 a n "priority" streq if i me-token nip i + me-blanks i! end
             end
         again
-        0 0 0 0
     end
 end
 
@@ -917,7 +916,6 @@ word me-modifier-line?
                 a n "priority" streq if i me-token nip i + me-blanks i! end
             end
         again
-        0
     end
 end
 

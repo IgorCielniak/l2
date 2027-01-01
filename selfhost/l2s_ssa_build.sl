@@ -490,8 +490,6 @@ word ir_word
                 b b 17 addr -1 0 ir_insn ir_push
                 cstk fr ! ret
             end
-            sw 8 == if
-            end
             label sw_end_ir_word_1
         end
         word_ sc_word_op op!

@@ -288,14 +288,17 @@ local as it was, that number, a byte that was read, a block of 16 bytes) and tel
 
 | Told | For example |
 |---|---|
-| a test that is always true or always false | `p u8@ 256 ==`, `n 1 == n 2 == and`, `n 1 != n 2 != or`, `n 4 band 1 ==` |
+| a test that is always true or always false | `p u8@ 256 ==`, `a strlen 0 <`, `n 0 u<`, `n 1 == n 2 == and`, `n 1 != n 2 != or`, `n 4 band 1 ==` |
 | a test that one before it has settled | `n 3 == if 1 elif n 4 == if 2 elif n 3 == if 3 else 0 end` |
 | the same on both sides | `a a ==`, `a 3 == a 3 == or`, `if a 1 + else a 1 + end` |
 | `and`, `or` with a number | `flags 4 and`: they take yes or no, the bits are `band` and `bor` |
 | a number that does not fit | `p 300 u8!`, `n 64 shl` |
+| an `if` with nothing in it | `n 1 > if end` (a comment inside says that it is meant) |
 | work for nothing | `a b + drop`, a local that is set and never read, set again before it was read, `n n!` |
+| code that is never reached | `7 ret 8 puti`, what follows `begin … again` with no `break` in it |
 | a loop that cannot end | `while i n < do i puti end` |
 | memory | 8 bytes written at 16 of a block of 16, a read of what `halloc` gave before anything was written there, `4096 alloc` freed as 8 bytes |
+| memory along a loop | `4 for i in p i 8 * + i ! end` of a block of 24 bytes, cells stored at every byte: `p i + i !` |
 | arguments in each other's places | locals `stop start` given to a word that takes `start stop` (names of three letters and more, the word called once) |
 
 What a `const` on both sides decides (`DEBUG 1 ==`) is not told, and neither is a value that a call may have changed. It

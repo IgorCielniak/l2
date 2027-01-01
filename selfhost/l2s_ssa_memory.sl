@@ -79,8 +79,6 @@ word ir_forward_puts
                     0 off!
                     -1 sw!
                 end
-                sw 4 == if
-                end
                 t.insns.data@ w 1 w+! 3 shl + id !
                 1 i+!
             end
@@ -230,8 +228,6 @@ word ir_drop_same_puts
                     0 off!
                     -1 sw!
                 end
-                sw 4 == if
-                end
                 t.insns.data@ w 1 w+! 3 shl + id !
                 1 i+!
             end
@@ -304,8 +300,6 @@ word ir_put_read
                 end
                 sw 4 == if
                     1 cstk fr ! ret
-                end
-                sw 5 == if
                 end
                 1 j+!
             end

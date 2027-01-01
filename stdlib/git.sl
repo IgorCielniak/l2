@@ -1488,7 +1488,6 @@ word __g_ref
             1 level+!
             level 5 > if name str_free GIT_DAMAGED fail-ret end
         again
-        0
     end
 end
 
@@ -2570,7 +2569,6 @@ word __w_next
                 end
             end
         again
-        0 as __GitNode 0
     end
 end
 

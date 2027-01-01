@@ -2034,7 +2034,6 @@ word __lx_tail?
             end
             p.close@ e! p.up@ p!
         again
-        0
     end
 end
 

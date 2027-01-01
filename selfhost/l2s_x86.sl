@@ -1455,8 +1455,6 @@ word x86_add_asp
             valid 32 band valid!
             -1 sw!
         end
-        sw 4 == if
-        end
         0 j!
         while j ins.nops@ < do
             ins.op.addr j X86Opnd.[] op!
@@ -2375,8 +2373,6 @@ word x86_size
             ins.rex@ 64 bor ins.rex!
             -1 sw_2!
         end
-        sw_2 3 == if
-        end
         ins.rex@ 1280 band if
             ins.rex@ 128 band if
                 -1 cstk fr ! ret
@@ -2433,8 +2429,6 @@ word x86_size
             end
             sw_4 1 == if
                 -1 cstk fr ! ret
-            end
-            sw_4 2 == if
             end
             1 j+!
         end
@@ -2577,8 +2571,6 @@ word x86_emit_prefixes
             sw 11 == if
                 102 c!
                 -1 sw!
-            end
-            sw 12 == if
             end
             c if
                 o c x86_byte

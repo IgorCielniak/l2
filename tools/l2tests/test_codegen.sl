@@ -340,16 +340,19 @@ end
 test "-O3: a recursion that only adds to its result is a loop"
     "rs.sl" "import stdlib.sl
 [* | n:int] -> [* | r:int]
-word total dup 0 == if else dup 1 - total + end end noinline
+word total dup 0 == if else dup 1 - total + end end
 [* | n:int] -> [* | r:int]
-word told dup 0 == if else dup 1 - told over puti cr + end end noinline
-word main 3000000 total puti cr 2 told puti cr 0 end
+word kept dup 0 == if else dup 1 - kept + end end noinline
+[* | n:int] -> [* | r:int]
+word told dup 0 == if else dup 1 - told over puti cr + end end
+word main 3000000 total puti cr 4 kept puti cr 2 told puti cr 0 end
 " write-scratch
     let src srcn in
         src srcn "rs" scratch-path "-O3" compile
-        "rs" scratch-path stdout-of "4500001500000\n1\n2\n3\n" assert-str=
+        "rs" scratch-path stdout-of "4500001500000\n10\n1\n2\n3\n" assert-str=
         src srcn "rs.asm" scratch-path "-O3 --emit-asm" compile
-        "rs.asm" read-scratch "wr_total" "wr_told:" body "call wr_total" assert-not-contains
+        "rs.asm" read-scratch "wr_total" "wr_kept:" body "call wr_total" assert-not-contains
+        "rs.asm" read-scratch "wr_kept" "wr_told:" body "call wr_kept" assert-contains
         "rs.asm" read-scratch "wr_told" "wr_main:" body "call wr_told" assert-contains
     end
 end

@@ -309,6 +309,10 @@ word rc_all
     end
 end
 
+# Marked `noinline`: its calls stay calls, its own of itself too (`-p trace` marks so what it shows).
+[* | def:Definition] -> [* | bool]
+word rc_kept? Definition.l2s_entry@ let e:Entry in e 0 != and-if e.flags@ 0x40000000 band 0 != end end end
+
 # The step.
 [* | b:IrBuilder] -> [*]
 word ir_loop_recursion
@@ -317,7 +321,7 @@ word ir_loop_recursion
             b.order.len@ 0 > b.stack_calls@ 0 == and b.mem_locals@ 0 == and b.dynamic@ 0 == and
         end and-if b.order.data@ @ 0 == b.blocks@ IrBlock.params.len@ 0 == and end not if ret end
         ir-step-def @ Definition.name@ let name in
-            name 0 == if ret end
+            name 0 == or-if ir-step-def @ rc_kept? end if ret end
             1 size ir_calloc let r:IrRecur in
                 b r.b!
                 tx-begin "wr_" tx-append b.ctx@ name c-emit_word_label 2 + tx-cstr tx-string r.label!

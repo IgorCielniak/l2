@@ -19,7 +19,7 @@ modifier-word compile-only after                 sets compile-only ;
 # `end runtime`: not for compile-time code.
 modifier-word runtime-only after                 sets runtime-only ;
 modifier-word runtime after                      sets runtime-only ;
-# `end noinline`: never copied into its callers.
+# `end noinline`: never copied into its callers, nor its calls of itself made a loop.
 modifier-word noinline after                     sets noinline ;
 # `end noreturn`: a call of it does not come back.
 modifier-word noreturn after                     sets noreturn ;

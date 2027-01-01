@@ -1377,8 +1377,16 @@ word sc-div-const
                         mul 0 < if "    add rdx, " put g sc-r nl end
                         sh if "    sar rdx, " put sh put-dec nl end
                         "    mov rax, " put g sc-r nl
-                        "    shr rax, 63" say
-                        "    add rdx, rax" say
+                        op 28 == if
+                            "    shr rax, 63" say
+                            "    add rdx, rax" say
+                        else
+                            # (the remainder of a < 0: the quotient is one short, and |d| is taken from a
+                            # for it beside the multiplication)
+                            "    sar rax, 63" say
+                            "    and rax, " put size put-dec nl
+                            "    sub " put g sc-r ", rax" say
+                        end
                     end
                     3 q!
                 end

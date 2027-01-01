@@ -884,7 +884,7 @@ wrapping
 [*, L:IrLower | v:int] -> [*]
 word ir_emit_div
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    let L:IrLower v val:IrValue mod d pos x in_rax s q t divisor mem x_2 res negk lea_ok in 0 0 0 let k multiplier shift in
+    let L:IrLower v val:IrValue mod d pos x in_rax s q t divisor mem x_2 res negk lea_ok in 0 0 0 0 let k multiplier shift ready in
         L.b@ IrBuilder.values.data@ v IrValue.[] val!
         val.kind@ 15 == mod!
         L v ir_dest d!
@@ -972,7 +972,19 @@ word ir_emit_div
                     shift if
                         L.out@ tx-begin "    sar rdx, " tx-append shift tx-int tx-string c-emit_line
                     end
-                    pos not if
+                    # (a remainder alone: for x < 0 the quotient is one short, and k is taken from x for
+                    # it beside the multiplication, not after it)
+                    pos not and-if mod and-if k 0 > end and-if k ir_imm32 0 != end
+                    and-if d "rax" drop c-strcmp 0 != end and-if d "rdx" drop c-strcmp 0 != end end ready!
+                    ready if
+                        L.out@ tx-begin "    mov rax, " tx-append x tx-cstr tx-string c-emit_line
+                        L.out@ tx-begin "    sar rax, 63" tx-append tx-string c-emit_line
+                        L.out@ tx-begin "    and rax, " tx-append k tx-int tx-string c-emit_line
+                        d x c-strcmp 0 != if
+                            L.out@ tx-begin "    mov " tx-append d tx-cstr ", " tx-append x tx-cstr tx-string c-emit_line
+                        end
+                        L.out@ tx-begin "    sub " tx-append d tx-cstr ", rax" tx-append tx-string c-emit_line
+                    elif pos not if
                         L.out@ tx-begin "    mov rax, " tx-append x tx-cstr tx-string c-emit_line
                         L.out@ tx-begin "    shr rax, 63" tx-append tx-string c-emit_line
                         L.out@ tx-begin "    add rdx, rax" tx-append tx-string c-emit_line
@@ -994,7 +1006,7 @@ word ir_emit_div
                         L.out@ tx-begin "    neg rax" tx-append tx-string c-emit_line
                         L.out@ tx-begin "    add rax, " tx-append x tx-cstr tx-string c-emit_line
                     else
-                        d x c-strcmp 0 != if
+                        ready not and-if d x c-strcmp 0 != end if
                             L.out@ tx-begin "    mov " tx-append d tx-cstr ", " tx-append x tx-cstr tx-string c-emit_line
                         end
                         L.out@ tx-begin "    sub " tx-append d tx-cstr ", rax" tx-append tx-string c-emit_line

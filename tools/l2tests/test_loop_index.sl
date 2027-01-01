@@ -597,6 +597,15 @@ word f swap call ?ret 0 as Err end
 [*] -> [* | code:any]
 word main 0 ret end
 " "error[emission-early-return-depth]: 'f' returns with an error here, but how many cells lie under it is not known: the effect of `call`" fails-with
+    # (a word that is not there: that is told, and not what follows from it)
+    "import stdlib.sl
+[* | n:int] -> [*, r:int | err:Err]
+word f dup 2 % if drop EINVAL fail-ret end 2 / 0 end
+[*] -> [* | code:any]
+word main 4 f ignore end
+" "error[emission-unknown-word]: unknown word 'EINVAL'" fails-with
+    err "early-return-depth" contains? assert-false
+    err "add `import errno.sl`" assert-contains
 end
 
 test "?fail throws an error record with the message and the error"

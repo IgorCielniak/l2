@@ -1548,10 +1548,12 @@ end
 
 # The word could not be followed past the op `at`: how many cells lie under the errors
 # it returns with is not known, which is told of a word with code (not for the compile
-# time, which finds it as it runs).
+# time, which finds it as it runs).  A definition that names a word there is none of has
+# that error instead.
 [*, entry:Entry, ops:LogOp, n:int, at:int | tell:bool] -> [*]
 word err-exits-lost
     let e ops n at tell in
+        tell and-if e fv-unknown end if 0 tell! end
         n for i in
             ops i LogOp.[] let o:LogOp in
                 o.kind@ 17 != if continue end

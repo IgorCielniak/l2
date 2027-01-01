@@ -52,7 +52,7 @@ end
 [*, addr:ptr | len:int] -> [* | ok:bool]
 word ws-read
     WS_COUNT cells halloc 0 let a n t i in
-        t 0 WS_COUNT cells memset
+        t WS_COUNT cells 0 memset
         while i n < do
             a i + n i - 58 index_of_byte let c in
                 c 0 < if t hfree 0 ret end

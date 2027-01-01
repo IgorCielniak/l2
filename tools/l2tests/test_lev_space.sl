@@ -74,6 +74,8 @@ test ":set listchars takes a space as `\\ `, shows what it has, refuses what it 
     "a.txt" ":set list lcs=tab:>\\ ,eol:$\r:set lcs\r" "10x60" lev-on
     out "listchars=tab:> ,eol:$" assert-contains out "1 a>      b  $\n" assert-contains
     "a.txt" ":set lcs=tab:>\\ \r:set lcs?\r" "10x60" lev-on out "listchars=tab:>\n" assert-contains
+    # (nothing is left of the signs before)
+    "a.txt" ":set lcs=space:_,lead:-,trail:+,eol:$\r:set lcs=tab:>\\ \r:set lcs?\r" "10x60" lev-on out "listchars=tab:>\n" assert-contains
     "a.txt" ":set lcs=tab:x\r" "10x60" lev-on out "listchars: NAME:SIGNS" assert-contains
     "a.txt" ":set lcs=foo:x\r" "10x60" lev-on out "listchars: NAME:SIGNS" assert-contains
     "a.txt" ":set lcs=trail:日\r" "10x60" lev-on out "listchars: NAME:SIGNS" assert-contains

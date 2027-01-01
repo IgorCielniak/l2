@@ -484,8 +484,7 @@ word mz-freed
         v mv-mem? not if ret end
         v mv-off if v -1 mz-given ret end
         v mv-site let s in
-            # (who was given the whole may know how it is made)
-            s mz-kind MB_IN == if s mz-base mz-kind MB_MADE == if MW_PART s mz-report end ret end
+            s mz-kind MB_IN == if MW_PART s mz-report ret end
             s MS_FREED mz-state!
             mz-site @ s MemSite.[] let r:MemSite in
                 r.freed@ 0 == if mz-ops @ mz-pc @ LogOp.[] LogOp.line@ r.freed! end
@@ -1891,6 +1890,14 @@ word mz-place
     end
 end
 
+# What the site lives in is an input that the word frees as well: it takes it apart.
+[*, fact:MemFact | site:int] -> [* | bool]
+word mz-apart?
+    mz-base mz-site @ swap MemSite.[] let f:MemFact b:MemSite in
+        b.kind@ MB_INPUT == and-if f.ins@ b.a@ 8 * + @ MU_FREE == end
+    end
+end
+
 # What the returns say: the fact, and what is lost there.
 [* | fact:MemFact] -> [*]
 word mz-finish
@@ -2066,7 +2073,9 @@ word mz-walk
             else
                 f.ends@ not if 1 f.known! f mz-got end
                 mz-repn @ for i in
-                    mz-rep @ i 24 * + let p in p @ p 8 + @ mz-ops @ p 16 + @ LogOp.[] mz-place end
+                    mz-rep @ i 24 * + let p in
+                        p @ MW_PART == and-if f p 8 + @ mz-apart? end not if p @ p 8 + @ mz-ops @ p 16 + @ LogOp.[] mz-place end
+                    end
                 end
             end
             fx-sp base ! big fx-big @ max fx-bsp!

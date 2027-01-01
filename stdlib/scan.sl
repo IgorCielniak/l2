@@ -46,7 +46,7 @@ end
 
 # The text after its first n words.
 [*, s:str | n:int] -> [* | rest:str]
-word scan_skip let s:str n in n for s scan_word s! 2drop end s end end
+word scan_skip let s:str n in n for s.len 0 == if break end s scan_word s! 2drop end s end end
 
 # The decimal number at the front, behind blanks and with an optional sign, and
 # what follows its last digit.  Without one n is 0, the rest is the whole text

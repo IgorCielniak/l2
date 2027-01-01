@@ -2394,7 +2394,7 @@ end
 word tui_input_free dup TuiInput.sb@ strbuf_free TuiInput.size free end
 
 # The text (valid until it changes).
-[* | inp:ptr] -> [*, addr:ptr | len:int]
+[* | inp:ptr] -> [*, addr:ptr in inp | len:int]
 word tui_input_text TuiInput.sb@ strbuf_str end
 
 # The cursor's byte offset in the text.

@@ -7,6 +7,10 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- `-W memory` also tells when a word frees text that lives in something its caller gave it: `ap "log" ap_get if str_free`. More words of the library say where their text lives: `ap_get`, `req_path`, `req_field`, `form_field`, `git_data`, `vt_title` and others.
+- Fixed: `-W all` could stop with "its table 'srcbuf' is full" when compile-time code took a word's last `end` and put it in the input again: the word's text was looked for up to another text's place.
+- `ptr(int -> int)` as the type of a local or after `as` is answered with what to write; before it was "unknown type '->'".
+- Fixed: `scan_skip` with a very large number went on for hours after the text had ended.
 - At the prompt `help`, `quit` and `exit` alone are its commands; the first line that leaves values on the stack shows them and says where they are.
 - `T|0` as the type of a local or a field is answered with what to write: only an effect says it.
 - test.sl: `assert-found`, for a word that may find nothing (0): the value stays, and without one the test ends.

@@ -472,10 +472,14 @@ word kd-tb-near
     end
 end
 
-# `T|0` where a type stands that no effect has: how it is written, appended.
+# `T|0`, or code with its effect, where a type stands that no effect has: how it is
+# written, appended.
 [*, type:ptr | n:int] -> [* | told:bool]
 word kd-tb-zero
     let a n in
+        n 6 > and-if a 4 "ptr(" s= a n "->" text-find 0 >= and end if
+            ": code says what it takes and leaves in an effect and in a struct's field; write `ptr`" tb-append 1 ret
+        end
         n 2 > and-if a n + 2 - 2 "|0" s= end dup if
             ": only an effect says `|0`, that there may be nothing; write `" tb-append a n 2 - tb-append "`" tb-append
         end
@@ -487,6 +491,10 @@ end
 word kd-unknown
     ct-tb-n @
     let a n s in
+        a n "->" text-find 0 >= if
+            "[parser-kind-invalid] unknown type '" tb-append a n tb-append "'" tb-append
+            a n kd-tb-zero drop s tb-take str-text tok-fail ret
+        end
         a n kd-bracket let i in
             i n < if
                 a i file @ kd-resolve let base in

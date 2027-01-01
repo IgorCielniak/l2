@@ -681,23 +681,23 @@ end
 #  The request
 # ---------------------------------------------------------------------------
 
-[* | x:HttpExchange] -> [* | method:str]
+[* | x:HttpExchange] -> [* | method:str in x]
 word req_method HttpExchange.head@ HttpHead.method@ end
 
 # The path as it was sent, percent-encoded: it starts with a '/' (or is "*").
-[* | x:HttpExchange] -> [* | path:str]
+[* | x:HttpExchange] -> [* | path:str in x]
 word req_path HttpExchange.head@ HttpHead.path@ end
 
 # What follows the path's '?', "" without one.
-[* | x:HttpExchange] -> [* | query:str]
+[* | x:HttpExchange] -> [* | query:str in x]
 word req_query HttpExchange.head@ HttpHead.query@ end
 
 # The host the client asked for, with a port when it was sent.
-[* | x:HttpExchange] -> [* | host:str]
+[* | x:HttpExchange] -> [* | host:str in x]
 word req_host HttpExchange.head@ HttpHead.host@ end
 
 # A header of the request, its name in any case: "" and 0 without one.
-[*, x:HttpExchange | name:str] -> [*, value:str | found:bool]
+[*, x:HttpExchange | name:str] -> [*, value:str in x | found:bool]
 word req_field rot HttpExchange.head@ -rot http_head_field end
 
 # n bytes of memory that are good until the handler returns.
@@ -709,7 +709,7 @@ word req_alloc
 end
 
 # The client's address as text, without its port.
-[* | x:HttpExchange] -> [* | address:str]
+[* | x:HttpExchange] -> [* | address:str in x]
 word req_peer HttpExchange.conn@ let c:HttpConn in c.peer.addr c.peer_len@ end end
 
 # 1 when the request came over TLS.
@@ -824,7 +824,7 @@ end
 
 # The request's whole body, "" without one; 413 is the answer when it is
 # longer than HttpServer.body_most.  It is good until the handler returns.
-[* | x:HttpExchange] -> [* | body:str]
+[* | x:HttpExchange] -> [* | body:str in x]
 word req_body
     http_server HttpServer.body_most@ let x:HttpExchange most in
         x.head@ HttpHead.length@ most > if 413 http_refuse end

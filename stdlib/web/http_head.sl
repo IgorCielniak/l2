@@ -212,7 +212,7 @@ end
 
 # A header's value: the first one's of that name, in any case; "" and 0 when
 # there is none.
-[*, h:HttpHead | name:str] -> [*, value:str | found:bool]
+[*, h:HttpHead | name:str] -> [*, value:str in h | found:bool]
 word http_head_field
     let h:HttpHead name:str in
         h.count@ for i in

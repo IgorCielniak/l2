@@ -324,6 +324,7 @@ test "errors"
     "word m 3 as end" "error[parser-kind-invalid]: 'as' needs a type after it" fails
     "word m 3 as Itn end" "unknown type 'Itn'" fails
     "struct P field x end\nword m 0 as P let p:P|0 in p drop end end" "unknown type 'P|0': only an effect says `|0`, that there may be nothing; write `P`" fails
+    "word m 0 as ptr let f:ptr(int -> int) in f drop end end" "unknown type 'ptr(int -> int)': code says what it takes and leaves in an effect and in a struct's field; write `ptr`" fails
     "struct P field next P|0 end" "invalid type 'P|0' of the field 'next' in struct 'P': only an effect says `|0`" fails
     "struct Point field x end\nword m let a:Piont in a end end" "unknown type 'Piont'; did you mean 'Point'?" fails
     err "bad.sl:3:14" assert-contains

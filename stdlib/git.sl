@@ -755,7 +755,7 @@ word git_object_free
 end
 
 # The object's bytes as a text.
-[* | o:GitObject] -> [* | text:str]
+[* | o:GitObject] -> [* | text:str in o]
 word git_data let o:GitObject in o.data@ o.size@ end end
 
 [*, g:Git, pack:ptr | at:int] -> [* | slot:ptr]

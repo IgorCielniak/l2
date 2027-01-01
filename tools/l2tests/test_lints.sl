@@ -727,6 +727,45 @@ word main 1 f puti cr 0 end
     err "e.sl:4:40" assert-contains
 end
 
+# A word whose last `end` compile-time code took and put in again: its text ends in
+# the file all the same.
+test "the text of a word whose end was put in the input again"
+    "o.sl" "import stdlib.sl
+
+# Takes all that follows up to the word's end, and puts it there again.
+[*] -> [*]
+word once-more
+    list-new 1 let l depth in
+        begin
+            ct-parser-consume let t in
+                l t list-append drop
+                t token-lexeme let s in
+                    s \"if\" string-equal? s \"let\" string-equal? or if 1 depth+! end
+                    s \"end\" string-equal? if 1 depth-! end
+                end
+            end
+            depth 0 == if break end
+        again
+        l ct-parser-inject
+    end
+end
+immediate
+compile-only
+
+[* | n:int] -> [*]
+word show
+    once-more
+    let n in
+        n 1 == if 2 puti else n 2 == if 3 puti end end
+    end
+end
+
+word main 1 show 0 end
+" "-W all" check-scratch
+    err "1 warning(s) emitted" assert-contains
+    err "o.sl:27:26" assert-contains
+end
+
 # The first `if` after an elif is its own: one more on the line, after the
 # chain's end, was meant to be it.  A chain that is a value is none of those.
 test "-W elif-condition"

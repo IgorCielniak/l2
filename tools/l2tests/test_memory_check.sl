@@ -213,6 +213,10 @@ test "a result that lives in another's memory: `text:ptr in sb`"
     # (freed on its own)
     "memory" "word f 16 strbuf_new let sb in\n sb strbuf_str str_free\n sb strbuf_free end end" told
     "3 the result of `strbuf_str` (line 3) is freed on its own: it lives in the memory `strbuf_new` makes (line 2)\n" assert-str=
+    # (also when the whole is the caller's)
+    "memory" "word f let sb in\n sb strbuf_str str_free end end" told
+    "3 the result of `strbuf_str` (line 3) is freed on its own: it lives in other memory\n" assert-str=
+    "word f let sb in\n sb strbuf_data hfree sb hfree end end" silent
     "word f 16 strbuf_new let sb in sb strbuf_str puts sb strbuf_free end end" silent
     "word f 3 for 16 strbuf_new let sb in sb strbuf_str let t n in t n puts sb strbuf_free end end end end" silent
     "word f let k in 16 strbuf_new let sb in sb strbuf_str let t n in k if sb strbuf_free else t n puts sb strbuf_free end end end end end" silent

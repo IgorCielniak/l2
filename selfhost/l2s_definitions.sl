@@ -56,7 +56,7 @@ word compile-word
     cur-def @ cur-def last-entry @ ! ct-word-ahead? swap cur-def swap !
     if
         6 Entry.kind!
-        last-entry @ Entry.ct@ cur @ CtBody.until!
+        last-entry @ Entry.ct@ last-entry @ def-text-end CtBody.until!
         "regular" wce-n swap ! wce-a swap !
         # (its body read now: the immediate words in it run before the
         # definition ends)
@@ -99,7 +99,7 @@ word compile-word
     last-entry @ swap lg-end
     cur-def swap !
     last-entry @ lab-check
-    last-entry @ Entry.ct@ cur @ CtBody.until!
+    last-entry @ Entry.ct@ last-entry @ def-text-end CtBody.until!
     in-rword 0 !
     rc-st? if 15 0 0 rc-put else
         checks-ret
@@ -492,7 +492,7 @@ word compile-inline
         ct-taint swap ! in-rword swap !
         cur-def swap !
         e lab-check
-        e Entry.ct@ cur @ CtBody.until!
+        e Entry.ct@ e def-text-end CtBody.until!
         defining 0 !
         rc-st? if 15 0 0 rc-put else "    ret" say end
         li-leave

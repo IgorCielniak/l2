@@ -519,7 +519,7 @@ end
 
 # The value of an option or positional; found is 0 (and addr len 0 0)
 # when it was not given.
-[*, ap:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr, len:int | found:bool]
+[*, ap:ptr, name_addr:ptr | name_len:int] -> [*, addr:ptr in ap, len:int | found:bool]
 word ap_get
     __ap_find
     dup 0 == if drop 0 0 0 ret end

@@ -4829,7 +4829,7 @@ end
 
 # What the column is called: by AS, the column's own name, or as it was
 # written.
-[*, q:SqSelect | col:int] -> [* | name:str]
+[*, q:SqSelect | col:int] -> [* | name:str in q]
 word sq_select_name let q:SqSelect col in q.names@ col strlist_get end end
 
 # Forgets the rows that are there; the next steps bring further ones.

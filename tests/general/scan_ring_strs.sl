@@ -71,7 +71,7 @@ word scans
     "" scan_word let a:str b:str in a.len puti b.len puti cr end
     "  " scan_int puti puti cr 2drop
     "- 5" scan_int puti puts puti cr
-    "a b c d" 2 scan_skip puts "a" 5 scan_skip puti cr drop
+    "a b c d" 2 scan_skip puts "a" 5 scan_skip puti cr drop  "a b" 9000000000000000000 scan_skip puti cr drop
     "one\r\ntwo" scan_line 2swap puts scan_line puti drop puts
     "key = value" "=:" scan_until puts puts
     "none" "=:" scan_until puti drop puts

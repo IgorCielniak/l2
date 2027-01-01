@@ -722,7 +722,7 @@ end
 
 # The address of a style's link (OSC 8; "" for 0): printable ASCII, a part of
 # the pool's.
-[*, pool:VtPool | link:int] -> [* | s:str]
+[*, pool:VtPool | link:int] -> [* | s:str in pool]
 word vt_link
     let pool:VtPool link in
         link 0 == if "" ret end
@@ -1160,11 +1160,11 @@ word vt_bells VT.bells@ end
 
 # The title the program set (a part of the screen's own string): UTF-8
 # without control characters.
-[* | v:VT] -> [* | s:str]
+[* | v:VT] -> [* | s:str in v]
 word vt_title VT.title@ strbuf_str end
 
 # The name it set with ESC k, as screen and tmux take it for a window's.
-[* | v:VT] -> [* | s:str]
+[* | v:VT] -> [* | s:str in v]
 word vt_name VT.name@ strbuf_str end
 
 # What the program wants in the clipboard (OSC 52), still in base64 (a part of
@@ -1313,7 +1313,7 @@ end
 
 # The start of a line that went off the top while it goes on in the first
 # row (a part of the screen's own string; "" for none).
-[* | v:VT] -> [* | s:str]
+[* | v:VT] -> [* | s:str in v]
 word vt_pending VT.pending@ strbuf_str end
 
 # What the program asked of the program its terminal is in, by OSC 51

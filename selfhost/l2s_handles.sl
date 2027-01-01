@@ -559,6 +559,26 @@ word unalias-text
     end
 end
 
+# Where the text of the definition just read ends: after the token read last.  That
+# token can be one that compile-time code took from the file and put in the input
+# again, with what comes before it: then where the file is read on.
+[* | entry:Entry] -> [* | addr:ptr]
+word def-text-end
+    let e in
+        mdepth @ 0x7fffffffffff band as InputFrame let m:InputFrame in
+            m 0 == if cur @ ret end
+            e.name@ addr-file let f:File in
+                f 0 == or-if cur @ f.start@ >= cur @ f.end@ <= and end if cur @ ret end
+                while m do
+                    m.cur@ e.name@ > m.cur@ f.end@ <= and if m.cur@ ret end
+                    m.depth@ 0x7fffffffffff band as InputFrame m!
+                end
+            end
+        end
+        cur @
+    end
+end
+
 # The start of the keyword before a definition's name.
 [* | name-addr:ptr] -> [* | addr:ptr]
 word def-keyword

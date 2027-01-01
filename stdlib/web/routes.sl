@@ -108,11 +108,11 @@ word _web_value_of
 end
 
 # A value of the address's query: `?q=two+words`.
-[*, x:HttpExchange | name:str] -> [*, value:str | found:bool]
+[*, x:HttpExchange | name:str] -> [*, value:str in x | found:bool]
 word req_param let x:HttpExchange name:str in x x req_query name _web_value_of end end
 
 # A value of the form that was sent, 415 when the body is something else.
-[*, x:HttpExchange | name:str] -> [*, value:str | found:bool]
+[*, x:HttpExchange | name:str] -> [*, value:str in x | found:bool]
 word form_field
     let x:HttpExchange name:str in
         x "Content-Type" req_field drop ';' _web_before trim "application/x-www-form-urlencoded" streq_ci not if 415 http_refuse end
@@ -125,7 +125,7 @@ end
 word _web_before let a n c in a n c index_of_byte dup 0 < if drop n end a swap end end
 
 # A cookie the browser sent.
-[*, x:HttpExchange | name:str] -> [*, value:str | found:bool]
+[*, x:HttpExchange | name:str] -> [*, value:str in x | found:bool]
 word req_cookie
     let x:HttpExchange name:str in
         x "Cookie" req_field drop let a n in

@@ -3866,7 +3866,7 @@ word top-run
         last-entry @ swap lg-end
         cur-def swap !
         last-entry @ lab-check
-        last-entry @ Entry.ct@ cur @ CtBody.until!
+        last-entry @ Entry.ct@ last-entry @ def-text-end CtBody.until!
         # (a library that has asked for it may show it)
         top-eval @ 3 == if last-entry @ from cur @ ds-note end
         # (the REPL runs its text, which is one piece)

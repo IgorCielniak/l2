@@ -94,7 +94,7 @@ word compile-macro
         end
         count params.count!
         e params macro-body
-        e.ct@ dup if cur @ CtBody.until! else drop end
+        e.ct@ dup if e def-text-end CtBody.until! else drop end
         e publish
         e.kind@ 6 == if
             # (its errors are the definition's)

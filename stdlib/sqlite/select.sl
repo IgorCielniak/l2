@@ -45,7 +45,8 @@
 # takes from the outer one has changed.
 #
 # Three and more tables are read in another order than they are written in when that
-# is likely much shorter (__sqs_best_order), and rows that no ORDER BY asks for an order
+# is likely much shorter (__sqs_best_order); a LEFT JOIN is a JOIN for that when a condition
+# leaves out its rows of NULLs.  Rows that no ORDER BY asks for an order
 # of come as they are found.  Rows are sorted by digits of a number for each (__sqs_sort);
 # with a LIMIT those that come after the last one wanted so far are left out at once.
 #
@@ -3177,7 +3178,8 @@ word __sqs_found
     let q:SqSelect l:SqSelectLoop side:SqSelectNode key:SqSelectNode as_ by in
         side.op@ SqSelectOp.column == side.source@ l.source@ == and not if 0 ret end
         side.col@ SQ_ROWID == if 3 ret end
-        side as_ __sqs_as_kept? not if 0 ret end
+        # (an index has them as they are kept; in the memory they are as they are compared)
+        side as_ __sqs_as_kept? not if 1 ret end
         q l.source@ __sqs_table SqSelectSource.table@ let t:SqTable in
             side.how@ __sqs_how by == if
                 t side.col@ _sq_index_on let ix:SqIndex in
@@ -3652,6 +3654,21 @@ word __sqs_wider?
     end
 end
 
+# The ON of a table that is not LEFT JOINed leaves out rows as WHERE does: it is one of its
+# conditions, and looked at as early, before a LEFT JOIN that stands between too.
+[*, q:SqSelect, conds:List(SqSelectNode) | i:int] -> [* | conds:List(SqSelectNode)]
+word __sqs_on_too
+    let q:SqSelect conds i in
+        q i __sqs_table conds da_len let s:SqSelectSource start in
+            q s.on@ conds __sqs_split conds!  0 s.on!
+            start conds da_len range k in
+                conds k da_get as SqSelectNode SqSelectNode.refs@ 2 i shl 1 - _SQS_OUTER bor bnot band if "ON uses a table that comes after it" __sqs_wrong end
+            end
+        end
+        conds
+    end
+end
+
 # Makes the loops.
 [* | q:SqSelect] -> [*]
 word __sqs_plan
@@ -3659,28 +3676,32 @@ word __sqs_plan
         defer conds da_free end
         count 0 == if ret end
         q q.where@ conds __sqs_split conds!
-        count 2 == and-if q 1 __sqs_table SqSelectSource.left@ not end if
-            q q 1 __sqs_table SqSelectSource.on@ conds __sqs_split conds!
-            q 1 __sqs_table 0 SqSelectSource.on!
-            q conds __sqs_turned? turned!
-        end
-        0 0 as ptr let inner order in
-            count 2 > if
-                # (those before the first LEFT JOIN)
-                1 inner!
-                while inner count < and-if q inner __sqs_table SqSelectSource.left@ not end do 1 inner+! end
-                inner 1 > if
-                    1 inner range i in
-                        conds da_len let start in
-                            q q i __sqs_table SqSelectSource.on@ conds __sqs_split conds!
-                            start conds da_len range k in
-                                conds k da_get SqSelectNode.refs@ 2 i shl 1 - _SQS_OUTER bor bnot band if "ON uses a table that comes after it" __sqs_wrong end
+        1 count range i in q i __sqs_table SqSelectSource.left@ not if q conds i __sqs_on_too conds! end end
+        # a LEFT JOIN is a JOIN when a comparison leaves out its rows of NULLs (the list grows)
+        0 let k in
+            while k conds da_len < do
+                conds k da_get let n:SqSelectNode in
+                    n.op@ SqSelectOp.eq >= n.op@ SqSelectOp.is < and if
+                        2 for side in
+                            side if n.b@ else n.a@ end let c:SqSelectNode in
+                                c.op@ SqSelectOp.column == and-if q c.source@ __sqs_table SqSelectSource.left@ end if
+                                    q c.source@ __sqs_table 0 SqSelectSource.left!
+                                    q conds c.source@ __sqs_on_too conds!
+                                end
                             end
                         end
-                        q i __sqs_table 0 SqSelectSource.on!
                     end
-                    q conds inner __sqs_best_order order!
                 end
+                1 k+!
+            end
+        end
+        count 2 == and-if q 1 __sqs_table SqSelectSource.left@ not end if q conds __sqs_turned? turned! end
+        0 0 as ptr let inner order in
+            count 2 > if
+                # (only those before the first LEFT JOIN go in another order)
+                1 inner!
+                while inner count < and-if q inner __sqs_table SqSelectSource.left@ not end do 1 inner+! end
+                inner 1 > if q conds inner __sqs_best_order order! end
             end
             count for i in q order i inner < and if order i 8 * + @ elif turned if 1 i - else i end __sqs_loop drop end
         end
@@ -5262,7 +5283,8 @@ word __sqs_load_row
             l.way@ SqSelectWay.hash == if
                 q l.side@ __sqs_v q.z.addr as SqValue __sqs_copy
                 q.z.addr as SqValue let v:SqValue in
-                    l.as@ SqAffinity.numeric as int == if v SqAffinity.numeric q.t1@ _sq_apply end
+                    l.as@ SqAffinity.numeric as int == if v SqAffinity.numeric q.t1@ _sq_apply
+                    elif l.as@ SqAffinity.text as int == if q v q.t1@ __sqs_textual end
                     v q.cells@ 0 __sqs_cell __sqs_copy
                 end
             end

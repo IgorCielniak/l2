@@ -668,7 +668,58 @@ test-each "queries of many rows"
     ( "SELECT count(*), count(DISTINCT a.id) FROM c a, c b, c d WHERE b.g = a.g AND d.id = b.id AND d.id = 77" "74|74\n" )
     ( "SELECT count(DISTINCT x) FROM (SELECT CASE WHEN id % 2 THEN -9223372036854775807 - 1 ELSE -9223372036854775808.0 END AS x FROM c)" "1\n" )
     ( "SELECT a.id FROM c a WHERE a.id < 9 AND NOT EXISTS (SELECT 1 FROM c b WHERE b.id = a.id * 400)" "8\n" )
+    ( "SELECT count(*), count(b.id), count(d.id) FROM c a LEFT JOIN c b ON b.id = a.g AND b.g > 20 JOIN c d ON d.id = a.id AND a.id = 'k2'" "0|0|0\n" )
+    ( "SELECT count(*), count(b.id), count(d.id) FROM c a LEFT JOIN c b ON b.id = a.g AND b.g > 20 JOIN c d ON d.id = a.id AND a.id < 100" "99|36|99\n" )
+    ( "SELECT count(*), count(b.id) FROM c a LEFT JOIN c b ON b.id = a.g AND b.g > 20 WHERE b.g < 30" "600|600\n" )
+    ( "SELECT count(*), count(b.id) FROM c a LEFT JOIN c b ON b.id = a.g AND b.g > 20 WHERE b.g IS NULL" "1501|0\n" )
+    ( "SELECT count(*), count(b.id) FROM c a LEFT JOIN c b ON b.id = a.g AND b.g > 20 WHERE b.g IS NOT 30" "2701|1200\n" )
+    ( "SELECT count(*), count(b.id) FROM c a LEFT JOIN c b ON b.id = a.g AND b.g > 20 WHERE b.g < 30 OR a.id < 50" "649|618\n" )
+    ( "SELECT count(*), count(b.id), count(d.id) FROM c a LEFT JOIN c b ON b.id = a.g AND b.g > 20 LEFT JOIN c d ON d.id = b.g WHERE d.g = a.g" "75|75|75\n" )
+    ( "SELECT count(*), count(b.id), count(d.id) FROM c a LEFT JOIN c b ON b.id = a.g AND b.g > 20 LEFT JOIN c d ON d.id = b.g AND d.r > 3 WHERE b.r > 1" "1424|1424|824\n" )
     let sql:str want:str in crowd let f:DbvFile in f sql want answers f dbv_close end end
+end
+
+test "columns of every two types are joined as they are compared"
+    "types.db" scratch-path sq_create let db:Sqlite in
+        db sq_no_sync
+        db "CREATE TABLE m(id INTEGER PRIMARY KEY, i INT, t TEXT, n NUMERIC, r REAL, x, c TEXT COLLATE NOCASE)" sq_define drop
+        db "CREATE INDEX mt ON m(t)" sq_define drop
+        db "CREATE INDEX mn ON m(n)" sq_define drop
+        "5|5.0|05| 5|5x|k1|K1||-0|0|0.0|1e1|10|9007199254740993|9007199254740992.0|2.5|2.50" '|' split_char let texts in
+            db sq-transaction
+                240 for i in
+                    texts i 7 * texts strlist_len % strlist_get let s:str in
+                        sq_values_new let vs:SqValues in
+                            vs sq_add_null
+                            6 for k in
+                                i k + 5 % match
+                                    [0] => vs i k * 11 % sq_add_int
+                                    [1] => vs i k + 9 % int>float 2.0 f/ sq_add_real
+                                    [2] => i 3 % if vs s sq_add_blob else vs sq_add_null end
+                                    [_] => vs s sq_add_text
+                                end
+                            end
+                            db "m" vs sq_insert drop
+                            vs sq_values_free
+                        end
+                    end
+                end
+            end
+        end
+        db sq_close
+    end
+    "types.db" scratch-path dbv_open let f:DbvFile in
+        "i t n r x c id" split_ws let cols in
+            cols foreach let a:str in cols foreach let b:str in
+                # (no index and nothing kept can answer the second)
+                f b a "SELECT count(*), total(p.id * 7 + q.id) FROM m p JOIN m q ON NOT (q.%s <> p.%s)" sprintf 0 answer let want:str in
+                    f b a "SELECT count(*), total(p.id * 7 + q.id) FROM m p JOIN m q ON q.%s = p.%s" sprintf want answers
+                    f b a "SELECT count(*), total(p.id * 7 + q.id) FROM m p LEFT JOIN m o ON o.id = p.id JOIN m q ON q.%s = p.%s" sprintf want answers
+                end
+            end end end end
+        end
+        f dbv_close
+    end
 end
 
 test "a zero below 0 stays one"

@@ -184,6 +184,14 @@ word utc>unix
     end
 end
 
+# Writes n, from 0 to 99, as two digits at addr.
+[*, addr:ptr | n:int] -> [*]
+inline word __tm_put2
+    let n in
+        n 103 * 10 shr let tens in tens n tens 10 * - 8 shl + 0x3030 + u16! end
+    end
+end
+
 # Writes the UTC time as "YYYY-MM-DD HH:MM:SS" at buf (19 bytes; a year
 # past 9999 takes more digits, one before year 0 a '-' too: 32 bytes are
 # always enough) and gives that text.
@@ -192,13 +200,16 @@ word utc_format
     unix>utc
     let buf y mo d h mi s in
         buf
-        y 0 < if dup 45 u8! 1 + y neg else y end 4 10 swap uint>buf
-        dup 45 u8! 1 + mo 2 10 swap uint>buf
-        dup 45 u8! 1 + d 2 10 swap uint>buf
-        dup 32 u8! 1 + h 2 10 swap uint>buf
-        dup 58 u8! 1 + mi 2 10 swap uint>buf
-        dup 58 u8! 1 + s 2 10 swap uint>buf
-        buf tuck -
+        y 10000 u< if dup y 100 / __tm_put2 dup 2 + y 100 % __tm_put2 4 +
+        else y 0 < if dup 45 u8! 1 + y neg else y end 4 10 swap uint>buf end
+        let p in
+            p 45 u8! p 1 + mo __tm_put2
+            p 3 + 45 u8! p 4 + d __tm_put2
+            p 6 + 32 u8! p 7 + h __tm_put2
+            p 9 + 58 u8! p 10 + mi __tm_put2
+            p 12 + 58 u8! p 13 + s __tm_put2
+            buf p 15 + buf -
+        end
     end
 end
 
@@ -237,6 +248,14 @@ end
 [*, sb:ptr, n:int | width:int] -> [* | sb:ptr]
 word __tm_num
     let sb n w in
+        # (most: two digits, or a year's four)
+        n 100 u< w 2 == and if
+            sb 8 + @ 2 + sb 16 + @ > if sb 2 strbuf_reserve drop end
+            sb @ sb 8 + @ + n __tm_put2
+            sb 8 + 2 +!
+            sb ret
+        end
+        n 10000 u< w 4 == and if sb n 100 / 2 __tm_num n 100 % 2 __tm_num ret end
         n 0 < if sb 45 strbuf_append_char drop n neg n! end
         1 n while dup 9 > do 10 / swap 1 + swap end drop
         w swap - dup 0 > if for sb 48 strbuf_append_char drop end else drop end
@@ -387,7 +406,7 @@ word iso8601>unix
             y 0 < mo 1 < or mo 12 > or d 1 < or d 31 > or
             a 4 + u8@ 45 != or a 7 + u8@ 45 != or if 0 0 ret end
             # the day must exist in its month
-            y mo d days_from_civil civil_from_days d != nip nip if 0 0 ret end
+            d 28 > and-if y mo d days_from_civil civil_from_days d != nip nip end if 0 0 ret end
             i n < if
                 a i + u8@ is? [84 | 116 | 32] not n 16 < or if 0 0 ret end
                 a n 11 2 __tm_digits h!

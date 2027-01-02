@@ -2104,6 +2104,20 @@ word a-place
     getpid stays-behind
 end
 
+# What they run, for a failure's text.
+[*] -> [*, text:ptr | len:int]
+word these-run
+    64 strbuf_new of-this-test let b l in
+        l da_len for i in
+            l i da_get "/proc/%d/cmdline" sprintf file_read ignore let line:str in
+                line.len for k in line.ptr k + let p in p u8@ 0 == if p 32 u8! end end end
+                b l i da_get strbuf_append_int ": " strbuf_append line strbuf_append "\n" strbuf_append b!
+            end
+        end
+        b strbuf_detach
+    end
+end
+
 # ---- On a terminal -----------------------------------------------------------------------
 
 # What the program draws, and the answers to what it asks.
@@ -2664,17 +2678,21 @@ test "a test that is killed leaves no server and no program"
             fork 0 assert= let child in
                 child 0 == if
                     a-place
-                    "new -d -s one" mux
+                    "new -d -s one" mux code if in_ "new: " err str_cat write_all ignore 1 exit end
                     "split-window -t one" mux-cmd "trap '' HUP TERM; while :; do sleep 1; done" cmd_arg run
+                    code if in_ "split-window: " err str_cat write_all ignore 1 exit end
                     in_ place @ place_len @ write_all ignore
                     100000 sleep_ms
                 end
                 in_ close ignore
-                64 halloc let b in
-                    out_ b 64 syscall.read let n in n 0 > assert-true b place! n place_len! end
+                512 halloc let b in
+                    out_ b 512 syscall.read let n in
+                        n 0 <= or-if b u8@ '/' != end if b n 0 max fail-test end
+                        b place! n place_len!
+                    end
                     # (the pane's program may still be starting)
                     500 for of-this-test da_len 3 >= if break end 20 sleep_ms end
-                    of-this-test da_len 3 >= assert-true
+                    of-this-test da_len 3 < if these-run fail-test end
                     child SIGKILL kill 0 assert= child wait_code 137 assert=
                     1000 for of-this-test da_len place @ place_len @ exists? or not if break end 20 sleep_ms end
                     of-this-test da_len 0 assert=

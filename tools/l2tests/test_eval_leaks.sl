@@ -266,16 +266,22 @@ int main(int n, char **v) {
     for (int i = 5; i < n; i++) {
         long k = 0, failed = 0;
         int nb = 0, na;
-        for (long j = 0; j < warm + evals; j++) {
-            if (j == warm) nb = maps(before);
-            l2_eval_cstr(v[i]);
-            failed += l2_eval_last_failed();
-            if (!j && !freopen(\"/dev/null\", \"w\", stderr)) return 2;
+        /* (one that grew is run as often once more: what is kept once - a table made bigger
+           somewhere behind the warming - is no leak, and does not come again) */
+        for (int again = 0; again < 2 && (!again || k >= most); again++) {
+            long first = again ? 0 : warm;
+            k = failed = 0;
+            for (long j = 0; j < first + evals; j++) {
+                if (j == first) nb = maps(before);
+                l2_eval_cstr(v[i]);
+                failed += l2_eval_last_failed();
+                if (!j && !again && !freopen(\"/dev/null\", \"w\", stderr)) return 2;
+            }
+            na = maps(after);
+            for (int j = 0; j < na; j++) k += after[j].kb;
+            for (int j = 0; j < nb; j++) k -= before[j].kb;
+            if (failed != first + evals) printf(\"%s: %ld failed\\n\", v[i], failed);
         }
-        na = maps(after);
-        for (int j = 0; j < na; j++) k += after[j].kb;
-        for (int j = 0; j < nb; j++) k -= before[j].kb;
-        if (failed != warm + evals) printf(\"%s: %ld failed\\n\", v[i], failed);
         if (k >= most) { printf(\"%s: %ld KB\\n\", v[i], k); grown(nb, na); }
     }
     puts(\"done\");

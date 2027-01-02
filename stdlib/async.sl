@@ -6,7 +6,7 @@
 # on.  The scheduler resumes the ready tasks in turn; a task waiting for a
 # file descriptor (await_readable / await_writable) is resumed once poll()
 # reports it ready, and when every task is waiting the scheduler sleeps in
-# poll() instead of spinning.  With many descriptors of which few are ready
+# poll() instead of spinning, until the first of the sleeping tasks is due.  With many descriptors of which few are ready
 # at a time it goes over to epoll by itself.
 #
 # Usage:
@@ -28,8 +28,9 @@
 # Tasks that belong together, end together and hand their errors on:
 # taskgroup.sl's task-group, which also cancels tasks.
 #
-# Task layout (376 bytes):
-#   [task +  0]  status       0=ready, 1=running, 2=done, 3=waiting, 4=parked
+# Task layout (392 bytes):
+#   [task +  0]  status       0=ready, 1=running, 2=done, 3=waiting, 4=parked,
+#                             5=asleep
 #   [task +  8]  data_sp      saved data stack pointer (r12)
 #   [task + 16]  ret_sp       saved native stack pointer (0 until it first runs)
 #   [task + 24]  stack_base   base of the task's stack block
@@ -54,8 +55,10 @@
 #   [task + 160] taskgroup.sl's (its __Member), 0 while the task has no part
 #                in a group (208 bytes)
 #   [task + 368] its slot in its scheduler
+#   [task + 376] 1: the record is blk_alloc's, 0: a mapping
+#   [task + 384] its place among the sleeping tasks, 0 when it is not there
 #
-# Scheduler layout (168 bytes):
+# Scheduler layout (184 bytes):
 #   [sched +  0]  task_count    [sched +  8]  current_idx
 #   [sched + 16]  tasks_ptr     [sched + 24]  main data sp
 #   [sched + 32]  main native sp
@@ -63,12 +66,14 @@
 #   [sched + 56]  pollfds       [sched + 64]  task index of each pollfd, and
 #                 after these a bit for each slot whose task may be ready (or
 #                 waits, and epoll may not know), then one for each whose task
-#                 may have finished, then one for each told to end
+#                 may have finished, one for each told to end and one for each
+#                 that may wait for a descriptor
 #   [sched + 72]  main `let` frame pointer (rbp)
 #   [sched + 80]  no slot below this one is of a finished task
 #   [sched + 88]  a word called with the scheduler after the round, or 0
 #                 (taskgroup.sl's)
 #   [sched + 96]  1 once a task was parked
+#   [sched + 104] the sleeping tasks (__sleepers), 0 before the first
 #   [sched + 112] async_uring.sl's: its ring, 0 before, 1 when it has none
 #   [sched + 120] ev_sched_run's (evloop.sl): its loop's descriptor + 1, waited for
 #                 beside the tasks'; 0 without one
@@ -81,9 +86,11 @@
 #   [sched + 152] 1: the loop has events
 #   [sched + 160] how many watchers the loop has
 #   [sched + 168] 1: always epoll (async_epoll)
+#   [sched + 176] a slot whose task had not finished when it was looked at last
 
 import core/mem.sl
 import core/linux.sl
+import blk.sl
 import errno.sl
 import gen.sl
 import core/io.sl
@@ -103,21 +110,18 @@ const ASYNC_NATIVE_STACK_SIZE 131072
 const ASYNC_GUARD_SIZE 4096
 const ASYNC_BLOCK_SIZE 176128
 
-# Makes the page at addr inaccessible (mprotect PROT_NONE).
-[* | addr:ptr] -> [*]
-word __async_guard ASYNC_GUARD_SIZE 0 syscall.mprotect drop end
-
 # Task status values
 const TASK_READY 0
 const TASK_RUNNING 1
 const TASK_DONE 2
 const TASK_WAITING 3
 const TASK_PARKED 4
+const __TASK_ASLEEP 5
 # A task's record's size, and that of the part a new task has zeroed.
-const TASK_SIZE 376
+const TASK_SIZE 392
 const __TASK_STATE 168
 # A scheduler's.
-const __SCHED_SIZE 176
+const __SCHED_SIZE 184
 
 # poll()'s events (POLLIN, POLLOUT) and fcntl's F_GETFL, F_SETFL are in
 # linux.sl.
@@ -256,16 +260,21 @@ end
 # A ready task that will run the given word.
 [* | fn_ptr:ptr(... -> ...)] -> [* | own task:ptr]
 word task_new
-    TASK_SIZE map_alloc ASYNC_BLOCK_SIZE map_alloc
+    TASK_SIZE blk_alloc0 ASYNC_BLOCK_SIZE map_alloc
     let fn task base in
-        base __async_guard
-        base ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + __async_guard
-        base ASYNC_GUARD_SIZE 2 * + ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + __async_guard
+        task 376 + 1 !
+        base _guard_page
+        base ASYNC_GUARD_SIZE + ASYNC_STACK_SIZE + _guard_page
+        base ASYNC_GUARD_SIZE 2 * + ASYNC_STACK_SIZE + ASYNC_RSTACK_SIZE + _guard_page
         task fn base _task_init
         task
     end
 end
 must-use
+
+# The task's record freed.
+[* | task:ptr] -> [*]
+word __task_rec_free TASK_SIZE over 376 + @ if blk_free else map_free end end
 
 # Pushes a value onto a task's data stack before it starts.
 [*, task:ptr | value:any] -> [*]
@@ -350,9 +359,13 @@ inline word __done_bits let sched in sched __bits sched 40 + @ 64 / 1 + 8 * + en
 [* | sched:ptr] -> [* | bits:ptr]
 inline word __told_bits let sched in sched __bits sched 40 + @ 64 / 1 + 16 * + end end
 
-# The room for the pollfds' task indexes and the three kinds of bits.
+# The bit of each slot whose task may wait for a descriptor.
+[* | sched:ptr] -> [* | bits:ptr]
+inline word __wait_bits let sched in sched __bits sched 40 + @ 64 / 1 + 24 * + end end
+
+# The room for the pollfds' task indexes and the four kinds of bits.
 [* | max_tasks:int] -> [* | bytes:int]
-word __idx_size dup 8 * swap 64 / 1 + 24 * + end
+word __idx_size dup 8 * swap 64 / 1 + 32 * + end
 
 [*, bits:ptr | i:int] -> [*]
 inline word __bit_on let bits i in bits i 6 shr 8 * + dup @ 1 i 63 band shl bor ! end end
@@ -386,6 +399,7 @@ end
 [* | task:ptr] -> [*]
 word _task_rouse
     dup _task_mark
+    dup _sleeper_gone
     TASK_READY !
 end
 
@@ -408,6 +422,7 @@ word __task_end
     let task in
         task task_status TASK_RUNNING == if "task_free: the task is running" die end
         task 152 + @ if task _task_rouse end
+        task _sleeper_gone
         __GEN_CLOSING 0
         task task_status TASK_DONE != task 112 + @ task 88 + @ bor 0 != and if
             2drop task __task_close
@@ -434,7 +449,7 @@ word task_free
     dup 144 + @
     let task sched in
         task __task_end
-        sched not if task TASK_SIZE map_free end
+        sched not if task __task_rec_free end
         __task_rethrow
     end
 end
@@ -461,6 +476,7 @@ must-use
 [* | sched:ptr] -> [*]
 word _sched_unmap
     dup __ep_free
+    dup 104 + @ dup if dup 8 + @ 1 + 16 * blk_free else drop end
     dup sched_tasks_ptr over sched_max_tasks 8 * map_free
     dup 56 + @ over sched_max_tasks 1 + 8 * map_free
     dup 64 + @ over sched_max_tasks __idx_size map_free
@@ -482,7 +498,7 @@ word sched_free
         end
         drop
         # (the records last: what ends in one task may look at another)
-        sched sched_task_count for i in sched i sched_task TASK_SIZE map_free end
+        sched sched_task_count for i in sched i sched_task __task_rec_free end
         sched_current sched == if 0 _async_set_sched_ptr end
         sched _sched_unmap
         # (except.sl's pages of try records, when the tasks needed any)
@@ -507,7 +523,7 @@ word __sched_grow
             let idx in
                 old_cap 64 / 1 + 8 * old_cap 2 * 64 / 1 + 8 *
                 let had has in
-                    3 for k in
+                    4 for k in
                         idx old_cap 16 * + k has * + sched __bits k had * + had memcpy 2drop
                     end
                 end
@@ -575,7 +591,7 @@ word sched_add
     let sched task i in
         task 144 + sched !
         i 0 >= if
-            sched i sched_task dup __task_end 2drop TASK_SIZE map_free
+            sched i sched_task dup __task_end 2drop __task_rec_free
             i 8 * sched sched_tasks_ptr + task !
             sched 80 + i !
         else
@@ -836,10 +852,12 @@ end
 # 1 while some task has not finished.
 [* | sched:ptr] -> [* | bool]
 word _sched_live
-    0 let sched i in
-        while i sched sched_task_count < do
-            sched i sched_task task_status TASK_DONE != if 1 ret end
-            1 i+!
+    dup sched_task_count over 176 + @ let sched n from in
+        # (most often the one it was the last time)
+        n for i in
+            i from + dup n >= if n - end
+            sched over sched_task task_status TASK_DONE != if sched 176 + swap ! 1 ret end
+            drop
         end
         0
     end
@@ -894,7 +912,20 @@ word _sched_told over __told_bits swap rot sched_task_count __bit_take end
 # Every task may be ready.
 [* | sched:ptr] -> [*]
 word __mark_all
-    let sched in sched __bits sched sched_task_count 63 + 64 / 8 * 255 memset_bytes end
+    let sched in
+        sched sched_task_count 63 + 64 / 8 * let size in
+            sched __bits size 255 memset_bytes sched __wait_bits size 255 memset_bytes
+        end
+    end
+end
+
+# The task at i cannot run now: what it waits for, if it does, is to be looked at.
+[*, sched:ptr | i:int] -> [*]
+word __not_ready
+    let sched i in
+        sched i sched_task task_status TASK_WAITING == if sched __wait_bits i __bit_on end
+        sched 136 + @ 1 u> if sched i __ep_ran end
+    end
 end
 
 # 1 when a task can run.
@@ -909,7 +940,7 @@ word _sched_ready?
                 i n >= if 0 ret end
                 sched i sched_task task_status TASK_READY == if 1 ret end
                 bits i __bit_off
-                sched 136 + @ 1 u> if sched i __ep_ran end
+                sched i __not_ready
             again
         end
     end
@@ -920,6 +951,150 @@ const __AWAIT_NEW 0x100000000
 # (await_shared): one of the processes that wait is told.
 const __AWAIT_SHARED 0x200000000
 
+# ── Sleeping tasks ───────────────────────────────────────────
+#
+# A heap by the time each is due (monotonic_ns's): how many there are, for how many
+# there is room, then for each the time and the task, which knows its place.
+
+# How many tasks sleep.
+[* | sched:ptr] -> [* | n:int]
+word _sched_sleepers 104 + @ dup if @ end end
+
+# Entry i (from 1 on).
+[*, heap:ptr | i:int] -> [* | at:ptr]
+inline word __sleeper 16 * + end
+
+# The task, due then, put at place i.
+[*, heap:ptr, i:int, due:int | task:ptr] -> [*]
+inline word __sleeper!
+    let heap i due task in
+        heap i __sleeper let at in at due ! at 8 + task ! end
+        task 384 + i !
+    end
+end
+
+# A task due then put in at the free place i, or further up.
+[*, heap:ptr, i:int, due:int | task:ptr] -> [*]
+word __sleeper_up
+    let heap i due task in
+        while i 1 > and-if heap i 2 / __sleeper @ due > end do
+            heap i 2 / __sleeper let at in heap i at @ at 8 + @ __sleeper! end
+            i 2 / i!
+        end
+        heap i due task __sleeper!
+    end
+end
+
+# A task added.
+[*, sched:ptr, due:int | task:ptr] -> [*]
+word __sleeper_add
+    let sched due task in
+        sched 104 + @ let heap in
+            heap 0 == if
+                512 blk_alloc heap! heap 0 ! heap 8 + 31 ! sched 104 + heap !
+            elif heap @ heap 8 + @ == if
+                heap 8 + @ 1 + 16 * let size in
+                    heap size size 2 * blk_realloc heap! heap 8 + size 8 / 1 - ! sched 104 + heap !
+                end
+            end
+            heap 1 +!
+            heap heap @ due task __sleeper_up
+        end
+    end
+end
+
+# The one at place i taken out.
+[*, heap:ptr | i:int] -> [*]
+word __sleeper_out
+    over @ let heap i n in
+        heap i __sleeper 8 + @ 384 + 0 !
+        heap n 1 - !
+        i n == if ret end
+        # (the last one takes its place, or one further up or down)
+        heap n __sleeper let at in at @ at 8 + @ let due task in
+            i 1 > and-if heap i 2 / __sleeper @ due > end if heap i due task __sleeper_up ret end
+            begin
+                i 2 * let k in
+                    k n >= if break end
+                    k 1 + n < and-if heap k 1 + __sleeper @ heap k __sleeper @ < end if 1 k+! end
+                    heap k __sleeper @ due >= if break end
+                    heap k __sleeper let from in heap i from @ from 8 + @ __sleeper! end
+                    k i!
+                end
+            again
+            heap i due task __sleeper!
+        end end
+    end
+end
+
+# The task is not among them any more.
+[* | task:ptr] -> [*]
+word _sleeper_gone
+    dup 384 + @ if dup 144 + @ 104 + @ swap 384 + @ __sleeper_out else drop end
+end
+
+# In how many nanoseconds the first is due (0: now); -1 when none sleeps.
+[* | sched:ptr] -> [* | ns:int]
+word __due_in
+    dup _sched_sleepers not if drop -1 ret end
+    104 + @ 1 __sleeper @ __async_now - 0 max
+end
+
+# Those that are due are ready.
+[* | sched:ptr] -> [*]
+word __wake_due
+    104 + @ __async_now let heap now in
+        while heap @ and-if heap 1 __sleeper @ now <= end do
+            heap 1 __sleeper 8 + @
+            heap 1 __sleeper_out
+            # (one that was made ready before goes its way)
+            dup task_status __TASK_ASLEEP == if dup _task_mark TASK_READY ! else drop end
+        end
+    end
+end
+
+# The monotonic clock.
+[*] -> [* | ns:int]
+word __async_now CLOCK_MONOTONIC clock_read swap 1000000000 * + end
+
+# Nanoseconds as the milliseconds of poll() and epoll_wait, not fewer; -1 stays.
+[* | ns:int] -> [* | ms:int]
+word __ns_ms dup 0 > if 999999 + 1000000 / 0x7fffffff min end end
+
+# The time limit for a system call (0 for -1, none).
+[* | ns:int] -> [* | spec:ptr]
+word __limit
+    dup 0 < if drop 0 as ptr ret end
+    tls TLS_SLEEP + let ns at in at ns 1000000000 / ! at 8 + ns 1000000000 % ! at end
+end
+
+# poll() for ns nanoseconds at most, -1: without a limit.
+[*, fds:ptr, n:int | ns:int] -> [* | res:int]
+word __poll_ns
+    let fds n ns in
+        ns 0 > if
+            fds n ns __limit 0 8 syscall.ppoll
+            dup ENOSYS neg != over EPERM neg != and if ret end
+            drop
+        end
+        fds n ns __ns_ms syscall.poll
+    end
+end
+
+# epoll_wait the same way.
+[*, fd:int, evs:ptr, n:int | ns:int] -> [* | res:int]
+word __epoll_ns
+    let fd evs n ns in
+        ns 0 > if
+            fd evs n ns __limit 0 8 syscall.epoll_pwait2
+            # (kernels before 5.11 have none)
+            dup ENOSYS neg != over EPERM neg != and if ret end
+            drop
+        end
+        fd evs n ns __ns_ms syscall.epoll_wait
+    end
+end
+
 # Polls the fds of the waiting tasks and makes the ready ones runnable; with
 # block it waits until there is one.  ready: less those that wait for what is new, of
 # which epoll tells without a call before.
@@ -928,30 +1103,36 @@ word __poll_all
     0 0 0
     let sched block n i cheap in
         # Gather a pollfd (fd, events) for each waiting task.
-        while i sched sched_task_count < do
+        begin
+            sched __wait_bits i sched sched_task_count __bit_next i!
+            i sched sched_task_count >= if break end
             sched i sched_task
             let t in
                 t task_status TASK_WAITING == if
                     n 8 * sched 56 + @ + t 56 + @ 0xffffffff band t 64 + @ 0xffff band 32 shl bor !
                     n 8 * sched 64 + @ + i !
                     1 n+!
+                else
+                    sched __wait_bits i __bit_off
                 end
             end
             1 i+!
-        end
+        again
         # (the last one the loop's)
         sched 160 + @ if
             n 8 * sched 56 + @ + sched 120 + @ 1 - POLLIN 32 shl bor !
             1 n+!
         end
         n 0 == if
-            # (no task waits for a descriptor: one must be ready)
-            sched 96 + @ block and if
+            # (no task waits for a descriptor: one must be ready, or asleep)
+            block not if 0 0 ret end
+            sched _sched_sleepers if sched 56 + @ 0 sched __due_in __poll_ns drop 0 0 ret end
+            sched 96 + @ if
                 "async.sl: every task left waits for another one: none of them can go on" die
             end
             0 0 ret
         end
-        sched 56 + @ n block if -1 else 0 end syscall.poll
+        sched 56 + @ n block if sched __due_in else 0 end __poll_ns
         let got in
             got 0 > if
                 n for j in
@@ -1297,7 +1478,7 @@ end
 word __ep_poll
     let sched e:__Epoll in
         # (which registers what waits and has changed)
-        sched _sched_ready? if 0 else -1 end
+        sched _sched_ready? if 0 else sched __due_in end
         let limit in
         e.odd@ if
             # (one epoll does not take: poll() knows it, or it is poll() for good)
@@ -1313,7 +1494,7 @@ word __ep_poll
         e __Epoll.size + 0 0 0
         let evs told due cheap in
             begin
-                e.fd@ evs __EP_EVENTS limit syscall.epoll_wait
+                e.fd@ evs __EP_EVENTS limit __epoll_ns
                 let n in
                     n 0 < if
                         # (a signal: the round goes on, as after poll())
@@ -1364,10 +1545,14 @@ word __ep_better?
     end
 end
 
-# Makes the waiting tasks whose fds are ready runnable.  Blocks when no task
-# is ready to run.
+# Makes the waiting tasks whose fds are ready, and the sleeping ones that are due,
+# runnable.  Blocks when no task is ready to run.
 [* | sched:ptr] -> [*]
-word _sched_poll
+word _sched_poll dup __poll_fds dup _sched_sleepers if __wake_due else drop end end
+
+# The waiting tasks' part of it.
+[* | sched:ptr] -> [*]
+word __poll_fds
     dup 136 + @
     let sched e:__Epoll in
         e 1 u> if
@@ -1418,11 +1603,11 @@ word _sched_round
                     t _async_resume
                     t @ TASK_READY == if
                         sched __bits i __bit_on
-                    elif sched 136 + @ 1 u> if
-                        sched i __ep_ran
+                    else
+                        sched i __not_ready
                     end
-                elif sched 136 + @ 1 u> if
-                    sched i __ep_ran
+                else
+                    sched i __not_ready
                 end
             end
             1 i+!
@@ -1558,12 +1743,22 @@ word _async_timer
     end
 end
 
-# Suspends the current task for ms milliseconds (it waits on a timer
-# descriptor, so the other tasks run meanwhile, and the scheduler sleeps
-# when none can); 0 or less only yields.
+# Suspends the current task for ms milliseconds (the other tasks run
+# meanwhile, and the scheduler sleeps when none can); 0 or less only yields.
 [* | ms:int] -> [*]
 word async_sleep_ms
     dup 0 <= if drop yield ret end
+    _async_faked? not if
+        # (at most 126 years)
+        4000000000000 min 1000000 * __async_now + current_task let due t in
+            t 144 + @ due t __sleeper_add
+            t __TASK_ASLEEP !
+            yield
+            # (when task_set_status woke it)
+            t _sleeper_gone
+        end
+        ret
+    end
     _async_timer if drop yield ret end
     let fd in
         defer fd close ignore end

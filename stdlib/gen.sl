@@ -94,9 +94,13 @@ const GEN_NATIVE_STACK_SIZE 32768
 const GEN_GUARD_SIZE 4096
 const GEN_BLOCK_SIZE 57344
 
-# Makes the page at addr inaccessible (mprotect PROT_NONE).
+# Makes the page at addr of a new mapping inaccessible: MADV_GUARD_INSTALL, which
+# leaves it one mapping (Linux 6.13), or mprotect PROT_NONE.  (At compile time always
+# that: the compiler gives the memory out again, and undoes only mprotect.)
 [* | addr:ptr] -> [*]
-word __gen_guard GEN_GUARD_SIZE 0 syscall.mprotect drop end
+word _guard_page
+    CT not and-if dup 4096 102 syscall.madvise 0 == end if drop else 4096 0 syscall.mprotect drop end
+end
 
 const GEN_NEW 0
 const GEN_RUNNING 1
@@ -164,9 +168,9 @@ noreturn
 word gen_new
     GEN_SIZE map_alloc GEN_BLOCK_SIZE map_alloc
     let fn gen base in
-        base __gen_guard
-        base GEN_GUARD_SIZE + GEN_STACK_SIZE + __gen_guard
-        base GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + __gen_guard
+        base _guard_page
+        base GEN_GUARD_SIZE + GEN_STACK_SIZE + _guard_page
+        base GEN_GUARD_SIZE 2 * + GEN_STACK_SIZE + GEN_RSTACK_SIZE + _guard_page
         gen 0 + GEN_NEW !
         gen 16 + 0 !
         gen 24 + base !

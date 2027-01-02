@@ -358,6 +358,8 @@ end
 word __au_begin
     let sched in
         __au_off @ if ret end
+        # (async.sl wakes what sleeps already)
+        sched _sched_sleepers if sched 112 + 1 ! ret end
         __au_ring_new
         let r:__Ring in
             r 0 == if sched 112 + 1 ! ret end

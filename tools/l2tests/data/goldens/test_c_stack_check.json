@@ -1,5 +1,5 @@
 {
- "tests/ct/ct_operator_redefined.sl": "",
+ "tests/ct/ct_operator_redefined.sl": "warning[warning-stack-effect]: 'pick' takes the place of the library's word in the whole program, and does something else to the stack: 'env_lookup' and 'streq' go wrong with it\n",
  "tests/general/check_dstack_small_word.sl": "error[warning-stack-check]: in 'main': 'add3' needs 3 values, but only 2 on the stack\n",
  "tests/general/control_named_for.sl": "",
  "tests/general/foreach_ret_effect_line.sl": "warning[warning-stack-effect]: 'find3' returns with different stack effects: +1 (at its end), +2 (at line 10)\n",

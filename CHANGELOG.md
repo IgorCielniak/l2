@@ -17,6 +17,8 @@ l2c's said `(l2c)`).
 - `regex.sl`: a loop over one byte or set that nothing after it can start with (`[a-z]+[0-9]`, `\d*$`) gives no byte back, and a search goes on after its bytes: such a search takes about an eighth of the time, and a long text is gone through once.
 - `unicode.sl`: `str_width` takes about a fifth of the time for text beyond ASCII, and the lookups of a code point are faster (an index of the tables).
 - `bigint.sl`: products take about a third of the time, `big_divmod` half.
+- A program's word that replaces one of the library and does something else to the stack is told once, where it
+  stands, with the library's words that go wrong with it; before, each of those was told.
 - `-W suspicious` tells of a word, macro or global named as a number or text is written (`global 5`): nothing can use it.
 - A file that ends right after a word that reads on (`global`, `page`, `routes`, a macro) is told at that word, not inside the library.
 - Pages: `data-copy` copies over plain http too, where a browser gives a page no clipboard.

@@ -637,3 +637,16 @@ test-each "a wrong effect names the loop or the word it comes from"
         err said assert-contains
     end
 end
+
+test "a word that takes the place of the library's is told once, where it stands"
+    "import stdlib.sl\n[*, a:int, b:int | c:int] -> [* | n:int]\nword strlen + + end\nword main 1 2 3 strlen puti 0 end\n" check
+    out+err let all:str in
+        all "'strlen' takes the place of the library's word in the whole program" contains? assert-true
+        all "'arg' and 'env_lookup' go wrong with it" contains? assert-true
+        all "\"line\":3" contains? assert-true
+        all "mem.sl" contains? assert-false
+        all "io.sl" contains? assert-false
+    end
+    "import stdlib.sl\nprivate\n[*, a:int, b:int | c:int] -> [* | n:int]\nword strlen + + end\nend\nword main 1 2 3 strlen puti 0 end\n" check
+    out+err "takes the place" contains? assert-false
+end

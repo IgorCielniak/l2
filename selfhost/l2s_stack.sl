@@ -2396,6 +2396,52 @@ end
 
 global fx-told           # the first definition problems are told of (`l2 live`: the text's own)
 
+# The program's own word that a library's definition calls in the place of the
+# library's (0: none).
+[* | entry:Entry] -> [* | own:Entry|0]
+word fx-replaced
+    lw-rec let r:Def in
+        r.file@ and-if r.file@ own-file? not end not if 0 ret end
+        r.ops@ r.ops_end@ let p:LogOp end_ in
+            while p end_ < do
+                p.kind@ 3 == if
+                    p.a@ p.n@ fx-entry let w:Entry in
+                        w and-if w.before@ 0 != end and-if w lw-rec Def.file@ dup if own-file? end end if w ret end
+                    end
+                end
+                LogOp.size p+!
+            end
+        end
+    end
+    0
+end
+
+# What is wrong in the library's words that call the program's own word in the
+# place of theirs: told once, with the first of them (in their names' order), at
+# that word.
+[*, first:Entry, own:Entry | note-offset:int] -> [*]
+word fx-tell-replaced
+    ct-tb-n @ 0 0 let first:Entry own:Entry off s second:Entry more in
+        nwords @ for i in
+            dict i Entry.[] let e:Entry in
+                e first != and-if e fx-rec off + @ end and-if e fx-replaced own == end if
+                    e.name@ e.name_len@ first.name@ first.name_len@ strcmp 0 < if ret end
+                    second not if e second! else 1 more+! end
+                end
+            end
+        end
+        "warning: '" tb-append own.name@ own.name_len@ tb-append
+        "' takes the place of the library's word in the whole program, and does something else to the stack: '" tb-append
+        first.name@ first.name_len@ tb-append "'" tb-append
+        second if more if ", '" else " and '" end tb-append second.name@ second.name_len@ tb-append "'" tb-append end
+        more if " and " tb-append more tb-dec " more" tb-append end
+        second if " go" else " goes" end tb-append " wrong with it\n" tb-append
+        "give it another name, or put it between `private` and `end`: then only this file sees it" help+
+        "warning-stack-effect" ct-tb s + ct-tb-n @ s - own lw-rec let r:Def in r.file@ r.line@ r lw-col end chk-notice
+        ct-tb-n s !
+    end
+end
+
 # The definitions with a note (at that
 # offset of their fx-tab record), in the order of their names, each
 # "PREFIXNAME' NOTE" (a warning of that code, at the definition).
@@ -2424,6 +2470,7 @@ word fx-report
                         end
                     end
                     best 0 == if break end
+                    best fx-replaced dup if best swap off fx-tell-replaced best last! continue end drop
                     ct-tb-n @
                     let s in
                         pa pn tb-append best Entry.name@ best Entry.name_len@ tb-append "' " tb-append

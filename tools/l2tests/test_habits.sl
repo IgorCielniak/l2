@@ -565,6 +565,39 @@ test-each "two texts with a +, own in a let, a list's element and more are answe
     end
 end
 
+test-each "a field after the name of what is no let name"
+    ( "global here:P\nword main here.x@ puti 0 end" "only a `let` name has its fields after a dot: write `here@ P.x@`" )
+    ( "global here:P\nword main 5 here.y! 0 end" "write `here@ P.y!`" )
+    ( "const ORIGIN P{ x: 3  y: 4 }\nword main ORIGIN.x@ puti 0 end" "write `ORIGIN P.x@`" )
+    ( "[* | i:int] -> [* | p:P]\nword nth drop P.size alloc as P end\nword main 1 2 nth.y+! 0 end" "write `nth P.y+!`" )
+    ( "global here:P\nword main here.zz@ puti 0 end" "the struct 'P' has no field 'zz' (it has x, y)" )
+    ( "global here\nword main here.x@ puti 0 end" "check spelling" )
+    let code:str said:str in
+        "dots.sl" "import stdlib.sl\nimport lang/gvars.sl\nimport lang/fill.sl\nstruct P field x int field y int end\n" code str_cat "\n" str_cat write-scratch 2drop
+        scratch l2s-in "dots.sl --no-cache --no-artifact" args run
+        err said assert-contains
+    end
+end
+
+# The words that are not defined are told in one go, each at its first use.
+test "every unknown word is told"
+    "many.sl" "import stdlib.sl\nword f foo end\nword g foo 1 baz 2 if \"x\" putts end end\nword unused never end\nword main f g foo 0 end\n" write-scratch 2drop
+    scratch l2s-in "many.sl --no-cache --no-artifact --no-effects" args run
+    code 1 assert=
+    err "unknown word 'foo'\n  --> " assert-contains  err "many.sl:2:8" assert-contains
+    err "many.sl:3:14" assert-contains  err "many.sl:3:27" assert-contains
+    err "did you mean 'puts'?" assert-contains
+    err "never" assert-not-contains  err "many.sl:3:8" assert-not-contains
+    err "3 error(s) emitted" assert-contains
+    scratch l2s-in "many.sl --no-cache --no-artifact --no-effects --error-limit 2" args run
+    err "2 error(s) emitted" assert-contains
+    # (an import that is missing once, not at every word of it)
+    "lacks.sl" "word f 1 puti cr end\nword main 2 puti \"x\" puts nosuch f 0 end\n" write-scratch 2drop
+    scratch l2s-in "lacks.sl --no-cache --no-artifact --no-effects" args run
+    err "add `import stdlib.sl`" assert-contains  err "unknown word 'nosuch'" assert-contains
+    err "2 error(s) emitted" assert-contains
+end
+
 test-each "a name past its end, a struct as a word, then, const N = 5 and a clause without brackets are answered"
     ( "word main\n    3 for i in i puti end\n    i puti 0\nend" "'i' is a name of the `for` at 3:7, known up to that one's `end`" )
     ( "word main\n    3 let n m:int in n puti end\n    # let m in\n    \"let m in\" puts m puti 0\nend" "'m' is a name of the `let` at 3:7" )

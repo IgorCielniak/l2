@@ -777,6 +777,67 @@ word ref-folded?
     end
 end
 
+# Whether the i-th use names nothing at all, in code that is written.
+[* | i:int] -> [* | bool]
+word ref-nothing?
+    refs entry let e:Ref in
+        e.why@ 1 <= and-if e.by@ dup if entry-no reached + u8@ else drop 1 end end
+        and-if e.name@ u8@ '`' != end and-if e.name@ e.name_len@ find-name 0 == end
+        and-if e.name@ e.name_len@ ct-only-builtin? not end and-if e ref-folded? not end
+    end
+end
+
+# An unknown name that was told (see refs-fail).
+struct ToldName
+    field ref Ref*
+    field file ptr          # the import that it lacks, as std-lacks says
+    field file_len int
+end
+
+# Whether the name is told already, or the import that it lacks is.
+[*, told:ToldName, n:int | r:Ref] -> [* | bool]
+word name-told?
+    let told:ToldName n r:Ref in
+        r.name@ r.name_len@ std-lacks let fa fn in
+            n for i in
+                told i ToldName.[] let t:ToldName in
+                    t.ref@ let o:Ref in o.name@ o.name_len@ r.name@ r.name_len@ s= if 1 ret end end
+                    fn and-if t.file@ t.file_len@ fa fn s= end if 1 ret end
+                end
+            end
+            told n ToldName.[] let t:ToldName in r t.ref! fa t.file! fn t.file_len! end
+        end
+        0
+    end
+end
+
+# The i-th use fails; the other names that are not defined (up to 63) are told with
+# it, each once, where no handler is asked about them.
+[* | i:int] -> [*]
+word refs-fail
+    dup refs entry let i e:Ref in
+        ev-quiet? and-if ct-calls @ 0 == end and-if i ref-nothing? end if
+            ToldName.size 64 * halloc as ToldName 0 let told n in
+                told n e name-told? drop 1 n!
+                i 1 + let k in
+                    while k nrefs @ < n 64 < and do
+                        k refs entry let r:Ref in
+                            k ref-nothing? and-if told n r name-told? not end if
+                                e ref-unknown-text 0 0 e.file@ e.line@ dg-error 2drop
+                                dg-errs @ dg-max @ dup 0 == if drop 20 end >= if dg-finish end
+                                r e! 1 n+!
+                            end
+                        end
+                        1 k+!
+                    end
+                end
+                told hfree
+            end
+        end
+        e ref-fails
+    end
+end
+
 [*] -> [*]
 word check-refs
     mark-reached
@@ -839,7 +900,7 @@ word check-refs
                             "[syntax-quotation-runtime] a quotation is a compile-time value and cannot be compiled into runtime code; mark the word compile-only or keep it out of runtime code"
                             0 0 e.file@ e.line@ fail-at
                         end
-                        e ref-folded? not if e ref-fails end
+                        e ref-folded? not if i refs-fail end
                     end
                 end
             end

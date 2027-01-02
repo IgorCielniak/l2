@@ -5,5 +5,13 @@ error[emission-unknown-word]: unknown word 'band'
     |               ^^^^
     |
     = help: 'band' comes with stdlib.sl: add `import stdlib.sl`
+error[emission-unknown-word]: unknown word 'nosuchq'
+  --> no_stdlib_stdlib_word.sl:4:20
+    |
+  4 | word main 1 2 band nosuchq 0 end
+    |                    ^^^^^^^
+    |
+    = help: check spelling and ensure the word is defined/imported before use
+    = help: if this word is compile-time only, avoid calling it from runtime code
 
-1 error(s) emitted
+2 error(s) emitted

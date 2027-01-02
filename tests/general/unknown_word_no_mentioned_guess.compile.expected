@@ -6,5 +6,13 @@ error[emission-unknown-word]: unknown word 'nosuch1'
     |
     = help: check spelling and ensure the word is defined/imported before use
     = help: if this word is compile-time only, avoid calling it from runtime code
+error[emission-unknown-word]: unknown word 'nosuch2'
+  --> unknown_word_no_mentioned_guess.sl:6:8
+    |
+  6 | word b nosuch2 end
+    |        ^^^^^^^
+    |
+    = help: check spelling and ensure the word is defined/imported before use
+    = help: if this word is compile-time only, avoid calling it from runtime code
 
-1 error(s) emitted
+2 error(s) emitted

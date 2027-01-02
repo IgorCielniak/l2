@@ -758,6 +758,76 @@ word hab-word-access
     end
 end
 
+# The word NAME! of a global (0: none).
+[*, a:ptr | n:int] -> [* | set:Entry]
+word hab-setter
+    ct-tb-n @ let a n s in
+        a n tb-append '!' tb-byte
+        s tb-take str-text find-name
+    end
+end
+
+# Whether the struct has the field that the path (`at`, `at.x`, `[i].x`) begins with.
+[*, struct:int, path:ptr | n:int] -> [* | bool]
+word hab-has-field?
+    let st p n in
+        0 let m in
+            while m n < and-if p m + u8@ dup '.' == swap '[' == or not end do 1 m+! end
+            m not if 1 ret end
+            st sr-ent StructRec.count@ for i in
+                st sr-ent StructRec.first@ i + sf-ent let f:FieldRec in f.name@ f.name_len@ p m s= if 1 ret end end
+            end
+        end
+        0
+    end
+end
+
+# NAME.field@ of a global, a const or a word that gives a struct's address: only a let
+# name has its fields after a dot.
+[*, a:ptr, n:int, line:int | col:int] -> [* | told:bool]
+word hab-field
+    0 0 let a n line col e:Entry k in
+        a n '.' index_of_byte let dot in
+            dot 1 < dot n 2 - > or if 0 ret end
+            a dot find-name e!
+            e not if 0 ret end
+            a dot hab-setter let set:Entry in
+                set if
+                    # (the kind it takes: untyped ones have none)
+                    set kf-of dup 100 < if drop else as Sig let g:Sig in g.ins@ 1 == if g 0 kf-cell SigCell.kind@ k! end end end
+                else e hab-leaves k! end
+                k if k kc-root k! end
+                k and-if k kd-ent Kind.struct@ end not if 0 ret end
+                k kd-name sr-find let st in
+                    st 0 >= if
+                        a dot + 1 + a n hab-base dup not if drop n end dot - 1 - let f fn in
+                            st f fn hab-has-field? not if
+                                ct-tb-n @ let s in
+                                    "the struct '" tb-append k kd-name tb-append "' has no field '" tb-append f fn tb-append "'" tb-append
+                                    st sr-tb-fields
+                                    s tb-take str-text help+
+                                end
+                                1 ret
+                            end
+                        end
+                    end
+                end
+                ct-tb-n @ let s in
+                    a dot tb-append set if '@' tb-byte end ' ' tb-byte k kd-name tb-append a dot + n dot - tb-append
+                    s tb-take str-text
+                end
+                let r rn in
+                    ct-tb-n @ let s in
+                        "only a `let` name has its fields after a dot: write `" tb-append r rn tb-append '`' tb-byte
+                        s tb-take str-text
+                    end
+                    r rn line col n hab-tell
+                end
+            end
+        end
+    end
+end
+
 # NAME@ of a let name: what to write.
 [*, a:ptr, n:int, line:int | col:int] -> [*]
 word hab-access
@@ -974,6 +1044,7 @@ word hab-help
             e if a n e line col hab-word-access if 1 ret end end
         end
         a n hab-word line col a n cp-count hab-tell if 1 ret end
+        a n line col hab-field if 1 ret end
         line if a n hab-ended dup if a n rot hab-ended-tell 1 ret end drop end
         kd-init
         a n kd-find-last-exact let k in

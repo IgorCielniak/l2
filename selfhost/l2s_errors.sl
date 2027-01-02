@@ -941,12 +941,30 @@ word effect-name-help
     end
 end
 
+# What is said of a word that is not defined, with its helps and its place.
+[* | ref:Ref] -> [*, message:ptr | n:int]
+word ref-unknown-text
+    let e:Ref in
+        # (at the call: the place of the handlers' errors)
+        file e.file@ ! tok-line e.line@ !
+        tok e.name@ ! tok-len e.name_len@ !
+        dg-emit e.by@ !
+        e.file@ e.line@ e.col@ mark-at
+        ct-tb-n @ let s in
+            "[emission-unknown-word] unknown word '" tb-append e.name@ e.name_len@ tb-append "'" tb-append
+            e.name@ e.name_len@ sw-help
+            e.name@ e.name_len@ e.line@ e.col@ hab-help not and-if e.name@ e.name_len@ e.by@ effect-name-help not end if e.name@ e.name_len@ did-you-mean end
+            s tb-take str-text
+        end
+    end
+end
+
 # A word a definition calls that is not defined, dispatched (see
 # recover) and looked up again (the definitions registered compiled) when a
 # handler resumes.
-[* | ref:ptr] -> [*]
+[* | ref:Ref] -> [*]
 word ref-unknown
-    let e:LateName in
+    let e:Ref in
         begin
             # (at the call: the place of the handlers' errors)
             file e.file@ ! tok-line e.line@ !
@@ -961,15 +979,7 @@ word ref-unknown
             e.file@ e.line@ e.col@ mark-at
             pend-da e.name@ ! pend-dn e.name_len@ !
             2 "emission-unknown-word" "emission_error" recover pend-dn 0 ! not if
-                dg-emit e.by@ !
-                e.file@ e.line@ e.col@ mark-at
-                ct-tb-n @
-                let s in
-                    "[emission-unknown-word] unknown word '" tb-append e.name@ e.name_len@ tb-append "'" tb-append
-                    e.name@ e.name_len@ sw-help
-                    e.name@ e.name_len@ e.line@ e.col@ hab-help not and-if e.name@ e.name_len@ e.by@ effect-name-help not end if e.name@ e.name_len@ did-you-mean end
-                    s tb-take str-text 0 0 e.file@ e.line@ fail-at
-                end
+                e ref-unknown-text 0 0 e.file@ e.line@ fail-at
             end
             compile-tail
             e.name@ e.name_len@ find-name 0 != if

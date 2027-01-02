@@ -426,6 +426,18 @@ word hint-tell
     end
 end
 
+# The file whose import is what the unknown word lacks ("": none is).
+[*, a:ptr | n:int] -> [*, file:ptr | file_len:int]
+word std-lacks
+    let a n in
+        a n 0 0 hint-look
+        hint-n @ 0 == if "" ret end
+        hint-hits@ StdHit.def@ dup StdName.file@ swap StdName.file_len@ let fa fn in
+            fa fn hint-imported? if "" elif fa fn hint-comes? if "stdlib.sl" else fa fn end
+        end
+    end
+end
+
 # The helps that say which files of stdlib/ define the unknown word, or the
 # type it is a word of (`Dec.size`).
 [*, a:ptr | n:int] -> [* | told:bool]

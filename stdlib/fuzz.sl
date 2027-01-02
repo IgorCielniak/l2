@@ -795,28 +795,36 @@ word _fz_grown
     end
 end
 
+# What a child does first: its descriptors, the handlers, and the limits of what it may do.
+[* | f:Fuzz] -> [*]
+word _fz_locked_in
+    let f:Fuzz in
+        # (ends with its parent)
+        1 9 0 0 0 syscall.prctl ignore
+        f.errs@ 2 syscall.dup2 ignore
+        f.out@ dup 0 < if drop f.null@ end 1 syscall.dup2 ignore
+        f.null@ 0 syscall.dup2 ignore
+        _fs_begin
+        # (SIGXFSZ, SIGPIPE, SIGINT)
+        25 signal_ignore ignore 13 signal_ignore ignore
+        _fz_faults
+        16 halloc let lim in
+            lim 0x1000000 ! lim 8 + 0x1000000 ! 1 lim syscall.setrlimit ignore
+            lim f.memory@ 0x100000 * ! lim 8 + lim @ ! 9 lim syscall.setrlimit ignore
+            lim 0 ! lim 8 + 0 ! 4 lim syscall.setrlimit ignore
+        end
+        f.system@ not if
+            _fz_sandbox if "l2 fuzz: this kernel has no seccomp filters, so the word cannot be kept from changing files and starting programs: --allow-system runs it anyway\n" ewrite_buf FUZZ_NOTED _fz_exit end
+        end
+    end
+end
+
 # What the child does; it does not come back.
 [* | f:Fuzz] -> [*]
 word _fz_child
     let f:Fuzz in
+        f _fz_locked_in
         f.sh@ let sh:FuzzShared in
-            # (ends with its parent)
-            1 9 0 0 0 syscall.prctl ignore
-            f.errs@ 2 syscall.dup2 ignore
-            f.out@ dup 0 < if drop f.null@ end 1 syscall.dup2 ignore
-            f.null@ 0 syscall.dup2 ignore
-            _fs_begin
-            # (SIGXFSZ, SIGPIPE, SIGINT)
-            25 signal_ignore ignore 13 signal_ignore ignore
-            _fz_faults
-            16 halloc let lim in
-                lim 0x1000000 ! lim 8 + 0x1000000 ! 1 lim syscall.setrlimit ignore
-                lim f.memory@ 0x100000 * ! lim 8 + lim @ ! 9 lim syscall.setrlimit ignore
-                lim 0 ! lim 8 + 0 ! 4 lim syscall.setrlimit ignore
-            end
-            f.system@ not if
-                _fz_sandbox if "l2 fuzz: this kernel has no seccomp filters, so the word cannot be kept from changing files and starting programs: --allow-system runs it anyway\n" ewrite_buf FUZZ_NOTED _fz_exit end
-            end
             f.single@ if f f.cur@ _fz_run if FUZZ_NOTED else FUZZ_DONE end _fz_exit end
             0 _fz_grown monotonic_ns let i first t0 in
                 begin
@@ -926,16 +934,19 @@ word _fz_give
     end
 end
 
-# A child, until it ends.
+# A child, until it ends; what it does is the word's ([* | f:Fuzz] -> [*]).
 [* | f:Fuzz] -> [* | status:int]
-word _fz_start
-    let f:Fuzz in
+word _fz_start &_fz_child _fz_start_child end
+
+[*, f:Fuzz | child:ptr] -> [* | status:int]
+word _fz_start_child
+    let f:Fuzz child in
         f.sh@ let sh:FuzzShared in
             FUZZ_IDLE sh.state! 0 sh.kind! 0 sh.which! 0 sh.detail! 0 sh.sig! 0 sh.at! 0 sh.from_kill! 0 sh.sysno! 0 sh.text_len! 0 sh.text2_len!
             f.errs@ 0 syscall.ftruncate ignore f.errs@ as Fd 0 0 seek ignore drop
             f.out@ 0 >= if f.out@ 0 syscall.ftruncate ignore f.out@ as Fd 0 0 seek ignore drop end
             fork let pid err in
-                err 0 == pid 0 == and if f _fz_child end
+                err 0 == pid 0 == and if f child call end
                 err if "l2 fuzz: fork failed\n" ewrite_buf 2 exit end
                 pid f.pid!
                 f _fz_wait
@@ -1353,6 +1364,8 @@ word _fz_option
             a n "--limit" streq if a n v vn _fz_number 1 max f.limit! 2 ret end
             a n "--memory" streq if a n v vn _fz_number 64 max f.memory! 2 ret end
             a n "--max-text" streq if a n v vn _fz_number 1 max 60000 min f.max_text! 2 ret end
+            # (`l2 compare`'s, which looks for them itself)
+            a n is? ["--lines" | "--bytes"] if 1 ret end
             0
         end
     end
@@ -1386,7 +1399,7 @@ word fuzz_start
             rng_entropy 0x7fffffff band f.seed!
             10 f.seconds! 0x7fffffffffffffff f.max_runs! 1000 f.limit! 1024 f.memory! 256 f.max_text!
             1 let i in
-                while i argc < do
+                while i argc < and-if i arg "--" streq not end do
                     i f _fz_option dup 0 == if drop "l2 fuzz: unknown option " ewrite_buf i arg ewrite_buf ecr 2 exit end
                     i+!
                 end
@@ -1553,11 +1566,10 @@ word _fz_summary
     end
 end
 
-# Runs the word until something fails or the time is over: 0 when nothing
-# did, 1 when something did.
-[*] -> [* | status:int]
-word fuzz_main
-    _fz_f let f:Fuzz in
+# Makes ready what fuzz_start was told: the room for the cases, the word's stack.
+[* | f:Fuzz] -> [*]
+word _fz_prepare
+    let f:Fuzz in
         f.sh@ let sh:FuzzShared in
             f.vs@ vals_case_size 8 max f.kept_size!
             0x2000000 f.kept_size@ / 1 max 4096 min f.kept_max!
@@ -1567,7 +1579,7 @@ word fuzz_main
             f.vs@ _fz_shadow f.shown_vs!
             sh.rng.addr f.seed@ xs64_init drop
             1 let i in
-                while i argc < do
+                while i argc < and-if i arg "--" streq not end do
                     i arg "--range" streq if f i 1 + arg _fz_range end
                     i f _fz_option i+!
                 end
@@ -1587,6 +1599,17 @@ word fuzz_main
             f.same@ if _fs_all @ _fz_shared _fs_keep end
             "/dev/null" 2 0 open_file ?fail "no /dev/null" as int f.null!
             2 as Fd isatty f.tty!
+        end
+    end
+end
+
+# Runs the word until something fails or the time is over: 0 when nothing
+# did, 1 when something did.
+[*] -> [* | status:int]
+word fuzz_main
+    _fz_f let f:Fuzz in
+        f _fz_prepare
+        f.sh@ let sh:FuzzShared in
             monotonic_ns let t0 in
                 t0 f.shown! t0 f.seconds@ 1000000000 * + f.until!
                 begin

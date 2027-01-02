@@ -8,6 +8,7 @@
 - [How it searches](#how-it-searches)
 - [Two words that must do the same](#two-words-that-must-do-the-same)
   - [The globals](#the-globals)
+- [Another program that must do the same: `l2 compare`](#another-program-that-must-do-the-same-l2-compare)
 - [Keeping a failure as a test](#keeping-a-failure-as-a-test)
 - [Words that change files or start programs](#words-that-change-files-or-start-programs)
 - [Options](#options)
@@ -203,6 +204,51 @@ Not compared, and not told: other scratch memory of the standard library's words
 in an `:asm` word's own section, the working directory, signal handlers, open files, and
 how much memory is allocated (but a leak, with `--leaks`). `main` has not run: a word that
 needs what it sets up fails with every input or does little, for both words.
+
+## Another program that must do the same: `l2 compare`
+
+Often another program already does what your word should do: one of the system's, a few lines of Python,
+the version in C that you are replacing. `l2 compare FILE.sl WORD -- PROGRAM ARGS` gives both
+the same inputs until they differ, and makes the input as small as it gets:
+
+```console
+$ l2 compare text.sl count_words -- wc -w
+count_words and wc -w
+do not do the same:
+
+    "a\na" count_words
+
+  the word:    1
+  the program: 2
+
+  found after 48 inputs, made smaller in 28 tries; --seed 2008584492 finds it again
+```
+
+- The program is started once for each input. It reads the values on its standard input, each on a
+  line of its own; a single text is given as it is, without a line end after it.
+- Where `{NAME}` stands in its arguments, the input with that name is put there, and is not on the
+  standard input: `l2 compare calc.sl power -- python3 pow.py {base} {exponent}`.
+- It must write what the word writes, and then the values the word leaves, each on a line. Spaces and
+  line ends at the end do not count, and a float may be written in another way (`1e3`, `1000.0`).
+- Where the word throws, the program must end with another exit status than 0.
+- Texts are valid UTF-8, unless `--bytes` is given. Where a line end in a text would be taken for the end of
+  the value (several values, arguments), it is a space.
+
+Starting a program takes time: some 1,000 inputs a second for a small one, 150 for Python. With
+`--lines` it is started for many at once. Each line of its input is one input then, its values with
+tabs between them, and the same line of its output is the answer, `error` where the word throws:
+
+```bash
+l2 compare calc.sl floordiv --lines -- python3 -c '
+import sys
+for line in sys.stdin:
+    a, b = map(int, line.split("\t"))
+    print(a // b if b else "error")'
+```
+
+That makes some 30,000 a second. `--time`, `--runs`, `--seed`, `--range`, `--max-text`, `--memory` and
+`--allow-system` are those of `l2 fuzz`, and so is the exit status: 0 when no difference was found, 1
+when one was. A word that crashes is told of as `l2 fuzz` does.
 
 ## Keeping a failure as a test
 

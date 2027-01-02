@@ -239,12 +239,33 @@ word last_index_of
         m n > if -1 ret end
         m 0 == if n ret end
         # the places from the last on: those of sub's first byte
-        n m - 1 +
-        begin
-            s swap sub u8@ last_index_of_byte
-            dup 0 < if ret end
-            s over + sub m memeq if ret end
-        again
+        n m - 1 + n 4 * 1024 +
+        let at left in
+            begin
+                s at sub u8@ last_index_of_byte at!
+                at 0 < if -1 ret end
+                s at + sub m memeq if at ret end
+                # (many places that begin like it: the time would be n times m)
+                m left-!
+                left 0 < if s at m + 1 - sub m __str_last_mirrored ret end
+            again
+        end
+    end
+end
+
+# last_index_of in time that goes with the length: the first place in the mirrored text.
+[*, addr:ptr, len:int, sub_addr:ptr | sub_len:int] -> [* | index:int]
+word __str_last_mirrored
+    let s n sub m in
+        m n > if -1 ret end
+        n blk_alloc m blk_alloc let a b in
+            n for i in a i + s n i - 1 - + u8@ u8! end
+            m for i in b i + sub m i - 1 - + u8@ u8! end
+            a n b m index_of let i in
+                a n blk_free b m blk_free
+                i 0 < if -1 else n m - i - end
+            end
+        end
     end
 end
 
@@ -1069,8 +1090,8 @@ end
 [*, addr:ptr, len:int, pattern_addr:ptr | pattern_len:int] -> [* | bool]
 word glob_match?
     let s sn p pn in
-        0 0 -1 0
-        let si pi star mark in
+        0 0 -1 0 pn
+        let si pi star mark open in
             begin
                 si sn >= if break end
                 pi pn < if p pi + u8@ else 0 end
@@ -1083,10 +1104,11 @@ word glob_match?
                             pc '?' == if
                                 drop 1 1 pi+!
                             else
-                                pc '[' == if
+                                pc '[' == pi open < and if
                                     s si + u8@ p pn pi __str_glob_class
                                     dup pi == if
-                                        2drop
+                                        # (no ] comes: none for those after it either)
+                                        2drop pi open!
                                         s si + u8@ '[' == if drop 1 1 pi+! end
                                     else
                                         swap if pi! drop 1 else drop end

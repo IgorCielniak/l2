@@ -3,6 +3,8 @@
 #   l2s -p fuzz=parse_port app.sl --check-memory --check-dstack -o fz && ./fz
 #   l2s -p fuzz=OLD,NEW app.sl ... -o fz        # both must do the same
 #   l2s -p fuzz=@laws app.sl ... -o fz          # the program's laws (law.sl)
+#   l2s -p fuzz=@grow:WORD app.sl -O3 -o gr     # how its time grows (fuzz_grow.sl)
+#   l2s -p fuzz=@program:WORD app.sl -O3 -o cm  # another program must do the same (fuzz_program.sl)
 #
 # The word's effect says what it takes and leaves; the program's
 # main becomes program-main, and a new one describes the values
@@ -15,10 +17,17 @@ ifdef __L2_CHECK_MEMORY
 import ../memcheck.sl
 endif
 
+# What was given after `fuzz=`.
+[*] -> [* | text:any]
+word _fuzz-arg ct-plugin-arg dup nil? if drop "" end end
+compile-only
+
 # A counter at each place.  (Before the other imports: the stdlib's words get
 # theirs too, whoever imports them first.)
 [*] -> [*]
 word _fuzz-points
+    # (what measures the time runs the code as it is)
+    _fuzz-arg "@grow:" string-starts-with? if ret end
     # (no push: the crash handler's and memcheck.sl's table of the frames
     # would have two rows more for each point, and they look in it often)
     "mov [rel _fz_rax_global], rax\n    movzx eax, byte [rel __l2_points + %]\n    lea eax, [rax + 1]\n    mov [rel __l2_points + %], al\n    mov rax, [rel _fz_rax_global]" 1 ct-program-point-code
@@ -28,6 +37,8 @@ compile-only
 compile-time _fuzz-points
 
 import ../fuzz.sl
+import ../fuzz_grow.sl
+import ../fuzz_program.sl
 import ../lang/ct_store.sl
 import ../lang/law.sl
 import ../lang/short_circuit.sl
@@ -90,6 +101,8 @@ compile-only
 [*, message:any | def:any] -> [*]
 word _fuzz-die
     let m d in
+        "fuzz.words" ct-store-get drop "@grow:" string-starts-with? if m "l2 fuzz: " "l2 prof: " string-replace m! end
+        "fuzz.words" ct-store-get drop "@program:" string-starts-with? if m "l2 fuzz: " "l2 compare: " string-replace m! end
         d nil? if m ct-parser-error end
         "error" "fuzz-refused" "ct_diagnostic" nil m d ct-def-place list-new diagnostic-new ct-diagnostic-raise
     end
@@ -343,21 +356,51 @@ word _fuzz-laws
 end
 compile-only
 
+# program.parsed: main starts with one word and ends with another, and has the word's inputs
+# described in between.
+[*, name:any, start:any | run:any] -> [*]
+word _fuzz-other
+    let name start run in
+        name _fuzz-def let d in
+            name d _fuzz-takes-checked name map-new d swap _fuzz-words _fuzz-values let text in
+                "main" ct-def-exists? if "main" "program-main" ct-def-rename end
+                start "grow_start" string-equal? if "[*] -> [* | status:int]\nword main\n" else _fuzz-main end
+                "    " string-append start string-append "\n" string-append text string-append
+                "    " string-append name _vals-quote string-append " &" string-append name string-append " fuzz_word\n    " string-append run string-append "\nend\n" string-append ct-program-add-source
+            end
+        end
+    end
+end
+compile-only
+
+# The word's effect, which says what it takes; an error when nothing does.
+[*, name:any | d:any] -> [* | effect:any]
+word _fuzz-takes-checked
+    let name d in
+        name d _fuzz-effect let effect in
+            effect nil? if "l2 fuzz: `" name string-append "` has no effect, so nothing tells what it takes: write `[* | s:str] -> [* | n:int]` (its types) above it" string-append d _fuzz-die end
+            effect _vals-sides let sides in
+                sides nil? or-if sides 0 list-get _vals-side nil? end if "l2 fuzz: `" name string-append "` takes no fixed number of values: " string-append effect string-append d _fuzz-die end
+            end
+            effect
+        end
+    end
+end
+compile-only
+
 # program.parsed: main fuzzes the word (the program's own is program-main
 # then).
 [* | event:any] -> [*]
 word _fuzz-run
     "round" event-payload-get drop 1 == not if ret end
     "fuzz.words" ct-store-get drop "@laws" string-equal? if _fuzz-laws ret end
+    "fuzz.words" ct-store-get drop dup "@grow:" string-starts-with? if "@grow:" "" string-replace "grow_start" "grow_main" _fuzz-other ret end drop
+    "fuzz.words" ct-store-get drop dup "@program:" string-starts-with? if "@program:" "" string-replace "_fuzz_places fuzz_start" "program_main" _fuzz-other ret end drop
     "fuzz.words" ct-store-get drop "," string-split let names in
         names 0 list-get "" string-equal? names list-length 2 > or if "-p fuzz=WORD, or -p fuzz=OLD,NEW" nil _fuzz-die end
         names list-length 2 == if names _fuzz-same end
         names 0 list-get dup _fuzz-def let name d in
-            name d _fuzz-effect let effect in
-                effect nil? if "l2 fuzz: `" name string-append "` has no effect, so nothing tells what it takes: write `[* | s:str] -> [* | n:int]` (its types) above it" string-append d _fuzz-die end
-                effect _vals-sides let sides in
-                    sides nil? or-if sides 0 list-get _vals-side nil? end if "l2 fuzz: `" name string-append "` takes no fixed number of values: " string-append effect string-append d _fuzz-die end
-                end
+            name d _fuzz-takes-checked let effect in
                 map-new names list-length for i in names i list-get _fuzz-def swap _fuzz-words end
                 effect name rot _fuzz-values let text in
                     names list-length for i in

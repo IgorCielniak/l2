@@ -342,6 +342,67 @@ total%  samples  call tree (at least 8%)
 - `--lines` prints the source lines. Build with `--debug` too for this one.
 - `--collapsed FILE` writes the stacks for a flame graph tool.
 
+### What happens with more input: `l2 prof --grow`
+
+A profile tells about the input you had. A word that is fast with 1,000 names can take
+minutes with a million, when its time goes with the square. `l2 prof --grow WORD FILE` measures that:
+
+```sl
+import stdlib.sl
+import str.sl
+
+# The words that were there before.
+[* | s:str] -> [* | n:int]
+word repeated
+    " " split let words in
+        0 words strlist_len for i in
+            words i strlist_get let a n in
+                i for j in
+                    words j strlist_get a n streq if 1 + break end
+                end
+            end
+        end
+        words strlist_free
+    end
+end
+
+[*] -> [*]
+word main "a b a c a" repeated puti end
+```
+
+<!-- not run: the times are another machine's -->
+
+```console
+$ l2 prof --grow repeated repeated.sl
+repeated: the square: twice the input takes four times as long
+
+          size        time  times the one before
+           256      846 ns  2.5
+           512     2.92 µs  3.5
+         1,024     10.3 µs  3.5
+         2,048     45.1 µs  4.4
+         4,096      156 µs  3.5
+         8,192      581 µs  3.7
+        16,384     2.23 ms  3.8
+        32,768     9.30 ms  4.2
+        65,536     37.6 ms  4.0
+       131,072      146 ms  3.9
+       262,144      551 ms  3.8
+
+  s: "vgapbbmb dwuhgf jd iazqk" ... "yanii "
+```
+
+Each word is compared with all before it. (A set, `sset.sl`, knows at once whether a word was
+there.) Nobody had to make the input: the types in the word's effect say what it takes, as for
+[`l2 fuzz`](../reference/fuzz.md). Texts of many kinds are tried, those the word itself looks for
+among them, and the one with which the time grows the fastest is told, in the last lines. With
+several inputs it also says how the time grows with each of them alone. An integer counts as its own
+size.
+
+A word that takes something else (a list, a struct with addresses) needs a small one around it that
+takes `n:int`, makes an input of that size and calls it. The word runs locked in, as with `l2 fuzz`:
+it can change no files.
+
 ## Step one: do not allocate in the loop
 
 A line's parts are already there, in the text. We need only their addresses and lengths. `str_cut`

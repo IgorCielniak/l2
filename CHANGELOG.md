@@ -31,6 +31,12 @@ l2c's said `(l2c)`).
   `Color.pink` is told which names Color has, and a loop `foreach x in` that leaves the element that x is its place.
 - The compiler tells when a file cannot be written (a full disk) and leaves the old program as it is; `-o DIRECTORY` is an
   error and no longer "built"; a source that starts with a byte-order mark is read; `l2s DIRECTORY` says what is wrong.
+- New: `l2 prof --grow WORD FILE` tells how a word's time grows with its input (not at all, with its length, with the square,
+  each one more twice as long ...): texts of many kinds and numbers, each time twice as large, made from the types in its effect.
+- New: `l2 compare FILE WORD -- PROGRAM` looks for an input for which a word does not do what another program does, and makes it
+  small. The program gets the values on its standard input or in its arguments (`{NAME}`).
+- `last_index_of` with many places that begin like the text it looks for, and `glob_match?` with many `[` that nothing closes, take time
+  that goes with the length, no longer with the square.
 - `--check-memory` reports an index outside of a list (`da_get`, `da_set_at`, `strlist_get`, `arr_get`, `dq_get`, ...): "bad index: 7,
   but the list has 1 element".
 - A program that crashes says why in a line also without `--crash-handler`: a division by zero, an address near 0, a bad address.

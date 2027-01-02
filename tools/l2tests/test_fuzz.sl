@@ -481,3 +481,115 @@ word main run-tests end
     "t" scratch-path cmd_new 60000 cmd_timeout run
     code 0 assert=
 end
+
+# ---------------------------------------------------------------------------
+#  How the time grows (`l2 prof --grow`), and another program (`l2 compare`)
+# ---------------------------------------------------------------------------
+
+[*] -> [*]
+word measured
+    "grow.sl" "import stdlib.sl
+import str.sl
+import except.sl
+[* | s:str] -> [* | n:int]
+word spaces 0 let a n k in n for i in a i + u8@ ' ' == if 1 k+! end end k end end
+# (the square only where the same letter comes again and again)
+[* | s:str] -> [* | n:int]
+word runs let a n in 0 n for i in i let j in while j n < and-if a j + u8@ 'q' == end do 1 + 1 j+! end end end end end
+[* | s:str] -> [* | c:int]
+word head let a n in n if a u8@ else 0 end end end
+[* | n:int] -> [* | r:int]
+word calls dup 2 < if ret end dup 1 - calls swap 2 - calls + end
+[*, a:str | b:str] -> [* | n:int]
+word pairs let a n b m in 0 n for i in m for j in a i + u8@ b j + u8@ == + end end end end
+[* | b:bool] -> [* | r:int]
+word no_size if 1 else 2 end end
+[*, a:int | b:int] -> [* | r:int]
+word divided dup 0 == if \"by nothing\" throw_msg end let a b in a b % 0 < if a b / 1 - else a b / end end end
+[* | s:str] -> [*]
+word said let a n in n for i in a i + 1 write_buf end end end
+[*, x:float | y:float] -> [* | z:float]
+word added f+ end
+[* | s:str] -> [* | c:int]
+word past let a n in a n + u8@ end end
+word main 0 end
+" write-scratch 2drop
+end
+
+test-each "how a word's time grows"
+    ( "spaces" "spaces: linear, or n log n" )
+    ( "runs" "runs: the square: twice the input takes four times as long" )
+    ( "head" "head: the same for every size" )
+    ( "calls" "calls: each one more takes 1." )
+    ( "pairs" "`a` grows: linear, or n log n\n`b` grows: linear, or n log n\npairs: the square" )
+    let w wn says sn in
+        measured "grow.sl" "--grow " w wn str_cat fuzz-file
+        code 0 assert=
+        out says sn assert-contains
+        out "times the one before" assert-contains
+    end
+end
+
+test "what cannot be measured"
+    measured "grow.sl" "--grow no_size" fuzz-file
+    code 2 assert= err "nothing that `no_size` takes has a size" assert-contains
+    "grow.sl" "--grow nowhere" fuzz-file
+    code 2 assert= err "l2 prof: the program has no word `nowhere`" assert-contains
+    "grow.sl" "--grow" fuzz-file
+    code 2 assert= err "l2 prof: no WORD given" assert-contains
+end
+
+# `WORD OPTIONS` against the shell's command.
+[*, options:str | command:str] -> [*]
+word against
+    let o on c cn in
+        measured
+        scratch g_fuzz "l2fuzz" _sup_tool dup strlen _sup_command
+        "--program" cmd_arg "--compiler" cmd_arg compiler-path cmd_arg "grow.sl" cmd_arg o on args
+        "--" cmd_arg "sh" cmd_arg "-c" cmd_arg c cn cmd_arg
+        60000 cmd_timeout run
+    end
+end
+
+test-each "another program does the same"
+    ( "spaces" "tr -cd ' ' | wc -c" )
+    ( "said --bytes" "cat" )
+    ( "divided --range a=0..100000 --lines" "awk '{ if ($2 == 0) print \"error\"; else { q = int($1 / $2); if ($1 % $2 < 0) q = q - 1; print q } }'" )
+    ( "divided --range a=0..1000 --range b=0..50" "read a; read b; test $b != 0 && echo $((a / b))" )
+    let o on c cn in
+        o on " --time 2" str_cat c cn against
+        out ": no difference found\n" assert-contains
+        code 0 assert=
+    end
+end
+
+test-each "where they differ is told, made small"
+    ( "spaces" "tr -cd ' ' | head -c 2 | wc -c" "\n    \"   \" spaces\n\n  the word:    3\n  the program: 2\n" )
+    ( "added" "echo 1" "  the program: 1\n" )
+    ( "divided --range a=0..1000 --range b=0..50" "read a; read b; echo $((a / (b + (b == 0))))" " 0 divided\n\n  the word:    throws by nothing\n  the program: " )
+    ( "past" "echo 1" "past: segmentation fault in word past at " )
+    let o on c cn what k in
+        o on " --time 30" str_cat c cn against
+        out what k assert-contains
+        code 1 assert=
+    end
+end
+
+test "the program has the input as an argument"
+    measured
+    scratch g_fuzz "l2fuzz" _sup_tool dup strlen _sup_command
+    "--program --compiler" args compiler-path cmd_arg "grow.sl said --time 2 -- printf %s {s}" args 60000 cmd_timeout run
+    out "said and printf %s {s}: no difference found" assert-contains
+    code 0 assert=
+end
+
+test "a comparison that cannot be made"
+    "spaces" "exit 3" against
+    code 2 assert= out+err "the program fails with each input: exit status 3" assert-contains
+    scratch g_fuzz "l2fuzz" _sup_tool dup strlen _sup_command
+    "--program --compiler" args compiler-path cmd_arg "grow.sl spaces -- no-such-program" args run
+    code 2 assert= err "there is no program `no-such-program`" assert-contains
+    scratch g_fuzz "l2fuzz" _sup_tool dup strlen _sup_command
+    "--program --compiler" args compiler-path cmd_arg "grow.sl spaces" args run
+    code 2 assert= err "no program given" assert-contains
+end

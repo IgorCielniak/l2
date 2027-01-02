@@ -49,9 +49,10 @@ Write and run
 Look closer
     l2 explain CODE          what the code in an error's brackets means
     l2 db [FILE [ARGS]]      the debugger
-    l2 prof [FILE [ARGS]]    where the time goes (--heap: the memory)
+    l2 prof [FILE [ARGS]]    where the time goes (--heap: the memory; --grow WORD: how it grows)
     l2 cov [FILE [ARGS]]     which lines ran
     l2 fuzz [FILE] WORD      inputs that make a word fail
+    l2 compare [FILE] WORD -- PROGRAM    inputs for which a word and another program differ
     l2 find '3 4 -> 7'       the word that does what an example says
 
 Libraries of others
@@ -100,6 +101,9 @@ word usage
                                        (--lcov FILE: the lines also as an LCOV file)
     l2 prof [OPTIONS] [FILE [ARGS]]    build with --profile, run, and report the busiest words
                                        (l2prof.out stays; l2prof --hot writes --hot-words input)
+    l2 prof --grow WORD [FILE]         how WORD's time grows with its input: with its length,
+                                       with the square ... (inputs of many kinds, each time
+                                       twice as long; from the types in its effect)
     l2 prof --heap [--leaks] [--paths] [OPTIONS] [FILE [ARGS]]
                                        the same with --heap-profile: what each line allocated,
                                        and what was never freed (l2heap.out stays)
@@ -119,6 +123,10 @@ word usage
     l2 fuzz [FILE] WORD [OPTIONS]      inputs that make WORD fail, from the types in its
                                        effect; --same OLD NEW compares two words, --laws tests the
                                        program's laws (--help)
+    l2 compare [FILE] WORD [OPTIONS] -- PROGRAM [ARGS]
+                                       an input for which WORD does not do what another program
+                                       does, made small: it gets the same values, on its standard
+                                       input or where {NAME} stands in ARGS (--help)
     l2 new NAME                        create a project in the directory NAME
     l2 new --web NAME                  the same as a web application: accounts, a list, a form
     l2 add URL [NAME] [--ref REF]      a dependency: a git repository cloned into deps/NAME
@@ -1052,6 +1060,7 @@ end
 [* | args:ptr] -> [* | code:int]
 word cmd-prof
     dup "--heap" strlist_contains? if prof-heap ret end
+    dup "--grow" strlist_contains? if cmd-fuzz ret end
     dup compiler-cmd source-or-project drop-dashes
     strlist_new "--profile" strlist_push build-for-run not if 2drop 1 ret end
     let ea en in
@@ -1154,6 +1163,18 @@ word cmd-fuzz
         end
     end
 end command "fuzz"
+
+# A word against another program: what follows `--` is the program's.
+[* | args:ptr] -> [* | code:int]
+word cmd-compare
+    let args in
+        args "--" strlist_index_of dup 0 < if drop args strlist_len end strlist_new strlist_new let at own rest in
+            args strlist_len for i in args i strlist_get i at < if own -rot strlist_push own! else rest -rot strlist_push rest! end end
+            own compiler-cmd
+            g_compiler @ 0 strlist_get path_abs let ca cn in strlist_new "--program" strlist_push "--compiler" strlist_push ca cn strlist_push own append rest append "l2fuzz" cmd-tool end
+        end
+    end
+end command "compare"
 
 # Code made a word (tools/extract/main.sl), with the compiler this driver would
 # take and this driver, whose `fuzz` it uses.
@@ -1888,7 +1909,7 @@ word say-help
         ca cn command-find
         let fn found in
             found not if "l2 help: there is no command '" ca cn str_cat "' (l2 help all lists them)" str_cat eputs 2 ret end
-            "fmt docs merge migrate bisect reduce upgrade find rewrite fuzz extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
+            "fmt docs merge migrate bisect reduce upgrade find rewrite fuzz compare extract lev lsp editor trace top dbview mux doctor" ca cn one-of? if
                 strlist_new "--help" strlist_push fn call ret
             end
         end

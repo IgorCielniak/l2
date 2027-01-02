@@ -2,6 +2,8 @@
 #
 #   selfhost/l2s tools/l2fuzz.sl -o build/l2fuzz        (`l2 fuzz` builds it)
 #   build/l2fuzz FILE.sl WORD [OPTIONS]
+#   build/l2fuzz --grow FILE.sl WORD            how its time grows (`l2 prof --grow`)
+#   build/l2fuzz --program FILE.sl WORD -- PROGRAM ARGS    against another program (`l2 compare`)
 #
 # It builds the program with stdlib/plugins/fuzz.sl and the checks of the
 # memory and the stack, runs it and removes it.  stdlib/fuzz.sl is what
@@ -46,11 +48,40 @@ Other options go to the compiler (-I DIR, -D NAME, -O2 ...).  The exit status is
 0 when nothing was found, 1 when something was, 2 when it could not be tried."
 end
 
+[*] -> [*, addr:ptr | len:int]
+word compare-usage
+    "l2 compare [FILE] WORD [OPTIONS] -- PROGRAM [ARGS]
+
+An input for which WORD and another program do not do the same, made as small as
+possible.  The values are made from the types in the word's effect.  The program is
+started for each input and reads the values on its standard input, a line each (a
+single text as it is), or has them in its arguments where {NAME} stands.  It must
+write what the word writes and then the values the word leaves, a line each; where
+the word throws it must end with another status than 0.
+
+  --lines             the program is started for many inputs at once: each line of its input
+                      is one (its values between tabs), and the same line of its output the
+                      answer, `error` where the word throws: a hundred times the inputs
+  --bytes             texts with any bytes (else they are UTF-8)
+  --time S            how long, in seconds (10)
+  --runs N            at most N inputs
+  --seed N            the same inputs as the run that printed N
+  --range NAME=LO..HI the numbers for the input NAME
+  --max-text N        the most bytes of a text (256)
+  --compiler PATH     the compiler (l2s)
+
+Other options go to the compiler.  The exit status is 0 when no difference was
+found, 1 when one was, 2 when it could not be tried."
+end
+
 global g_file             # the program (a path), or 0
 global g_filen
 global g_word             # WORD, or OLD,NEW
 global g_wordn
 global g_same
+global g_grow             # --grow: l2 prof's
+global g_program          # --program: l2 compare's
+global g_after:List(str)  # the program and its arguments
 global g_laws
 global g_timed            # --time or --runs was given
 global g_save
@@ -62,7 +93,7 @@ global g_run:List(str)    # options for the program
 
 # The message on stderr, and exit status 2.
 [*, addr:ptr | len:int] -> [*]
-word fail "l2 fuzz: " ewrite_buf eputs 2 exit end
+word fail g_grow @ if "l2 prof: " elif g_program @ if "l2 compare: " else "l2 fuzz: " end ewrite_buf eputs 2 exit end
 
 # (Ctrl-C stops the program; this one still removes what it built.)
 callback void on-stop(int sig)
@@ -91,13 +122,20 @@ end
 
 [*] -> [*]
 word take-args
-    strlist_new g_build! strlist_new g_run!
+    strlist_new g_build! strlist_new g_run! strlist_new g_after!
     1 let i in
         while i argc < do
             i arg i 1 + let a n k in
-                a n is? ["--help" | "-h"] if usage puts 0 exit end
+                a n "--" streq g_program @ and if
+                    while k argc < do g_after@ k arg strlist_push g_after! 1 k+! end
+                    break
+                end
+                a n is? ["--help" | "-h"] if g_program @ if compare-usage else usage end puts 0 exit end
                 a n "--save" streq if 1 g_save!
                 elif a n "--fast" streq if 1 g_fast!
+                elif a n "--grow" streq if 1 g_grow!
+                elif a n "--program" streq if 1 g_program!
+                elif g_program @ and-if a n is? ["--lines" | "--bytes"] end if g_run@ a n strlist_push g_run!
                 elif a n "--laws" streq if 1 g_laws! "@laws" g_wordn! g_word!
                 elif a n "--all --throws-fail --leaks --allow-system" 2swap has-word? if g_run@ a n strlist_push g_run!
                 elif a n "--time --runs --seed --range --max-text --limit --memory" 2swap has-word? if
@@ -112,7 +150,7 @@ word take-args
                     compiler-values a n has-word? if g_build@ i a n next-arg strlist_push g_build! 1 k+! end
                 elif g_file @ 0 == a n is_file? a n ".sl" ends_with? or and if n g_filen! a g_file!
                 elif g_word @ 0 == if n g_wordn! a g_word!
-                else a n " is one word too many: l2 fuzz FILE WORD" str_cat fail end
+                else a n " is one word too many: " str_cat g_grow @ if "l2 prof --grow WORD FILE" elif g_program @ if "l2 compare FILE WORD -- PROGRAM" else "l2 fuzz FILE WORD" end str_cat fail end
                 k i!
             end
         end
@@ -123,7 +161,7 @@ word take-args
     end
     g_word @ 0 == if
         g_build@ strlist_len if " (l2 fuzz has no option " g_build@ 0 strlist_get str_cat ", it is for the compiler)" str_cat else "" end
-        "no WORD given" 2swap str_cat ": l2 fuzz FILE WORD (l2 fuzz --help tells more)" str_cat fail
+        "no WORD given" 2swap str_cat g_grow @ if ": l2 prof --grow WORD FILE" elif g_program @ if ": l2 compare FILE WORD -- PROGRAM" else ": l2 fuzz FILE WORD (l2 fuzz --help tells more)" end str_cat fail
     end
 end
 
@@ -177,7 +215,7 @@ word build-program
         g_compiler @ g_compilern @ cmd_new "L2_COMMAND" "fuzz" cmd_env
         g_file @ g_filen @ path_abs cmd_arg
         "-p" cmd_arg "fuzz=" g_word @ g_wordn @ str_cat cmd_arg
-        g_fast @ if "--check-memory" else "--check-memory=full" end cmd_arg "--check-dstack" cmd_arg
+        g_grow @ if "-O3" cmd_arg elif g_program @ if "-O3" cmd_arg "--crash-handler" cmd_arg else g_fast @ if "--check-memory" else "--check-memory=full" end cmd_arg "--check-dstack" cmd_arg end
         g_build@ strlist_len for i in g_build@ i strlist_get cmd_arg end
         "-o" cmd_arg oa on cmd_arg
         cn if ca cn cmd_cwd end
@@ -215,13 +253,14 @@ word main
             2dup g_filen! g_file! path_dir cn! ca!
         end
         g_file @ g_filen @ is_file? not if g_file @ g_filen @ " is not a file" str_cat fail end
-        g_word @ g_wordn @ own-names g_wordn! g_word!
+        g_word @ g_wordn @ own-names g_grow @ if "@grow:" 2swap str_cat end g_program @ if "@program:" 2swap str_cat end g_wordn! g_word!
         "l2fuzz" mkdtemp if "cannot make a temporary directory" fail end
         let da dn in
             da dn "fuzz" path_join let pa pn in
                 pa pn ca cn build-program if
                     pa pn cmd_new
                     g_run@ strlist_len for i in g_run@ i strlist_get cmd_arg end
+                    g_program @ if "--" cmd_arg g_after@ strlist_len for i in g_after@ i strlist_get cmd_arg end end
                     g_save @ if "--save" cmd_arg tests-dir cmd_arg "--file" cmd_arg g_file @ g_filen @ path_abs cmd_arg end
                     dup cmd_run swap cmd_free
                 else 2 end

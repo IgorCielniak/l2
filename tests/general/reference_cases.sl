@@ -3,6 +3,7 @@ import stdlib.sl
 import bitset.sl
 import math.sl
 import mt.sl
+import ini.sl
 import str.sl
 
 # its numbers, and how many
@@ -40,6 +41,14 @@ word main
         mt INT_MIN INT_MAX mt_randint puti cr
         mt 1 INT_MAX mt_randint puti cr
         mt mt_free
+    end
+
+    # sections whose names are as long, with the same keys
+    "[dev]\nport=1\n[uat]\nport=2\n[a]\nk=3\n[b]\nk=4\n[a]\nk=5\n" ini_parse drop let i in
+        i ini_len puti cr
+        i "dev" "port" ini_get drop puts i "uat" "port" ini_get drop puts
+        i "a" "k" ini_get drop puts i "b" "k" ini_get drop puts
+        i ini_free
     end
     0
 end

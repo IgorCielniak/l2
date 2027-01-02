@@ -85,7 +85,7 @@ word __ini_set
     let ini seen:Map(str ptr) sa sn ka kn va vn in
         sn kn + 8 + blk_alloc let name in
             name sn !
-            name 8 + sa sn memcpy drop ka kn memcpy 2drop
+            name 8 + sa sn memcpy + ka kn memcpy 2drop
             seen name sn kn + 8 + smap_find if
                 let e in
                     e 32 + @ e 40 + @ str_free

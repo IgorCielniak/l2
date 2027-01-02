@@ -311,6 +311,23 @@ test "the promises of a text sent"
     stop
 end
 
+test "words sent that hand errors on, clean up, catch and make values"
+    "err.sl" "import gen.sl\nimport except.sl\nimport errno.sl\n" app str_cat write-scratch 2drop
+    "err.sl --live --no-cache -o app" comp ok
+    "" start
+    "tick 101" wait-line
+    # an error handed on with ?ret, by a word new to the program
+    13 "[* | n:int] -> [*, r:int | err:Err]\nword half let n in n 2 % if 0 22 as Err ret end n 2 / 0 end end\n[* | n:int] -> [*, r:int | err:Err]\nword quarter let n in n half ?ret half ?ret 0 end end\nword step let n in n quarter let q e:Err in q e as int + end 2 quarter let q e:Err in q e as int + end 1000 * + end end\n" sent
+    "tick 22025" wait-line
+    # a defer run by a throw, and the catch
+    13 "word step let t in try 1 let q in defer 7 t+! end 4 throw end catch err_code t+! end t end end\n" sent
+    "tick 111" wait-line
+    # a generator of a word new to the program
+    13 "[* | n:int] -> [*]\nword nums let n in 3 for i in n i + gen_yield end end end\nword step &nums swap gen_new_arg let g in g gen_next drop g gen_next drop + g gen_free end end\n" sent
+    "tick 201" wait-line
+    stop
+end
+
 test "where unshare is refused, as in a container"
     # (runs its arguments with a seccomp filter that answers unshare with EPERM)
     "refuse.sl" "import stdlib.sl

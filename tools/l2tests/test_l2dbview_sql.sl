@@ -558,6 +558,132 @@ test-each "random queries are answered as sqlite3 answers them" ( 1 "UTF-8" 0 ) 
 end
 
 # ---------------------------------------------------------------------------
+#  Many rows
+# ---------------------------------------------------------------------------
+
+# A table of 3000 rows with texts that begin alike, as addresses do, doubles, and NULLs.
+[*] -> [* | f:DbvFile]
+word crowd
+    "crowd.db" scratch-path let path:str in
+        path exists? if path dbv_open ret end
+        path sq_create let db:Sqlite in
+            db sq_no_sync
+            64 strbuf_new let sb in
+                db sq-transaction
+                    db "CREATE TABLE c(id INTEGER PRIMARY KEY, t TEXT, u TEXT COLLATE NOCASE, v TEXT COLLATE RTRIM, r REAL, g INT, z BLOB)" sq_define drop
+                    db "CREATE INDEX cg ON c(g, t)" sq_define drop
+                    3000 for i in
+                        i 7919 * 3001 % let k in
+                            sb strbuf_reset "https://example.com/some/long/way/" strbuf_append k 900 % strbuf_append_int k 3 % 0 == if " /x" strbuf_append end drop
+                            sb strbuf_str let t:str in
+                                i 11 % 0 == if db "c" sq-insert g:int in k 40 % end drop
+                                else
+                                    db "c" sq-insert t:str u:str v:str r:float g:int z:str in
+                                        t
+                                        t.ptr t.len k 5 % 0 == if 7 - 0 max end
+                                        k 2 % if "ab      " else "ab" end
+                                        k 77 % int>float 7.0 f/
+                                        k 40 %
+                                        t
+                                    end drop
+                                end
+                            end
+                        end
+                    end
+                end
+                sb strbuf_free
+            end
+            db sq_close
+        end
+        path dbv_open
+    end
+end
+
+# Whether the rows of the query, whose first column is the key and whose last is the id, are in the order of the
+# key (down: the other way round), and equal ones in that of the id.
+[*, f:DbvFile, sql:str, how:SqCollation | down:bool] -> [*]
+word in-order
+    let f:DbvFile sql:str how:SqCollation down in
+        2 for turn in
+            f.db@ sql sq_select let q:SqSelect in
+                while q turn if 1 else DBV_ALL end sq_select_step not do end
+                q sq_select_rows 3000 assert=
+                1 q sq_select_rows range i in
+                    q i 1 - 0 sq_select_value q i 0 sq_select_value how _sq_order down if neg end
+                    dup 0 == if drop q i 1 - 1 sq_select_int q i 1 sq_select_int < if -1 else 1 end end
+                    0 < assert-true
+                end
+                q sq_select_free
+            end
+        end
+    end
+end
+
+test "many rows are in order, whatever their texts have in common"
+    crowd let f:DbvFile in
+        f "SELECT t, id FROM c ORDER BY t, id" SqCollation.binary 0 in-order
+        f "SELECT t, id FROM c ORDER BY t DESC, id" SqCollation.binary 1 in-order
+        f "SELECT u, id FROM c ORDER BY u, id" SqCollation.nocase 0 in-order
+        f "SELECT v, id FROM c ORDER BY v, id" SqCollation.rtrim 0 in-order
+        f "SELECT v, id FROM c ORDER BY v COLLATE BINARY DESC, id" SqCollation.binary 1 in-order
+        f "SELECT r, id FROM c ORDER BY r, id" SqCollation.binary 0 in-order
+        f "SELECT z, id FROM c ORDER BY z, id" SqCollation.binary 0 in-order
+        f "SELECT coalesce(r, t), id FROM c ORDER BY 1 DESC, id" SqCollation.binary 1 in-order
+        f "SELECT 9007199254740992 + g, id FROM c ORDER BY 1, id" SqCollation.binary 0 in-order
+        f dbv_close
+    end
+end
+
+test-each "the first rows of many are those of the whole answer"
+    ( "SELECT id, t FROM c ORDER BY t, id" ) ( "SELECT id, v FROM c ORDER BY v DESC, r, id" ) ( "SELECT id, abs(g) FROM c ORDER BY g, u DESC" ) ( "SELECT t, count(*), max(r) FROM c GROUP BY t ORDER BY 3, 1" ) ( "SELECT DISTINCT u, g FROM c ORDER BY g, u" ) ( "SELECT * FROM c" ) ( "SELECT g, count(*) FROM c GROUP BY g" )
+    let sql:str in
+        crowd let f:DbvFile in
+            f sql 0 answer let all:str in
+                all '\n' split_char let lines in
+                    "0 0|1 0|5 0|5 3|20 2000|9 2995|3 4000" '|' split_char let limits in
+                        limits strlist_len for i in
+                            limits i strlist_get split_ws let two in
+                                two 0 strlist_get parse_int ignore two 1 strlist_get parse_int ignore let n from in
+                                    64 strbuf_new let want in
+                                        from from n + lines strlist_len 1 - min range k in want lines k strlist_get strbuf_append '\n' strbuf_append_char drop end
+                                        sql n from "%s LIMIT %d OFFSET %d" sprintf let some:str in f some want strbuf_str answers end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            f dbv_close
+        end
+    end
+end
+
+test-each "queries of many rows"
+    ( "SELECT count(*), count(z), sum(length(z)), count(DISTINCT typeof(z)) FROM c" "3000|2727|103223|2\n" )
+    ( "SELECT count(*) FROM (SELECT DISTINCT g FROM c)" "40\n" )
+    ( "SELECT count(*) FROM (SELECT DISTINCT g FROM c WHERE t IS NULL)" "8\n" )
+    ( "SELECT count(*) FROM c WHERE g IN (1, 5, -7, '9', 5.0, 77)" "225\n" )
+    ( "SELECT count(*) FROM c WHERE g + 0 IN (1, 5, -7, '9', NULL, 77) OR g NOT IN (3, 4, NULL, 5)" "150\n" )
+    ( "SELECT count(*), count(DISTINCT a.id) FROM c a, c b, c d WHERE b.g = a.g AND d.id = b.id AND d.id = 77" "74|74\n" )
+    ( "SELECT count(DISTINCT x) FROM (SELECT CASE WHEN id % 2 THEN -9223372036854775807 - 1 ELSE -9223372036854775808.0 END AS x FROM c)" "1\n" )
+    ( "SELECT a.id FROM c a WHERE a.id < 9 AND NOT EXISTS (SELECT 1 FROM c b WHERE b.id = a.id * 400)" "8\n" )
+    let sql:str want:str in crowd let f:DbvFile in f sql want answers f dbv_close end end
+end
+
+test "a zero below 0 stays one"
+    shelf let f:DbvFile in
+        f.db@ "SELECT -0.0, CAST('-0' AS REAL), '-0' * 1.5, abs(-0.0), 0 - 0.0, -(0), round(-0.0)" sq_select let q:SqSelect in
+            q DBV_ALL sq_select_step assert-true
+            4 for i in q 0 i sq_select_value SqValue.v@ 1 63 shl assert= end
+            4 7 range i in q 0 i sq_select_value SqValue.v@ 0 assert= end
+            q sq_select_free
+        end
+        f dbv_close
+    end
+end
+
+# ---------------------------------------------------------------------------
 #  While others write, and damaged files
 # ---------------------------------------------------------------------------
 

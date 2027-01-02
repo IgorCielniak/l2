@@ -70,6 +70,7 @@ const SQ_WRONG_STATEMENT -1100           # the statement is not right, or not su
 const SQ_SELECT_PATIENCE 3
 const SQ_SELECT_TABLES 16             # so many tables in a FROM
 const SQ_SELECT_ROOM 0x80000000       # so many bytes of rows are kept
+const _SQS_LISTED 16            # so many times the values of an IN are gone through one after the other
 const _SQS_COUNTED 10000        # so many rows are counted, more are guessed
 
 # ---------------------------------------------------------------------------
@@ -209,6 +210,7 @@ struct SqSelectNode
     field at i64                # the row its value is of,
     field slot i64              # and its place in the walk's records, -1: none
     field walk i64              # (the walk that is known for)
+    field glance i64            # a column: 1: only its kind is asked for, 2: and the length of a blob
     field plain i64             # a LIKE: 1 when its pattern is always one of __sqs_plain?
     field number i64            # one of the sums: which
     field asked i64             # a value for a ?: which, from 1
@@ -225,11 +227,13 @@ struct SqSelectNode
     field table SqSelectTable*       # DISTINCT: the values it had
     field seen SqSelectRow*          # and the last one found there,
     field numbers SqSelectTable*     # the numbers among them,
+    field listed i64            # x IN (1, 2, 3): how often it was asked; _SQS_LISTED: `table` has the
+                                # values, and one more: it cannot
     field ordered i64           # 1: equal ones come one after the other: only the last is kept
     field ready i64
     # ORDER BY
     field desc i64
-    field nulls i64             # 1: first, 2: last
+    field nulls i64             # 1: first, 2: last; of an IN: 1: NULL is among its values
     field in_range i64          # a comparison: the ends of the walk see to it
     # a SELECT inside
     field inner SqSelect*       # the SELECT of an `inner`, or of an IN
@@ -253,6 +257,12 @@ struct SqSelectSource
     field used ptr              # a da of the columns that are needed
     field none i64              # 1: the row of NULLs of a LEFT JOIN
     field inner SqSelect*       # FROM (SELECT ...): its rows are the table's, 0: one of the file
+    # what was found out to choose the order of the tables, each and 1: 0 is not known yet
+    field about i64             # how many rows it has,
+    field coming i64            # how many of them its own conditions leave,
+    field passing i64           # which part of those that are found by another (of 2^20),
+    field fetch i64             # and how long one takes to find
+    field part SqSelectLoop*    # (a loop over what its own conditions leave)
 end
 
 enum SqSelectWay scan rowid index hash rows end
@@ -320,19 +330,32 @@ struct SqSelectTerm
     field last i64              # 1: NULLs come last
 end
 
+enum SqSelectStage next keys digits split merge end
+
 struct SqSelectSort
     field items ptr             # a da of the rows
     field from ptr              # each with its key: two numbers,
-    field to ptr                # and where they are merged to
-    field made i64              # so many have one
+    field to ptr                # and where they are put in order
     field n i64
+    field terms ptr
+    field count i64
+    field runs ptr              # a da: the parts that are not in order yet, four numbers each
+    field stage SqSelectStage
+    # the part it is at
+    field start i64             # its first row
+    field size i64
+    field term i64              # the rows are equal in the terms before this one,
+    field off i64               # and in so many bytes of its texts
+    field made i64              # so many have a key
+    field counts ptr            # how often each of the eight digits has each value
+    field digit i64             # the keys are in the order of so many of them
+    field flip i64              # 1: the part is in `to`
+    # the merge's
     field width i64
     field lo i64
     field i i64
     field j i64
     field k i64
-    field terms ptr
-    field count i64
 end
 
 enum SqSelectPhase begin load scan cut grouped groups sort done end
@@ -387,11 +410,14 @@ struct SqSelect
     field used i64              # so many bytes
     field seen_rows SqSelectTable*   # DISTINCT
     field seen_last SqSelectRow*     # the last one found there
+    field seen_near i64         # 1: equal ones come one after the other: only the last is looked at
     field group_table SqSelectTable*
     field group_list List(SqSelectRow)
     field in_order i64          # 1: the rows of a group come one after the other,
     field group_on SqSelectRow*      # and this is the one they are in
     field sort SqSelectSort*
+    field bar SqSelectRow*      # when enough rows are there: the last of the best ones
+    field bar_key i64           # (and the key of its first term)
     field cells ptr             # room for a row
     field pair ptr              # and for two values
     field nodes i64             # how deep the deepest expression is
@@ -1203,6 +1229,14 @@ word __sqs_resolve
                 [_] =>
             end
         end
+        # (of a column whose bytes do not matter a long row is not read)
+        n.op@ match
+            [SqSelectOp.is | SqSelectOp.isnot] => n.b@ let b:SqSelectNode in b.op@ SqSelectOp.value == b.asked@ 0 == and b.value.kind@ SqKind.null == and if n.a@ 1 else 0 as SqSelectNode 0 end end
+            [SqSelectOp.call] => n.list@ n.fn@ SqSelectFn.typeof == if 1 elif n.fn@ SqSelectFn.length == if 2 else 0 end
+            [SqSelectOp.sums] => n.list@ n.fn@ SqSelectFn.counted == n.distinct@ 0 == and if 1 else 0 end
+            [_] => 0 as SqSelectNode 0
+        end
+        let of:SqSelectNode glance in of glance 0 != and and-if of.op@ SqSelectOp.column == end if glance of.glance! end end
         n.op@ SqSelectOp.sums == if
             # (SQLite makes it one of the outer SELECT)
             n.refs@ _SQS_OUTER == if n.name@ "%s: a count or sum of nothing but columns of the SELECT around this one is not supported" sprintf __sqs_fail end
@@ -1394,7 +1428,17 @@ word __sqs_num
 end
 
 [* | v:SqValue] -> [* | float]
-word __sqs_real __sqs_num let x k in k SqKind.int == if x int>float elif k SqKind.real == if x as float else 0.0 as float end end end
+word __sqs_real
+    dup __sqs_num let v:SqValue x k in
+        k SqKind.real == if x as float ret end
+        k SqKind.int != if 0.0 as float ret end
+        x 0 == v.kind@ SqKind.text >= and if
+            # (the 0 of a text with a minus is below 0)
+            v.v@ as ptr v.n@ trim let s:str in s.len and-if s.ptr u8@ '-' == end if -0.0 as float ret end end
+        end
+        x int>float
+    end
+end
 
 # The double as an integer, without what is after its point.
 [* | float] -> [* | n:int]
@@ -1654,7 +1698,7 @@ word __sqs_compute
                 end
                 let z fits in fits if z n __sqs_int! ret end end
             end
-            j SqKind.int == if x int>float else x end as float k SqKind.int == if y int>float else y end as float let v:float w:float in
+            j SqKind.int == if a __sqs_real else x end as float k SqKind.int == if b __sqs_real else y end as float let v:float w:float in
                 op match
                     [SqSelectOp.add] => v w f+ n __sqs_real!
                     [SqSelectOp.sub] => v w f- n __sqs_real!
@@ -1815,7 +1859,7 @@ word __sqs_read
             n.at@ s.serial@ != if
                 s.walk@ let c:SqRows in
                     n.walk@ s.walks@ != if s.walks@ n.walk!  c n.col@ _sq_slot n.slot! end
-                    n.slot@ 0 >= if c n.slot@ n.value.addr as SqValue _sq_slot_to
+                    n.slot@ 0 >= if c n.slot@ n.value.addr as SqValue n.glance@ 0 != c.have@ c.total@ < and if n.glance@ 1 == _sq_slot_look else _sq_slot_to end
                     elif n.slot@ -2 == if SqKind.int n.value.kind! c.rowid@ n.value.v! 0 n.value.n! 1
                     else 0 end not if c n.col@ n.value.addr as SqValue _sq_get_to end
                 end
@@ -1900,7 +1944,7 @@ word __sqs_call
                         v.kind@ SqKind.int == if
                             v.v@ 0x8000000000000000 == if "abs: integer overflow" __sqs_wrong end
                             v.v@ dup 0 < if neg end n __sqs_int!
-                        else v __sqs_real fabs n __sqs_real! end
+                        else v __sqs_real let x:float in x 0.0 f< if x fneg else x end n __sqs_real! end end
                     [SqSelectFn.sign] =>
                         v.kind@ SqKind.blob == if n __sqs_null! ret end
                         v.kind@ SqKind.text == if
@@ -2087,6 +2131,7 @@ word __sqs_eval
                 [SqSelectOp.among] =>
                     n.inner@ if q n __sqs_in n __sqs_flag! ret end
                     n.count@ 0 == if 0 n __sqs_flag! ret end
+                    n.count@ 3 >= and-if n.listed@ _SQS_LISTED < if q n __sqs_list_in end n.listed@ _SQS_LISTED == end if q n __sqs_listed? n __sqs_flag! ret end
                     q n.a@ __sqs_v 0 n.list@ let a:SqValue t arg:SqSelectNode in
                         while arg do
                             q a q arg __sqs_v SqSelectOp.eq n.as@ n.by@ __sqs_is let u in u 1 == if 1 t! break end u 2 == if 2 t! end end
@@ -2108,6 +2153,8 @@ word __sqs_eval
                 [SqSelectOp.cast] => q n.a@ __sqs_eval q n __sqs_cast
                 [SqSelectOp.neg] =>
                     q n.a@ __sqs_v let a:SqValue in
+                        # (-0.0 in the statement is that, not 0 - 0.0)
+                        a.kind@ SqKind.real == n.a@ SqSelectNode.op@ SqSelectOp.value == and n.a@ SqSelectNode.asked@ 0 == and if a.v@ as float fneg n __sqs_real! ret end
                         SqKind.int q.z.kind! 0 q.z.v!
                         SqSelectOp.sub q.z.addr as SqValue a n __sqs_compute
                     end
@@ -2315,7 +2362,7 @@ word __sqs_number_new?
         v.v@ group 4 * 1 + let x tag in
             v.kind@ SqKind.real == if
                 # (a whole one is the same as the integer)
-                x as float fabs 9.0e18 f< and-if x as float float>int int>float x as float f== end if x as float float>int x!
+                x as float -9223372036854775808.0 f>= x as float 9223372036854775808.0 f< and and-if x as float float>int int>float x as float f== end if x as float float>int x!
                 else 2 tag+! end
             end
             17 x __sqs_mix tag bxor t.room@ 1 - band let i in
@@ -2362,6 +2409,15 @@ word __sqs_table_free let t:SqSelectTable in t if t.slots@ if t.slots@ hfree 0 t
 #  Sorting
 # ---------------------------------------------------------------------------
 
+const _SQS_FEW 200              # fewer rows than these are merged, not sorted by digits
+const _SQS_DIGITS 16384         # the bytes of SqSelectSort.counts
+
+# A part of the rows is to be sorted.  (off: -1 when its keys say no more)
+[*, s:SqSelectSort, start:int, size:int, term:int | off:int] -> [*]
+word __sqs_sort_add
+    let s:SqSelectSort start size term off in s.runs@ start da_push size da_push term da_push off da_push s.runs! end
+end
+
 # To sort the rows (a da) by the terms.
 [*, items:ptr, terms:ptr | count:int] -> [* | s:SqSelectSort]
 word __sqs_sort
@@ -2369,8 +2425,10 @@ word __sqs_sort
         SqSelectSort.size halloc as SqSelectSort let s:SqSelectSort in
             s SqSelectSort.size memzero
             items s.items!  items da_len s.n!  terms s.terms!  count s.count!
-            1 s.width!  1 s.j!
             s.n@ 16 * 16 + blk_alloc s.from!  s.n@ 16 * 16 + blk_alloc s.to!
+            s.n@ for i in items i da_get s.from@ i 16 * + 8 + swap ! end
+            16 da_new s.runs!
+            s.n@ 1 > if s 0 s.n@ 0 0 __sqs_sort_add end
             s
         end
     end
@@ -2379,7 +2437,11 @@ end
 [* | s:SqSelectSort] -> [*]
 word __sqs_sort_free
     let s:SqSelectSort in
-        s if s.from@ s.n@ 16 * 16 + blk_free  s.to@ s.n@ 16 * 16 + blk_free  s hfree end
+        s if
+            s.from@ s.n@ 16 * 16 + blk_free  s.to@ s.n@ 16 * 16 + blk_free
+            s.counts@ if s.counts@ _SQS_DIGITS blk_free end
+            s.runs@ da_free  s hfree
+        end
     end
 end
 
@@ -2404,6 +2466,7 @@ word __sqs_text_key
     0 0 let s:str how known key i in
         known not if 8 ret end
         how SqCollation.rtrim as int == if while s.len and-if s.ptr s.len + 1 - u8@ ' ' == end do s.ptr s.len 1 - s! end end
+        s.len 8 >= how SqCollation.nocase as int != and if s.ptr be64@ 8 shr 6 shl 8 bor ret end
         s.len 7 min let n in
             while i n < do
                 s.ptr i + u8@ let b in
@@ -2443,60 +2506,229 @@ word __sqs_key_whole?
     end
 end wrapping
 
+# Two rows by the terms from number `from` on.
+[*, q:SqSelect, terms:ptr, count:int, from:int, c:ptr | d:ptr] -> [* | order:int]
+word __sqs_cells_order
+    let q:SqSelect terms count from c d in
+        while from count < do
+            terms from SqSelectTerm.size * + as SqSelectTerm let t:SqSelectTerm in
+                c t.cell@ __sqs_cell d t.cell@ __sqs_cell let v:SqValue w:SqValue in
+                    v.kind@ SqKind.null == w.kind@ SqKind.null == let j k in
+                        j k or if
+                            j k != if j t.last@ != if -1 else 1 end ret end
+                        else
+                            q v w t.how@ __sqs_order let o in o if t.desc@ if o neg else o end ret end end
+                        end
+                    end
+                end
+            end
+            1 from+!
+        end
+        0
+    end
+end
+
 # Two rows with their keys.
 [*, q:SqSelect, s:SqSelectSort, a:ptr | b:ptr] -> [* | order:int]
 word __sqs_before
     let q:SqSelect s:SqSelectSort a b in
         a @ b @ let x y in
             x y != if x y u< if -1 else 1 end ret end
-            s.count@ and-if x s.terms@ as SqSelectTerm SqSelectTerm.desc@ __sqs_key_whole? end let from in
-                a 8 + @ as SqSelectRow __sqs_cells b 8 + @ as SqSelectRow __sqs_cells let c d in
-                    while from s.count@ < do
-                        s.terms@ from SqSelectTerm.size * + as SqSelectTerm let t:SqSelectTerm in
-                            c t.cell@ __sqs_cell d t.cell@ __sqs_cell let v:SqValue w:SqValue in
-                                v.kind@ SqKind.null == w.kind@ SqKind.null == let j k in
-                                    j k or if
-                                        j k != if j t.last@ != if -1 else 1 end ret end
-                                    else
-                                        q v w t.how@ __sqs_order let o in o if t.desc@ if o neg else o end ret end end
-                                    end
-                                end
-                            end
-                        end
-                        1 from+!
-                    end
-                end
-            end
+            q s.terms@ s.count@ s.term@ x s.terms@ s.term@ SqSelectTerm.size * + as SqSelectTerm SqSelectTerm.desc@ __sqs_key_whole? +
+            a 8 + @ as SqSelectRow __sqs_cells b 8 + @ as SqSelectRow __sqs_cells __sqs_cells_order
         end
-        0
     end
 end
 
 [* | until:int] -> [* | bool]
 word __sqs_late? let until in until SQ_SELECT_ALL != and-if monotonic_ns until >= end end end
 
-# Merges runs until the time; equal rows stay in their order.
+# The same for what comes after the first bytes of a text, which are equal.
+[*, q:SqSelect, t:SqSelectTerm, v:SqValue | off:int] -> [* | key:int]
+word __sqs_sort_key_on
+    let q:SqSelect t:SqSelectTerm v:SqValue off in
+        v.v@ as ptr v.n@ v.kind@ SqKind.text == if t.how@ else SqCollation.binary as int end let s:str how in
+            how SqCollation.rtrim as int == if while s.len and-if s.ptr s.len + 1 - u8@ ' ' == end do s.ptr s.len 1 - s! end end
+            s.ptr off + s.len off - how 1 __sqs_text_key v.kind@ SqKind.text == if 2 else 3 end 62 shl bor
+        end
+        t.desc@ if bnot end
+    end
+end wrapping
+
+# The value of the row that the part is sorted by.
+[*, s:SqSelectSort | at:ptr] -> [* | v:SqValue]
+word __sqs_sort_value
+    let s:SqSelectSort at_ in
+        at_ 8 + @ as SqSelectRow __sqs_cells s.terms@ s.term@ SqSelectTerm.size * + as SqSelectTerm SqSelectTerm.cell@ __sqs_cell
+    end
+end
+
+# Where the part is, and where it is put next.
+[* | s:SqSelectSort] -> [*, from:ptr | to:ptr]
+word __sqs_sort_sides
+    let s:SqSelectSort in
+        s.from@ s.start@ 16 * + s.to@ s.start@ 16 * + s.flip@ if swap end
+    end
+end
+
+# The part is back in its place.
+[* | s:SqSelectSort] -> [*]
+word __sqs_sort_home
+    let s:SqSelectSort in
+        s.flip@ if s __sqs_sort_sides swap s.size@ 16 * memcpy 2drop 0 s.flip! end
+    end
+end
+
+# The part's keys, and how often they have each digit: 0 when the time is over.
 [*, q:SqSelect, s:SqSelectSort | until:int] -> [* | done:bool]
-word __sqs_sort_step
-    0 let q:SqSelect s:SqSelectSort until steps in
-        s.items@ da_data let items in
-            while s.made@ s.n@ < do
-                s.from@ s.made@ 16 * + items s.made@ 8 * + @ as SqSelectRow let at row:SqSelectRow in
-                    at s.count@ if q s.terms@ as SqSelectTerm row __sqs_cells s.terms@ as SqSelectTerm SqSelectTerm.cell@ __sqs_cell __sqs_sort_key else 0 end !
-                    at 8 + row !
+word __sqs_sort_keys
+    let q:SqSelect s:SqSelectSort until in
+        s.terms@ s.term@ SqSelectTerm.size * + as SqSelectTerm s.from@ s.start@ 16 * + s.counts@ s.size@ _SQS_FEW >= s.made@ s.off@
+        let t:SqSelectTerm base counts many i off in
+            while i s.size@ < do
+                base i 16 * + let at_ in
+                    s at_ __sqs_sort_value let v:SqValue in off if q t v off __sqs_sort_key_on else q t v __sqs_sort_key end end
+                    let key in
+                        at_ key !
+                        many if
+                            counts key
+                            8 for
+                                let to x in to x 255 band 8 * + let c in c c @ 1 + ! end to 2048 + x 8 shr end
+                            end
+                            2drop
+                        end
+                    end
                 end
-                1 s.made+!
-                1 steps+!
-                steps 1023 band 0 == if until __sqs_late? if 0 ret end end
+                1 i+!
+                i 1023 band 0 == if until __sqs_late? if i s.made! 0 ret end end
             end
         end
-        begin
-            s.from@ s.to@ let from to in
-                s.width@ s.n@ >= if
-                    s.items@ da_data let items in s.n@ for i in items i 8 * + from i 16 * + 8 + @ ! end end
-                    1 ret
+        1
+    end
+end
+
+# The part in the order of its keys, equal ones as they were, by one digit after
+# the other from the last on: 0 when the time is over.
+[*, s:SqSelectSort | until:int] -> [* | done:bool]
+word __sqs_sort_digits
+    let s:SqSelectSort until in
+        while s.digit@ 8 < do
+            s __sqs_sort_sides s.counts@ s.digit@ 2048 * + s.digit@ 8 * s.size@ 16 * let from to counts shift size in
+                # (all have the same one: nothing moves)
+                counts from @ shift shr 255 band 8 * + @ s.size@ != if
+                    0 256 for i in counts i 8 * + let at_ in at_ @ over at_ swap ! + end end drop
+                    0 let i in
+                        while i size < do
+                            from i + let a in
+                                a @ let key in
+                                    counts key shift shr 255 band 8 * + let at_ in
+                                        at_ @ let k in
+                                            to k 16 * + let b in b key ! b 8 + a 8 + @ ! end
+                                            at_ k 1 + !
+                                        end
+                                    end
+                                end
+                            end
+                            16 i+!
+                        end
+                    end
+                    s.flip@ not s.flip!
                 end
-                s.lo@ s.width@ + s.n@ min s.lo@ s.width@ 2 * + s.n@ min let mid end_ in
+            end
+            1 s.digit+!
+            until __sqs_late? if 0 ret end
+        end
+        s __sqs_sort_home
+        1
+    end
+end
+
+# How many bytes, from off on, all texts of the part have in common.
+[*, s:SqSelectSort | off:int] -> [* | n:int]
+word __sqs_sort_common
+    let s:SqSelectSort off in
+        s.from@ s.start@ 16 * + let base in
+            s base __sqs_sort_value let first:SqValue in
+                first.v@ as ptr off + first.n@ off - let p same in
+                    1 s.size@ range i in
+                        s base i 16 * + __sqs_sort_value let v:SqValue in
+                            v.v@ as ptr off + same v.n@ off - min 0 let r n k in
+                                while k 8 + n <= and-if p k + @ r k + @ == end do 8 k+! end
+                                while k n < and-if p k + u8@ r k + u8@ == end do 1 k+! end
+                                k same!
+                            end
+                        end
+                    end
+                    same
+                end
+            end
+        end
+    end
+end
+
+# Rows of the part with the same key are to be sorted by what comes after it: 0
+# when the time is over.
+[*, q:SqSelect, s:SqSelectSort | until:int] -> [* | done:bool]
+word __sqs_sort_split
+    0 let q:SqSelect s:SqSelectSort until steps in
+        s.terms@ s.term@ SqSelectTerm.size * + as SqSelectTerm s.from@ s.start@ 16 * + s.made@ let t:SqSelectTerm base i in
+            while i s.size@ < do
+                base i 16 * + @ i 1 + let key j in
+                    while j s.size@ < and-if base j 16 * + @ key == end do 1 j+! end
+                    j i - let n in
+                        n 1 == if
+                        elif key t.desc@ __sqs_key_whole? if s.term@ 1 + s.count@ < if s s.start@ i + n s.term@ 1 + 0 __sqs_sort_add end
+                        else
+                            t.desc@ if key bnot key! end
+                            # (the order of texts that are not UTF-8 says nothing, NOCASE none after a NUL)
+                            key 62 shr 1 > n _SQS_FEW >= and
+                            and-if key 62 shr 3 == q.db@ Sqlite.encoding@ 1 <= or t.how@ SqCollation.binary as int != or end
+                            and-if t.how@ SqCollation.nocase as int != or-if key 6 shr let x in 1 7 for k in x k 8 * shr 255 band 0 != and end end end end if
+                                s.off@ 7 + let off in
+                                    n s.size@ == key 62 shr 3 == t.how@ SqCollation.binary as int == or and if off s off __sqs_sort_common + off! end
+                                    s s.start@ i + n s.term@ off __sqs_sort_add
+                                end
+                            else s s.start@ i + n s.term@ -1 __sqs_sort_add end
+                        end
+                    end
+                    j i!
+                end
+                1 steps+!
+                steps 255 band 0 == if until __sqs_late? if i s.made! 0 ret end end
+            end
+        end
+        1
+    end
+end
+
+# A few rows: each goes before the ones it should be before.
+[*, q:SqSelect | s:SqSelectSort] -> [*]
+word __sqs_sort_few
+    dup __sqs_sort_sides let q:SqSelect s:SqSelectSort from one in
+        1 s.size@ range i in
+            i 16 * let at_ in
+                q s from at_ + 16 - from at_ + __sqs_before 0 > if
+                    one from at_ + 16 memcpy 2drop
+                    begin
+                        from at_ + dup 16 - 16 memcpy 2drop
+                        -16 at_+!
+                        at_ and-if q s from at_ + 16 - one __sqs_before 0 > end not if break end
+                    again
+                    from at_ + one 16 memcpy 2drop
+                end
+            end
+        end
+    end
+end
+
+# Merges the part's rows until the time; equal rows stay in their order.
+[*, q:SqSelect, s:SqSelectSort | until:int] -> [* | done:bool]
+word __sqs_sort_merge
+    0 let q:SqSelect s:SqSelectSort until steps in s.size@ let n in
+        n 16 <= if q s __sqs_sort_few 1 ret end
+        while s.width@ n < do
+            s __sqs_sort_sides let from to in
+                s.lo@ s.width@ + n min s.lo@ s.width@ 2 * + n min let mid end_ in
                     s.k@ s.lo@ == if
                         mid end_ >= or-if q s from mid 16 * + 16 - from mid 16 * + __sqs_before 0 <= end if
                             # (they are in order already)
@@ -2522,12 +2754,51 @@ word __sqs_sort_step
                     end
                     end_ s.lo!
                 end
-                s.lo@ s.n@ >= if
-                    to s.from!  from s.to!
-                    0 s.lo!  s.width@ 2 * s.width!
-                end
             end
-            s.lo@ dup s.i! dup s.k! s.width@ + s.n@ min s.j!
+            s.lo@ n >= if
+                s.flip@ not s.flip!
+                0 s.lo!  s.width@ 2 * s.width!
+            end
+            s.lo@ dup s.i! dup s.k! s.width@ + n min s.j!
+        end
+        s __sqs_sort_home
+        1
+    end end
+end
+
+# Sorts until the time.  The rows are put in the order of the first term's keys;
+# those with the same key are parts that are sorted by what follows.
+[*, q:SqSelect, s:SqSelectSort | until:int] -> [* | done:bool]
+word __sqs_sort_step
+    let q:SqSelect s:SqSelectSort until in
+        begin
+            s.stage@ match
+                [SqSelectStage.next] =>
+                    s.runs@ da_len 4 - let at_ in
+                        at_ 0 < if
+                            s.items@ da_data s.from@ let items from in s.n@ for i in items i 8 * + from i 16 * + 8 + @ ! end end
+                            1 ret
+                        end
+                        s.runs@ at_ da_get s.start!  s.runs@ at_ 1 + da_get s.size!  s.runs@ at_ 2 + da_get s.term!  s.runs@ at_ 3 + da_get s.off!
+                        s.runs@ at_ da_truncate drop
+                    end
+                    0 s.made!  0 s.digit!
+                    1 s.width!  0 s.lo!  0 s.i!  1 s.j!  0 s.k!
+                    s.off@ 0 < if SqSelectStage.merge
+                    else
+                        s.size@ _SQS_FEW >= if
+                            s.counts@ 0 == if _SQS_DIGITS blk_alloc s.counts! end
+                            s.counts@ _SQS_DIGITS memzero
+                        end
+                        SqSelectStage.keys
+                    end s.stage!
+                [SqSelectStage.keys] =>
+                    q s until __sqs_sort_keys not if 0 ret end
+                    s.size@ _SQS_FEW >= if SqSelectStage.digits else SqSelectStage.merge end s.stage!
+                [SqSelectStage.digits] => s until __sqs_sort_digits not if 0 ret end 0 s.made! SqSelectStage.split s.stage!
+                [SqSelectStage.split] => q s until __sqs_sort_split not if 0 ret end SqSelectStage.next s.stage!
+                [_] => q s until __sqs_sort_merge not if 0 ret end SqSelectStage.next s.stage!
+            end
         again
     end
 end
@@ -2725,7 +2996,7 @@ word __sqs_bare_keep
             k 0 == if ret end
             k SqValue.size * 8 + size!
             k for i in
-                q q.bare@ i da_get __sqs_v let v:SqValue in v.kind@ SqKind.text >= if v.n@ size+! end end
+                q q.bare@ i da_get __sqs_v let v:SqValue in v.kind@ SqKind.text >= v.v@ and if v.n@ size+! end end
             end
             row.bare@ if row.bare@ @ else 0 end let room in
                 room size < if q q.keep@ size room 2 * max __sqs_room row.bare!  row.bare@ size room 2 * max ! end
@@ -2734,7 +3005,8 @@ word __sqs_bare_keep
                 k for i in
                     q.bare@ i da_get cells i __sqs_cell let n:SqSelectNode w:SqValue in
                         n.value.addr as SqValue w __sqs_copy
-                        n.value.kind@ SqKind.text >= if to n.value.v@ as ptr n.value.n@ memcpy 2drop to w.v! n.value.n@ to+! end
+                        # (0: nobody asks for its bytes)
+                        n.value.kind@ SqKind.text >= n.value.v@ and if to n.value.v@ as ptr n.value.n@ memcpy 2drop to w.v! n.value.n@ to+! end
                     end
                 end
             end
@@ -3010,14 +3282,26 @@ word __sqs_filled
     end
 end
 
-# About how many rows the table has.
+# About how many rows the table has.  The more were counted, the longer that is taken to be
+# so: it only says which way is the shorter one.
 [*, q:SqSelect | source:int] -> [* | n:int]
 word __sqs_rows_of
     let q:SqSelect source in
-        q source __sqs_table SqSelectSource.inner@ let i:SqSelect in i if i __sqs_filled da_len ret end end
-        q.db@ q source __sqs_table SqSelectSource.table@ SqTable.name@ sq_rows let c:SqRows in
-            defer c sq_rows_free end
-            c _SQS_COUNTED __sqs_about
+        q source __sqs_table let s:SqSelectSource in
+            s.inner@ if s.inner@ __sqs_filled da_len ret end
+            s.about@ 0 == if
+                s.table@ let t:SqTable in
+                    t.about_for@ 0 > if -1 t.about_for+!
+                    else
+                        q.db@ t.name@ sq_rows let c:SqRows in
+                            defer c sq_rows_free end
+                            c _SQS_COUNTED __sqs_about let n in n 1 + t.about!  n _SQS_COUNTED min 16 / t.about_for! end
+                        end
+                    end
+                    t.about@ s.about!
+                end
+            end
+            s.about@ 1 -
         end
     end
 end
@@ -3029,7 +3313,7 @@ word __sqs_rows_left
     sq_values_new sq_values_new let q:SqSelect l:SqSelectLoop all from:SqValues to:SqValues in
         defer from sq_values_free to sq_values_free end
         q.db@ q l.source@ __sqs_table SqSelectSource.table@ let db:Sqlite t:SqTable in
-            all let least in
+            all 0 as SqIndex let least best:SqIndex in
                 t sq_index_count 1 + for i in
                     i if t i 1 - sq_index_at else t.key@ end let ix:SqIndex in
                         ix if ix __sqs_sound? else 1 end if
@@ -3041,13 +3325,15 @@ word __sqs_rows_left
                                     to.count@ if c to sq_to drop end
                                     c _SQS_COUNTED 1 + sq_skip let n in
                                         n _SQS_COUNTED > if all int>float q l ix from to __sqs_share int>float f* 1048576.0 f/ float>int n max n! end
-                                        n least min least!
+                                        n least < if n least! ix best! end
                                     end
                                 end
                             end
                         end
                     end
                 end
+                # (the conditions of that range are known by their in_range then)
+                q l best from to __sqs_range drop
                 least
             end
         end
@@ -3112,12 +3398,14 @@ end
 [*, q:SqSelect, source:int | all:int] -> [* | ns:int]
 word __sqs_fetch
     let q:SqSelect source all in
-        q.db@ let db:Sqlite in
-            db q source __sqs_table SqSelectSource.table@ SqTable.name@ sq_rows let c:SqRows in
-                defer c sq_rows_free end
-                c sq_next not if 300 ret end
-                all c _sq_top SqPage.cells@ 1 max / db.page_size@ * db.cache@ > if 1800 else 300 end
+        q.db@ q source __sqs_table let db:Sqlite s:SqSelectSource in
+            s.fetch@ 0 == if
+                db s.table@ SqTable.name@ sq_rows let c:SqRows in
+                    defer c sq_rows_free end
+                    c sq_next and-if all c _sq_top SqPage.cells@ 1 max / db.page_size@ * db.cache@ > end if 1800 else 300 end s.fetch!
+                end
             end
+            s.fetch@
         end
     end
 end
@@ -3217,6 +3505,100 @@ word __sqs_turned?
     end
 end
 
+# The loop for finding out what it takes to have the table at another place.
+[*, q:SqSelect, source:int | conds:ptr] -> [* | l:SqSelectLoop]
+word __sqs_tried
+    let q:SqSelect source conds in
+        q source __sqs_table let s:SqSelectSource in
+            s.part@ 0 == if q source conds __sqs_part s.part! end
+            s.part@ 0 SqSelectLoop.index!
+            s.part@
+        end
+    end
+end
+
+# About how many rows the table gives when it is the first.
+[*, q:SqSelect, source:int | conds:ptr] -> [* | n:int]
+word __sqs_first_rows
+    let q:SqSelect source conds in
+        q source __sqs_table q source conds __sqs_tried let s:SqSelectSource l:SqSelectLoop in
+            s.coming@ 0 == if
+                q l conds _SQS_OUTER __sqs_reach 3 == if 1 else 0 as SqIndex l.index! q l __sqs_coming end 1 + s.coming!
+            end
+            s.coming@ 1 -
+        end
+    end
+end
+
+# Which part of the rows of the table that are found by those of another its own conditions leave.
+[*, q:SqSelect, source:int | conds:ptr] -> [* | part:float]
+word __sqs_later_part
+    let q:SqSelect source conds in
+        q source __sqs_table let s:SqSelectSource in
+            s.passing@ 0 == if
+                conds da_len for i in conds i da_get as SqSelectNode 0 SqSelectNode.in_range! end
+                q q source conds __sqs_tried 1 source shl __sqs_passing 1048576.0 f* float>int 1 + s.passing!
+            end
+            s.passing@ 1 - int>float 1048576.0 f/
+        end
+    end
+end
+
+# About how long it takes to go over the tables in this order: their numbers, where one below 0
+# is for the table that takes the least there, whose number is put in its place.  Of an order
+# that takes longer than `most` only that is told.
+[*, q:SqSelect, conds:ptr, order:ptr, count:int | most:int] -> [* | ns:int]
+word __sqs_order_cost
+    0 0 0 let q:SqSelect conds order count most before n total in
+        count for i in
+            0x7fffffffffffffff 0 -1 order i 8 * + @ let least rows best wanted in
+                count for k in
+                    1 k shl before band 0 == wanted 0 < wanted k == or and if
+                        i 0 == if
+                            q k conds __sqs_first_rows let found in
+                                found  q k __sqs_rows_of dup 60 * swap found - found 400 * min max
+                            end
+                        else
+                            q k conds __sqs_tried let l:SqSelectLoop in
+                                q l conds before _SQS_OUTER bor __sqs_reach let worth in
+                                    q n i 1 == and-if q q order @ conds __sqs_tried l __sqs_near? end l worth __sqs_cost drop swap
+                                end
+                            end
+                            let found cost in found int>float q k conds __sqs_later_part f* float>int 1 max cost end
+                        end
+                        let found cost in cost least < if cost least! found rows! k best! end end
+                    end
+                end
+                order i 8 * + best !
+                1 best shl before bor before!  rows n!  total least + total!
+            end
+            total most >= if total ret end
+        end
+        total
+    end
+end
+
+# The order in which the first tables are best gone over, all joined by JOIN: as they are written
+# when no other is clearly better.
+[*, q:SqSelect, conds:ptr | count:int] -> [* | order:ptr]
+word __sqs_best_order
+    2 pick SqSelect.arena@ let q:SqSelect conds count arena in
+        arena count 8 * arena_alloc arena count 8 * arena_alloc let best tried in
+            count for i in best i 8 * + i ! end
+            q conds best count 0x7fffffffffffffff __sqs_order_cost 4 / 3 * let least in
+                count for first in
+                    tried first !
+                    1 count range i in tried i 8 * + -1 ! end
+                    q conds tried count least __sqs_order_cost let cost in
+                        cost least < if cost least! best tried best! tried! end
+                    end
+                end
+            end
+            best
+        end
+    end
+end
+
 # Moves the conditions that need no other table.
 [*, to:ptr, from:ptr | me:int] -> [* | to:ptr]
 word __sqs_own
@@ -3271,7 +3653,26 @@ word __sqs_plan
             q 1 __sqs_table 0 SqSelectSource.on!
             q conds __sqs_turned? turned!
         end
-        count for i in q turned if 1 i - else i end __sqs_loop drop end
+        0 0 as ptr let inner order in
+            count 2 > if
+                # (those before the first LEFT JOIN)
+                1 inner!
+                while inner count < and-if q inner __sqs_table SqSelectSource.left@ not end do 1 inner+! end
+                inner 1 > if
+                    1 inner range i in
+                        conds da_len let start in
+                            q q i __sqs_table SqSelectSource.on@ conds __sqs_split conds!
+                            start conds da_len range k in
+                                conds k da_get SqSelectNode.refs@ 2 i shl 1 - _SQS_OUTER bor bnot band if "ON uses a table that comes after it" __sqs_wrong end
+                            end
+                        end
+                        q i __sqs_table 0 SqSelectSource.on!
+                    end
+                    q conds inner __sqs_best_order order!
+                end
+            end
+            count for i in q order i inner < and if order i 8 * + @ elif turned if 1 i - else i end __sqs_loop drop end
+        end
         # each condition is looked at as soon as its tables are on a row
         _SQS_OUTER 0 let before coming in
             count for i in
@@ -3915,6 +4316,29 @@ word __sqs_in_order?
     end
 end
 
+# Whether the only table is read in the order of an index that begins with the columns of a
+# SELECT DISTINCT, in whatever order.
+[* | q:SqSelect] -> [* | bool]
+word __sqs_seen_near?
+    let q:SqSelect in
+        q.loops@ da_len 1 == q.grouping@ 0 == and not if 0 ret end
+        q.loops@ 0 da_get let l:SqSelectLoop in
+            l.way@ SqSelectWay.scan == l.index@ and not if 0 ret end
+            l.index@ SqIndex.keys@ da_len q.width@ < if 0 ret end
+            q.width@ for i in
+                l.index@ i sq_key_at q.results@ SqSelectNode.list@ 0 let k:SqKey n:SqSelectNode found in
+                    while n do
+                        n.op@ SqSelectOp.column == and-if n.col@ k.column@ == n.how@ __sqs_how k.collation@ as int == and end if 1 found! break end
+                        n.next@ n!
+                    end
+                    found not if 0 ret end
+                end
+            end
+        end
+        1
+    end
+end
+
 # The least or greatest value of a column is at an end of its index.
 [*, q:SqSelect, l:SqSelectLoop | t:SqTable] -> [* | done:bool]
 word __sqs_nearest
@@ -3969,6 +4393,17 @@ word __sqs_take
     end
 end
 
+# Whether only the number of all the rows of one table is asked for.
+[*, q:SqSelect | l:SqSelectLoop] -> [* | bool]
+word __sqs_counting?
+    let q:SqSelect l:SqSelectLoop in
+        q.loops@ da_len 1 == q.grouping@ 0 != and q.groups@ 0 == and q.sums@ da_len 0 > and q.bare@ da_len 0 == and
+        l.way@ is? [SqSelectWay.scan | SqSelectWay.rows] and l.after@ da_len l.conds@ da_len or l.loads@ da_len or 0 == and not if 0 ret end
+        q.sums@ da_len for i in q.sums@ i da_get let n:SqSelectNode in n.fn@ SqSelectFn.counted == n.list@ 0 == and not if 0 ret end end end
+        1
+    end
+end
+
 # How the first table is read when none of its rows is looked for by a value:
 # from its start, or by an index that has a range of the rows, all that is
 # needed of them, or their order.  Each way is given what it is thought to
@@ -3978,15 +4413,10 @@ word __sqs_shorter
     let q:SqSelect in
         q.loops@ da_len 0 == if ret end
         q.loops@ 0 da_get let l:SqSelectLoop in
+            q l __sqs_counting? q.counting!
             l.way@ SqSelectWay.scan != if ret end
             q.loops@ da_len 1 == q l.source@ __sqs_table let one s:SqSelectSource in s.table@ let t:SqTable in
                 one q.grouping@ and q.groups@ 0 == and q.sums@ da_len 0 > and if
-                    l.after@ da_len l.conds@ da_len or 0 == q.bare@ da_len 0 == and if
-                        1 q.counting!
-                        q.sums@ da_len for i in
-                            q.sums@ i da_get let n:SqSelectNode in n.fn@ SqSelectFn.counted == n.list@ 0 == and not if 0 q.counting! end end
-                        end
-                    end
                     q.sums@ da_len 1 == if q l t __sqs_nearest if ret end end
                 end
                 sq_values_new sq_values_new let from:SqValues to:SqValues in
@@ -4023,7 +4453,7 @@ word __sqs_shorter
                                                         from.count@ to.count@ or if q l ix from to __sqs_share else 1048576 end let part in
                                                         # (rows of the next table are looked up in some order or in none)
                                                         one not if q.loops@ 1 da_get let next:SqSelectLoop in
-                                                            next.way@ is? [SqSelectWay.index | SqSelectWay.rowid] if next l ix __sqs_keys_from? not if 15000 each+! end end
+                                                            next.way@ is? [SqSelectWay.index | SqSelectWay.rowid] if next l ix __sqs_keys_from? not if q next.source@ q next.source@ __sqs_rows_of __sqs_fetch 10 * each+! end end
                                                         end end
                                                             part each * needs way 0 == and if part 500 * + end 1048576 /
                                                         end
@@ -4061,6 +4491,19 @@ word __sqs_walk_free
     end
 end
 
+# Frees the walks when all is read.  Those of a SELECT inside that look rows up stay: the
+# next values are looked for from where they are.
+[* | q:SqSelect] -> [*]
+word __sqs_walks_end
+    let q:SqSelect in
+        q.loops@ da_len for i in
+            q.loops@ i da_get let l:SqSelectLoop in
+                q.outside@ 0 != l.way@ is? [SqSelectWay.index | SqSelectWay.rowid] and l.each@ 0 == and not if q l __sqs_walk_free end
+            end
+        end
+    end
+end
+
 [* | l:SqSelectLoop] -> [*]
 word __sqs_place_free let l:SqSelectLoop in l.place@ if l.place@ sq_values_free 0 l.place! end end end
 
@@ -4076,7 +4519,8 @@ word __sqs_clear
                 l.to@ if l.to@ sq_values_free end
                 l.conds@ da_free l.after@ da_free l.loads@ da_free
                 l.each@ if l.each@ da_free end
-                l.rows@ if l.rows@ da_free end
+                # (they can be the rows of the SELECT in FROM themselves)
+                l.rows@ if q l.source@ __sqs_table SqSelectSource.inner@ let i:SqSelect in i and-if i.rows@ l.rows@ == end not if l.rows@ da_free end end end
                 l.table@ __sqs_table_free
             end
         end
@@ -4109,7 +4553,7 @@ word __sqs_drop
         q.sources@ da_clear drop  q.sums@ da_clear drop
         q.names@ strlist_free strlist_new q.names!
         q.arena@ arena_reset drop
-        0 q.sort! 0 q.seen_rows! 0 q.seen_last! 0 q.group_table! 0 q.in_order! 0 q.group_on! 0 q.used! 0 q.nodes! 0 q.asked!
+        0 q.sort! 0 q.seen_rows! 0 q.seen_last! 0 q.seen_near! 0 q.bar! 0 q.group_table! 0 q.in_order! 0 q.group_on! 0 q.used! 0 q.nodes! 0 q.asked!
         0 q.distinct! 0 q.results! 0 q.where! 0 q.groups! 0 q.having! 0 q.orders! 0 q.limit! 0 q.offset!
         0 q.grouping! 0 q.left! 0 q.level! 0 q.loading! 0 q.skip! 0 q.given_out! 0 q.out! 0 q.at! 0 q.counting! 0 q.nearest! 0 q.capped! 0 q.cut_off! 0 q.seen!
         -1 q.first_of! -1 q.take!  SqSelectPhase.begin q.phase!
@@ -4461,13 +4905,14 @@ word __sqs_ways
             q q.width@ __sqs_table_new q.seen_rows!
             q.results@ SqSelectNode.list@ 0 let n:SqSelectNode i in while n do q.seen_rows@ SqSelectTable.how@ i 8 * + n.how@ __sqs_how ! 1 i+! n.next@ n! end end
         end
+        q.arena@ SqValue.size 2 * arena_zalloc q.pair!
         q __sqs_plan  q __sqs_shorter
+        q.distinct@ if q __sqs_seen_near? q.seen_near! end
         q.sums@ da_len for i in q.sums@ i da_get let n:SqSelectNode in n.distinct@ if q n __sqs_in_order? n.ordered! end end end
         q.arena@
         q.width@ q.orders@ if q.orders@ SqSelectNode.count@ else 0 end + q.groups@ if q.groups@ SqSelectNode.count@ else 0 end max
         0 q.sources@ da_len for i in q i __sqs_table SqSelectSource.used@ da_len 1 + max end max
         1 + SqValue.size * arena_zalloc q.cells!
-        q.arena@ SqValue.size 2 * arena_zalloc q.pair!
         SqSelectPhase.begin q.phase!
     end
 end
@@ -4659,29 +5104,65 @@ word __sqs_hold?
     end
 end
 
+# Whether the row whose ORDER BY has the values in q.cells comes after all that are wanted.
+[* | q:SqSelect] -> [* | bool]
+word __sqs_barred?
+    let q:SqSelect in
+        q.order_terms@ as SqSelectTerm let t:SqSelectTerm in
+            q t q.cells@ t.cell@ __sqs_cell __sqs_sort_key let key in
+                key q.bar_key@ != if key q.bar_key@ u> ret end
+                q q.order_terms@ q.orders@ SqSelectNode.count@ key t.desc@ __sqs_key_whole? q.cells@ q.bar@ __sqs_cells __sqs_cells_order 0 >=
+            end
+        end
+    end
+end
+
+# The values of the row's ORDER BY to q.cells, after the columns: 0 when it is not wanted.
+[* | q:SqSelect] -> [* | bool]
+word __sqs_give_terms
+    dup SqSelect.orders@ SqSelectNode.list@ over SqSelect.width@ let q:SqSelect n:SqSelectNode i in
+        while n do q n __sqs_v q.cells@ i __sqs_cell __sqs_copy 1 i+! n.next@ n! end
+        q.bar@ if q __sqs_barred? not else 1 end
+    end
+end
+
 # One row of the answer, from what the tables or the group have now: 0 when
-# no more are wanted.
+# no more are wanted.  (As in SQLite, what is not wanted is not computed.)
 [* | q:SqSelect] -> [* | more:bool]
 word __sqs_give
     dup SqSelect.results@ SqSelectNode.list@ 0 let q:SqSelect n:SqSelectNode i in
+        q.distinct@ not if
+            q.orders@ if q __sqs_give_terms not if 1 ret end
+            else
+                q.take@ q.given_out@ == if 0 ret end
+                q.skip@ if -1 q.skip+! 1 ret end
+            end
+        end
         while n do q n __sqs_v q.cells@ i __sqs_cell __sqs_copy 1 i+! n.next@ n! end
         q.distinct@ if
             # (rows that an index gives are often as the one before)
             q.seen_last@ if q.seen_rows@ q.cells@ q.seen_last@ __sqs_same_keys? if 1 ret end end
-            q.seen_rows@ q.cells@ __sqs_table_hash let h in
-                q.seen_rows@ q.cells@ h __sqs_table_find let old:SqSelectRow in old if old q.seen_last! 1 ret end end
-                q q.keep@ q.cells@ q.width@ __sqs_keep q.seen_last!
-                q.seen_rows@ q.seen_last@ h __sqs_table_add
+            q.seen_near@ if 0 else q.seen_rows@ q.cells@ __sqs_table_hash end let h in
+                q.seen_near@ not if q.seen_rows@ q.cells@ h __sqs_table_find let old:SqSelectRow in old if old q.seen_last! 1 ret end end end
+                q.orders@ q.skip@ or if q q.keep@ q.cells@ q.width@
+                else
+                    # (the answer's row is the one to compare with)
+                    q.take@ q.given_out@ == if 0 ret end
+                    q q.store@ q.cells@ i
+                end __sqs_keep let row:SqSelectRow in
+                    row q.seen_last!
+                    q.seen_near@ not if q.seen_rows@ row h __sqs_table_add end
+                    q.orders@ if q __sqs_give_terms not if 1 ret end
+                    elif q.skip@ if -1 q.skip+! 1 ret
+                    else
+                        q.rows@ row da_push q.rows!
+                        1 q.given_out+!
+                        q.given_out@ q.take@ != ret
+                    end
+                end
             end
         end
-        q.orders@ if
-            q.orders@ SqSelectNode.list@ n!
-            while n do q n __sqs_v q.cells@ i __sqs_cell __sqs_copy 1 i+! n.next@ n! end
-        else
-            q.take@ q.given_out@ == if 0 ret end
-            q.skip@ if -1 q.skip+! 1 ret end
-        end
-        q.rows@ q q.store@ q.cells@ i __sqs_keep da_push q.rows!
+        q.rows@ q q.store@ q.cells@ i q.orders@ if q.orders@ SqSelectNode.count@ + end __sqs_keep da_push q.rows!
         1 q.given_out+!
         q.orders@ or-if q.given_out@ q.take@ != end
     end
@@ -4725,7 +5206,7 @@ word __sqs_step_loops
                             special not if continue end
                             q.counting@ if
                                 # (the other rows of its page)
-                                l.walk@ _sq_page_rest q.group_list@ 0 da_get let more row:SqSelectRow in
+                                l.walk@ if l.walk@ _sq_page_rest else l.rows@ da_len l.pos@ - l.rows@ da_len l.pos! end q.group_list@ 0 da_get let more row:SqSelectRow in
                                     more q.seen+!
                                     q.sums@ da_len for i in row i __sqs_sum_at let sum:SqSelectSum in more sum.count+! end end
                                 end
@@ -4746,6 +5227,10 @@ word __sqs_step_table
     dup SqSelect.loops@ 0 da_get let q:SqSelect l:SqSelectLoop in
         l.on@ not if 0 ret end
         q l.source@ __sqs_table l.walk@ l.after@ q.grouping@ let s:SqSelectSource c:SqRows conds grouping in
+            q.skip@ conds da_len 0 == and grouping q.distinct@ or 0 == and q.orders@ 0 == and if
+                # (rows that are left out and nothing is asked of)
+                c q.skip@ 65536 min sq_skip let gone in gone neg q.skip+! gone q.seen+! gone s.serial+! gone if 1 ret end end
+            end
             64 for
                 c sq_next not if q l __sqs_walk_free 0 l.on! 0 ret end
                 1 s.serial+!  1 q.seen+!
@@ -4797,10 +5282,15 @@ end
 word __sqs_load_inner
     let q:SqSelect l:SqSelectLoop in
         q l.source@ __sqs_table let s:SqSelectSource in
-            # (until they are kept each column is in the cell of its number)
+            # each column is in the cell of its number until they are kept; when all rows are
+            # wanted they stay where they are
             s.slots@ q.arena@ s.table@ sq_column_count 1 + 8 * arena_alloc let slots own in
                 s.table@ sq_column_count for k in own k 8 * + k ! end
                 own s.slots!
+                l.loads@ da_len 0 == l.way@ SqSelectWay.rows == and if
+                    l.rows@ da_free  s.inner@ __sqs_filled l.rows!  l.rows@ da_len q.seen+!
+                    ret
+                end
                 s.inner@ __sqs_filled foreach let row:SqSelectRow in
                     row s.row!  1 s.serial+!  1 q.seen+!
                     q l.loads@ __sqs_hold? if q l __sqs_load_row end
@@ -4918,6 +5408,11 @@ end
 [* | q:SqSelect] -> [* | n:int]
 word __sqs_wanted let q:SqSelect in q.take@ 0 < if -1 elif q.skip@ q.take@ + dup 0 < if drop -1 end end end
 
+# Of so many rows that are to be sorted only the first are kept.
+[* | q:SqSelect] -> [* | n:int]
+word __sqs_enough dup SqSelect.orders@ if __sqs_wanted else drop -1 end let n in n 0 < if 0x7fffffffffffffff else n 2 * 4096 + end end end
+wrapping
+
 # Only the first of the sorted rows are kept, in new room.
 [* | q:SqSelect] -> [*]
 word __sqs_cut_rows
@@ -4928,6 +5423,12 @@ word __sqs_cut_rows
             q.rows@ q new_ q.rows@ i da_get __sqs_cells q.width@ q.orders@ SqSelectNode.count@ + __sqs_keep i swap da_set_at
         end
         q.store@ arena_free new_ q.store!
+        q.rows@ da_len if
+            q.rows@ da_last as SqSelectRow let last:SqSelectRow in
+                last q.bar!
+                q.order_terms@ as SqSelectTerm let t:SqSelectTerm in q t last __sqs_cells t.cell@ __sqs_cell __sqs_sort_key q.bar_key! end
+            end
+        end
     end
 end
 
@@ -4966,7 +5467,7 @@ word __sqs_run
                     0 q.level!  q q.loops@ 0 da_get __sqs_begin_loop
                     SqSelectPhase.scan q.phase!
                 [SqSelectPhase.scan] =>
-                    q __sqs_wanted dup 0 < q.orders@ 0 == or if drop 0x7fffffffffffffff else 2 * 4096 + end let full in
+                    q __sqs_enough let full in
                         q.loops@ 0 da_get SqSelectLoop.way@ SqSelectWay.scan == q.loops@ da_len 1 == and q.counting@ q.nearest@ or not and let table in
                             while table if q __sqs_step_table else q __sqs_step_loops end do
                                 q.rows@ da_len full >= if SqSelectPhase.cut q.phase! break end
@@ -4976,7 +5477,7 @@ word __sqs_run
                         end
                     end
                     q.phase@ SqSelectPhase.scan == if
-                        q.loops@ da_len for i in q q.loops@ i da_get __sqs_walk_free end
+                        q __sqs_walks_end
                         q.in_order@ if q __sqs_group_end drop SqSelectPhase.sort
                         elif q.grouping@ if SqSelectPhase.grouped
                         else SqSelectPhase.sort end q.phase!
@@ -4986,7 +5487,7 @@ word __sqs_run
                     q q.sort@ until __sqs_sort_step not if 0 ret end
                     q.sort@ __sqs_sort_free 0 q.sort!
                     q __sqs_cut_rows
-                    SqSelectPhase.scan q.phase!
+                    q.grouping@ q.in_order@ not and if SqSelectPhase.groups else SqSelectPhase.scan end q.phase!
                 [SqSelectPhase.grouped] =>
                     # in the order of their keys, as SQLite gives them
                     q.groups@ if
@@ -5007,14 +5508,15 @@ word __sqs_run
                     end
                     SqSelectPhase.groups q.phase!
                 [SqSelectPhase.groups] =>
-                    begin
+                    q __sqs_enough let full in begin
                         q.at@ q.group_list@ da_len >= if break end
+                        q.rows@ da_len full >= if SqSelectPhase.cut q.phase! break end
                         q q.group_list@ q.at@ da_get __sqs_output not if break end
                         1 q.at+!
                         1 steps+!
                         steps 63 band 0 == if until __sqs_late? if 0 ret end end
-                    again
-                    SqSelectPhase.sort q.phase!
+                    again end
+                    q.phase@ SqSelectPhase.groups == if SqSelectPhase.sort q.phase! end
                 [SqSelectPhase.sort] =>
                     q.orders@ if
                         q.sort@ 0 == if q.rows@ q __sqs_order_terms q.orders@ SqSelectNode.count@ __sqs_sort q.sort! end
@@ -5044,13 +5546,14 @@ end
 [* | q:SqSelect] -> [*]
 word __sqs_again
     let q:SqSelect in
-        q.loops@ da_len for i in q.loops@ i da_get let l:SqSelectLoop in q l __sqs_walk_free 0 l.on! 0 l.row! end end
+        q __sqs_walks_end
+        q.loops@ da_len for i in q.loops@ i da_get let l:SqSelectLoop in 0 l.on! 0 l.row! end end
         q.sums@ da_len for i in q.sums@ i da_get let n:SqSelectNode in n.table@ __sqs_table_clear n.numbers@ __sqs_table_clear 0 n.seen! end end
         q.seen_rows@ __sqs_table_clear  q.group_table@ __sqs_table_clear  q.set@ __sqs_table_clear
         q.sort@ __sqs_sort_free 0 q.sort!
         q.group_list@ da_clear drop  q.rows@ da_clear drop
         q.store@ arena_reset drop  q.keep@ arena_reset drop
-        0 q.seen_last! 0 q.group_on! 0 q.skip! 0 q.given_out! 0 q.out! 0 q.at! 0 q.level! 0 q.nulls!
+        0 q.seen_last! 0 q.bar! 0 q.group_on! 0 q.skip! 0 q.given_out! 0 q.out! 0 q.at! 0 q.level! 0 q.nulls!
         -1 q.take!  q.kept_used@ q.used!  SqSelectPhase.begin q.phase!
     end
 end
@@ -5129,6 +5632,57 @@ word __sqs_in
     end
 end
 
+# Puts the values of x IN (1, 2, 3) where they are found at once, when all stand in the statement
+# and it is not for a few rows.
+[*, q:SqSelect | n:SqSelectNode] -> [*]
+word __sqs_list_in
+    let q:SqSelect n:SqSelectNode in
+        n.listed@ 1 + n.listed!
+        n.listed@ _SQS_LISTED < if ret end
+        _SQS_LISTED 1 + n.listed!
+        n.list@ let arg:SqSelectNode in
+            while arg do
+                arg.op@ let op in op SqSelectOp.value == or-if op SqSelectOp.neg == and-if arg.a@ SqSelectNode.op@ SqSelectOp.value == end end not if ret end end
+                arg.next@ arg!
+            end
+        end
+        # (its slots are in the arena, and never too few)
+        q.arena@ SqSelectTable.size arena_zalloc as SqSelectTable q.pair@ as SqValue 64 let t:SqSelectTable key:SqValue room in
+            while room n.count@ 2 * < do room 2 * room! end
+            1 t.keys!  q.arena@ 16 arena_zalloc t.how!  t.how@ n.by@ !
+            room t.room!  q.arena@ room 16 * arena_zalloc t.slots!
+            n.list@ let arg:SqSelectNode in
+                while arg do
+                    q arg __sqs_v key __sqs_copy
+                    key.kind@ SqKind.null == if 1 n.nulls!
+                    else
+                        q key n.as@ __sqs_become
+                        t key __sqs_table_hash let h in
+                            t key h __sqs_table_find 0 == if t q q.arena@ key 1 __sqs_keep h __sqs_table_add end
+                        end
+                    end
+                    arg.next@ arg!
+                end
+            end
+            t n.table!
+        end
+        _SQS_LISTED n.listed!
+    end
+end
+
+# x IN (1, 2, 3), when they are there: 0, 1, or 2 for NULL.
+[*, q:SqSelect | n:SqSelectNode] -> [* | t:int]
+word __sqs_listed?
+    let q:SqSelect n:SqSelectNode in
+        q n.a@ __sqs_v q.pair@ as SqValue let v:SqValue key:SqValue in
+            v.kind@ SqKind.null == if 2 ret end
+            v key __sqs_copy
+            n.as@ SQ_SELECT_NONE != if q key n.as@ __sqs_become end
+            n.table@ key n.table@ key __sqs_table_hash __sqs_table_find if 1 elif n.nulls@ if 2 else 0 end
+        end
+    end
+end
+
 # Frees every walk, those of the SELECTs inside too.
 [* | q:SqSelect] -> [*]
 word __sqs_stop
@@ -5161,6 +5715,7 @@ word sq_select_step
             end
             q __sqs_resume
             q until __sqs_run let done in
+                done if q.inners@ da_len for i in q.inners@ i da_get __sqs_stop end end
                 q.phase@ SqSelectPhase.cut > done q.inners@ da_len 0 == or and if q __sqs_let_go
                 elif q.hold@ not if q __sqs_pause q __sqs_let_go end
                 done

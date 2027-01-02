@@ -49,6 +49,8 @@ l2c's said `(l2c)`).
 - `l2 db --fail` tells of a rename that failed and of a close that lost what was written.
 - New: `l2 prof --grow WORD FILE` tells how a word's time grows with its input (not at all, with its length, with the square,
   each one more twice as long ...): texts of many kinds and numbers, each time twice as large, made from the types in its effect.
+- Fixed: `fork` in a program with threads: the child waited forever for the heap's lock when another thread held it at
+  that moment. `cmd_run` and the like had it too under `--check-memory=full`, where the system has no `clone3`.
 - Fixed: about one edit in 60 compiled the imports again: what the compile before had kept was not used when the system had
   put the new process's memory where it belongs.
 - `l2 fuzz`, `l2 prof --grow` and `l2 compare` make lists too: `xs:List(int)`, `xs:Arr(float)`, `l:List(str)`.

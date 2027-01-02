@@ -212,9 +212,11 @@ word getppid syscall.getppid end
 #  Raw process calls
 # ---------------------------------------------------------------------------
 
-# 0 in the child, the child's pid in the parent.
+# 0 in the child, the child's pid in the parent.  The child has only the thread that
+# called this one: the heap can be used in it, but a mutex another thread held stays
+# locked there.
 [*] -> [*, pid:Pid | err:Err]
-word fork syscall.fork checked end
+word fork _hma_hold syscall.fork _hma_release checked end
 
 # Replaces the program (path: a C string; argv, envp: NULL-terminated
 # arrays of C strings); returns only on failure.

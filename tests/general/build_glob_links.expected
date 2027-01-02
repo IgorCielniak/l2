@@ -1,0 +1,13 @@
+*: a.x b.x good.x link sub two
+*.x: a.x b.x good.x
+**/*.x: a.x b.x good.x sub/c.x two/e.x
+**/**/*.x: a.x b.x good.x sub/c.x two/e.x
+**/**: sub two
+nodir/**:
+link/*: link/c.x
+gone.x:
+gone.x/*:
+*/c.x: link/c.x sub/c.x
+.*: .h.x
+*/../*.x: link/../a.x link/../b.x link/../good.x sub/../a.x sub/../b.x sub/../good.x two/../a.x two/../b.x two/../good.x
+a.x/*:

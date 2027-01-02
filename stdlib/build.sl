@@ -1426,7 +1426,8 @@ end
 # The paths one part of a pattern further: "**" each directory at any depth
 # under each path, a part with glob characters the names in each path
 # that match it (not names starting with '.', unless the part does), any
-# other part the path with the part added.  The list given is freed.
+# other part the path with the part added.  A name in a directory that may be a link to
+# nothing is looked at, so with such a part all paths exist.  The list given is freed.
 [*, paths:ptr, part_addr:ptr | part_len:int] -> [* | paths:ptr]
 word __build_glob_step
     let paths p pn in
@@ -1446,7 +1447,14 @@ word __build_glob_step
                                     let na nn in
                                         na u8@ '.' != p u8@ '.' == or
                                         na nn p pn glob_match? and if
-                                            out d dn na nn path_join strlist_push out!
+                                            d dn na nn path_join
+                                            dl k dl_type let fa fn kind in
+                                                kind DT_LNK == kind DT_UNKNOWN == or and-if fa fn exists? not end if
+                                                    fa fn str_free
+                                                else
+                                                    out fa fn strlist_push out!
+                                                end
+                                            end
                                         end
                                     end
                                 end
@@ -1464,6 +1472,26 @@ word __build_glob_step
     end
 end
 
+# The sorted list without its repeated strings, which are freed.
+[* | own sl:List(str)] -> [* | own sl:List(str)]
+word __build_once
+    strlist_new
+    let sl out in
+        sl strlist_len for i in
+            sl i strlist_get
+            let a n in
+                i 0 > and-if out dup strlist_len 1 - strlist_get a n streq end if
+                    a n str_free
+                else
+                    out a n strlist_push out!
+                end
+            end
+        end
+        sl strlist_free
+        out
+    end
+end
+
 # The paths that exist and match the pattern, as a string list of new
 # strings, sorted (free it with build-list-free): the pattern is a
 # path whose parts may have * ? and [...] (glob_match?'s, within one part)
@@ -1475,29 +1503,34 @@ word build-glob
     let a n in
         strlist_new
         a n is_absolute? if "/" else "" end str_copy strlist_push
-        a n 47 split_char
-        let parts in
+        # (found: the paths are of names found in directories)
+        a n 47 split_char 0
+        let parts found in
             parts strlist_len for i in
                 parts i strlist_get
                 let p pn in
-                    pn if p pn __build_glob_step end
-                end
-            end
-            parts strlist_free
-        end
-        # (what is left: the paths that exist, each once)
-        strlist_new
-        let paths out in
-            paths strlist_len for i in
-                paths i strlist_get
-                let pa pn in
-                    pn 0 > pa pn exists? and out pa pn strlist_contains? not and if
-                        out pa pn str_copy strlist_push out!
+                    pn if
+                        p pn __build_glob_step
+                        p pn "**" streq not if p pn __build_wild? found! end
                     end
                 end
             end
-            paths strs_free
-            out strlist_sort
+            parts strlist_free
+            strlist_new
+            let paths out in
+                paths strlist_len for i in
+                    paths i strlist_get
+                    let pa pn in
+                        pn 0 > and-if found or-if pa pn exists? end end if
+                            out pa pn strlist_push out!
+                        else
+                            pa pn str_free
+                        end
+                    end
+                end
+                paths strlist_free
+                out strlist_sort __build_once
+            end
         end
     end
 end

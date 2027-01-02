@@ -345,6 +345,15 @@ test "registers: \"0, \"_, \"A-\"Z, \"x in visual mode, the clipboard (between l
     "x\nfoo\nFoo\n" ":set ic scs\r\n/Foo\r\nx" "x\nfoo\noo\n" edits
 end
 
+test "the clipboard's file cannot be written: said, and the register has the text"
+    "state/lev/clipboard/x" scratch-path mkdir_p ignore
+    "e.txt" "ab\n" "\"+yy\"+p:w\r\"+yy" "6x200" lev
+    last-row "the clipboard is only this lev's: cannot write " assert-starts-with
+    last-row "/state/lev/clipboard: Is a directory" assert-ends-with
+    "e.txt" read-scratch "ab\nab\n" assert-str=
+    "state" scratch-path rm_tree ignore
+end
+
 test "writing: :w FILE, :wa, :wqa refused when a buffer cannot be written"
     # (:w FILE over a file there only with !; a copy when the buffer has a file)
     "w" scratch-path mkdir_p ignore "w/b.txt" "bee\n" write-scratch 2drop

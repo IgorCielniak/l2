@@ -61,25 +61,28 @@ end
 
 # The text to the clipboard: lev's own file (for the other lev's, with its
 # kind: characters, lines, a block), and the system's when there is one
-# (else the terminal's, OSC 52).
+# (else the terminal's, OSC 52).  An error when no other program gets it.
 [*, addr:ptr, len:int | kind:int] -> [*]
 word clip-write
-    let a n l in
+    0 let a n l err:Err in
         "clipboard" state-path
         let pa pn in
+            defer pa pn str_free end
             pn if
                 pa pn path_dir mkdir_p ignore
                 n 32 + strbuf_new "lev-clipboard " strbuf_append l strbuf_append_int 10 strbuf_append_char
                 a n strbuf_append strbuf_detach
-                let ta tn in pa pn ta tn file_write_atomic ignore ta tn str_free end
+                let ta tn in pa pn ta tn file_write_atomic err! ta tn str_free end
             end
-            pa pn str_free
-        end
-        clip-tool
-        let t in
-            t 1 == if g_headless @ not clip-internal? not and if a n tui_clipboard end ret end
-            "sh" cmd_new "-c" cmd_arg t clip-copy-sh cmd_arg a n cmd_stdin 2000 cmd_timeout
-            dup cmd_run drop cmd_free
+            clip-tool
+            let t in
+                t 1 == if g_headless @ not clip-internal? not and if a n tui_clipboard end else
+                    "sh" cmd_new "-c" cmd_arg t clip-copy-sh cmd_arg a n cmd_stdin 2000 cmd_timeout
+                    dup cmd_run 0 == if 0 as Err err! end cmd_free
+                end
+            end
+            # (the register has it: nothing failed for the keys or the script)
+            err if pa pn err strerror "the clipboard is only this lev's: cannot write %s: %s" sprintf say-str 1 g_msg_err! end
         end
     end
 end

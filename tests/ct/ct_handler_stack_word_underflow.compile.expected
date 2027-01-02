@@ -1,4 +1,4 @@
-[warn] redefining word dup (priority 0) at ct_handler_stack_word_underflow.sl:7
+[warn] redefining word dup (priority 0) at ct_handler_stack_word_underflow.sl:7: the library's own code calls this one now; another name, or `private` and `end` around it, keeps both (`priority 1` says it is meant)
 error[ct-stack-underflow]: stack underflow in 'dup': needs 1 value(s), has 0
   --> ct_handler_stack_word_underflow.sl:6:10
     |

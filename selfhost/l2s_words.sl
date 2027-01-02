@@ -1383,6 +1383,13 @@ word same-signature?
     end
 end
 
+# The program's own word takes the place of one of the standard library.
+[*, old:Entry | new:Entry] -> [* | bool]
+word redefines-library? lw-rec Def.file@ own-file? swap lw-rec Def.file@ dup 0 != swap file-stdlib? and and end
+
+[*] -> [*, addr:ptr | n:int]
+word redefined-meaning ": the library's own code calls this one now; another name, or `private` and `end` around it, keeps both (`priority 1` says it is meant)" end
+
 # A definition of a name defined before, told.
 [*, old:Entry | new:Entry] -> [*]
 word shadow-notice
@@ -1427,6 +1434,7 @@ word shadow-notice
                 # end, the token)
                 "redefining word " tb-append e.name@ e.name_len@ tb-append " (priority " tb-append
                 now tb-dec ")" tb-append
+                old e redefines-library? if redefined-meaning tb-append end
                 s tb-take str-text
                 rd-tok @ if rd-line @ rd-tok @ col-of rd-len @ else tok-line @ tok-column tok-len @ end
                 # (the file the token is in: the reader may have gone on to
@@ -1440,6 +1448,15 @@ word shadow-notice
                     end
                 end
                 let ma mn l c n f in
+                    # (at its name, when that is known)
+                    e lw-rec let r:Def in
+                        r.file@ and-if r.shown@ addr-file r.file@ == end if
+                            r.file@ f! r.line@ l! e.name_len@ n!
+                            # (its keyword when it is on another line)
+                            r.shown@ dup 80 2dup '\n' index_of_byte dup 0 < if drop else nip end
+                            e.name@ n text-find 0 max + col-of c!
+                        end
+                    end
                     "redefine" ma mn f l c n lint-report
                 end
                 rd-tok 0 !
@@ -1451,6 +1468,7 @@ word shadow-notice
                     " at " tb-append file@ File.path@ file@ File.path_len@ file-base tb-append ":" tb-append
                     rd-tok @ if rd-line @ else tok-line @ end tb-dec
                 end
+                old e redefines-library? if redefined-meaning tb-append end
             end
             '\n' tb-byte
             ct-tb s + ct-tb-n @ s - notice-out

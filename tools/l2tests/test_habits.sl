@@ -719,6 +719,22 @@ test-each "a wrong effect names the loop or the word it comes from"
     end
 end
 
+test-each "a word that takes the place of the library's: what follows from it, and its name is marked"
+    ( "import lang/gvars.sl\nglobal over:bool" "over" ":3:8" )
+    ( "[* | n:int] -> [* | int]\nword nip 1 + end" "nip" ":3:6" )
+    ( "const over 5" "over" ":2:7" )
+    let code:str name:str at:str in
+        "takes.sl" "import stdlib.sl\n" code str_cat "\nword main 0 end\n" str_cat write-scratch 2drop
+        scratch l2s-in "takes.sl --no-cache --no-artifact -W redefine" args run
+        err "redefining word " name str_cat " (priority 0): the library's own code calls this one now; another name, or `private`" str_cat assert-contains
+        err "takes.sl" at str_cat "\n" str_cat assert-contains
+        # one of the program's own words is no such
+        "takes.sl" "import stdlib.sl\nword a 1 end\nword a 2 end\nword main 0 end\n" write-scratch 2drop
+        scratch l2s-in "takes.sl --no-cache --no-artifact" args run
+        err "redefining word a (priority 0) at takes.sl:3\n" assert-contains
+    end
+end
+
 test "a word that takes the place of the library's is told once, where it stands"
     "import stdlib.sl\n[*, a:int, b:int | c:int] -> [* | n:int]\nword strlen + + end\nword main 1 2 3 strlen puti 0 end\n" check
     out+err let all:str in

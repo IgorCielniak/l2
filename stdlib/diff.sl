@@ -54,69 +54,44 @@ end
 [*, edits:ptr, kind:int | line:int] -> [* | edits:ptr]
 word __diff_push >r da_push r> da_push end
 
-# Whether line i of a and line j of b are the same.
-[*, a:ptr, i:int, b:ptr | j:int] -> [* | bool]
-word __diff_eq? >r >r strlist_get r> r> strlist_get streq end
+# Appends n edits of the kind, of the lines from line on; there is room for them.
+[*, edits:ptr, kind:int, line:int | n:int] -> [* | edits:ptr]
+word __diff_run
+    let edits kind line n in
+        edits da_data edits da_len cells + let p in
+            n for i in p i 16 * + dup kind ! 8 + line i + ! end
+        end
+        edits n 2 * +!
+        edits
+    end
+end
+
+# Whether the strings at p and q (an address and a length each) are the same.
+[*, p:ptr | q:ptr] -> [* | bool]
+inline word __diff_eq?
+    let p q in p 8 + @ q 8 + @ == and-if p @ q @ p 8 + @ memeq end end
+end
 
 # The edits turning the string list a into the string list b (free them
 # with diff_free).
 [*, a:ptr | b:ptr] -> [* | own edits:ptr]
 word diff_lines
-    let a b in
-        a strlist_len b strlist_len 0
-        # the common start
-        while dup 3 pick < over 3 pick < and and-if
-            a over b 3 pick __diff_eq?
-        end do 1 + end
-        let n m lo in
-            # the common end
-            n m 0
-            while dup lo + 3 pick < over lo + 3 pick < and and-if
-                a 3 pick 2 pick - 1 - b 4 pick 4 pick - 1 - __diff_eq?
-            end do 1 + end
-            nip nip
-            let hi in
-                n hi - lo - m hi - lo -
-                let rn rm in
-                    16 da_new
-                    lo for j in j DIFF_SAME swap __diff_push end
-                    # (large: the time goes by how many lines differ, not by
-                    # the size; the edits are the same)
-                    rn rm * 65536 > and-if a b lo rn rm __diff_far end if
-                        # (done)
-                    elif rn 4096 > rm 4096 > or if
-                        rn for j in j lo + DIFF_DEL swap __diff_push end
-                        rm for j in j lo + DIFF_ADD swap __diff_push end
-                    else
-                        a b lo rn rm __diff_lcs
-                    end
-                    hi for j in j n hi - + DIFF_SAME swap __diff_push end
-                end
+    over da_data over da_data 2swap strlist_len swap strlist_len swap 0 0
+    let pa pb n m lo hi in
+        # the common start, and of the rest the common end
+        while lo n m min < and-if pa lo 16 * + pb lo 16 * + __diff_eq? end do 1 lo+! end
+        while hi n m min lo - < and-if pa n hi - 1 - 16 * + pb m hi - 1 - 16 * + __diff_eq? end do 1 hi+! end
+        n lo - hi - m lo - hi -
+        let rn rm in
+            # (room for the most edits there may be)
+            lo hi + rn + rm + 2 * da_new
+            DIFF_SAME 0 lo __diff_run
+            rn 0 == rm 0 == or if
+                DIFF_DEL lo rn __diff_run DIFF_ADD lo rm __diff_run
+            else
+                pa lo 16 * + pb lo 16 * + lo rn rm __diff_middle
             end
-        end
-    end
-end
-
-# The number of line i in the table tab of the lines seen (mask + 1 slots:
-# a number from 1, 0 for none, and the line's list and index), next when it
-# is new.
-[*, sl:List(str), i:int, tab:ptr, mask:int | next:int] -> [* | id:int]
-word __diff_id
-    let sl i tab mask next in
-        sl i strlist_get let line:str in
-            line __diff_hash
-            begin
-                mask band
-                dup 24 * tab + let slot in
-                    slot @ 0 == if
-                        drop
-                        slot next ! slot 8 + sl ! slot 16 + i !
-                        next ret
-                    end
-                    slot 8 + @ slot 16 + @ strlist_get line streq if drop slot @ ret end
-                end
-                1 +
-            again
+            DIFF_SAME n hi - hi __diff_run
         end
     end
 end
@@ -156,175 +131,221 @@ end
 }
 ;
 
-# Fills the table t of rn + 1 rows of rm + 1 numbers of 16 bits, whose last
-# row and last number of each row are 0: t[i][j] is the length of the
-# longest common subsequence of the lines numbered ia[i..] and ib[j..].
-[*, t:ptr:rdi, ia:ptr:rsi, rn:int:r8, ib:ptr:r9 | rm:int:r10] -> [*]
-:asm __diff_table {
-    ; from the last row but one up: rdi the row, r11 the size of one
-    lea r11, [r10 + r10 + 2]
-    mov rax, r11
-    imul rax, r8
-    add rdi, rax
-.row:
-    dec r8
-    js .done
-    sub rdi, r11
-    test r10, r10
-    jz .row
-    mov rcx, r10
-    xor eax, eax                   ; the number on the right
+# The rn lines at pa, then the rm lines at pb, each as a number from 1, the same
+# for the same text: put at ids.  How many numbers there are.
+[*, pa:ptr, rn:int, pb:ptr, rm:int | ids:ptr] -> [* | kinds:int]
+word __diff_numbers
+    3 pick 2 pick + let pa rn pb rm ids all in
+        16 while dup all 2 * < do 2 * end
+        # (tab: of each number the half of its line's hash and, below it, the number;
+        # seen: a line with that number)
+        dup cells blk_alloc0 all cells blk_alloc 0
+        let slots tab seen kinds in
+            all for i in
+                i rn < if pa i 16 * + else pb i rn - 16 * + end
+                dup @ over 8 + @ __diff_hash
+                let line hash in
+                    hash begin
+                        slots 1 - band
+                        dup cells tab + let slot in
+                            slot @ 0 == if
+                                seen kinds cells + line !
+                                1 kinds+!
+                                slot hash 32 shr 32 shl kinds bor !
+                                drop kinds break
+                            end
+                            slot @ hash bxor 32 shr 0 == and-if seen slot u32@ 1 - cells + @ line __diff_eq? end if
+                                drop slot u32@ break
+                            end
+                        end
+                        1 +
+                    again
+                    ids i cells + swap !
+                end
+            end
+            tab slots cells blk_free seen all cells blk_free
+            kinds
+        end
+    end
+end
+
+# A row of __diff_lcs (w words) made from the one below it: v the steps of that
+# one, a bit 0 where it goes up, and m the places with the row's line; the last
+# place is the lowest bit.  out: where a line of b is added.
+[*, v:ptr:rsi, m:ptr:rdi, out:ptr:rdx | w:int:rcx] -> [*]
+:asm __diff_row {
     push rbx
-    push rdi
-    push r8
-    mov r8, [rsi + r8*8]           ; the row's line
-    lea rbx, [rdi + r11]           ; the row below
-.cell:
-    movzx edx, word [rbx + rcx*2 - 2]
-    cmp eax, edx
-    cmovb eax, edx
-    movzx edx, word [rbx + rcx*2]
-    inc edx
-    cmp r8, [r9 + rcx*8 - 8]
-    cmove eax, edx
-    mov [rdi + rcx*2 - 2], ax
-    dec rcx
-    jnz .cell
-    pop r8
-    pop rdi
+    xor ebx, ebx                   ; the addition's carry
+    xor r9d, r9d
+.word:
+    mov rax, [rsi + r9*8]
+    mov r10, [rdi + r9*8]
+    and r10, rax
+    mov r11, rax
+    sub r11, r10
+    add rbx, -1
+    mov r8, rax
+    adc r8, r10
+    setc bl
+    movzx ebx, bl
+    xor r10, rax
+    xor r10, r8                    ; what was carried into each bit
+    and r10, rax
+    mov [rdx + r9*8], r10
+    or r8, r11
+    mov [rsi + r9*8], r8
+    inc r9
+    cmp r9, rcx
+    jb .word
     pop rbx
-    jmp .row
-.done:
 }
 ;
 
-# Appends the edits of lines lo .. lo + rn of a against lo .. lo + rm of
-# b (4096 at most of each), by the table of the longest common runs of
-# their ends.
-[*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int | rm:int] -> [* | edits:ptr]
+# The edits by the longest common subsequence of the lines from each place on:
+# t[i][j], of a's from i and b's from j.  Where two lines differ one of b is added
+# when t[i][j + 1] is the larger, else one of a removed.  A row of t goes up by 0
+# or 1 from each j to the one before, so 64 steps are one word, and the row
+# above it is made by an addition; of each row only where a line is added is kept.
+[*, edits:ptr, pa:ptr, pb:ptr, lo:int, rn:int | rm:int] -> [* | edits:ptr]
 word __diff_lcs
-    let edits a b lo rn rm in
-        rn 0 == if rm for j in j lo + edits DIFF_ADD rot __diff_push edits! end edits ret end
-        rm 0 == if rn for j in j lo + edits DIFF_DEL rot __diff_push edits! end edits ret end
-        # each line as a number, the same for the same text
-        rn rm + cells blk_alloc
-        16 while dup rn rm + 2 * < do 2 * end
-        dup 24 * blk_alloc0
-        let ids slots tab in
-            1
-            rn for i in
-                a lo i + tab slots 1 - 4 pick __diff_id
-                ids i cells + over ! over == if 1 + end
-            end
-            rm for j in
-                b lo j + tab slots 1 - 4 pick __diff_id
-                ids rn j + cells + over ! over == if 1 + end
-            end
-            drop
-            tab slots 24 * blk_free
-            rm 1 + 2 * dup rn 1 + * blk_alloc0
-            let row t in
-                t ids rn ids rn cells + rm __diff_table
-                # walk it from the start
-                0 0 let i j in
-                    while i rn < j rm < or do
-                        i rn < j rm < and if
-                            ids i cell@ ids rn j + cell@ == if
-                                0
-                            else
-                                # below, or on the right when that is more
-                                t i 1 + row * + j 2 * + u16@ t i row * + j 1 + 2 * + u16@ >= if 1 else 2 end
-                            end
-                        else
-                            i rn < if 1 else 2 end
-                        end
-                        match
-                            [0] => edits DIFF_SAME i lo + __diff_push edits! 1 i+! 1 j+!
-                            [1] => edits DIFF_DEL i lo + __diff_push edits! 1 i+!
-                            [_] => edits DIFF_ADD j lo + __diff_push edits! 1 j+!
-                        end
-                    end
+    dup 63 + 64 / over 3 pick + cells blk_alloc let edits pa pb lo rn rm w ids in
+        pa rn pb rm ids __diff_numbers 1 + cells dup rm cells + w 16 * +
+        rn w * cells
+        # (last: of each number the last place in b, from 1; before: of each place
+        # the one before it with the same number)
+        over blk_alloc0 over blk_alloc0
+        let before room size last out in
+            last before + before!
+            before rm cells + dup w cells + let m v in
+                v w cells 255 memset_bytes
+                rm for j in
+                    last ids rn j + cell@ cells + let at in before j cells + at @ ! at j 1 + ! end
                 end
-                t row rn 1 + * blk_free
-            end
-            ids rn rm + cells blk_free
-        end
-        edits
-    end
-end
-
-# __diff_lcs's edits of two long texts with few differences: Myers' greedy
-# search, from both ends' last lines back, for the least number of lines
-# removed and added; 0 (nothing appended) when they are more than 1024.
-[*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int | rm:int] -> [*, edits:ptr | ok:bool]
-word __diff_far
-    1024 1 + dup * 8 * dup blk_alloc
-    let edits a b lo rn rm size t in
-        # Row d of t, from cell d * d: for each diagonal k (-d .. d, at k +
-        # d) how many of a's last lines d edits reach at most (and k less
-        # of b's)
-        0
-        let d in
-            begin
-                0 d -
-                let k in
-                    while k d <= do
-                        d 0 == if 0 else
-                            t d 1 - dup * k + d 1 - + cells +
-                            let p in
-                                k 0 d - == if p 8 + @
-                                elif k d == if p 8 - @ 1 +
-                                elif p 8 - @ p 8 + @ < if p 8 + @
-                                else p 8 - @ 1 + end
-                            end
-                        end
-                        let x in
-                            while
-                                x rn < x k - rm < and and-if
-                                    a lo rn + 1 - x - b lo rm + 1 - x k - - __diff_eq?
+                0 rn for k in
+                    rn 1 - k - let i in
+                        last ids i cell@ cell@ let j in
+                            j if
+                                # (the places of the row's line; those of the row before, when
+                                # it was the same)
+                                dup j != if
+                                    m w cells memzero
+                                    j while dup do
+                                        rm over - let bit_ in m bit_ 6 shr cells + 1 bit_ 63 band shl over @ bor ! end
+                                        before swap 1 - cell@
+                                    end drop
+                                    drop j
                                 end
-                            do 1 x+! end
-                            t d dup * k + d + cells + x !
-                            x rn >= x k - rm >= and if
-                                edits a b lo rn rm t d __diff_far_walk edits!
-                                t size blk_free edits 1 ret
+                                v m out i w * cells + w __diff_row
                             end
                         end
-                        2 k+!
                     end
+                end drop
+                0 0 let i j in
+                    while i rn < j rm < and do
+                        ids i cell@ ids rn j + cell@ == if
+                            edits DIFF_SAME i lo + __diff_push edits! 1 i+! 1 j+!
+                        else
+                            rm 1 - j - let bit_ in out i w * bit_ 6 shr + cell@ bit_ 63 band shr 1 band end if
+                                edits DIFF_ADD j lo + __diff_push edits! 1 j+!
+                            else
+                                edits DIFF_DEL i lo + __diff_push edits! 1 i+!
+                            end
+                        end
+                    end
+                    edits DIFF_DEL i lo + rn i - __diff_run DIFF_ADD j lo + rm j - __diff_run
                 end
-                1 d+!
-                d 1024 > if t size blk_free edits 0 ret end
-            again
+            end
+            last room blk_free out size blk_free
         end
+        ids rn rm + cells blk_free
     end
 end
 
-# The way from the first lines on, by __diff_far's table: a line removed
-# where that is on a shortest way, else one added.
-[*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int, rm:int, t:ptr | d:int] -> [* | edits:ptr]
-word __diff_far_walk
-    let edits a b lo rn rm t d in
-        0 0
-        let i j in
-            while i rn < j rm < or do
-                i rn < j rm < and and-if a lo i + b lo j + __diff_eq? end if
-                    edits DIFF_SAME i lo + __diff_push edits! 1 i+! 1 j+!
-                else
-                    -1 d+!
-                    # (a's lines left once this one is removed, and the diagonal)
-                    rn i - 1 - dup rm j - -
-                    let x k in
-                        i rn < k d <= and k 0 d - >= and and-if t d dup * k + d + cells + @ x >= end if
-                            edits DIFF_DEL i lo + __diff_push edits! 1 i+!
-                        else
-                            edits DIFF_ADD j lo + __diff_push edits! 1 j+!
-                        end
+# Long texts: Myers' greedy search, from both texts' last lines back, for the
+# least number of lines removed and added.  Row d of t, from cell d * d, has for
+# each diagonal k (-d .. d, at k + d) how many of a's last lines d edits reach
+# at most (and k less of b's).
+
+# Row d made, where it goes on along equal lines: whether it reaches the first
+# lines of both.
+[*, pa:ptr, pb:ptr, rn:int, rm:int, t:ptr | d:int] -> [* | found:bool]
+word __diff_reach
+    0 over - let pa pb rn rm t d k in
+        # (p and row: the rows d - 1 and d; k is at q in row, and k + 1 at q in p)
+        t d 1 - dup * cells + t d dup * cells + let p row in
+            while k d <= do
+                k d + cells let q in
+                    d 0 == if 0
+                    elif k 0 d - == if p @
+                    elif k d == if p q + 16 - @ 1 +
+                    else p q + @ p q + 16 - @ 1 + max end
+                    dup k - let x y in
+                        while x rn < y rm < and and-if
+                            pa rn 1 - x - 16 * + pb rm 1 - y - 16 * + __diff_eq?
+                        end do 1 x+! 1 y+! end
+                        row q + x !
+                        x rn >= y rm >= and if 1 ret end
                     end
+                end
+                2 k+!
+            end
+        end
+        0
+    end
+end
+
+# The way from the first lines on, by the table of __diff_reach: a line removed
+# where that is on a shortest way, else one added.
+[*, edits:ptr, pa:ptr, pb:ptr, lo:int, rn:int, rm:int, t:ptr | d:int] -> [* | edits:ptr]
+word __diff_far_walk
+    0 0 let edits pa pb lo rn rm t d i j in
+        while i rn < j rm < or do
+            # (a run of equal lines)
+            0 while dup i + rn < over j + rm < and and-if
+                pa over i + 16 * + pb 2 pick j + 16 * + __diff_eq?
+            end do 1 + end
+            let k in edits DIFF_SAME i lo + k __diff_run edits! k i+! k j+! end
+            i rn < j rm < or not if break end
+            -1 d+!
+            # (a's lines left once this one is removed, and the diagonal)
+            rn i - 1 - dup rm j - -
+            let x k in
+                i rn < k d <= and k 0 d - >= and and-if t d dup * k + d + cells + @ x >= end if
+                    edits DIFF_DEL i lo + __diff_push edits! 1 i+!
+                else
+                    edits DIFF_ADD j lo + __diff_push edits! 1 j+!
                 end
             end
         end
         edits
+    end
+end
+
+const __DIFF_MOST 1024          # edits that are looked for in long texts
+const __DIFF_FAR_SIZE 8405000   # (MOST + 1) ^ 2 cells
+
+# The edits of the lines between the common start (lo lines) and end: rn lines
+# at pa, rm lines at pb, one at least of each.
+[*, edits:ptr, pa:ptr, pb:ptr, lo:int, rn:int | rm:int] -> [* | edits:ptr]
+word __diff_middle
+    dup 4096 > 2 pick 4096 > or let edits pa pb lo rn rm long in
+        # (the two ways find the same edits: of short texts, and where many lines
+        # differ, the table is the faster one)
+        rn rm * 65536 > if
+            __DIFF_FAR_SIZE blk_alloc 0
+            let t d in
+                while d __DIFF_MOST <= long d dup * rn rm + 12 * < or and do
+                    pa pb rn rm t d __diff_reach if
+                        edits pa pb lo rn rm t d __diff_far_walk
+                        t __DIFF_FAR_SIZE blk_free ret
+                    end
+                    1 d+!
+                end
+                t __DIFF_FAR_SIZE blk_free
+            end
+        end
+        edits
+        long if DIFF_DEL lo rn __diff_run DIFF_ADD lo rm __diff_run else pa pb lo rn rm __diff_lcs end
     end
 end
 

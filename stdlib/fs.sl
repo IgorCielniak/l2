@@ -339,8 +339,7 @@ end
 [*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | err:Err]
 word file_read
     O_RDONLY O_CLOEXEC bor 0 open_file ?ret
-    dup _fs_stat_buf syscall.fstat drop
-    _fs_stat_buf 48 + @ 0 max 0 0 as ptr let fd size got to in
+    dup _fs_stat_buf syscall.fstat 0 < if 0 else _fs_stat_buf 48 + @ 0 max end 0 0 as ptr let fd size got to in
         # the size is only a hint: files in /proc report 0
         size if
             size 1 + halloc to!
@@ -407,6 +406,16 @@ end
 [*] -> [*, own addr:ptr, len:int | err:Err]
 word read_stdin 0 as Fd fd_read_all end
 
+# The descriptor closed after a write that left err: err, else the close's own (a write the
+# system did not do until then, as over a network, and could not do; a signal is none).
+[*, err:Err | fd:Fd] -> [* | err:Err]
+word __fs_close_written
+    close let err closed in
+        err if err ret end
+        closed -4 == if 0 as Err else closed end
+    end
+end
+
 # Opens the path with oflags (permissions 0666 less the umask), writes all
 # the data and closes it.
 [*, path_addr:ptr, path_len:int, data_addr:ptr, data_len:int | oflags:int] -> [* | err:Err]
@@ -415,7 +424,7 @@ word __fs_write
         pa pl oflags O_CLOEXEC bor 0o666 open_file ?ret
         let fd in
             fd da dl write_all
-            fd close ignore
+            fd __fs_close_written
         end
     end
 end
@@ -707,28 +716,33 @@ end
 # ---------------------------------------------------------------------------
 
 # Copies the file's contents to a new or emptied file with the same
-# permission bits.
+# permission bits (a file copied to itself stays as it is).
 [*, from_addr:ptr, from_len:int, to_addr:ptr | to_len:int] -> [* | err:Err]
 word copy_file
     let f fn t tn in
         f fn O_RDONLY O_CLOEXEC bor 0 open_file ?ret
-        dup _fs_stat_buf syscall.fstat drop
-        _fs_stat_buf 24 + @ 4095 band
-        let src mode in
-            t tn O_WRONLY O_CREAT bor O_TRUNC bor O_CLOEXEC bor mode open_file
+        dup _fs_stat_buf syscall.fstat as Err dup if swap close ignore ret end drop
+        _fs_stat_buf 24 + @ 4095 band _fs_stat_buf @ _fs_stat_buf 8 + @
+        let src mode dev ino in
+            # (emptied only when it is known to be another file)
+            t tn O_WRONLY O_CREAT bor O_CLOEXEC bor mode open_file
             dup if src close ignore fail-ret end drop
             let out in
-                0
-                begin
+                out _fs_stat_buf syscall.fstat
+                dup 0 == if
+                    _fs_stat_buf @ dev == _fs_stat_buf 8 + @ ino == and if drop out close ignore src close ignore 0 ret end
+                    # (-22, EINVAL: nothing that has a length)
+                    _fs_stat_buf 48 + @ if drop out 0 syscall.ftruncate dup -22 == if drop 0 end end
+                end
+                dup 0 == if begin
                     drop
                     out src 0 1073741824 syscall.sendfile
                     dup -4 == if continue end
                     dup 0 <= if break end
-                again
+                again end
                 out mode syscall.fchmod drop
-                out close ignore
                 src close ignore
-                as Err
+                as Err out __fs_close_written
             end
         end
     end
@@ -862,9 +876,23 @@ word temp_file
     end
 end
 
+# The new file fd gets the permissions and the owner of the one at the path it will
+# replace, when there is one.  (Without its owner it gets no set-user-ID and the like.)
+[*, path_addr:ptr, path_len:int | fd:Fd] -> [* | err:Err]
+word __fs_keep_mode
+    let p pn fd in
+        p pn __fs_stat dup if dup -2 == if drop 0 end ret end drop
+        _fs_stat_buf 24 + u32@
+        fd _fs_stat_buf 28 + u32@ _fs_stat_buf 32 + u32@ syscall.fchown 0 < if 0o777 else 0o7777 end band
+        fd swap syscall.fchmod as Err
+    end
+end
+
 # Writes the file so that readers see the old contents or the new, never a
 # part: the data goes to a new file beside it, which is synced and renamed
-# over the path, which is unchanged when there is an error.
+# over the path, which is unchanged when there is an error.  A file that is
+# there keeps its permissions and (where it may) its owner; a new one is its
+# owner's alone (0600).
 [*, path_addr:ptr, path_len:int, data_addr:ptr | data_len:int] -> [* | err:Err]
 word file_write_atomic
     let p pn d dn in
@@ -874,6 +902,7 @@ word file_write_atomic
         ?ret
         let t tn fd in
             fd d dn write_all
+            dup 0 == if drop p pn fd __fs_keep_mode end
             dup 0 == if drop fd syscall.fsync as Err end
             fd close ignore
             dup 0 == if drop t tn p pn rename end

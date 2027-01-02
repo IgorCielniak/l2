@@ -62,7 +62,7 @@ error. In the table, `str` is a string's two cells, and `own` says that you free
 |---|---|
 | `file_read` | `[* \| path:str] -> [*, own text:str \| err:Err]` |
 | `file_write`, `file_append` | `[*, path:str \| data:str] -> [* \| err:Err]`: all of the data, or an error |
-| `file_write_atomic` | the same. The file has its old or its new contents at any moment, never a part |
+| `file_write_atomic` | the same. The file has its old or its new contents at any moment, never a part. It keeps its permissions |
 | `copy_file`, `rename` | `[*, from:str \| to:str] -> [* \| err:Err]` |
 | `exists?`, `is_file?`, `is_dir?` | `[* \| path:str] -> [* \| bool]` |
 | `file_size`, `file_mtime` | `[* \| path:str] -> [*, n:int \| err:Err]` |

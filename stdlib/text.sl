@@ -1589,20 +1589,14 @@ word tb_save
         tb 88 + @ tb 96 + @ __tb_target
         let p pn in
             defer p pn str_free end
-            # (the owner, from the struct stat file_mode filled)
-            p pn file_mode if drop -1 else end dup 0 >= if _fs_stat_buf dup 28 + u32@ swap 32 + u32@ else -1 -1 end
+            p pn exists?
             tb tb_text
             tb tb_crlf? if __tb_with_crs end
-            let mode uid gid t tn in
+            let was t tn in
                 p pn t tn file_write_atomic
                 t tn str_free
                 ?ret
-                mode 0 >= if
-                    p pn mode 4095 band chmod ignore
-                    p pn 0 _fs_cpath if drop else uid gid syscall.chown drop end
-                else
-                    p pn 420 chmod ignore
-                end
+                was not if p pn 420 chmod ignore end
                 tb __tb_stat
                 tb 120 + tb __tb_here !
                 0
@@ -2026,7 +2020,7 @@ word __tb_write_part
                     fd a o + k write_all ?ret
                     k o+!
                     # (what is written goes to the disk as it comes, not all at the end)
-                    done o + 268435456 % 8388608 < done o + 268435456 > and if fd syscall.fdatasync drop end
+                    done o + 268435456 % 8388608 < done o + 268435456 > and if fd syscall.fdatasync as Err ?ret end
                 end
                 n 8388608 > and-if done o + all_ fl_wait end if -4 ret end
             end
@@ -2104,12 +2098,12 @@ word __tb_big_out
     let tb fd in
         tb 176 + @
         let f in
-            # (room: the bytes the file has on the disk, and what was put in)
+            # (room: the bytes the file has on the disk, and what was put in; a file system
+            # that does not tell its size is not asked)
             120 alloc
             let st in
-                st 120 memzero
-                fd st syscall.fstatfs drop
-                st 8 + @ st 32 + @ *
+                fd st syscall.fstatfs 0 == and-if st 16 + @ 0 > end
+                if st 8 + @ st 32 + @ * else 1 63 shl bnot end
                 st 120 free
             end
             f fl_fd _fs_stat_buf syscall.fstat drop _fs_stat_buf 64 + @ 512 * f fl_len min

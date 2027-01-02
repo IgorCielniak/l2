@@ -2,7 +2,7 @@ import ../../stdlib/stdlib.sl
 import ../../stdlib/hma.sl
 
 # --profile with --check-memory=full: the samples' handler runs in any word, and its
-# system call is none of the program's.
+# system call is none of the program's.  (Ends with 7: --leak-check takes no --profile.)
 
 [*] -> [* | n:int]
 word work
@@ -15,5 +15,5 @@ end
 word main
     work 0 > puti cr
     "l2prof.out" drop syscall.unlink puti cr
-    0
+    7
 end

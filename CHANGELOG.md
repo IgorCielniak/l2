@@ -19,6 +19,14 @@ l2c's said `(l2c)`).
 - `bigint.sl`: products take about a third of the time, `big_divmod` half.
 - A `match` on texts compares four bytes at a time with what it looks for in normal builds too (as -O3 does): some 15 %
   faster.
+- sqlite/select.sl: sorting takes about a third of the time and ORDER BY with LIMIT about a fifth; long IN lists are looked
+  up, OFFSET skips rows unread; three and more tables are joined in the shorter order, and columns of different types by a
+  hash. Rows without ORDER BY may come in another order. sqlite.sl: files with many tables open in about 60 % of the
+  time. Fixed: `-0.0` lost its sign; `count(DISTINCT x)` counted -2^63 twice when it was there as integer and as real.
+- `--check-memory` costs about half as much, `--check-memory=full` a quarter to a half, and it works together with
+  `--profile`; `l2 fuzz` tries three to four times as many inputs in the same time.
+- Big enums, matches with many names and many const structs compile in time that grows with their number, not its square;
+  a const list can be named in another const. `l2 find`, `--lint` and `build-glob` are faster.
 - atomic.sl: `atomic_load`, `atomic_cas` and the others, without the rest of threads.sl (which still has them).
 - **Large texts are edited as fast as small ones**: an edit, an undo or a line's place in text.sl no longer slows with the
   number of edits before it. `diff_lines` of thousands of changed lines is 10 to 20 times faster, `fuzzy_order` about 3

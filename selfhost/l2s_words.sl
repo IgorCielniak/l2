@@ -1577,6 +1577,8 @@ end
 [*] -> [*]
 word emit-word-walk
     mark-reached
+    # (word-fails? looks at the references afresh)
+    -1 wf-words!
     0
     let i in
         while i nwords @ < do
@@ -1641,19 +1643,40 @@ word ref-bad?
     end
 end
 
+global wf-tab       # by definition: 1, a reference in it is an error (a byte each)
+global wf-words     # how many definitions there were then,
+global wf-refs      # and how many references were looked at
+
+# Looks at the references there are (all of them again when there are
+# more definitions: a name may be known now).
+[*] -> [*]
+word wf-look
+    nwords @ wf-words @ != if
+        wf-tab @ if wf-tab @ hfree end
+        nwords @ dup wf-words! dup halloc dup wf-tab! swap memzero
+        0 wf-refs!
+    end
+    wf-refs @ let i in
+        while i nrefs @ < do
+            i refs entry let r:Ref in
+                # (of a definition that has one already: nothing more to ask)
+                wf-tab @ r.by@ dict - Entry.size / + let at in
+                    r.by@ dict u< not and-if at u8@ 0 == and-if r ref-bad? end end if at 1 u8! end
+                end
+            end
+            1 i+!
+        end
+        i wf-refs!
+    end
+end
+
 # Emitting the word is an error (an unknown or compile-only
 # word it uses: see check-refs and check-taints).
 [* | entry:Entry] -> [* | bool]
 word word-fails?
-    0
-    let w i in
-        while i nrefs @ < do
-            i refs entry
-            let r:Ref in
-                r.by@ w == if r ref-bad? if 1 ret end end
-            end
-            1 i+!
-        end
+    let w in
+        wf-look
+        wf-tab @ w dict - Entry.size / + u8@ if 1 ret end
         taints w dict - Entry.size / Taint.[]
         let t:Taint in
             t.has@ and-if

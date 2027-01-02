@@ -213,6 +213,8 @@ test "not a program"
     "p.sl" "q\n" l2db
     code 1 assert=
     out "l2db: not an x86-64 ELF program: p.sl" assert-contains
+    "nothing" "q\n" l2db
+    code 1 assert= out "l2db: cannot read " assert-contains out "nothing: No such file or directory" assert-contains
     "" "" l2db
     code 2 assert=
     err "usage: l2db [--control IN,OUT] PROGRAM" assert-contains

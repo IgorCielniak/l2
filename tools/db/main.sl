@@ -3797,7 +3797,13 @@ end
 [*, addr:ptr | len:int] -> [* | ok:bool]
 word load
     2dup elf_open
-    dup 0 == if drop "l2db: not an x86-64 ELF program: " put say 0 ret end
+    dup 0 == if
+        drop 2dup O_RDONLY O_CLOEXEC bor 0 open_file let path:str fd:Fd err in
+            err if "l2db: cannot read " put path put ": " put err strerror say
+            else fd close ignore "l2db: not an x86-64 ELF program: " put path say end
+        end
+        0 ret
+    end
     g_elf!
     2drop
     g_elf@ ".text" elf_section drop

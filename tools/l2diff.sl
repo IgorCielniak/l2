@@ -266,7 +266,12 @@ word df-main
                 let args:List(str) dir:str in
                     # (input that is no terminal's goes to both)
                     ""
-                    df-terminal? not if 2drop 0 fd_read_all ignore end
+                    df-terminal? not if
+                        2drop 0 fd_read_all let given:str err in
+                            err if "l2 db --diff: standard input cannot be read: " ewrite_buf err strerror eputs given str_free dir rm_tree ignore 2 ret end
+                            given
+                        end
+                    end
                     let input:str in
                         l2 dir "old" rest 0 strlist_get words input args df-run
                         l2 dir "new" rest 1 strlist_get words input args df-run

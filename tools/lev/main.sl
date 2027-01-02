@@ -861,8 +861,10 @@ end
 # keys read from the terminal after it.
 [*] -> [* | buf:ptr]
 word stdin-buf
-    0 fd_read_all ignore 2dup tb_from
-    let a n tb in a n str_free tb end
+    0 fd_read_all let a n err in
+        a n tb_from a n str_free
+        err if err strerror "standard input could not be read to its end: %s" sprintf say-err-str end
+    end
     buf-new
     "[stdin]" str_copy
     let b:Buf na nn in na b.name! nn b.namen! b end

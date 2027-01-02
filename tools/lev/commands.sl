@@ -334,12 +334,12 @@ word buf-write
     let b ro tb in
         tb tb_path nip 0 == if "no file name" say-err 0 ret end
         g_bang @ not ro and if "opened read-only (-R): :w! writes it" say-err 0 ret end
+        g_bang @ not b.unread@ and if
+            tb tb_path "not written: what the file has could not be read: " 2swap str_cat " (:w! writes over it, :e! reads it)" str_cat say-err-str 0 ret
+        end
         # (something else wrote the file since: not written over, but with !)
         g_bang @ not tb tb_changed_on_disk? and tb tb_path is_file? and if
             tb tb_path "the file changed on disk since it was read: " 2swap str_cat " (:w! writes over it, :e! reads it)" str_cat say-err-str 0 ret
-        end
-        g_bang @ not b.unread@ and if
-            tb tb_path "not written: what the file has could not be read: " 2swap str_cat " (:w! writes over it, :e! reads it)" str_cat say-err-str 0 ret
         end
         tb text-ended
         tb tb_cut? if tb tb_path "not written: the file was cut shorter, a part of the text is gone: " 2swap str_cat say-err-str 0 ret end

@@ -167,6 +167,11 @@ word bw_line bw_write bw_cr end
 [*, bw:ptr, n:int | base:int] -> [* | bw:ptr]
 word __bw_digits
     let bw n base in
+        # (room for any number: written without counting its digits first)
+        bw 24 + @ bw bw_buffered - 64 >= if
+            bw 8 + @ bw bw_buffered + n base 0 uint>buf bw 8 + @ - bw 16 + swap !
+            bw ret
+        end
         n base _digits_len
         let count in
             bw 24 + @ bw bw_buffered - count < if bw bw_flush drop end

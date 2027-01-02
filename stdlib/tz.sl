@@ -157,12 +157,15 @@ word __tz_day
             form 0 == if
                 tz fld + 16 + @ tz fld + 24 + @
                 let w wd in
-                    y v 1 days_from_civil
-                    dup weekday wd swap - 7 floormod +
-                    w 1 - 7 * +
-                    # week 5: the last such weekday of the month
-                    v 12 == if y 1 + 1 else y v 1 + end 1 days_from_civil
-                    while 2dup >= do swap 7 - swap end drop
+                    w 5 < if
+                        y v 1 days_from_civil
+                        dup weekday wd swap - 7 floormod +
+                        w 1 - 7 * +
+                    else
+                        # week 5: the last such weekday of the month
+                        v 12 == if y 1 + 1 else y v 1 + end 1 days_from_civil 1 -
+                        dup weekday wd - 7 floormod -
+                    end
                 end
             elif form 1 == if
                 y 1 1 days_from_civil v + 1 -

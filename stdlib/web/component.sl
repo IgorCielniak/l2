@@ -131,6 +131,7 @@ import ../lang/short_circuit.sl
 import ../lang/is.sl
 
 const __LIVE_SIGNED 16          # bytes of the signature
+const __LIVE_KEY_BYTES 224      # two of hash.sl's SHA-256 contexts
 
 # What was pressed in a page: read from the request, and there while it is answered.
 struct LiveAct
@@ -148,7 +149,7 @@ struct LiveAct
 end
 
 global __live_acts:List(LiveAct)  # those that are being answered
-global __live_key                 # 32 bytes, 0: not made yet
+global __live_key                 # __LIVE_KEY_BYTES, 0: not made yet
 
 # ---- The key -------------------------------------------------------------------
 
@@ -180,10 +181,18 @@ global __live_key                 # 32 bytes, 0: not made yet
 }
 ;
 
+# The key is kept as what HMAC-SHA-256 begins with under it, the inner hash and the outer
+# one: so these two blocks are not hashed again for each signature.
 [* | from:str] -> [*]
 word __live_key_of
-    32 halloc let from:str key in
-        from "l2 component" key hmac_sha256
+    __LIVE_KEY_BYTES halloc 64 halloc let from:str key pad in
+        pad 64 memzero
+        from "l2 component" pad hmac_sha256
+        64 for i in pad i + dup u8@ 0x36 bxor u8! end
+        key sha256_init pad 64 sha256_update drop
+        64 for i in pad i + dup u8@ 0x6a bxor u8! end
+        key SHA256_CTX_SIZE + sha256_init pad 64 sha256_update drop
+        pad 64 secret_wipe pad hfree
         __live_key @ let old in key __live_key! old if old hfree end end
     end
 end
@@ -205,16 +214,16 @@ word __live_the_key
     __live_key @
 end
 
-# The signature of the text for a state that is laid out like that, at out (32 bytes).
+# The signature of the text for a state that is laid out like that, at out (32 bytes): the
+# HMAC-SHA-256 of the two with a 0 between them.
 [*, layout:str, text:str | out:ptr] -> [*]
 word __live_sign
-    let layout:str text:str out in
-        layout.len text.len + 1 + arena_current over arena_alloc let n all in
-            all layout memcpy 2drop
-            all layout.len + 0 u8!
-            all layout.len + 1 + text memcpy 2drop
-            __live_the_key 32 all n out hmac_sha256
-        end
+    __live_the_key arena_current SHA256_CTX_SIZE arena_alloc let layout:str text:str out key hash in
+        hash key SHA256_CTX_SIZE memcpy 2drop
+        # (a literal ends with a 0)
+        hash layout sha256_update "" 1 + sha256_update text sha256_update out sha256_final
+        hash key SHA256_CTX_SIZE + SHA256_CTX_SIZE memcpy 2drop
+        hash out 32 sha256_update out sha256_final
     end
 end
 

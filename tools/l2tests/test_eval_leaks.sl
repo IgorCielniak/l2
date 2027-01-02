@@ -234,11 +234,12 @@ word grow-host
 #include <string.h>
 #include <stdlib.h>
 #include <sys/prctl.h>
-/* What it has of its own: pages of files come and go with the memory that is free. */
+/* What it has of its own: pages of files come and go with the memory that is free, and its own
+   go to the swap and come back. */
 static long rss(void) {
     char l[256]; long k = 0;
-    FILE *f = fopen(\"/proc/self/status\", \"r\");
-    while (fgets(l, sizeof l, f)) if (!strncmp(l, \"RssAnon:\", 8)) k = atol(l + 8);
+    FILE *f = fopen(\"/proc/self/smaps_rollup\", \"r\");
+    while (fgets(l, sizeof l, f)) if (!strncmp(l, \"Anonymous:\", 10)) k += atol(l + 10); else if (!strncmp(l, \"Swap:\", 5)) k += atol(l + 5);
     fclose(f);
     return k;
 }
@@ -360,8 +361,8 @@ end
 # :asm words it calls (memset's has lines with xmm registers).
 @timeout 600000
 test "a failing eval whose compile-time code maps memory or reads structs keeps none"
-    # (the tables that grow are full by then)
-    grow-host cmd_new "import stdlib.sl" cmd_arg "400" cmd_arg "1500" cmd_arg "64" cmd_arg
+    # (the tables that grow are full by then: 56 KB, for 1500 evals as for 5000)
+    grow-host cmd_new "import stdlib.sl" memo-full cmd_arg "400" cmd_arg "1500" cmd_arg "128" cmd_arg
     "word zz 9000 alloc 9000 1 memset end compile-time zz nosuch" cmd_arg
     # (the heap itself is the eval's: one from before it would keep the block)
     "import hma.sl word zz 3000000 halloc 3000000 1 memset end compile-time zz nosuch" cmd_arg

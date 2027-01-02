@@ -191,7 +191,7 @@ word check-buf
             let xa xn in
                 b.tb@ tb_text
                 let ta tn in xa xn ta tn file_write ta tn str_free end
-                if xa xn str_free pa pn str_free ret end
+                if xa xn unlink ignore xa xn str_free pa pn str_free ret end
                 g_chk_path xa ! g_chk_pathn xn !
             end
             g_compiler @ g_compiler_n @ cmd_new g_chk_path @ g_chk_pathn @ cmd_arg "--check" cmd_arg

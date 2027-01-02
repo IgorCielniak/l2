@@ -1540,7 +1540,7 @@ word run
             merge
             let a n conflicts in
                 g_tmp @ if g_tmp @ g_tmp_len @ rm_tree ignore end
-                print if a n write_buf else
+                print if 1 a n write_all if "cannot write the merged text" fail ret end else
                     files 1 strlist_get a n write_whole if "cannot write " files 1 strlist_get str_cat fail ret end
                 end
                 conflicts 0 !=

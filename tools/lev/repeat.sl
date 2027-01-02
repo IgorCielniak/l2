@@ -164,7 +164,7 @@ word rf-lint
         ctb tb_text
         let ta tn in g_rj_copy @ g_rj_copyn @ ta tn file_write ta tn str_free end
         if
-            g_rj_copy @ g_rj_copyn @ str_free 0 g_rj_copy!
+            g_rj_copy @ g_rj_copyn @ 2dup unlink ignore str_free 0 g_rj_copy!
             pa pn str_free "repeated: the file's directory cannot be written to" say-err ret
         end
         g_compiler @ g_compiler_n @ cmd_new g_rj_copy @ g_rj_copyn @ cmd_arg "--check" cmd_arg

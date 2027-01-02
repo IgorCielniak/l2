@@ -200,9 +200,38 @@ test "a merge is written whole or not at all"
                 code 0 != 1 assert=
                 err "cannot write ours.sl" assert-contains
                 "ours.sl" read-scratch ours assert-str=
+                # (to a full disk)
+                "./l2merge -p base.sl ours.sl theirs.sl > /dev/full" sh
+                code 0 != 1 assert= err "cannot write the merged text" assert-contains
             end
         end
         tool str_free
+    end
+end
+
+test "l2 fmt: half a text is not formatted as the whole, and no file is cut"
+    "selfhost/l2s" root-path "the compiler the tool is built by" require
+    "l2fmt" scratch-path str_copy let tool:str in
+        root "selfhost/l2s" root-path _sup_command "tools/fmt/main.sl" root-path cmd_arg "-o" cmd_arg tool cmd_arg 300000 cmd_timeout run
+        code 0 assert=
+        tool str_free
+    end
+    # (a full disk; an input that cannot be read)
+    "echo 'word  a 1 end' | ./l2fmt - > /dev/full" sh
+    code 1 assert= err "l2fmt: cannot write to standard output: No space left on device\n" assert-str=
+    "./l2fmt - < ." sh
+    code 1 assert= out "" assert-str= err "l2fmt: cannot read standard input: Is a directory\n" assert-str=
+    "echo 'word  a 1 end' | ./l2fmt -" sh
+    code 0 assert= out "word a 1 end\n" assert-str=
+    # (in a folder that takes no new file it is written over where it is: its text is there again
+    # when that fails)
+    # (the limit is 512 bytes: less than the lines with their indentation, more than without)
+    "word a\n" "1\n" 150 strings-of str_cat "end\n" str_cat let text:str in
+        "ro" scratch-path mkdir_p ignore
+        "ro/a.sl" text write-scratch 2drop
+        "chmod 555 ro; trap '' XFSZ; ulimit -f 1; ./l2fmt ro/a.sl; c=$?; chmod 755 ro; exit $c" sh
+        code 1 assert= err "l2fmt: cannot write ro/a.sl: File too large\n" assert-str=
+        "ro/a.sl" read-scratch text assert-str=
     end
 end
 

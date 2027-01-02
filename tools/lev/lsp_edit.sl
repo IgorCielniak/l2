@@ -598,7 +598,7 @@ word lsp-uri-edits
                     s tb es 0 lsp-apply-edits drop
                     tb tb_text
                     let ta tn in
-                        pa pn ta tn file_write
+                        pa pn ta tn other-write
                         ta tn str_free
                     end
                     tb tb_free
@@ -619,7 +619,7 @@ word lsp-op-create
         c "uri" json_get json_str lsp_uri_to_path
         let pa pn in
             pa pn exists? not c "options" json_get "overwrite" json_get json_bool or if
-                pa pn "" file_write ignore
+                pa pn "" file_write if "lsp: cannot make " pa pn str_cat say-err-str end
             end
             pa pn str_free
         end
@@ -653,7 +653,10 @@ end
 word lsp-op-delete
     let c in
         c "uri" json_get json_str lsp_uri_to_path
-        let pa pn in pa pn unlink ignore pa pn str_free end
+        let pa pn in
+            pa pn unlink if "lsp: cannot delete " pa pn str_cat say-err-str end
+            pa pn str_free
+        end
         1 g_lsp_files+!
     end
 end

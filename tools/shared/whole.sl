@@ -13,7 +13,8 @@ import lang/is.sl
 # The file's text.  One that is there is replaced when the new one is written and
 # on the disk, and keeps its permissions; a symbolic link stays one.  What cannot
 # be replaced so (a device, a file in a folder that takes no new ones) and a file
-# that is not there are written as file_write does.
+# that is not there are written as file_write does; one that was there gets its old
+# text back when that fails.
 [*, path:str | text:str] -> [* | err:Err]
 word write_whole
     let path:str text:str in
@@ -22,7 +23,13 @@ word write_whole
             err if path text file_write ret end
             real text file_write_atomic let res in
                 # (-13 EACCES, -1 EPERM, -30 EROFS: nothing is changed yet)
-                res is? [-13 | -1 | -30] if real text file_write res! end
+                res is? [-13 | -1 | -30] if
+                    real file_read let old:str unread in
+                        real text file_write res!
+                        res 0 != unread 0 == and if real old file_write ignore end
+                        old str_free
+                    end
+                end
                 real str_free
                 res
             end

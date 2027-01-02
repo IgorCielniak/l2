@@ -682,7 +682,7 @@ word part-write
             let t tn fd err in
                 err if t tn str_free err fail-ret end
                 fd from to part-out let n why in
-                    fd close ignore
+                    fd close let lost in why 0 == if lost why! end end
                     app not if
                         why 0 == if t tn mode chmod ignore t tn pa pn rename why! end
                         why if t tn unlink ignore end

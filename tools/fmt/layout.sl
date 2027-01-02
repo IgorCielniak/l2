@@ -33,6 +33,7 @@ import str.sl
 import strbuf.sl
 import dyn_arr.sl
 import fs.sl
+import errno.sl
 import diff.sl
 import ../shared/effects.sl
 import ../shared/whole.sl
@@ -1084,19 +1085,22 @@ word l2fmt_run
         files strlist_len 0 == if __lf_usage eputs 2 ret end
         files strlist_len 1 == dup if drop files 0 strlist_get "-" streq end
         if
-            0 fd_read_all ignore
-            2dup __lf_universal 2swap str_free
+            0 fd_read_all let all:str err in
+                # (half of the text is not formatted as if it were the whole)
+                err if all str_free "l2fmt: cannot read standard input: " ewrite_buf err strerror eputs 1 ret end
+                all __lf_universal all str_free
+            end
             2dup l2fmt_format 2swap str_free
-            2dup 1 -rot write_all ignore str_free
-            0 ret
+            2dup 1 -rot write_all -rot str_free
+            dup if "l2fmt: cannot write to standard output: " ewrite_buf strerror eputs 1 else drop 0 end ret
         end
         0 i!
         while i files strlist_len < do
             files i strlist_get
             let p pn in
-                p pn file_read if
-                    2drop "l2fmt: cannot read " p pn str_cat eputs 1 ret
-                end
+                p pn file_read dup if
+                    "l2fmt: cannot read " ewrite_buf p pn ewrite_buf ": " ewrite_buf strerror eputs str_free 1 ret
+                end drop
                 2dup __lf_universal 2swap str_free
                 2dup l2fmt_format
                 let oa on fa fn in
@@ -1108,9 +1112,9 @@ word l2fmt_run
                             check_ if
                                 "would reformat " write_buf p pn puts
                             else
-                                p pn fa fn write_whole if
-                                    "l2fmt: cannot write " p pn str_cat eputs 1 ret
-                                end
+                                p pn fa fn write_whole dup if
+                                    "l2fmt: cannot write " ewrite_buf p pn ewrite_buf ": " ewrite_buf strerror eputs 1 ret
+                                end drop
                                 "formatted " write_buf p pn puts
                             end
                         end

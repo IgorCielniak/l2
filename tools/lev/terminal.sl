@@ -1024,7 +1024,7 @@ word ex-expand
         let xa xn in
             ctb tb_text
             let ta tn in xa xn ta tn file_write ta tn str_free end
-            if xa xn str_free pa pn str_free "expand: cannot write a copy" say-err ret end
+            if xa xn unlink ignore xa xn str_free pa pn str_free "expand: cannot write a copy" say-err ret end
             g_compiler @ g_compiler_n @ cmd_new xa xn cmd_arg "--check" cmd_arg "--macro-preview" cmd_arg
             pa pn path_dir cmd_cwd
             # (Ctrl-C ends a compiler that hangs)

@@ -527,7 +527,7 @@ word effect-found
             pa pn path_base_of strbuf_append strbuf_detach
             2dup pa pn path_dir 2swap path_join 2swap str_free let tmp:str in
                 ctb tb_text let t:str in tmp t file_write t str_free end
-                if tmp str_free "" str_copy ret end
+                if tmp unlink ignore tmp str_free "" str_copy ret end
                 find-compiler
                 effect-writer "--rule" cmd_arg "effects" cmd_arg "--diff" cmd_arg "--l2s" cmd_arg g_compiler @ g_compiler_n @ cmd_arg
                 "--cwd" cmd_arg pa pn path_dir cmd_arg tmp cmd_arg 30000 cmd_timeout

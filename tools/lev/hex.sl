@@ -354,7 +354,7 @@ word hx-program
                 sb "\nconst __lev_max " strbuf_append HX_FIELDS strbuf_append_int drop
                 HX_PROGRAM "%N" a n replace let xt xtn in sb xt xtn strbuf_append drop xt xtn str_free end
                 ca cn sb strbuf_str file_write sb strbuf_free
-                if "no copy can be written beside the file" say-err ca cn str_free xa xn str_free 0 ret end
+                if "no copy can be written beside the file" say-err ca cn unlink ignore ca cn str_free xa xn str_free 0 ret end
             end
             g_compiler @ g_compiler_n @ cmd_new ca cn cmd_arg "-o" cmd_arg xa xn cmd_arg "--no-cache" cmd_arg pa pn path_dir cmd_cwd 60000 cmd_timeout
             let cmd in cmd cmd_capture cmd cmd_free end

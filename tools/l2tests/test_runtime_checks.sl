@@ -218,7 +218,9 @@ test-each "a crash says in a line what happened"
     ( "2" -11 "error: segmentation fault: address 0, or one near it, was used (--crash-handler names the word)\n" )
     ( "3" -11 "error: segmentation fault: a bad address was used (--crash-handler names the word)\n" )
     ( "4" -11 "error: segmentation fault: a bad address was used (--crash-handler names the word)\n" )
-    ( "5" -11 "" )
+    ( "5" -11 "error: segmentation fault: memory that can only be read was written to (a text of the program? str_copy gives one to change) (--crash-handler names the word)\n" )
+    ( "6" -11 "error: segmentation fault: a bad address was used (--crash-handler names the word)\n" )
+    ( "7" -11 "" )
     let how:str status told:str in
         "dies.sl" "import stdlib.sl
 [*] -> [* | int]
@@ -231,6 +233,9 @@ word main
             [3] => 1 40 shl zero + 7 !
             # (an address no memory can have)
             [4] => 1 63 shl 8 + @ puti
+            [5] => \"abc\" drop zero + 65 u8!
+            # (code run where there is none: no write)
+            [6] => &zero call
             # (one another process sends)
             [_] => syscall.getpid 11 syscall.kill drop
         end

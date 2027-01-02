@@ -60,6 +60,7 @@ l2c's said `(l2c)`).
 - `l2 mux`: a server out of descriptors does not spin; `new-session`, `new-window`, `split-window` and `respawn-pane` say
   when the program cannot be started (exit 1). `--alone` gives the terminal back when a signal or a fault ends it.
 - `l2 dbview`: a table that could not be read for an error of the system is "unread", not "damaged".
+- A program that writes into one of its texts is told so when it crashes; a jump into the stack is no "stack overflow".
 - `a[0]` is warned about (-W suspicious): it begins a new list, an element is `a 0 arr_get`. Answers to `$ff`, `[char]`,
   `/mod`, `s.length`, `not=`, `const N: 5`, `global n = 5`, `create`, `x &`, `?:` and `{ code }` too, to
   words without blanks between them (`x*2` is `x 2 *`), `!x`, typographic quotes, capitals, `use` and `import str.sl;`.

@@ -840,6 +840,25 @@ word stamp-path
     end
 end
 
+# The output as it is now: another file put in its place, or a changed one, is not what was linked.
+[*] -> [*]
+word tb-out-state
+    "\nis=" tb-append
+    out-path @ statbuf syscall.newstat 0 < if ret end
+    statbuf Stat.size@ tb-dec ' ' tb-byte statbuf Stat.mtime@ tb-dec '.' tb-byte statbuf Stat.mtime_ns@ tb-dec
+end
+
+# The stamp written: ct-tb's n bytes from s on, then the output as it was just made.
+[*, path:ptr, s:int | n:int] -> [*]
+word stamp-write
+    let p s n in
+        ct-tb-n s n + !
+        tb-out-state
+        p ct-tb s + ct-tb-n @ s - bc-write
+        ct-tb-n s n + !
+    end
+end
+
 # l2s's library's path (see tb-eval-lib), a C string.
 [*] -> [* | path:ptr]
 word eval-lib-path
@@ -2148,7 +2167,9 @@ word write-output
         let fa fn in
             # (nothing it is made from changed: the output as it is)
             opt-force @ changed or not out-path @ file-there? and and-if
-                tp fa fn bc-same? out-path @ ap mtime-before? not and
+                tb-out-state
+                tp fa ct-tb-n @ fs - bc-same? out-path @ ap mtime-before? not and
+                ct-tb-n fs fn + !
             end
             if
                 ct-tb-n fs !
@@ -2164,7 +2185,7 @@ word write-output
             op oa-step
             dup 2 == if
                 drop
-                tp fa fn bc-write
+                tp fs fn stamp-write
                 ct-tb-n fs !
                 opt-ctmain @ if info-built 1 ! else info-built-line end
                 ret
@@ -2276,7 +2297,7 @@ word write-output
                 end
                 tr-out "link" now-ns vb-t0 @ - v1-line
             end
-            tp fa fn bc-write
+            tp fs fn stamp-write
         end
         ct-tb-n fs !
     end

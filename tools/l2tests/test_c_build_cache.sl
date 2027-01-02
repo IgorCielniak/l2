@@ -224,6 +224,18 @@ end
 
 # A hit does not read the source: its flags line's -L, -l and -o apply
 # all the same.
+test "another file in the output's place is replaced"
+    setup
+    "prog.sl" "" build-of
+    "prog" "#!/bin/sh\necho another\n" write-scratch 2drop
+    "prog.sl" "--no-cache" build-of
+    out "[info] built" assert-contains
+    "prog" scratch-path cmd_new run
+    out "inc helper\n" assert-str=
+    "prog.sl" "" build-of
+    out "is up to date" assert-contains
+end
+
 test "the flags line applies on a hit"
     "cc" have? not if "needs cc for the library" skip-test end
     "twice.c" "long twice(long x) { return 2 * x; }\n" write-scratch 2drop

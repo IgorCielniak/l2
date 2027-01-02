@@ -190,7 +190,10 @@ __l2_fault:
     jno .ours_told
     lea rsi, [rel .large]
     jmp .ours_told
-.memory:" say end
+.memory:
+    mov r15, [rdx + 192]            ; the fault's error code: bit 1, a write; bit 4, code run
+    test r15b, 16
+    jnz .far" say end
     "    call __l2_fault_kind
     call __l2_fault_text
     test ecx, ecx" say
@@ -203,6 +206,11 @@ __l2_fault:
     jne .ours_told
 .far:
     lea rsi, [rel .bad]
+    cmp dword [rbp + 8], 2
+    jne .ours_told
+    test r15b, 2
+    jz .ours_told
+    lea rsi, [rel .kept]
 .ours_told:
     movzx ecx, byte [rsi]
     inc rsi
@@ -228,6 +236,7 @@ __l2_fault:
         ".large" "division overflow, the smallest number by -1" fault-db
         ".null" "segmentation fault: address 0, or one near it, was used" fault-db
         ".bad" "segmentation fault: a bad address was used" fault-db
+        ".kept" "segmentation fault: memory that can only be read was written to (a text of the program? str_copy gives one to change)" fault-db
     end
     "__l2_fault_restorer:
     mov eax, 15

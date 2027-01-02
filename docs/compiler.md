@@ -44,7 +44,7 @@ l2s app.sl --emit-asm -o app.asm  # the assembly instead
 | `-D NAME` | a name for `ifdef` |
 | `-p NAME` | loads a [plugin](reference/compilation.md#plugins) before the program |
 | `--stack-size BYTES`, `--rstack-size BYTES` | the size of the data and the return stack (65536 each) |
-| `--strip`, `--small` | a smaller executable: without its symbol table; with fewer headers too |
+| `--strip`, `--small` | a smaller executable: without its symbol table; with fewer headers too, and without the line that says why it crashed (a stack's overflow is still told) |
 | `--artifact KIND` | builds a `shared` or `static` library, an `obj` or a `module` ([below](#libraries)) |
 | `--debug`, `--crash-handler`, `--check-memory`, ... | [checks](#checks-in-the-program) and [debug information](#debug-information) |
 | `--profile`, `--coverage` | [where the time goes, and what runs](#profiles-and-coverage) |

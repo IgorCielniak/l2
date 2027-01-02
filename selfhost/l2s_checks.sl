@@ -124,12 +124,16 @@ word fault-db
     end
 end
 
+# --small: as few bytes as can be.
+[*] -> [* | bool]
+word small? opt-strip @ 2 == end
+
 # Without --crash-handler (whose own is l2s_crash.sl's): a SIGSEGV or a
 # division's SIGFPE gets a line on stderr, a stack's overflow (the guard pages) one of
 # its own.  Then the signal again with its default action (SA_RESETHAND), from
 # where it was: the process ends as it would have, its core as it was.  (A
 # signal another process sent gets no line.)  A C library that has a handler of
-# its own by now (--libc) keeps it.
+# its own by now (--libc) keeps it.  With --small only the overflow is told.
 [*] -> [*]
 word rt-fault-handler
     "__l2_fault_install:
@@ -140,10 +144,9 @@ word rt-fault-handler
     mov [rsp + 8], rax
     lea rax, [rel __l2_fault_restorer]
     mov [rsp + 16], rax
-    mov qword [rsp + 24], 0
-    mov edi, 8
-    call .set
-    mov edi, 11
+    mov qword [rsp + 24], 0" say
+    small? not if "    mov edi, 8\n    call .set" say end
+    "    mov edi, 11
     call .set
     jne .done
     lea rax, [rel __l2_fault_stack]
@@ -176,8 +179,8 @@ __l2_fault:
     mov ebx, edi
     mov rbp, rsi
     cmp dword [rsi + 8], 0
-    jle .again
-    cmp edi, 8
+    jle .again" say
+    small? not if "    cmp edi, 8
     jne .memory
     mov rax, [rdx + 144]
     lea rsi, [rel .zero]
@@ -187,11 +190,11 @@ __l2_fault:
     jno .ours_told
     lea rsi, [rel .large]
     jmp .ours_told
-.memory:
-    call __l2_fault_kind
+.memory:" say end
+    "    call __l2_fault_kind
     call __l2_fault_text
-    test ecx, ecx
-    jnz .tell
+    test ecx, ecx" say
+    small? if "    jz .again" say else "    jnz .tell
     lea rsi, [rel .null]
     mov rax, [rbp + 16]
     shr rax, 12
@@ -203,8 +206,8 @@ __l2_fault:
 .ours_told:
     movzx ecx, byte [rsi]
     inc rsi
-.tell:
-    mov edx, ecx
+.tell:" say end
+    "    mov edx, ecx
     mov edi, 2
     mov eax, 1
     syscall
@@ -220,10 +223,12 @@ __l2_fault:
     mov eax, 234
     syscall
     ret" say
-    ".zero" "division by zero" fault-db
-    ".large" "division overflow, the smallest number by -1" fault-db
-    ".null" "segmentation fault: address 0, or one near it, was used" fault-db
-    ".bad" "segmentation fault: a bad address was used" fault-db
+    small? not if
+        ".zero" "division by zero" fault-db
+        ".large" "division overflow, the smallest number by -1" fault-db
+        ".null" "segmentation fault: address 0, or one near it, was used" fault-db
+        ".bad" "segmentation fault: a bad address was used" fault-db
+    end
     "__l2_fault_restorer:
     mov eax, 15
     syscall" say

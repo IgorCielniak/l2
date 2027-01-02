@@ -462,15 +462,39 @@ word sock_listen syscall.listen end
 }
 ;
 
+const SO_RCVTIMEO 20
+const SO_SNDTIMEO 21
+
+# Whether a receive (opt: SO_RCVTIMEO) or send (SO_SNDTIMEO) that a signal broke off goes on:
+# the kernel does not begin it again itself on a socket with a time limit.  since is a cell
+# with the time of the first such signal, 0 before it: from it on the limit counts.
+[*, fd:Fd, opt:int | since:ptr] -> [* | bool]
+word __sock_goes_on?
+    let fd opt since in
+        since @ 0 == if since monotonic_ns ! 1 ret end
+        24 blk_alloc let tv in
+            tv 24 memzero tv 16 + 16 u32!
+            fd SOL_SOCKET opt tv tv 16 + syscall.getsockopt drop
+            tv @ 1000000000 * tv 8 + @ 1000 * + tv 24 blk_free
+        end
+        dup 0 == swap monotonic_ns since @ - > or
+    end
+end noinline
+
 # Sends a datagram to the address (sa 0: to the connected peer).  A peer
 # that closed its end gives -EPIPE (-32), not the SIGPIPE that would end
-# the program (MSG_NOSIGNAL).
+# the program (MSG_NOSIGNAL).  A signal does not break it off.
 [*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [*, n:int | err:Err]
 word sock_sendto
-    let fd buf len sa in
-        fd buf len 16384 sa
-        sa if sa sockaddr_len else 0 end
-        syscall.sendto checked
+    0 let fd buf len sa since in
+        begin
+            fd buf len 16384 sa
+            sa if sa sockaddr_len else 0 end
+            syscall.sendto
+            dup -4 != if checked ret end
+            drop
+            fd SO_SNDTIMEO &since __sock_goes_on? not if -11 checked ret end
+        again
     end
 end
 
@@ -533,8 +557,18 @@ end
 
 # Receives a datagram (waiting for one) into buf: its length, with the
 # sender's address written to sa (SOCKADDR_SIZE bytes; 0: not wanted).
+# A signal does not break it off.
 [*, fd:Fd, buf:ptr, len:int | sa:ptr] -> [*, n:int | err:Err]
-word sock_recvfrom __sock_recvfrom checked end
+word sock_recvfrom
+    0 let fd buf len sa since in
+        begin
+            fd buf len sa __sock_recvfrom
+            dup -4 != if checked ret end
+            drop
+            fd SO_RCVTIMEO &since __sock_goes_on? not if -11 checked ret end
+        again
+    end
+end
 
 # Receives from a socket, not asking for the sender.
 [*, fd:Fd, buf:ptr | len:int] -> [*, n:int | err:Err]
@@ -591,13 +625,24 @@ must-use
 
 # poll() on one descriptor (events: 1 readable, 4 writable; timeout -1:
 # no limit): the events that happened (8 error, 16 hang-up), 0 when the
-# time ran out.
+# time ran out.  A signal does not break it off.
 [*, fd:Fd, events:int | timeout_ms:int] -> [*, revents:int | err:Err]
-word sock_wait __sock_wait checked end
+word sock_wait
+    dup 0 > if dup 1000000 * monotonic_ns + else 0 end
+    let fd events ms until in
+        begin
+            fd events ms __sock_wait
+            dup -4 != if checked ret end
+            drop
+            # (on for the rest of the time)
+            until if until monotonic_ns - 999999 + 1000000 / 0 max ms! end
+        again
+    end
+end
 
 # 1 when data (or an end of input) can be read within timeout_ms.
 [*, fd:Fd | timeout_ms:int] -> [* | bool]
-word sock_readable? 1 swap __sock_wait 0 > end
+word sock_readable? 1 swap sock_wait drop 0 > end
 
 # Two connected Unix-domain sockets of the type (SOCK_STREAM or
 # SOCK_DGRAM, with SOCK_CLOEXEC bor to close them on exec): what is
@@ -724,8 +769,6 @@ end
 
 const SOL_TCP 6
 const TCP_NODELAY 1
-const SO_RCVTIMEO 20
-const SO_SNDTIMEO 21
 const SHUT_RD 0
 const SHUT_WR 1
 const SHUT_RDWR 2

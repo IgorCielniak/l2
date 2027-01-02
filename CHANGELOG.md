@@ -21,6 +21,9 @@ l2c's said `(l2c)`).
   faster.
 - poll.sl: `poller_wait` and `wait_fd` end in time although signals come all the time (each one made them wait for the
   whole time again, so with a timer's signal every 10 ms a wait of 50 ms never ended); the same for `tui_read_key`.
+- net.sl: a signal no longer breaks off `sock_send`, `sock_recv`, `sock_wait` and what is made of them: `sock_recv_exact`
+  took the first signal for the end of its time, and `sock_send_all` stopped in the middle on a socket with a time limit
+  (so did an HTTP request). The limits hold all the same.
 - regex.sl: long searches are many times faster: a regex that has searched about 2 KB is looked at once for what every
   match must have and where it can start.
 - fs.sl: `listdir`, `rm_tree`, `file_read`, `path_normalize` and `mkdir_p` are faster, with fewer system calls;

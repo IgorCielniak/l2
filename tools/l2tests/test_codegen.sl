@@ -1347,6 +1347,22 @@ word main \"while\" f puti \"if\" f puti \"whale\" f puti cr 0 end
     end
 end
 
+test "-O3: and so in a loop, where the length is known past the branch on it"
+    "sl.sl" "import stdlib.sl
+import str.sl
+word f let a k n in 0 n for i in a i + k i - \"the \" starts_with? i 1 + * + a k \"the cat\" streq 100 * + end end end noinline
+word main \"the cat\" 3 f puti cr \"a the \" 3 f puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "sl" scratch-path "-O3" compile
+        "sl" scratch-path cmd_new run
+        out "301\n3\n" assert-str=
+        src srcn "sl.asm" scratch-path "-O3 --emit-asm" compile
+        "sl.asm" read-scratch "wr_f" "w_main:" body
+        "memeq" count_of 0 assert=
+    end
+end
+
 test "-O3: flags are joined in their bytes, a branch's compare is its last work"
     "fl.sl" "import stdlib.sl
 word f let a b c in a 1 == b 2 == bor c 3 == bor end end noinline

@@ -901,14 +901,15 @@ end
 # differ in.  One they agree in is the value itself: made in a block
 # before them all (or a constant), so before this one too.  All are
 # parameters for a loop's first block, whose ways from the loop's end are
-# not known yet, and for one entered from such a block.
+# not known yet; for one entered from such a block (see ir_closes?) all but
+# the constants, which no block makes.
 [*, b:IrBuilder | blk:int] -> [*]
 word ir_start_params
     0 0 0 0 0 0 0 0 0 0 0 0
     let b:IrBuilder blk t:IrBlock ids n c np all v j p edge:IrEdge vec:IntVec ways in
         b.blocks@ blk IrBlock.[] t!
         0 t.deferred!
-        t.loop@ t.closed@ or all!
+        t.loop@ if 1 elif t.closed@ if 2 else 0 end all!
         t.preds.len@ ways!
         ways not if
             t.state.vals.len@ t.state.rvals.len@ + t.state.locals.len@ + n!
@@ -920,7 +921,9 @@ word ir_start_params
         t.params.addr all if n else 4 end ir_ivec_room
         while c n u< do
             ways if b t.preds.data@ @ ir_way_edge IrEdge.args.data@ c 3 shl + @ else -1 end v!
-            all if 0 else
+            all 1 == if 0
+            elif all and-if v 0 < or-if b v 0 ir_is_const not end end if 0
+            else
                 1 j!
                 while j ways u< and-if b v b t.preds.data@ j 3 shl + @ ir_way_edge IrEdge.args.data@ c 3 shl + @ ir_same_value? end do
                     1 j+!

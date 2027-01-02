@@ -93,12 +93,7 @@ word key-notation
             k TUI_MOD_CTRL band k TUI_MOD_ALT band or k TUI_MOD_SHIFT band or
             b key-name nip 0 > or b 32 < or b TUI_KEY_F1 >= b TUI_KEY_F12 <= and or
             not if
-                8 alloc
-                let buf in
-                    sb buf buf b utf8_encode strbuf_append
-                    buf 8 free
-                end
-                ret
+                sb b strbuf_append_utf8 ret
             end
             sb 60 strbuf_append_char
             k TUI_MOD_CTRL band if "C-" strbuf_append end
@@ -115,11 +110,7 @@ word key-notation
                 "C-" strbuf_append b 27 < if b 96 + else b 64 + end strbuf_append_char
                 62 strbuf_append_char ret
             end
-            8 alloc
-            let buf in
-                buf buf b utf8_encode strbuf_append
-                buf 8 free
-            end
+            b strbuf_append_utf8
             62 strbuf_append_char
         end
     end

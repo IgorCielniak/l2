@@ -342,12 +342,7 @@ word key-bytes
             b TUI_KEY_ENTER == if m 1 - 2 band if sb 27 strbuf_append_char drop end sb 13 strbuf_append_char strbuf_str ret end
             b 1114112 < if
                 m 1 - 2 band if sb 27 strbuf_append_char drop end
-                8 alloc
-                let buf in
-                    sb buf buf b utf8_encode strbuf_append drop
-                    buf 8 free
-                end
-                sb strbuf_str ret
+                sb b strbuf_append_utf8 strbuf_str ret
             end
             b TUI_KEY_BACKTAB == if "\e[Z" ret end
             b key-csi-letter

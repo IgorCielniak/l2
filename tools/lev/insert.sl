@@ -404,8 +404,7 @@ word insert-key
         k TUI_KEY_END == if cline lend cpos! g_win@ -1 Win.want! ret end
         k ins-word-key? if k ins-word-move ret end
         k 32 >= k 1114112 < and if
-            8 alloc
-            let buf in buf k utf8_encode buf swap ins-text buf 8 free end
+            0 let buf in &buf dup k utf8_encode ins-text end
             set-want
             k lsp-typed
         end

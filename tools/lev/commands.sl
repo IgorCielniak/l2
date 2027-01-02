@@ -928,12 +928,27 @@ word rec-crash
     dup crash-end
 end
 
-# The recovery copies written after the next pause of two seconds.
+global g_rec_last                # when the last key came (monotonic_ns)
+
+# The recovery copies written once no key has come for two seconds, looked at
+# again in ms milliseconds.
+[* | ms:int] -> [*]
+word rec-wait
+    g_loop @ swap 0 q(
+        drop 0 g_rec_timer!
+        g_rec_last @ monotonic_ns - 1000000 / 2000 + let left in
+            left 0 > if left rec-wait else rec-all end
+        end
+    ) ev_timer ignore g_rec_timer!
+end
+
+# A key came: the recovery copies written after the next pause of two seconds.
+# (The timer there is goes on: a key costs no new one.)
 [*] -> [*]
 word arm-recover
     g_headless @ if ret end
-    g_rec_timer @ if g_rec_timer @ ev_cancel end
-    g_rec_timer g_loop @ 2000 0 q( drop 0 g_rec_timer! rec-all ) ev_timer ignore !
+    monotonic_ns g_rec_last!
+    g_rec_timer @ not if 2000 rec-wait end
 end
 
 # A file opened that has a recovery copy: said (another lev's that runs,

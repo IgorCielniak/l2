@@ -498,10 +498,7 @@ word __lev_swapcase
             a n utf8_decode
             let cp size in
                 cp uc_upper cp == if cp uc_lower else cp uc_upper end
-                let c in
-                    8 alloc
-                    let buf in buf c utf8_encode buf swap strbuf_append buf 8 free end
-                end
+                strbuf_append_utf8
                 size a+! n size - n!
             end
         end

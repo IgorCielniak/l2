@@ -366,8 +366,7 @@ word lsp-complete
         "context" json_new_object
         ch if
             "triggerKind" 2 json_new_int json_set
-            8 alloc dup ch utf8_encode
-            let buf k in "triggerCharacter" buf k json_new_str json_set buf 8 free end
+            0 let buf in "triggerCharacter" &buf dup ch utf8_encode json_new_str json_set end
         else
             "triggerKind" 1 json_new_int json_set
         end
@@ -462,12 +461,11 @@ end
 # Whether the JSON array of strings has the character.
 [*, node:ptr | char:int] -> [* | bool]
 word lsp-has-char?
-    let arr c in
-        8 alloc dup c utf8_encode
-        let buf k in
+    0 let arr c buf in
+        &buf c utf8_encode
+        let k in
             0
-            arr json_len for j in j arr swap json_at json_str buf k streq or end
-            buf 8 free
+            arr json_len for j in j arr swap json_at json_str &buf k streq or end
         end
     end
 end

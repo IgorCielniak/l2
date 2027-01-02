@@ -287,18 +287,17 @@ word c-replace-char
                     ins-newline ai-drop
                     ret
                 end
-                8 alloc
+                0
                 let buf in
-                    buf k utf8_encode
+                    &buf k utf8_encode
                     let bl in
-                        buf bl cnt str_repeat
+                        &buf bl cnt str_repeat
                         let ra rn in
                             ctb p e p - ra rn tb_replace
                             p rn + bl - cpos!
                             ra rn str_free
                         end
                     end
-                    buf 8 free
                 end
             end
         end
@@ -653,9 +652,9 @@ word v-replace-char
     let k in
         k is? [TUI_KEY_ESC | TUI_KEY_ENTER] if visual-end clamp-normal ret end
         sel-lines
-        8 alloc
+        0
         let l1 l2 buf in
-            buf k utf8_encode
+            &buf k utf8_encode
             let bl in
                 l2 l1 - 1 + for j in
                     j l1 + sel-span
@@ -665,7 +664,7 @@ word v-replace-char
                             0 0
                             let cnt p in
                                 while p tn < do ta tn p g-next p! 1 cnt+! end
-                                buf bl cnt str_repeat
+                                &buf bl cnt str_repeat
                                 let ra rn in ctb ps pe ps - ra rn tb_replace ra rn str_free end
                             end
                             ta tn str_free
@@ -673,7 +672,6 @@ word v-replace-char
                     end
                 end
             end
-            buf 8 free
             l1 sel-span drop
             visual-end cpos! clamp-normal
         end

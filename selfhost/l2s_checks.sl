@@ -191,8 +191,9 @@ __l2_fault:
     lea rsi, [rel .large]
     jmp .ours_told
 .memory:
-    mov r15, [rdx + 192]            ; the fault's error code: bit 1, a write; bit 4, code run
-    test r15b, 16
+    mov eax, [rdx + 192]            ; the fault's error code: bit 1, a write; bit 4, code run
+    mov [rbp + 120], eax            ; (kept in siginfo, where nothing is)
+    test al, 16
     jnz .far" say end
     "    call __l2_fault_kind
     call __l2_fault_text
@@ -208,7 +209,7 @@ __l2_fault:
     lea rsi, [rel .bad]
     cmp dword [rbp + 8], 2
     jne .ours_told
-    test r15b, 2
+    test byte [rbp + 120], 2
     jz .ours_told
     lea rsi, [rel .kept]
 .ours_told:

@@ -60,6 +60,11 @@ l2c's said `(l2c)`).
   written over in place gets its old text back when that fails.
 - `l2 top --record` says why the last minute was not written, with exit code 1.
 - examples/snake.sl gives the terminal back when a signal ends it.
+- sqlite: joins and SELECTs inside look rows up by all columns of an index and by ranges, and a LIMIT in a join stops
+  early; queries that took seconds take milliseconds. A simple SELECT in FROM is read as its table, `a = 1 OR b = 2`
+  uses indexes in tables WITHOUT ROWID too, and `NOT IN (SELECT ...)`, `length()`, LIKE with `_` and the sorting of
+  long rows with a LIMIT are faster.
+- Fixed: sqlite crashed at `x IN (SELECT ...)` when the inner SELECT uses a value of the outer row.
 - A mistake in an `:asm` body (a symbol that is none, a wrong instruction or operand) is told at its place in the
   source, not by the line of the assembly written from it; a mistyped instruction that stands alone (`syscal`) is
   warned about there, as it is taken for a label.

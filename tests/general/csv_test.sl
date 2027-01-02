@@ -13,5 +13,7 @@ word main
   "a;b;c\n" 59 csv_parse_sep show csv_free
   64 strbuf_new strlist_new "x" strlist_push "say \"hi\"" strlist_push "a,b" strlist_push "" strlist_push
   let sb l in sb l csv_append_row l csv_append_row strbuf_str write_buf l strlist_free sb strbuf_free end
+  # (a lone empty field: not an empty line, which others pass over)
+  64 strbuf_new strlist_new "" strlist_push let sb l in sb l csv_append_row strbuf_str 2dup write_buf csv_parse show csv_free l strlist_free sb strbuf_free end
   0
 end

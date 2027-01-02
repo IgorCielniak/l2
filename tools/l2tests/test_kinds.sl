@@ -1417,6 +1417,7 @@ end
 
 test-each "a global's type that is none"
     ( "global a:Nope" "'Nope' is no type" )
+    ( "global a:Nope\n\n" "tn.sl:4:8\n" )
     ( "global a:str" "a global holds one cell, and a `str` is two or more" )
     ( "global a:" "write the type right after the colon" )
     ( "global a:List(int" "a global's type has no `)`" )

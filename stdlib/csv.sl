@@ -157,10 +157,12 @@ word strbuf_append_csv_field
 end
 
 # Appends a string list as one row: the fields with commas between them,
-# then \n.
+# then \n.  A lone empty field is written as "": other programs pass over an
+# empty line.
 [*, sb:ptr | fields:ptr] -> [* | sb:ptr]
 word csv_append_row
     let sb fields in
+        fields strlist_len 1 == and-if fields 0 strlist_get nip 0 == end if sb "\"\"" strbuf_append drop end
         fields strlist_len for j in
             j dup if sb 44 strbuf_append_char drop end
             sb fields rot strlist_get strbuf_append_csv_field drop

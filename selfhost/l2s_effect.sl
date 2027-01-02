@@ -1662,6 +1662,10 @@ word ef-type-place
     let w:Entry at n in
         w lw-rec Def.effect@ ef-ready
         let e:Effect in
+            # (code wrote the effect: where the word is)
+            e.text@ addr-file not if
+                w lw-rec let r:Def in r.file@ r.line@ r lw-col w.name_len@ 4 min ret end
+            end
             at e.form@ < at e.form@ e.form_len@ + >= or if e e.text@ e.text_len@
             else e e -1 at e.form@ - for i in e.form@ i + ef-parts? if 1 + end end ef-item-text end
             let a an in

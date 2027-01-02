@@ -116,12 +116,20 @@ word arr_last dup @ 1 - arr_get end
 # Get element from built-in static array
 [*, arr:Arr(a) | i:int] -> [* | a]
 word arr_get
+ifdef __L2_CHECK_MEMORY
+    2dup swap @ u< not if 2dup swap @ "arr_get" _mc_index end
+endif
     arr_addr @
 end
 
 # Set element in built-in static array
 [*, arr:Arr(a), i:int | a] -> [*]
-word arr_set_at -rot arr_addr swap ! end
+word arr_set_at
+ifdef __L2_CHECK_MEMORY
+    2 pick 2 pick swap @ u< not if over 3 pick @ "arr_set_at" _mc_index end
+endif
+    -rot arr_addr swap !
+end
 
 # Free built-in static array allocation produced by list literals.
 [* | own arr:Arr(any)] -> [*]

@@ -134,11 +134,26 @@ word da_pop
     end
 end
 
+ifdef __L2_CHECK_MEMORY
+# The address of element i; told when there is none.
+[*, arr:List(a), i:int, name:ptr | n:int] -> [* | at:ptr]
+word __da_at
+    let arr i na nn in
+        i arr da_len u< not if i arr da_len na nn _mc_index end
+        arr da_data i 8 * +
+    end
+end
+
+# Get element at index i
+[*, arr:List(a) | i:int] -> [* | a]
+word da_get "da_get" __da_at @ end
+elsedef
 # Get element at index i
 [*, arr:List(a) | i:int] -> [* | a]
 word da_get
     swap da_data swap 8 * + @
 end
+endif
 
 # The element at index i, or default when i is outside the array
 # (negative or not below the length).
@@ -152,7 +167,11 @@ end
 # Set element at index i to x
 [*, arr:List(a), i:int | x:a] -> [*]
 word da_set_at
+ifdef __L2_CHECK_MEMORY
+    -rot "da_set_at" __da_at swap !
+elsedef
     -rot swap da_data swap 8 * + swap !
+endif
 end
 
 # A new array with the same elements, its capacity the length (at least

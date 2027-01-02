@@ -362,7 +362,15 @@ word strlist_len as List(any) da_len 2 / end
 
 # String i, from 0.
 [*, sl:List(str) | i:int] -> [* | text:str]
-word strlist_get swap as List(any) swap 2 * 2dup da_get -rot 1 + da_get end
+word strlist_get
+    swap as List(any) swap
+ifdef __L2_CHECK_MEMORY
+    over da_len 2 / 2dup u< not if 2dup "strlist_get" _mc_index end drop
+    16 * swap da_data + dup @ swap 8 + @
+elsedef
+    2 * 2dup da_get -rot 1 + da_get
+endif
+end
 
 # Frees the list (the strings it points to are not freed).
 [* | own sl:List(str)] -> [*]

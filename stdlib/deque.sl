@@ -96,6 +96,17 @@ word __dq_slot
     over 16 + @ + over 8 + @ 1 - band 8 * swap @ +
 end
 
+ifdef __L2_CHECK_MEMORY
+# Tells when there is no element i.
+[*, dq:Queue(a), i:int, name:ptr | n:int] -> [*, dq:Queue(a) | i:int]
+word __dq_check
+    let dq i na nn in
+        i dq 24 + @ u< not if i dq 24 + @ na nn _mc_index end
+        dq i
+    end
+end
+
+endif
 # Doubles the buffer when it is full, moving the elements to its start.
 [* | dq:Queue(a)] -> [* | dq:Queue(a)]
 word __dq_grow
@@ -158,19 +169,42 @@ end
 
 # The first element; the deque must not be empty.
 [* | dq:Queue(a)] -> [* | a]
-word dq_front 0 __dq_slot @ end
+word dq_front
+    0
+ifdef __L2_CHECK_MEMORY
+    "dq_front" __dq_check
+endif
+    __dq_slot @
+end
 
 # The last element; the deque must not be empty.
 [* | dq:Queue(a)] -> [* | a]
-word dq_back dup 24 + @ 1 - __dq_slot @ end
+word dq_back
+    dup 24 + @ 1 -
+ifdef __L2_CHECK_MEMORY
+    "dq_back" __dq_check
+endif
+    __dq_slot @
+end
 
 # Element i, 0 <= i < length (not checked).
 [*, dq:Queue(a) | i:int] -> [* | a]
-word dq_get __dq_slot @ end
+word dq_get
+ifdef __L2_CHECK_MEMORY
+    "dq_get" __dq_check
+endif
+    __dq_slot @
+end
 
 # Replaces element i, 0 <= i < length (not checked).
 [*, dq:Queue(a), i:int | x:a] -> [*]
-word dq_set_at -rot __dq_slot swap ! end
+word dq_set_at
+    -rot
+ifdef __L2_CHECK_MEMORY
+    "dq_set_at" __dq_check
+endif
+    __dq_slot swap !
+end
 
 # Removes every element, keeping the buffer.
 [* | dq:Queue(a)] -> [* | dq:Queue(a)]

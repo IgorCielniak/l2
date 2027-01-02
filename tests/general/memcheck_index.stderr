@@ -1,0 +1,17 @@
+memcheck: bad index: 7, but the list has 1 element
+  used by da_get in past <- main
+memcheck: bad index: -1, but the list has 1 element
+  used by da_get in past <- main
+memcheck: bad index: 1, but the list has 1 element
+  used by da_set_at in main
+memcheck: bad index: 1, but the list has 1 element
+  used by strlist_get in main
+memcheck: bad index: 3, but the list has 3 elements
+  used by arr_get in main
+memcheck: bad index: -1, but the list has 3 elements
+  used by arr_set_at in main
+memcheck: bad index: -1, but the list has 0 elements
+  used by dq_back in main
+memcheck: bad index: 0, but the list has 0 elements
+  used by dq_get in main
+memcheck: 8 errors

@@ -86,6 +86,8 @@ after a free, a double free, a free of what is no block or `free` on a block tha
 at the free or at exit, with the words that allocated and freed the block, and the
 program exits 1. In a program that calls C functions, C's `malloc`, `calloc`,
 `realloc` and `free` are checked the same way, the libraries' own calls too.
+The index of `da_get`, `da_set_at`, `strlist_get`, `arr_get`, `arr_set_at`, `dq_get`, `dq_set_at`,
+`dq_front` and `dq_back` is checked too, and one outside of its list reported with the word that used it.
 `--check-memory=full` also checks each `@`, `!`, `u8@`, `u8!` and
 `+!`, what `memcpy`, `memmove`, `memcmp`, `memeq`, `memset_bytes`, `strlen` and
 `index_of_byte` use, and before each system call the memory it reads or fills: a buffer with

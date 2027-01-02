@@ -1,0 +1,5 @@
+{
+  "description": "--check-memory: an index outside of a list (da_, strlist_, arr_, dq_) is told with the word that used it; exit 1",
+  "compile_args": ["--check-memory"],
+  "expected_exit": 1
+}

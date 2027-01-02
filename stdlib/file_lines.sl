@@ -424,9 +424,10 @@ word __fl_ensure
     let f:FileLines b in
         f b __fl_isl_at
         let i in
+            # (always so in the last one, which goes to the end)
+            b f i __fl_isl FlIsland.b1@ < if i ret end
             f i __fl_isl f i 1 + __fl_isl
             let s:FlIsland t:FlIsland in
-                b s.b1@ < if i ret end
                 b s.b1@ - __FL_NEAR < if
                     while s.b1@ b <= do f i f.addr@ s.b1@ FL_BLOCK * + __fl_down end
                     i ret

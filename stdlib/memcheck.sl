@@ -91,6 +91,7 @@ const _MC_REC 280
 sized_global _mc_st 256
 sized_global _mc_out 4096
 sized_global _mc_cur 64
+global _mc_indexes              # how many indexes outside of their lists were told
 sized_global _mc_frames 16384     # (_mc_chain's: 1024 of an address and its word's frame)
 global _mc_lock
 global _mc_on
@@ -2153,6 +2154,30 @@ word _mc_size
         u _mc_find
         let r in
             r u kd _mc_bad_free if r 8 + __@ else -1 end
+        end
+        _mc_leave
+    end
+end noinline
+
+# An index of a list's word (name) that is not below its length, told: the word goes on
+# with what is there.  (Twenty of them: a loop has no end of them else.)
+[*, i:int, len:int, name:ptr | n:int] -> [*]
+word _mc_index
+    let i len na nn in
+        _mc_on? not if ret end
+        _mc_enter
+        _mc_indexes __@ 1 + let k in
+            _mc_indexes k __!
+            k 20 > if
+                _mc_st 64 + dup __@ 1 + __!
+            else
+                _mc_cur _mc_chain
+                na nn _mc_called
+                "memcheck: bad index: " _mc_s i _mc_n ", but the list has " _mc_s len _mc_n len 1 == if " element\n" else " elements\n" end _mc_s
+                "used" _mc_cline
+                k 20 == if "  (the next ones are only counted)\n" _mc_s end
+                0 _mc_error
+            end
         end
         _mc_leave
     end

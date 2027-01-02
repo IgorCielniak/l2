@@ -12,6 +12,8 @@ l2c's said `(l2c)`).
 - The own assembler knows a line that it has read before again far more often: lev builds a tenth faster.
 - `-W suspicious` tells of a swapped `!` after any arithmetic (`mask hits @ bor hits !`), not only after adding a number.
 - Fixed: `ct-def-replace` of an inline word that compile-time code made (a global's `NAME@` is one) ended with "unclosed definition at EOF".
+- New: `ct-tokens-at` (compile time) reads a text into tokens that all stand at the place of one token: what a macro that writes its code as text did with a loop over `token-with-lexeme`. `format` and the other library words of that kind use it.
+- Fixed: a string or character that is not closed in a text read by compile-time code was told at line 1 of the file; the error now stands where the macro does.
 - New: `raise_open_files` (fs.sl) lets the process have as many files open as the system allows, not the usual 1024; the web server (`http_run`) does that, so it no longer stops at about 1000 connections where the limit is the usual one.
 - Fixed: `-W unused-import` took the `*` of an effect for a use of the word `*`, so that few unused imports were told of; and told of an import that another file needs through this one.
 - Programs of 5000 words or more compile up to an eighth faster where a processor is free: the stack checks run in a process beside the one that makes the code. What is told and built is the same; `L2_SPLIT=0` does without, `L2_SPLIT=N` takes another number.

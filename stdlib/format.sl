@@ -2587,10 +2587,7 @@ word format
                     d __fm-common
                     d "names" __fm-get let ns in ns list-length for i in d d "by" __fm-get ns i list-get __fm-get __fm-field-words end end
                     d "out" __fm-get nil "_format-kind " d "name" __fm-get "\n" __fm-join list-append
-                    "" string-join "<format.sl>" ct-tokenizer-run list-new let ts new in
-                        ts list-length for i in new name ts i list-get token-lexeme token-with-lexeme list-append drop end
-                        new ct-parser-inject
-                    end
+                    "" string-join name ct-tokens-at ct-parser-inject
                 end
             end
         end

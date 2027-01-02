@@ -141,16 +141,7 @@ compile-only
 
 # The text's tokens, placed at the token.
 [*, text:any | token:any] -> [* | syntax:any]
-word __id-syntax
-    list-new let text t out in
-        text "<import_data.sl>" ct-tokenizer-run let toks in
-            toks list-length for k in
-                out t toks k list-get token-lexeme token-with-lexeme list-append drop
-            end
-        end
-        out list>syntax
-    end
-end
+word __id-syntax ct-tokens-at list>syntax end
 compile-only
 
 # The text read as source, placed at the token.

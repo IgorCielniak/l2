@@ -583,9 +583,7 @@ compile-only
 # The text's code at the end of the tokens, placed at tok.
 [*, out:any, tok:any | text:any] -> [*]
 word __cp-code
-    "<component.sl>" ct-tokenizer-run let out tok toks in
-        toks list-length for i in out tok toks i list-get token-lexeme token-with-lexeme list-append drop end
-    end
+    swap ct-tokens-at let out toks in toks list-length for i in out toks i list-get list-append drop end end
 end
 compile-only
 

@@ -759,11 +759,7 @@ compile-only
 # The text's tokens, made at tok, added to out.
 [*, out:any, text:any | tok:any] -> [*]
 word __st-code
-    let out text tok in
-        text "<sqlite/tables.sl>" ct-tokenizer-run let toks in
-            toks list-length for i in out tok toks i list-get token-lexeme token-with-lexeme list-append drop end
-        end
-    end
+    ct-tokens-at let out toks in toks list-length for i in out toks i list-get list-append drop end end
 end
 compile-only
 

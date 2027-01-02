@@ -1124,6 +1124,11 @@ with `;` configured, `;end` is `;` then `end`.
   origin names path (used as given) and its exact span in text.
   No rewrites, hooks, or macros are applied. Unterminated or
   malformed literals are errors at their source span.
+- `ct-tokens-at` `[*, text:any | token:any] -> [* | tokens:any]`\
+  The same, but each token stands where `token` does, as
+  `token-with-lexeme` makes one: for code a macro writes as text,
+  whose errors and definitions belong to the place the macro
+  stands at (`text name ct-tokens-at ct-parser-inject`).
 
 A source cursor reads raw text one code point at a time, for
 frontends with their own lexical rules. It is a mutable handle:

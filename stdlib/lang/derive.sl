@@ -868,15 +868,7 @@ compile-only
 
 # The text's tokens, placed at the token.
 [*, token:any | text:any] -> [* | syntax:any]
-word __dv-syntax
-    "<derive.sl>" ct-tokenizer-run list-new
-    let t toks out in
-        toks list-length for k in
-            out t toks k list-get token-lexeme token-with-lexeme list-append drop
-        end
-        out list>syntax
-    end
-end
+word __dv-syntax swap ct-tokens-at list>syntax end
 compile-only
 
 # The program's types by name.

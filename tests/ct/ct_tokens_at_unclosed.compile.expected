@@ -1,0 +1,12 @@
+error[lexer-unterminated-string]: unterminated string literal
+  --> ct_tokens_at_unclosed.sl:9:16
+    |
+  9 | word main made it 0 end
+    |                ^
+    | = note: string literal started but was never closed
+    | = note: compile-time stack: made -> ct-tokens-at
+    |
+    = help: add a closing double quote (")
+    = help: escape embedded quotes inside strings
+
+1 error(s) emitted

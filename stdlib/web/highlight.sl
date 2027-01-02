@@ -1735,14 +1735,7 @@ compile-only
 
 # The text read as source, placed at the token.
 [*, text:any | at:any] -> [*]
-word __hl-emit
-    list-new let text at out in
-        text "<highlight.sl>" ct-tokenizer-run let toks in
-            toks list-length for i in out at toks i list-get token-lexeme token-with-lexeme __hl-add end
-        end
-        out list>syntax emit
-    end
-end
+word __hl-emit ct-tokens-at list>syntax emit end
 compile-only
 
 # The word that gives the i-th of the languages, 0 behind the last.

@@ -103,6 +103,17 @@ inline word skip-brackets
     end
 end
 
+# While a text is read that compile-time code made: the token around it (0: none is), its
+# length and line, and the place reached there.
+var tx-tok:ptr
+var tx-len:int
+var tx-line:int
+var tx-cur:ptr
+
+# An error in such a text ends the compile at the token around it: the text is in no file.
+[*] -> [*]
+word tx-leave tx-tok@ if tok tx-tok@ ! tok-len tx-len@ ! tok-line tx-line@ ! cur tx-cur@ ! 0 tx-tok! end end
+
 # up to the closing quote q, past escapes
 [* | q:int] -> [*]
 word scan-quoted
@@ -117,6 +128,7 @@ word scan-quoted
             end
         end
         more not if
+            lexscan @ not if tx-leave end
             q '"' == if
                 # (at its quote: the source is read whole first) (an error of
                 # the tokenizer: no handler resumes it, and its place spans

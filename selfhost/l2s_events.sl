@@ -2065,7 +2065,7 @@ word ct-builtin-id
         ["ct-parser-session-rollback"] => 337 ["ct-parser-slice"] => 338 ["ct-parser-tail"] => 339
         ["ct-parser-unregister-block-opener"] => 340 ["ct-macro-context"] => 341
         ["ct-tokenizer-get-config"] => 342 ["ct-tokenizer-set-config"] => 343
-        ["ct-tokenizer-run"] => 344 ["_meta-runtime-source"] => 345
+        ["ct-tokenizer-run"] => 344 ["ct-tokens-at"] => 467 ["_meta-runtime-source"] => 345
         ["ct-def-set-rstack-effect"] => 346
         ["ct-modifier-define"] => 347 ["ct-modifier-name"] => 348 ["ct-modifier-place"] => 349
         ["ct-modifier-error"] => 350 ["ct-modifier-warning"] => 351 ["ct-modifier-later"] => 352
@@ -5029,7 +5029,7 @@ word ct-builtin
         [336] => b-session-commit [337] => b-session-rollback [338] => b-parser-slice
         [339] => b-parser-tail [340] => b-unregister-opener [341] => b-macro-context
         [342] => b-tokenizer-get-config [343] => b-tokenizer-set-config
-        [344] => b-tokenizer-run [345] => b-meta-source [346] => b-def-set-rstack-effect
+        [344] => b-tokenizer-run [467] => b-tokens-at [345] => b-meta-source [346] => b-def-set-rstack-effect
         [347] => b-modifier-define [348] => 0 b-modifier-ctx [349] => 1 b-modifier-ctx
         [350] => "ct-modifier-error" cpop-string-for str-text md-ctx-fail
         [351] => b-modifier-warning [352] => b-modifier-later

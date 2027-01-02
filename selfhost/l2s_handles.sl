@@ -1625,6 +1625,7 @@ word b-tokenizer-run-read
     "ct-tokenizer-run" cpop-string-for "ct-tokenizer-run" cpop-string-for
     tok-count @ lex-state list-make
     let path txt tc c e l d mf t n tl out in
+        t tx-tok! n tx-len! tl tx-line! c tx-cur!
         txt str-text over + cur rot ! src-end swap ! lineno 1 ! mfloor mdepth @ !
         # (the place reached, from token to token: the text is walked once,
         # not from its start for each.  A part of a file's text has marks.)
@@ -1662,10 +1663,42 @@ word b-tokenizer-run-read
                 end
             again
         end
+        0 tx-tok!
         c e l d mf t n tl lex-leave
         tok-count tc !
         2 out cpush
     end
+end
+
+# ct-tokens-at: [*, text:any | token:any] -> [* | tokens:any]: the text's tokens, each
+# standing where the token given does.
+[*] -> [*]
+word b-tokens-at-read
+    3 cpop-kind "ct-tokens-at" cpop-string-for
+    tok-count @ lex-state list-make
+    let site:TokenValue txt tc c e l d mf t n tl out in
+        t tx-tok! n tx-len! tl tx-line! c tx-cur!
+        txt str-text over + cur rot ! src-end swap ! lineno 1 ! mfloor mdepth @ !
+        begin
+            token
+            tok-len @ 0 == if break end
+            TokenValue.size ct-alloc
+            let tv:TokenValue in
+                site tv TokenValue.size copy-bytes
+                tok @ tok-len @ ct-str tv.text!
+                out 3 tv list-push
+            end
+        again
+        0 tx-tok!
+        c e l d mf t n tl lex-leave
+        tok-count tc !
+        2 out cpush
+    end
+end
+
+[*] -> [*]
+word b-tokens-at
+    pl-off @ pl-off 1 ! >r b-tokens-at-read r> pl-off swap !
 end
 
 # (a text read on its own: none of its tokens is a place the parser

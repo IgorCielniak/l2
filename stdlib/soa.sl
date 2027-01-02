@@ -500,10 +500,7 @@ word _soa-words
                 end
                 list-append drop
             end
-            out "" string-join "<soa.sl>" ct-tokenizer-run list-new let toks new in
-                toks list-length for i in new name toks i list-get token-lexeme token-with-lexeme list-append drop end
-                new ct-parser-inject
-            end
+            out "" string-join name ct-tokens-at ct-parser-inject
         end
     end
 end

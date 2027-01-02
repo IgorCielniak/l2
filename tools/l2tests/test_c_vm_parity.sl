@@ -461,6 +461,8 @@ word snippets-18
     "puts cr ct-tokenizer-set-config" str_cat snip
     "ct-tokenizer-run" "" "\"ab cd\\n  éf\" \"<x>\" ct-tokenizer-run dup list-length puti cr 2 list-get "
     "token-lexeme puts cr" str_cat snip
+    "ct-tokens-at" "" "\"<p>\" \"<x>\" ct-tokenizer-run 0 list-get \"ab cd\\n  éf\" swap ct-tokens-at dup list-length puti cr "
+    "2 list-get dup token-lexeme puts cr token-line puti cr" str_cat snip
     "token-origin" "" "\"ab cd\\n  éf\" \"<x>\" ct-tokenizer-run 2 list-get token-origin dup "
     "source-origin-path puts cr dup source-origin-start puti cr dup source-origin-end " str_cat
     "puti cr dup source-origin-start-line puti cr dup source-origin-start-column puti " str_cat

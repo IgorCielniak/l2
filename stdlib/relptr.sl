@@ -860,10 +860,7 @@ word _rel-words
                     out S ".root" string-append "as ptr dup 40 + @ dup if + else nip end" names __rp-fill
                     "[* | m:RelFile] -> [* | s:$1]" names __rp-fill "The struct saved as the root (0: none)." __rp-own
                 end
-                out "" string-join "<relptr.sl>" ct-tokenizer-run list-new let toks new in
-                    toks list-length for i in new at toks i list-get token-lexeme token-with-lexeme list-append drop end
-                    new ct-parser-inject
-                end
+                out "" string-join at ct-tokens-at ct-parser-inject
             end
         end
     end

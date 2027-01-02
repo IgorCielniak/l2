@@ -1576,10 +1576,7 @@ word _bpf-program
         h ct-def-name let name in
             "[*] -> [* | p:BpfProg:rax] :asm " name string-append "_bpf { lea rax, [rel " string-append
             name gvars-label string-append "_bpf] } ;" string-append
-            "<bpf.sl>" ct-tokenizer-run list-new let toks new in
-                toks list-length for i in new tok toks i list-get token-lexeme token-with-lexeme list-append drop end
-                new ct-parser-inject
-            end
+            tok ct-tokens-at ct-parser-inject
         end
     end
 end
@@ -1666,10 +1663,7 @@ word bpf-map
                         ct-output-append-data
                         "[*] -> [* | m:BpfMap:rax] :asm " name string-append " { lea rax, [rel " string-append
                         label string-append "] } ;" string-append
-                        "<bpf.sl>" ct-tokenizer-run list-new let toks new in
-                            toks list-length for i in new nt toks i list-get token-lexeme token-with-lexeme list-append drop end
-                            new ct-parser-inject
-                        end
+                        nt ct-tokens-at ct-parser-inject
                     end
                 end
             end

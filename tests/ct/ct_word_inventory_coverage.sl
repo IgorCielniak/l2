@@ -8,6 +8,7 @@ word verify_ct_word_inventory_coverage
   "ct-tokenizer-get-config" ct-def-exists? static-assert
   "ct-tokenizer-set-config" ct-def-exists? static-assert
   "ct-tokenizer-run" ct-def-exists? static-assert
+  "ct-tokens-at" ct-def-exists? static-assert
   "source-cursor-new" ct-def-exists? static-assert
   "source-cursor-peek" ct-def-exists? static-assert
   "source-cursor-read" ct-def-exists? static-assert

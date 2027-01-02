@@ -70,7 +70,7 @@ word main
     end cmd_free
     # by threads and a task
     8 for i in &starts i thread_spawn ignore end
-    8 for thread_join drop end
+    8 for dup thread_join drop thread_free end
     good @ puti cr
     2 sched_new &by-a-task sched_spawn sched_run sched_free
     handled @ puti cr

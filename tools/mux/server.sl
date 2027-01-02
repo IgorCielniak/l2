@@ -61,6 +61,7 @@ enum MuxSays
     out err exit attached detached suspend version
 end
 
+const __FULL_NS 100000000       # without a descriptor for a client, until the next try
 const __FD_ROOM 24              # a control message with one descriptor
 const __SIGWINCH 28
 
@@ -185,6 +186,7 @@ struct MuxServer
     field node i64              # the socket's inode: whether it is still this server's
     field links List(MuxLink)   # MuxLinks
     field watch ptr
+    field full_to i64           # no descriptor was left for a client: nobody is taken until then
     field settled bool          # the scripts have been read, or take too long
     field met bool              # someone was here: without sessions it ends
 end
@@ -402,7 +404,9 @@ end
 word __accept
     let sv:MuxServer in
         sv.listen@ 0 0 O_NONBLOCK O_CLOEXEC bor syscall.accept4 let fd in
-            fd 0 < if ret end
+            fd EAGAIN neg == fd EINTR neg == fd ECONNABORTED neg == or or if ret end
+            # (who waits goes on waiting, and would be told of each round)
+            fd 0 < if sv.watch@ 0 ev_events monotonic_ns __FULL_NS + sv.full_to! ret end
             1 sv.met!
             fd as Fd mux_peer_ok? not if fd as Fd close ignore ret end
             MuxLink.size halloc dup MuxLink.size memzero as MuxLink let l:MuxLink in
@@ -544,6 +548,10 @@ word mux_serve
                                     m.now@ since - m.stop@ if __GOING_NS else __IDLE_NS end > if break end
                                     wait 0 < if 500 else wait 500 min end wait!
                                 else 0 since! end
+                                sv.full_to@ if
+                                    m.now@ sv.full_to@ >= if 0 sv.full_to! sv.watch@ EPOLLIN ev_events
+                                    else wait 0 < if 100 else wait 100 min end wait! end
+                                end
                                 loop wait ev_run_once ignore drop
                             end
                         again

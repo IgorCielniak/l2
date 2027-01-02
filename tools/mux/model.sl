@@ -219,6 +219,7 @@ struct MuxPane
     field used i64
     field over bool             # the program has ended
     field code i64
+    field lacks Err             # why it could not be started, 0
     field copy ptr              # the copy mode's state (tools/mux/copy.sl), or 0
     field told i64              # when an event told of its output last
     field bells i64             # those of the screen that were told of
@@ -1194,6 +1195,12 @@ word mux_pane_start
                             end
                             cmd p.rows@ p.cols@ pty_spawn let pid fd err in
                                 cmd cmd_free
+                                err p.lacks!
+                                err not if
+                                    m.loop@ pid q( p | p __pane_ended ) ev_child let child no in child p.child! no p.lacks! end
+                                    # (its end would never be known)
+                                    p.lacks@ if pid SIGKILL kill ignore pid wait_code ignore fd close ignore p.lacks@ err! end
+                                end
                                 err if
                                     p.vt@ "cannot start the program: " err strerror str_cat let text:str in text vt_feed text str_free end
                                     -1 p.fd! 1 p.over! 127 p.code!
@@ -1202,7 +1209,6 @@ word mux_pane_start
                                 pid p.pid! fd p.fd!
                                 fd F_SETFL O_RDWR O_NONBLOCK bor syscall.fcntl drop
                                 m.loop@ fd EPOLLIN q( p | p __pane_event ) ev_on_fd ignore p.watch!
-                                m.loop@ pid q( p | p __pane_ended ) ev_child ignore p.child!
                             end
                         end
                     end

@@ -1924,6 +1924,14 @@ word __print_new
     end
 end
 
+# Says so when the program of a new pane could not be started.
+[*, k:MuxCall | p:MuxPane] -> [*]
+word __begun
+    let k:MuxCall p:MuxPane in
+        p.lacks@ if "cannot start the program: " p.lacks@ strerror str_cat let t:str in k t mux_fail t str_free end end
+    end
+end
+
 [* | k:MuxCall] -> [*]
 word __do_new_session
     let k:MuxCall in
@@ -1942,7 +1950,7 @@ word __do_new_session
                         m name dir mux_session_new let s:MuxSession in
                             k.env@ nip if s.env.addr k.env@ mux_reset_str end
                             s k 'n' mux_opt command dir -1 k 'x' k.cols@ __number_opt k 'y' k.rows@ __number_opt __first_window let w:MuxWindow in
-                                k s w w.active@ as MuxPane __point_at
+                                k s w w.active@ as MuxPane __point_at  k k.p@ __begun
                             end
                         end
                         dir str_free command str_free
@@ -2251,11 +2259,11 @@ word __do_new_window
                         s k 'n' mux_opt command dir s 100000 mux_free_number mux_window_new let w:MuxWindow in
                             k.w@ mux_window_close
                             s.windows@ dup w da_find da_remove drop s.windows! s w index mux_window_put
-                            k s w w.active@ as MuxPane __point_at
+                            k s w w.active@ as MuxPane __point_at  k k.p@ __begun
                         end
                     else
                         k 'a' mux_opt? s.cur@ and if s s.cur@ MuxWindow.index@ 1 + __make_room s.cur@ MuxWindow.index@ 1 + index! end
-                        s k 'n' mux_opt command dir index mux_window_new let w:MuxWindow in k s w w.active@ as MuxPane __point_at end
+                        s k 'n' mux_opt command dir index mux_window_new let w:MuxWindow in k s w w.active@ as MuxPane __point_at  k k.p@ __begun end
                     end
                     k 'd' mux_opt? not if k.w@ mux_window_select end
                 end
@@ -2446,7 +2454,7 @@ word __do_split_window
                         new 0 == if k "there is no room for another pane" mux_fail ret end
                         k 'd' mux_opt? not if new mux_pane_select end
                         k 'Z' mux_opt? if w 1 mux_zoom end
-                        k k.s@ w new __point_at
+                        k k.s@ w new __point_at  k new __begun
                     end
                 end
             end
@@ -2676,6 +2684,7 @@ word __do_respawn_pane
         k MuxWhat.pane mux_aimed not if ret end
         k.p@ MuxPane.over@ k 'k' mux_opt? or not if k "its program still runs (-k ends it)" mux_fail ret end
         k 0 __command_of let command:str in k.p@ command mux_respawn command str_free end
+        k k.p@ __begun
     end
 end
 

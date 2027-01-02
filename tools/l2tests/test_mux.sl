@@ -2591,6 +2591,56 @@ word talks
     end
 end
 
+# The most descriptors the process may have from now on.
+[*, pid:Pid | n:int] -> [*]
+word may-open
+    16 halloc let pid n both in
+        both n ! both 8 + 1024 !
+        pid 7 both 0 syscall.prlimit64 0 assert=
+        both hfree
+    end
+end
+
+# So long it has used a processor, in ms.
+[* | pid:Pid] -> [* | ms:int]
+word has-worked
+    as int "/proc/%d/schedstat" sprintf let name:str in
+        name file_read 0 assert= let text:str in
+            text ' ' str_cut drop 2drop parse_int drop 1000000 /
+            text str_free
+        end
+        name str_free
+    end
+end
+
+test "a server without a descriptor left waits for one, and says what it cannot start"
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        server-pid syscall.geteuid "l2mux-%d/default" sprintf let server name:str in
+            server 3 may-open
+            place @ place_len @ name path_join unix_connect 0 assert= let sock in
+                server has-worked 400 sleep_ms server has-worked swap - 100 assert<
+                server 1024 may-open
+                "ls" mux-ok "one: 1 windows" assert-starts-with
+                sock close ignore
+            end
+            # (those that asked are gone by then; one is left for who asks and one for a terminal,
+            # which needs two)
+            300 sleep_ms
+            server as int "/proc/%d/fd" sprintf let fds:str in
+                fds listdir 0 assert= assert-found let l in server l dl_len 2 + may-open l dl_free end
+                fds str_free
+            end
+            "neww" mux-fails "cannot start the program: Too many open files" assert-contains
+            "split-window" mux-fails "cannot start the program: Too many open files" assert-contains
+            server 1024 may-open
+            "neww" mux-ok "" assert-str=
+            # (the one without a program stays, and has the reason in it)
+            "ls" "one: 3 windows" until-out
+        end
+    ) with-server
+end
+
 test "another version of the protocol is told so"
     q(
         "new -d -s one" mux-ok "" assert-str=

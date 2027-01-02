@@ -53,6 +53,8 @@ l2c's said `(l2c)`).
   small. The program gets the values on its standard input or in its arguments (`{NAME}`).
 - `last_index_of` with many places that begin like the text it looks for, and `glob_match?` with many `[` that nothing closes, take time
   that goes with the length, no longer with the square.
+- Names of other languages are answered with the word here: some 850 of Python, C, JavaScript and others (`toUpperCase`, `os.path.join`,
+  `array_push`, `Math.max`, `unless`), where the word is unknown.
 - `--check-memory` reports an index outside of a list (`da_get`, `da_set_at`, `strlist_get`, `arr_get`, `dq_get`, ...): "bad index: 7,
   but the list has 1 element".
 - A program that crashes says why in a line also without `--crash-handler`: a division by zero, an address near 0, a bad address.

@@ -162,6 +162,7 @@ import l2s_replace.sl           # words of l2s a program may replace
 import l2s_fmt.sl               # printf's %v
 import l2s_expand.sl            # what libraries that make definitions from others need
 import l2s_hints.sl             # the library an unknown word is in
+import l2s_habit_names.sl       # the names of other languages
 import l2s_habits.sl            # what an unknown word was meant to be
 import l2s_preview.sl           # --preview
 import l2s_ctdebug.sl           # stepping through compile-time code

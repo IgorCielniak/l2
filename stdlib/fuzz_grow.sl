@@ -65,7 +65,8 @@ word _fg_make_shapes
             f.vs@ vals_len for i in f.vs@ i vals_part ValPart.kind@ VAL_TEXT == if 1 texts+! end end
             texts 0 == if "" FG_REPEAT _fg_shape ret end
             "a ab 1 0 ( [ { < \" \\ , a, 1, / . - # = ; : a. <a> [1, {\"a\": \xff" " " split let us in
-                us strlist_len for i in us i strlist_get FG_REPEAT _fg_shape end
+                us strlist_len for i in us i strlist_get str_copy FG_REPEAT _fg_shape end
+                us strlist_free
             end
             " " FG_REPEAT _fg_shape "\n" FG_REPEAT _fg_shape "a " FG_REPEAT _fg_shape "a\n" FG_REPEAT _fg_shape
             "a" FG_LAST _fg_shape "ab" FG_LAST _fg_shape " " FG_LAST _fg_shape "1" FG_LAST _fg_shape
@@ -379,6 +380,7 @@ word _fg_tell_input
                                 a n + 6 - 6 vals_quote drop
                             end
                             t.name@ t.name_len@ sb strbuf_str "  %s: %s\n" printf
+                            sb strbuf_free
                         end
                     end
                 elif t.kind@ VAL_INT == which 0 >= and i which != and if
@@ -489,8 +491,8 @@ word grow_main
         f.vs@ vals_case _fg_case!
         f.vs@ _vals_map
         f _fg_make_shapes
-        0 0 let grows last in
-            f.vs@ vals_len for i in f.vs@ i vals_part _fg_grows? if 1 grows+! i last! end end
+        0 let grows in
+            f.vs@ vals_len for i in f.vs@ i vals_part _fg_grows? if 1 grows+! end end
             grows 0 == if "l2 prof: nothing that `" ewrite_buf f 0 _fz_name ewrite_buf "` takes has a size: --grow needs a text (`s:str`) or an integer\n" ewrite_buf 2 ret end
             # (each alone when there are several, and all together)
             -1 -1.0 0 let worst heavy:float shape in
@@ -499,7 +501,7 @@ word grow_main
                         f.vs@ i vals_part _fg_grows? if
                             f i _fg_worst let s:FgShape in
                                 f s i f i _fg_first 0 50000000 _fg_run
-                                f i _fg_what "`" 2swap str_cat "` grows" str_cat _fg_row@ _fg_power _fg_class "%s: %s\n" printf
+                                f i _fg_what _fg_row@ _fg_power _fg_class "`%s` grows: %s\n" printf
                             end
                         end
                     end

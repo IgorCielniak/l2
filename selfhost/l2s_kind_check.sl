@@ -2378,7 +2378,7 @@ word kw-tb-message
                     y 's' == if "a text" elif y is? ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] if "a float" elif y 'c' == if "a character" else "a number" end tb-append
                     ", but gets " tb-append x kw-tb-kind
                 [45] =>
-                    o kw-tb-op " takes " tb-append x tb-dec " values at least, but " tb-append y 0 == if "none is" else y tb-dec y 1 == if " is" else " are" end end tb-append
+                    o kw-tb-op " takes " tb-append x tb-dec " values at least, but " tb-append y if y tb-dec end y match [0] => "none is" [1] => " is" [_] => " are" end tb-append
                     " there" tb-append
                 [44] =>
                     '`' tb-byte x y tb-append "` in the text of " tb-append o kw-tb-op

@@ -6,6 +6,7 @@ import ./support.sl
 import fs.sl
 import json.sl
 import arr.sl
+import ../../selfhost/l2s_habit_names.sl
 
 global g_text               # the program
 global g_text_n
@@ -192,6 +193,69 @@ test "a word, a variable, a constant made as elsewhere"
     "import stdlib.sl\nconst five 5\nword main five puti 0 end\n" becomes
     "import stdlib.sl\ncompile-time \"x\" puts\nword main 0 end\n"
     "`compile-time` runs one word: put the code in a word, `word NAME ... end`, and write `compile-time NAME`" says
+end
+
+# A program with those names, and what is said of each.
+test-each "a name of another language"
+    ( "toUpperCase" "`to_upper` gives a new text in upper case, `char_upper` one letter (`import str.sl`)" )
+    ( "Math.max" "`max` gives the larger of two numbers" )
+    ( "os.path.join" "`path_join` joins two parts of a path (`import fs.sl`)" )
+    ( "array_push" "`da_push` puts a value at the end of a growing list: `l 5 da_push l!` (`import dyn_arr.sl`)" )
+    ( "unless" "`TEST not if ... end`" )
+    let name:str help:str in
+        "names.sl" "import stdlib.sl\nword main " name str_cat " 0 end\n" str_cat write-scratch 2drop
+        scratch l2s-in "names.sl --no-cache --no-artifact" args run
+        code 1 assert=
+        err "= help: " help str_cat "\n" str_cat assert-contains
+    end
+end
+
+test "the file is not named when it is imported"
+    "names.sl" "import stdlib.sl\nimport str.sl\nword main \"a\" lowercase puts 0 end\n" write-scratch 2drop
+    scratch l2s-in "names.sl --no-cache --no-artifact" args run
+    err "one letter\n" assert-contains
+end
+
+# (`assert=` and `foreach` run at compile time: no address.)
+# Each word the table names is there, in its file, and no name is in it twice or is a word itself.
+test "the table of other languages' names"
+    strlist_new strlist_new strlist_new strlist_new let files calls core seen in
+        habit-names lines let ls in
+            ls strlist_len for i in
+                ls i strlist_get let a n in
+                    n 0 == if continue end
+                    a n "|" split let parts in
+                        parts strlist_len 4 assert>=
+                        parts 1 strlist_get parts 2 strlist_get let w:str f:str in
+                            w nip 0 > and-if w drop u8@ is_digit? not end and-if w is? ["assert=" | "foreach"] not end if
+                                f nip if
+                                    files f strlist_contains? not if files f strlist_push files! end
+                                    calls w strlist_contains? not if calls w strlist_push calls! end
+                                elif core w strlist_contains? not if core w strlist_push core! end
+                            end
+                        end
+                        parts 0 strlist_get " " split let ns in
+                            ns strlist_len for k in
+                                seen ns k strlist_get strlist_contains? if "twice: " ns k strlist_get str_cat fail-test end
+                                seen ns k strlist_get strlist_push seen!
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        seen strlist_len 700 assert>
+        2 for pass in
+            pass if core else calls end "import stdlib.sl\n" let ws src:str in
+                pass not if files strlist_len for i in src "import " str_cat files i strlist_get str_cat "\n" str_cat src! end end
+                src "[*] -> [* | int]\nword main\n" str_cat src!
+                ws strlist_len for i in src "    &" str_cat ws i strlist_get str_cat " drop\n" str_cat src! end
+                "words.sl" src "    0\nend\n" str_cat write-scratch 2drop
+            end
+            scratch l2s-in "words.sl --no-cache --no-artifact -W no-kinds" args run
+            code 0 assert= err "error" contains? assert-false
+        end
+    end
 end
 
 test "a program as other languages have it"

@@ -98,7 +98,7 @@ in the wrong file is just moved.
 | Reading | `l2s_tokens`, `l2s_emit_tokens`, `l2s_words` | tokens and literals; the dictionary |
 | | `l2s_log`, `l2s_bodies`, `l2s_places`, `l2s_reach`, `l2s_spans` | a definition's operations as they are read: the log the checks follow, the list the code is made from, their places in the source, what `main` reaches, the macros and locals around them |
 | | `l2s_kinds`, `l2s_follow`, `l2s_effect` | types, the types on the stack at the place read, stack effects |
-| | `l2s_messages`, `l2s_errors`, `l2s_hints`, `l2s_habits` | errors and warnings at their place, going on after one, and the help for an unknown word |
+| | `l2s_messages`, `l2s_errors`, `l2s_hints`, `l2s_habits`, `l2s_habit_names` | errors and warnings at their place, going on after one, and the help for an unknown word |
 | | `l2s_blocks`, `l2s_blockwords`, `l2s_macros`, `l2s_decls`, `l2s_structs`, `l2s_definitions`, `l2s_modifiers`, `l2s_modwords`, `l2s_cimport`, `l2s_rewrite`, `l2s_frontends`, `l2s_fmt`, `l2s_expand` | the forms of the language |
 | | `l2s_ct`, `l2s_ct_body`, `l2s_ct_native`, `l2s_ct_quote`, `l2s_ct_match`, `l2s_ct_frames`, `l2s_ctrun`, `l2s_defs`, `l2s_handles`, `l2s_events`, `l2s_meta`, `l2s_replace`, `l2s_ctdebug`, `l2s_preview` | compile-time code: its values, its compiling and running, its built-ins, events, the program's own handlers, the compiler's words that a program may replace, the debugger's side, `--preview` |
 | | `l2s_image`, `l2s_prefix` | the compiler's memory in a file, and the start of a compile kept for the next one |

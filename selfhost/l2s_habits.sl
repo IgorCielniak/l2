@@ -1058,8 +1058,26 @@ word hab-help
                 1 ret
             end
         end
-        0
+        a n line col hab-elsewhere
     end
+end
+
+# The name another language has for what a word does here.
+[*, a:ptr, n:int, line:int | col:int] -> [* | told:bool]
+word hab-elsewhere
+    let a n line col in a n habit-of let w:str file:str what:str in
+        what nip 0 == if 0 ret end
+        ct-tb-n @ let s in
+            w nip if "`" tb-append w tb-append "` " tb-append end
+            what tb-append
+            # (not when it is there already)
+            file nip if w find-name 0 == else 0 end if " (`import " tb-append file tb-append "`)" tb-append end
+            s tb-take str-text help+
+        end
+        # (a guess: what the word takes may stand in another order there)
+        w nip line 0 > and col 0 > and if line col a n cp-count w 0 fix-as+ end
+        1
+    end end
 end
 
 # A word an enum, bits or variant type has beside its members'.

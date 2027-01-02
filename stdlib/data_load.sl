@@ -285,11 +285,55 @@ word _data_number
     end
 end
 
+# The integer a text of up to 18 digits is, a - before them or not; ok 0 for any other text,
+# and for zeros before the first digit.
+[*, addr:ptr:rsi | len:int:rcx] -> [*, n:int:rax | ok:bool:rdi]
+:asm __data_short {
+    xor eax, eax
+    xor edi, edi
+    xor r8d, r8d                   ; 1 after a '-'
+    test rcx, rcx
+    jle .done
+    cmp byte [rsi], '-'
+    jne .digits
+    inc r8d
+    inc rsi
+    dec rcx
+.digits:
+    lea rdx, [rcx - 1]
+    cmp rdx, 18
+    jae .done
+    cmp byte [rsi], '0'
+    jne .digit
+    test rdx, rdx
+    jnz .done
+.digit:
+    movzx edx, byte [rsi]
+    sub edx, 48
+    cmp edx, 10
+    jae .none
+    lea rax, [rax + rax*4]
+    lea rax, [rdx + rax*2]
+    inc rsi
+    dec rcx
+    jnz .digit
+    mov edi, 1
+    test r8d, r8d
+    jz .done
+    neg rax
+    jmp .done
+.none:
+    xor eax, eax
+.done:
+}
+;
+
 # The integer the text is, as _data_number has them; ok 0 past an int's
 # range too.
 [*, addr:ptr | len:int] -> [*, n:int | ok:bool]
 word _data_int
     let a n in
+        a n __data_short if 1 ret end drop
         n 0 == if 0 0 ret end
         a a n + _data_number let q whole in
             whole not q a n + != or if 0 0 ret end
@@ -428,9 +472,43 @@ end
 # The first comma, newline or carriage return from p on (e: none).
 [*, p:ptr:rax | e:ptr:rdx] -> [* | p:ptr:rax]
 :asm _data_plain {
-    ; (most bytes are over the comma, so one test each)
+    ; 16 bytes at a time while there are as many (rsi the last place for these)
+    mov rsi, rdx
+    sub rsi, rax
+    cmp rsi, 16
+    jl .check
+    lea rsi, [rdx - 16]
+    mov ecx, 0x2c2c2c2c
+    movd xmm1, ecx
+    pshufd xmm1, xmm1, 0
+    mov ecx, 0x0a0a0a0a
+    movd xmm2, ecx
+    pshufd xmm2, xmm2, 0
+    mov ecx, 0x0d0d0d0d
+    movd xmm3, ecx
+    pshufd xmm3, xmm3, 0
+.block:
+    movdqu xmm0, [rax]
+    movdqa xmm4, xmm0
+    pcmpeqb xmm4, xmm1
+    movdqa xmm5, xmm0
+    pcmpeqb xmm5, xmm2
+    pcmpeqb xmm0, xmm3
+    por xmm4, xmm5
+    por xmm0, xmm4
+    pmovmskb ecx, xmm0
+    test ecx, ecx
+    jnz .found
+    add rax, 16
+    cmp rax, rsi
+    jbe .block
     jmp .check
+.found:
+    bsf ecx, ecx
+    add rax, rcx
+    jmp .done
 .byte:
+    ; (most bytes are over the comma, so one test each)
     movzx ecx, byte [rax]
     cmp ecx, 44
     ja .next

@@ -2262,7 +2262,8 @@ word mz-tell-unfollowed
         mz-tabn @ for i in
             mz-tab@ i 8 * + @ dict i Entry.[] let f:MemFact e:Entry in
                 f and-if f.walked@ f.why@ or end if
-                    e mz-own? if
+                    # (a global's word has no code to follow)
+                    e mz-own? and-if e.name@ e.name_len@ gv-global? not end if
                         1 all+!
                         f.why@ if
                             1 left+!

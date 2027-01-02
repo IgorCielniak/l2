@@ -187,6 +187,32 @@ test "snake steers, quits and restores the terminal"
     end
 end
 
+test-each "snake gives the terminal back when a signal ends it"
+    ( 15 ) ( 1 ) ( 3 )
+    let sig in
+        "snake" compile-example
+        open-pty
+        let exe exen master slave in
+            master 0 < if "cannot open a pseudo-terminal" fail-test end
+            slave lflag
+            exe exen cmd_new slave slave slave _cmd_fork3 0 assert=
+            4096 strbuf_new
+            let before pid seen in
+                master seen "Score: 0" 10000 read-until assert-true
+                pid sig kill ignore
+                pid 10000 wait-exit
+                let status in
+                    status 0 < if pid stop end
+                    status 0 assert=
+                end
+                master seen "\e[?1049l" 2000 read-until assert-true
+                slave lflag before assert=
+                master syscall.close drop slave syscall.close drop
+            end
+        end
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  An HTTP client (http.client's requests) and the servers' processes
 # ---------------------------------------------------------------------------

@@ -612,10 +612,11 @@ decides how fast the snake is.
 
 The terminal needs care. `term_raw_on` switches off that it waits for Enter, `stdin_nonblock_on`
 that reading waits, and `term_enter` takes a fresh screen. All three have to be undone at the end,
-or the terminal is not usable afterwards. Ctrl-C would end the program without that. So
-`SIGINT signalfd_new` makes a descriptor that has something to read once Ctrl-C was pressed, and
-the pause waits for that: `stop POLLIN frame_ms wait_fd` leaves 0 when the time is over and nothing
-came, and an error on top of it, which is 0 when the waiting worked.
+or the terminal is not usable afterwards. But a *signal* ends a program on the spot: Ctrl-C sends
+SIGINT, Ctrl-\ SIGQUIT, `kill` SIGTERM, and a window that is closed SIGHUP. So `signal_handle` has
+a word of ours called instead, `leave_soon`, which only notes it in a global. The loop looks there
+after each pause and ends as it does after `q`. (`callback` makes the word one that the system can
+call, `leave_soon.cb` is its address.)
 
 ### To do
 
@@ -627,26 +628,32 @@ draw once more. `main` shall play with `FRAME_MS`, and show the last picture aga
 lost or won, since the fresh screen is gone then. Then play: `l2 run FILE`.
 
 ```l2 start
-import core/linux.sl
-import poll.sl
 import process.sl
-import signalfd.sl
 import term.sl
 import termios.sl
+import time.sl
 
 const FRAME_MS 350          # the time of a step
+
+global leaving              # a signal asked the program to end
+
+# Ctrl-C, or the terminal is closed, or the program is told to end: the game sees it.
+[* | sig:int] -> [*]
+word leave_soon drop 1 leaving! end
+callback void leave_soon(int sig)
 
 # The game in the terminal until it ends, a step each FRAME_MS milliseconds.
 [*, g:Game | frame_ms:int] -> [*]
 word play
-    SIGINT signalfd_new if "cannot wait for Ctrl-C" die end
+    0 leaving!
+    SIGINT SIGTERM SIGHUP SIGQUIT 4 for leave_soon.cb signal_handle ignore end
     64 halloc 64 halloc 8 halloc
-    let g:Game frame_ms stop before work flags in
+    let g:Game frame_ms before work flags in
         before work term_raw_on flags stdin_nonblock_on term_enter
         # (here)
         flags stdin_nonblock_off before term_raw_off term_leave
         flags hfree work hfree before hfree
-        stop close ignore SIGINT sig_unblock ignore
+        SIGINT SIGTERM SIGHUP SIGQUIT 4 for signal_default ignore end
     end
 end
 ```
@@ -677,7 +684,7 @@ end
 
 1. `g rand place_food` first.
 2. The loop: `term_clear_home g draw`, then the pause, then `g read_key key`, then a step.
-3. The pause: `stop POLLIN frame_ms wait_fd ignore if State.quit g.state! end`.
+3. The pause: `frame_ms sleep_ms`, then `leaving@ if State.quit g.state! end`.
 4. After `q` or Ctrl-C there is no step: ask for `State.playing` again before it.
 5. `main`: `g FRAME_MS play`, and `g.state@ State.quit != if g draw end`.
 
@@ -690,22 +697,23 @@ end
 # The game in the terminal until it ends, a step each FRAME_MS milliseconds.
 [*, g:Game | frame_ms:int] -> [*]
 word play
-    SIGINT signalfd_new if "cannot wait for Ctrl-C" die end
+    0 leaving!
+    SIGINT SIGTERM SIGHUP SIGQUIT 4 for leave_soon.cb signal_handle ignore end
     64 halloc 64 halloc 8 halloc
-    let g:Game frame_ms stop before work flags in
+    let g:Game frame_ms before work flags in
         before work term_raw_on flags stdin_nonblock_on term_enter
         g rand place_food
         while g.state@ State.playing == do
             term_clear_home g draw
-            # (the pause between two steps, and Ctrl-C ends it)
-            stop POLLIN frame_ms wait_fd ignore if State.quit g.state! end
+            frame_ms sleep_ms
+            leaving@ if State.quit g.state! end
             g read_key key
             g.state@ State.playing == if g rand step end
         end
         term_clear_home g draw
         flags stdin_nonblock_off before term_raw_off term_leave
         flags hfree work hfree before hfree
-        stop close ignore SIGINT sig_unblock ignore
+        SIGINT SIGTERM SIGHUP SIGQUIT 4 for signal_default ignore end
     end
 end
 

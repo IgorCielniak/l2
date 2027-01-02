@@ -18,13 +18,11 @@ import bufio.sl
 import dyn_arr.sl
 import lang/enum.sl
 import lang/fill.sl
-import core/linux.sl
 import math.sl
-import poll.sl
 import process.sl
-import signalfd.sl
 import term.sl
 import termios.sl
+import time.sl
 
 const WIDTH 20
 const HEIGHT 12
@@ -201,25 +199,33 @@ word read_key
     0 let buf in FD_STDIN &buf 1 syscall.read 1 == if &buf u8@ else 0 end end
 end
 
+global leaving              # a signal asked the program to end
+
+# Ctrl-C, or the terminal is closed, or the program is told to end: the game sees it.
+[* | sig:int] -> [*]
+word leave_soon drop 1 leaving! end
+callback void leave_soon(int sig)
+
 # The game in the terminal until it ends, a step each FRAME_MS milliseconds.
 [*, g:Game | frame_ms:int] -> [*]
 word play
-    SIGINT signalfd_new if "cannot wait for Ctrl-C" die end
+    0 leaving!
+    SIGINT SIGTERM SIGHUP SIGQUIT 4 for leave_soon.cb signal_handle ignore end
     64 halloc 64 halloc 8 halloc
-    let g:Game frame_ms stop before work flags in
+    let g:Game frame_ms before work flags in
         before work term_raw_on flags stdin_nonblock_on term_enter
         g rand place_food
         while g.state@ State.playing == do
             term_clear_home g draw
-            # (the pause between two steps, and Ctrl-C ends it)
-            stop POLLIN frame_ms wait_fd ignore if State.quit g.state! end
+            frame_ms sleep_ms
+            leaving@ if State.quit g.state! end
             g read_key key
             g.state@ State.playing == if g rand step end
         end
         term_clear_home g draw
         flags stdin_nonblock_off before term_raw_off term_leave
         flags hfree work hfree before hfree
-        stop close ignore SIGINT sig_unblock ignore
+        SIGINT SIGTERM SIGHUP SIGQUIT 4 for signal_default ignore end
     end
 end
 

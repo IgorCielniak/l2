@@ -50,7 +50,8 @@
 #   65536 arena_new
 #   dup "[1, 2, 3]" json_parse_in ...  arena_reset ...  arena_free
 #
-# Node layout (32 bytes, more for a string's or number's text):
+# Node layout (32 bytes, more for a string's or number's text; 16 for the
+# parser's nulls, bools and ints):
 #   [node + 0]   type, + 256 for a node in an arena, + 512 for the root
 #                owning it
 #   [node + 8]   bool or int value; string or number text; items address
@@ -208,8 +209,9 @@ word json_key_at
     end
 end
 
-# An object's index (at [o + 40], 0 when it has none: it is made when a lookup finds more than 8
-# members, and kept up to date as members are added) is a table of one qword for its size (a power
+# An object's index (at [o + 40]; 0 to 3 when it has none: how many keys were looked for among more
+# than 8 members since it has none; at the fourth it is made, and kept up to date as members are
+# added) is a table of one qword for its size (a power
 # of 2) and then that many slots, each 0 or a member's number + 1, linear probing.  The table is
 # from the object's arena, or the heap.
 
@@ -226,7 +228,7 @@ end
 [* | o:ptr] -> [*]
 word __json_ifree
     let o in
-        o 40 + @ dup 0 != o @ 256 band 0 == and if hfree else drop end
+        o 40 + @ dup 3 > o @ 256 band 0 == and if hfree else drop end
         o 40 + 0 !
     end
 end
@@ -287,24 +289,21 @@ end
 [*, node:ptr, addr:ptr | len:int] -> [* | item:ptr]
 word __json_find
     let n p k in
-        n json_type JSON_OBJECT == if
-            n 16 + @ 8 > if
-                n 40 + @ 0 == if n __json_ix_build end
-                n p k __json_ix_get
-            else
-                n 8 + @ dup n 16 + @ 24 * + let it e in
-                    0
-                    while it e < do
-                        it 8 + @ k == if
-                            it @ p k memeq if drop it break end
-                        end
-                        24 it+!
-                    end
-                end
-            end
-        else
-            0
+        n json_type JSON_OBJECT != if 0 ret end
+        n 16 + @ 8 > if
+            n 40 + @ 3 == if n __json_ix_build end
+            n 40 + @ 3 > if n p k __json_ix_get ret end
+            n 40 + 1 +!
         end
+        n 8 + @ dup n 16 + @ 24 * + let it e in
+            while it e < do
+                it 8 + @ k == if
+                    it @ p k memeq if it ret end
+                end
+                24 it+!
+            end
+        end
+        0
     end
 end
 
@@ -313,6 +312,13 @@ end
 [*, node:ptr, addr:ptr | len:int] -> [* | value:ptr in node]
 word json_get
     __json_find dup 0 != if 16 + @ end
+end
+
+# json_free, at once for a node in an arena that holds nothing (neither an array nor an
+# object).
+[* | node:ptr] -> [*]
+inline word __json_free_item
+    dup and-if dup @ 256 - JSON_ARRAY u< not end if json_free else drop end
 end
 
 # Frees a node and everything it holds (0 is ignored); of a node in an
@@ -331,7 +337,7 @@ word json_free
                 [JSON_ARRAY] =>
                     n 8 + @ dup n 16 + @ 8 * + let it e in
                         while it e < do
-                            it @ json_free
+                            it @ __json_free_item
                             8 it+!
                         end
                     end
@@ -340,7 +346,7 @@ word json_free
                     n 8 + @ dup n 16 + @ 24 * + let it e in
                         while it e < do
                             own if it @ hfree end
-                            it 16 + @ json_free
+                            it 16 + @ __json_free_item
                             24 it+!
                         end
                     end
@@ -432,7 +438,7 @@ word __json_add_member
         dup 8 + k !
         16 + v !
         o 16 + dup @ 1 + !
-        o 40 + @ dup 0 != if
+        o 40 + @ dup 3 > if
             o 16 + @ 2 * over @ > if
                 drop o __json_ifree o __json_ix_build
             else
@@ -502,6 +508,33 @@ word __json_new
     end
 end
 
+# A null, bool or int node of the parse's.
+[*, ps:ptr, type:int | value:any] -> [* | node:ptr]
+word __json_scalar
+    let ps t v in
+        ps 56 + @ 16 arena_alloc let n in
+            n t 256 bor !
+            n 8 + v !
+            n
+        end
+    end
+end
+
+# A string or number node of the parse's with a copy of the text.
+[*, ps:ptr, addr:ptr, len:int | type:int] -> [* | node:ptr]
+word __json_text
+    let ps p k t in
+        ps 56 + @ k 33 + arena_alloc let n in
+            n t 256 bor !
+            n 8 + n 32 + !
+            n 16 + k !
+            n 24 + 0 !
+            n 32 + p k memcpy + 0 u8!
+            n
+        end
+    end
+end
+
 # Doubles the item stack.
 [* | ps:ptr] -> [*]
 word __json_sgrow
@@ -567,15 +600,16 @@ word __json_fail
     end
 end
 
-# Moves the position past spaces, tabs, newlines and carriage returns.
-[* | ps:ptr:rdi] -> [*]
+# Moves the position past spaces, tabs, newlines and carriage returns; the byte
+# there, -1 at the end.
+[* | ps:ptr:rdi] -> [* | byte:int:rax]
 :asm __json_skip_ws {
     mov rsi, [rdi + 16]
     mov rdx, [rdi + 8]
     mov rcx, 0x100002600   ; the bits 9, 10, 13 and 32
 .next:
     cmp rsi, rdx
-    jae .done
+    jae .end
     movzx eax, byte [rsi]
     cmp eax, 32
     ja .done
@@ -583,114 +617,159 @@ end
     jnc .done
     inc rsi
     jmp .next
-.done:
-    mov [rdi + 16], rsi
-}
-;
-
-# 1 when c is an ASCII digit, else 0.
-[* | c:int] -> [* | bool]
-word __json_digit? is? [48..57] end
-
-# Moves the position past a run of ASCII digits.
-[* | ps:ptr:rdi] -> [*]
-:asm __json_skip_digits {
-    mov rsi, [rdi + 16]
-    mov rdx, [rdi + 8]
-.next:
-    cmp rsi, rdx
-    jae .done
-    movzx eax, byte [rsi]
-    sub eax, 48
-    cmp eax, 10
-    jae .done
-    inc rsi
-    jmp .next
-.done:
-    mov [rdi + 16], rsi
-}
-;
-
-# The keyword at the position (true, false or null) as a node.
-[*, ps:ptr, addr:ptr, len:int, type:int | value:any] -> [* | node:ptr]
-word __json_literal
-    let ps p k t v in
-        ps 8 + @ ps 16 + @ - k >= and-if
-            ps 16 + @ p k memeq
-        end
-        if
-            ps 16 + dup @ k + !
-            ps 0 t v __json_new
-        else
-            ps "invalid literal" __json_fail 0
-        end
-    end
-end
-
-# Moves past a number: kind 1 for an integer, 0 with a fraction or an
-# exponent, -1 when it is malformed.
-[* | ps:ptr] -> [* | kind:int]
-word __json_scan_number
-    1 let ps r_ in
-        ps __json_peek 45 == if ps __json_advance end
-        ps __json_peek dup 48 == if
-            drop ps __json_advance
-        else
-            __json_digit? if ps __json_skip_digits else -1 r_! end
-        end
-        r_ 0 >= ps __json_peek 46 == and if
-            0 r_!
-            ps __json_advance
-            ps __json_peek __json_digit? if ps __json_skip_digits else -1 r_! end
-        end
-        r_ 0 >= ps __json_peek is? [101 | 69] and if
-            0 r_!
-            ps __json_advance
-            ps __json_peek is? [43 | 45] if ps __json_advance end
-            ps __json_peek __json_digit? if ps __json_skip_digits else -1 r_! end
-        end
-        r_ 0 < if ps "invalid number" __json_fail end
-        r_
-    end
-end
-
-# The decimal integer (with an optional minus sign) and 1, or 0 0 when it
-# does not fit in a cell.
-[*, addr:ptr:rsi | len:int:rcx] -> [*, value:int:rax | ok:bool:rcx]
-:asm __json_text_int {
-    xor eax, eax           ; minus the magnitude so far
-    xor r8d, r8d           ; negative?
-    test rcx, rcx
-    jz .positive
-    cmp byte [rsi], 45
-    jne .loop
-    mov r8d, 1
-    inc rsi
-    dec rcx
-.loop:
-    test rcx, rcx
-    jz .positive
-    movzx r9d, byte [rsi]
-    sub r9d, 48
-    imul rax, rax, 10
-    jo .too_big
-    sub rax, r9
-    jo .too_big
-    inc rsi
-    dec rcx
-    jmp .loop
-.positive:
-    test r8d, r8d
-    jnz .store
-    neg rax
-    jo .too_big
-.store:
-    mov ecx, 1
-    jmp .end
-.too_big:
-    xor eax, eax
-    xor ecx, ecx
 .end:
+    mov rax, -1
+.done:
+    mov [rdi + 16], rsi
+}
+;
+
+# The keyword at the position (true, false or null: its last four bytes are tail) as a
+# node.
+[*, ps:ptr, tail:int, len:int, type:int | value:any] -> [* | node:ptr]
+word __json_literal
+    let ps tail k t v in
+        ps 16 + @ k + dup ps 8 + @ <= and-if dup 4 - u32@ tail == end and-if k 4 == or-if dup 5 - u8@ 'f' == end end if
+            ps 16 + swap !
+            ps t v __json_scalar
+        else
+            drop ps "invalid literal" __json_fail 0
+        end
+    end
+end
+
+# Moves past a number: its value and kind 1 for an integer that fits in a cell, kind 0 for any
+# other, and -1 when it is malformed (the position is then where).
+[* | ps:ptr:rdi] -> [*, value:int:rax | kind:int:rcx]
+:asm __json_scan_number {
+    ; rsi the place, r8 the end, rax the digits' value, r9 1 after a '-', r10 where they start
+    mov rsi, [rdi + 16]
+    mov r8, [rdi + 8]
+    xor eax, eax
+    xor r9d, r9d
+    mov ecx, 1
+    cmp rsi, r8
+    jae .bad
+    movzx edx, byte [rsi]
+    cmp edx, '-'
+    jne .first
+    inc r9d
+    inc rsi
+    cmp rsi, r8
+    jae .bad
+    movzx edx, byte [rsi]
+.first:
+    mov r10, rsi
+    sub edx, 48
+    jz .zero                       ; (no digits after a first 0)
+    cmp edx, 10
+    jae .bad
+.digit:
+    lea rax, [rax + rax*4]
+    lea rax, [rdx + rax*2]
+    inc rsi
+    cmp rsi, r8
+    jae .whole
+    movzx edx, byte [rsi]
+    sub edx, 48
+    cmp edx, 10
+    jb .digit
+    jmp .whole
+.zero:
+    inc rsi
+.whole:
+    ; 19 digits may be too many: then over again, each step tested
+    mov r11, rsi
+    sub r11, r10
+    cmp r11, 19
+    jae .long
+.sign:
+    test r9d, r9d
+    jz .more
+    neg rax
+.more:
+    cmp rsi, r8
+    jae .done
+    movzx edx, byte [rsi]
+    cmp edx, '.'
+    je .point
+    or edx, 32
+    cmp edx, 'e'
+    je .exponent
+    jmp .done
+.point:
+    xor ecx, ecx
+    inc rsi
+    cmp rsi, r8
+    jae .bad
+    movzx edx, byte [rsi]
+    sub edx, 48
+    cmp edx, 10
+    jae .bad
+.part:
+    inc rsi
+    cmp rsi, r8
+    jae .done
+    movzx edx, byte [rsi]
+    sub edx, 48
+    cmp edx, 10
+    jb .part
+    add edx, 48
+    or edx, 32
+    cmp edx, 'e'
+    jne .done
+.exponent:
+    xor ecx, ecx
+    inc rsi
+    cmp rsi, r8
+    jae .bad
+    movzx edx, byte [rsi]
+    cmp edx, '+'
+    je .signed
+    cmp edx, '-'
+    jne .power
+.signed:
+    inc rsi
+    cmp rsi, r8
+    jae .bad
+    movzx edx, byte [rsi]
+.power:
+    sub edx, 48
+    cmp edx, 10
+    jae .bad
+.power_digit:
+    inc rsi
+    cmp rsi, r8
+    jae .done
+    movzx edx, byte [rsi]
+    sub edx, 48
+    cmp edx, 10
+    jb .power_digit
+    jmp .done
+.long:
+    ; (minus the value: one more fits below 0 than above)
+    xor eax, eax
+.long_digit:
+    movzx edx, byte [r10]
+    sub edx, 48
+    imul rax, rax, 10
+    jo .large
+    sub rax, rdx
+    jo .large
+    inc r10
+    cmp r10, rsi
+    jb .long_digit
+    test r9d, r9d
+    jnz .more
+    neg rax
+    jno .more
+.large:
+    xor ecx, ecx
+    jmp .more
+.bad:
+    mov rcx, -1
+.done:
+    mov [rdi + 16], rsi
 }
 ;
 
@@ -700,25 +779,11 @@ end
 [* | ps:ptr] -> [* | node:ptr]
 word __json_number
     let ps in
-        ps 16 + @ ps __json_scan_number
-        let start kind in
-            kind 0 < if
-                0
-            else
-                start ps 16 + @ over -
-                kind if 2dup __json_text_int else 0 0 end
-                if
-                    nip nip ps 0 JSON_INT 3 pick __json_new nip
-                else
-                    # not an integer that fits: keep the text
-                    drop let p k in
-                        ps k 1 + JSON_NUMBER 0 __json_new
-                        dup 32 + p k memcpy + 0 u8!
-                        dup 8 + over 32 + !
-                        dup 16 + k !
-                    end
-                end
-            end
+        ps 16 + @ ps __json_scan_number let p v kind in
+            kind 0 > if ps JSON_INT v __json_scalar ret end
+            kind if ps "invalid number" __json_fail 0 ret end
+            # not an integer that fits: keep the text
+            ps p ps 16 + @ p - JSON_NUMBER __json_text
         end
     end
 end
@@ -787,25 +852,13 @@ word __json_unicode
     end
 end
 
-# The code point of the escape at the position (after the backslash),
-# moving past it; -1 on error.
+# The code point of the escape at the position (after the backslash), none of
+# __json_letter's, moving past it; -1 on error.
 [* | ps:ptr] -> [* | cp:int]
 word __json_escape
     let ps in
-        ps __json_peek
-        ps __json_advance
-        match
-            [34] => 34
-            [92] => 92
-            [47] => 47
-            ['b'] => 8
-            ['f'] => 12
-            ['n'] => 10
-            ['r'] => 13
-            ['t'] => 9
-            ['u'] => ps __json_unicode
-            [_] => ps 16 + dup @ 1 - ! ps "invalid escape" __json_fail -1
-        end
+        ps __json_peek 'u' == if ps __json_advance ps __json_unicode
+        else ps "invalid escape" __json_fail -1 end
     end
 end
 
@@ -839,26 +892,47 @@ word __json_put_utf8
     end
 end
 
+# What an escape of one letter stands for, 0 for any other.
+[* | c:int] -> [* | byte:int]
+word __json_letter
+    let c in
+        c 'n' == if 10 ret end
+        c '"' == c '\\' == or c '/' == or if c ret end
+        c match
+            ['t'] => 9
+            ['r'] => 13
+            ['b'] => 8
+            ['f'] => 12
+            [_] => 0
+        end
+    end
+end
+
 # Decodes the string body from the position up to end (its closing
 # quote) into buf; the decoded length, or -1 on error.
 [*, ps:ptr, end:ptr | buf:ptr] -> [* | len:int]
 word __json_decode
     let ps e buf in
-        buf let d in
+        ps 16 + @ buf let p d in
             begin
                 # a run of bytes as they are
-                ps 16 + @ dup e over - _plain_len
-                d rot 2 pick memcpy 2drop
-                dup d+!
-                ps 16 + dup @ rot + !
-                ps 16 + @ e >= if d buf - break end
-                ps __json_peek 92 == if
+                p e over - _plain_len let n in
+                    d p n memcpy 2drop
+                    n p+! n d+!
+                end
+                ps 16 + p !
+                p e >= if d buf - ret end
+                p u8@ 92 != if ps "control character in string" __json_fail -1 ret end
+                p 1 + u8@ __json_letter dup if
+                    d swap u8!
+                    2 p+! 1 d+!
+                else
+                    drop
                     ps __json_advance
                     ps __json_escape
-                    dup 0 < if break end
+                    dup 0 < if ret end
                     d swap __json_put_utf8 d!
-                else
-                    ps "control character in string" __json_fail -1 break
+                    ps 16 + @ p!
                 end
             again
         end
@@ -879,11 +953,33 @@ word __json_string_start
     end
 end
 
+# The length of the string whose opening quote is at the position, which it then moves past,
+# when nothing in it is an escape; else -1.
+[* | ps:ptr] -> [* | len:int]
+word __json_plain
+    let ps in
+        ps 16 + @ 1 + let p in
+            p ps 8 + @ p - _plain_len let k in
+                p k + dup ps 8 + @ < and-if dup u8@ '"' == end if
+                    1 + ps 16 + swap ! k
+                else
+                    drop -1
+                end
+            end
+        end
+    end
+end
+
 # Reads the string whose opening quote is at the position into new
 # NUL-terminated memory of the parse's; 0 0 on error.
 [* | ps:ptr] -> [*, addr:ptr | len:int]
 word __json_read_key
     let ps in
+        ps 16 + @ 1 + ps __json_plain let p k in
+            k 0 >= if
+                ps k 1 + __json_alloc dup p k memcpy + 0 u8! k ret
+            end
+        end
         ps __json_string_start
         dup 0 == if
             drop 0 0
@@ -908,6 +1004,9 @@ end
 [* | ps:ptr] -> [* | node:ptr]
 word __json_string_node
     let ps in
+        ps 16 + @ 1 + ps __json_plain let p k in
+            k 0 >= if ps p k JSON_STRING __json_text ret end
+        end
         ps __json_string_start
         dup 0 != if
             ps over ps 16 + @ - 1 + JSON_STRING 0 __json_new
@@ -950,8 +1049,7 @@ word __json_array
         ps __json_advance
         ps __json_enter if
             ps 72 + @ let start in
-                ps __json_skip_ws
-                ps __json_peek 93 == if
+                ps __json_skip_ws 93 == if
                     ps __json_advance 1
                 else
                     begin
@@ -959,7 +1057,6 @@ word __json_array
                         dup 0 == if break end
                         ps swap __json_spush
                         ps __json_skip_ws
-                        ps __json_peek
                         dup 44 == if drop ps __json_advance continue end
                         93 == if ps __json_advance 1 break end
                         ps "expected ',' or ']'" __json_fail
@@ -987,20 +1084,17 @@ word __json_object
         ps __json_advance
         ps __json_enter if
             ps 72 + @ let start in
-                ps __json_skip_ws
-                ps __json_peek 125 == if
+                ps __json_skip_ws 125 == if
                     ps __json_advance 1
                 else
                     begin
-                        ps __json_skip_ws
-                        ps __json_peek 34 != if
+                        ps __json_skip_ws 34 != if
                             ps "expected a string key" __json_fail
                             0 break
                         end
                         ps __json_read_key
                         over 0 == if 2drop 0 break end
-                        ps __json_skip_ws
-                        ps __json_peek 58 != if
+                        ps __json_skip_ws 58 != if
                             2drop
                             ps "expected ':'" __json_fail
                             0 break
@@ -1014,7 +1108,6 @@ word __json_object
                             ps v __json_spush
                         end
                         ps __json_skip_ws
-                        ps __json_peek
                         dup 44 == if drop ps __json_advance continue end
                         125 == if ps __json_advance 1 break end
                         ps "expected ',' or '}'" __json_fail
@@ -1038,18 +1131,18 @@ end
 [* | ps:ptr] -> [* | node:ptr]
 word __json_value
     let ps in
-        ps __json_skip_ws
-        ps __json_peek match
-            [123] => ps __json_object
-            [91] => ps __json_array
-            [34] => ps __json_string_node
-            ['t'] => ps "true" JSON_BOOL 1 __json_literal
-            ['f'] => ps "false" JSON_BOOL 0 __json_literal
-            ['n'] => ps "null" JSON_NULL 0 __json_literal
-            [45] => ps __json_number
-            [48..57] => ps __json_number
-            [-1] => ps "unexpected end of input" __json_fail 0
-            [_] => ps "unexpected character" __json_fail 0
+        ps __json_skip_ws let c in
+            c '"' == if ps __json_string_node ret end
+            c 48 - 10 u< c '-' == or if ps __json_number ret end
+            c match
+                [123] => ps __json_object
+                [91] => ps __json_array
+                ['t'] => ps 0x65757274 4 JSON_BOOL 1 __json_literal
+                ['f'] => ps 0x65736c61 5 JSON_BOOL 0 __json_literal
+                ['n'] => ps 0x6c6c756e 4 JSON_NULL 0 __json_literal
+                [-1] => ps "unexpected end of input" __json_fail 0
+                [_] => ps "unexpected character" __json_fail 0
+            end
         end
     end
 end
@@ -1114,8 +1207,7 @@ word __json_parse
             let mark in
                 ps __json_value
                 dup 0 != if
-                    ps __json_skip_ws
-                    ps 16 + @ ps 8 + @ < if
+                    ps __json_skip_ws 0 >= if
                         ps "unexpected data after the value" __json_fail
                         drop 0
                     end

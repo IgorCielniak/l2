@@ -1,0 +1,5 @@
+{
+  "description": "--profile with --check-memory=full: the sampling goes on beside the checks",
+  "compile_args": ["-W", "no-memory", "-W", "no-suspicious", "--check-memory=full", "--profile"],
+  "expected_exit": 0
+}

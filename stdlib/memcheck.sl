@@ -32,27 +32,52 @@
 # quarantined.  The chains need --check-memory's frame table, which the
 # define alone does not give.
 #
-# Block records (272 bytes): the block's address, its size, the raw block
+# Block records (280 bytes): the block's address, its size, the raw block
 # and its size, its kind (1 halloc, 2 salloc, 3 blk_alloc's mapping, 4
 # arena_alloc, 5 C's malloc), its state (1 live, 2 freed), the word that gives the raw
 # block back ([*, raw:any | rawsize:any] -> [*]), the allocation's chain (a count
 # and 7 call sites), the free's, the next record in the quarantine or the
 # arena, the arena, flags (1: reported), the guard's size before the block,
 # the arena chunk, the records made before and after it, the names of the
-# words that allocated and freed it (as strings).  They are in a
+# words that allocated and freed it (as strings), and with =full the newest of
+# its nodes (see _mc_mark).  They are in a
 # hash table by the block's address, and in a list in the order made.
 
 import stdlib.sl
 import lang/gvars.sl
 import lang/short_circuit.sl
 
+ifdef __L2_CHECK_MEMORY_FULL
+# @ and ! without =full's check, for this file's own cells.
+[* | addr:ptr] -> [* | any]
+inline :asm __@ {
+    mov rax, [r12]
+    mov rax, [rax]
+    mov [r12], rax
+}
+;
+[*, addr:ptr | x:any] -> [*]
+inline :asm __! {
+    mov rax, [r12 + 8]
+    mov rcx, [r12]
+    add r12, 16
+    mov [rax], rcx
+}
+;
+elsedef
+[* | addr:ptr] -> [* | any]
+inline word __@ @ end
+[*, addr:ptr | x:any] -> [*]
+inline word __! ! end
+endif
+
 const _MC_GUARD 250
 const _MC_POISON 253
 const _MC_QBYTES 8388608
 const _MC_QMAX 32768
-const _MC_REC 272
+const _MC_REC 280
 
-# 0 the table, 8 its slots, 16 the slots used (records and tombstones), 24
+# 0 the table, 8 its slots, 24
 # the records; 32 the quarantine's oldest, 40 its newest, 48 its bytes, 56
 # its blocks; 64 the errors reported; 72 the free records, 80 the record
 # slab, 88 its bytes left; 96 the live halloc blocks; 104 the page table
@@ -60,10 +85,13 @@ const _MC_REC 272
 # the hook set (=full); 144 at exit; 152 the report's length; 160 the
 # record slabs, 168 the node slabs (lists: each slab's next, then its size);
 # 176 the oldest record, 184 the newest; 192 the word running (a string:
-# the allocator's word that called this file)
-sized_global _mc_st 208
+# the allocator's word that called this file); 208 the free page entries, 216
+# their slab, 224 its bytes left, 232 the free bitmaps, 240 their slab, 248 its
+# bytes left
+sized_global _mc_st 256
 sized_global _mc_out 4096
 sized_global _mc_cur 64
+sized_global _mc_frames 16384     # (_mc_chain's: 1024 of an address and its word's frame)
 global _mc_lock
 global _mc_on
 
@@ -106,7 +134,7 @@ __mc_c_reserve
 # Whether the checks run: in the program, from its start (_mc_start); not
 # in code run at compile time, whose blocks are the allocators' plain ones.
 [*] -> [* | bool]
-inline word _mc_on? _mc_on @ end
+inline word _mc_on? _mc_on __@ end
 
 # The word that core/mem.sl's free asks.
 [* | word:ptr:rax] -> [*]
@@ -120,7 +148,7 @@ endif
 
 # The program's start calls it.
 [*] -> [*]
-preserve word _mc_start &_mc_free_ok? _mc_free_hook! &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 ! end
+preserve word _mc_start &_mc_free_ok? _mc_free_hook! &_mc_c_do _mc_c_do_xt! 1 _mc_c_on! _mc_on 1 __! end
 
 # Whether the code running is a C call's of malloc and the like: on
 # _mc_c_entry's data stack.
@@ -182,8 +210,27 @@ preserve word _mc_start &_mc_free_ok? _mc_free_hook! &_mc_c_do _mc_c_do_xt! 1 _m
 # n bytes at addr set to byte.
 [*, addr:ptr:rdi, n:int:rcx | byte:int:rax] -> [*]
 :asm _mc_fill {
+    cmp rcx, 16
+    jl .few
+    cmp rcx, 256
+    ja .many
+    movzx eax, al
+    mov rdx, 0x0101010101010101
+    imul rax, rdx
+    movq xmm0, rax
+    punpcklqdq xmm0, xmm0
+    lea rdx, [rdi + rcx - 16]
+.loop:
+    movdqu [rdi], xmm0
+    add rdi, 16
+    cmp rdi, rdx
+    jb .loop
+    movdqu [rdx], xmm0
+    jmp .done
+.few:
     test rcx, rcx
     jle .done
+.many:
     rep stosb
 .done:
 }
@@ -192,14 +239,71 @@ preserve word _mc_start &_mc_free_ok? _mc_free_hook! &_mc_c_do _mc_c_do_xt! 1 _m
 # The index of the first of the n bytes at addr that is not byte, or -1.
 [*, addr:ptr:rdi, n:int:rcx | byte:int:rax] -> [* | index:int:rdx]
 :asm _mc_diff {
-    mov rdx, -1
+    mov rsi, rdi                ; (where the next are)
+    cmp rcx, 16
+    jl .few
+    movzx eax, al
+    mov rdx, 0x0101010101010101
+    imul rax, rdx
+    movq xmm0, rax
+    punpcklqdq xmm0, xmm0
+    lea rcx, [rdi + rcx - 16]   ; (where the last 16 are)
+.far:
+    lea rdx, [rsi + 48]
+    cmp rdx, rcx
+    ja .loop
+    movdqu xmm1, [rsi]
+    movdqu xmm2, [rsi + 16]
+    movdqu xmm3, [rsi + 32]
+    movdqu xmm4, [rsi + 48]
+    pcmpeqb xmm1, xmm0
+    pcmpeqb xmm2, xmm0
+    pcmpeqb xmm3, xmm0
+    pcmpeqb xmm4, xmm0
+    pand xmm1, xmm2
+    pand xmm3, xmm4
+    pand xmm1, xmm3
+    pmovmskb edx, xmm1
+    cmp edx, 0xffff
+    jne .loop
+    add rsi, 64
+    jmp .far
+.loop:
+    cmp rsi, rcx
+    jae .last
+    movdqu xmm1, [rsi]
+    pcmpeqb xmm1, xmm0
+    pmovmskb edx, xmm1
+    xor edx, 0xffff
+    jnz .found
+    add rsi, 16
+    jmp .loop
+.last:
+    mov rsi, rcx
+    movdqu xmm1, [rsi]
+    pcmpeqb xmm1, xmm0
+    pmovmskb edx, xmm1
+    xor edx, 0xffff
+    jz .none
+.found:
+    bsf edx, edx
+    add rdx, rsi
+    sub rdx, rdi
+    jmp .done
+.few:
     test rcx, rcx
-    jle .done
-    mov rsi, rdi
-    repe scasb
-    je .done
-    lea rdx, [rdi - 1]
-    sub rdx, rsi
+    jle .none
+    cmp [rsi], al
+    jne .here
+    inc rsi
+    dec rcx
+    jmp .few
+.here:
+    mov rdx, rsi
+    sub rdx, rdi
+    jmp .done
+.none:
+    mov rdx, -1
 .done:
 }
 ;
@@ -262,7 +366,21 @@ preserve word _mc_start &_mc_free_ok? _mc_free_hook! &_mc_c_do _mc_c_do_xt! 1 _m
     inc rbx
     cmp rbx, 7
     jae .done
+    ; (the frame's size of a place asked for before is kept)
+    lea rdx, [r8 + 1]
+    mov esi, edx
+    and esi, 1023
+    shl esi, 4
+    lea rax, [rel _mc_frames_global]
+    add rsi, rax
+    mov rax, [rsi + 8]
+    cmp [rsi], rdx
+    je .known
     call __l2_crash_frame
+    lea rdx, [r8 + 1]
+    mov [rsi], rdx
+    mov [rsi + 8], rax
+.known:
     test rax, rax
     js .done
     add r11, rax
@@ -412,10 +530,10 @@ preserve word _mc_start &_mc_free_ok? _mc_free_hook! &_mc_c_do _mc_c_do_xt! 1 _m
 [*, addr:ptr | n:int] -> [*]
 word _mc_s
     let a n in
-        _mc_st 152 + @
+        _mc_st 152 + __@
         dup n + 4000 > if drop ret end
         _mc_out + a n memcpy 2drop
-        _mc_st 152 + dup @ n + !
+        _mc_st 152 + dup __@ n + __!
     end
 end
 
@@ -424,15 +542,15 @@ end
 word _mc_n
     dup 0 < if "-" _mc_s neg end
     dup 9 > if dup 10 / _mc_n end
-    10 % '0' + _mc_out _mc_st 152 + @ + swap u8!
-    _mc_st 152 + dup @ 1 + !
+    10 % '0' + _mc_out _mc_st 152 + __@ + swap u8!
+    _mc_st 152 + dup __@ 1 + __!
 end
 
 # Writes the report out.
 [*] -> [*]
 word _mc_flush
-    _mc_out _mc_st 152 + @ _mc_write
-    _mc_st 152 + 0 !
+    _mc_out _mc_st 152 + __@ _mc_write
+    _mc_st 152 + 0 __!
 end
 
 # A kind of block, said.
@@ -455,7 +573,7 @@ end
 # Appends "a block of N bytes from WORD" (the word that allocated it).
 [* | rec:ptr] -> [*]
 word _mc_what
-    "a block of " _mc_s dup 8 + @ _mc_bytes " from " _mc_s dup 240 + @ swap 248 + @ _mc_s
+    "a block of " _mc_s dup 8 + __@ _mc_bytes " from " _mc_s dup 240 + __@ swap 248 + __@ _mc_s
 end
 
 # Appends "at byte N" or "at bytes N to M" (from the block's start).
@@ -494,8 +612,8 @@ word _mc_line
         nn if " by " _mc_s na nn _mc_s end
         0 nn 0 > 1
         let i k lead in
-            while i ch @ < k 7 < and do
-                ch 8 + i 8 * + @ _mc_name
+            while i ch __@ < k 7 < and do
+                ch 8 + i 8 * + __@ _mc_name
                 let a n in
                     n 0 > if
                         lead and-if a n _mc_own? nn if a n na nn streq or end end if
@@ -518,31 +636,31 @@ end
 # The line of the block's allocation.
 [* | rec:ptr] -> [*]
 word _mc_aline
-    let r in "allocated" r 56 + r 240 + @ r 248 + @ _mc_line end
+    let r in "allocated" r 56 + r 240 + __@ r 248 + __@ _mc_line end
 end
 
 # The line of the block's free.
 [* | rec:ptr] -> [*]
 word _mc_fline
-    let r in "freed" r 120 + r 256 + @ r 264 + @ _mc_line end
+    let r in "freed" r 120 + r 256 + __@ r 264 + __@ _mc_line end
 end
 
 # The line of the call running (_mc_cur's chain).
 [*, label:ptr | n:int] -> [*]
-word _mc_cline _mc_cur _mc_st 192 + @ _mc_st 200 + @ _mc_line end
+word _mc_cline _mc_cur _mc_st 192 + __@ _mc_st 200 + __@ _mc_line end
 
 # The word running, its chain in _mc_cur (under the lock).
 [*, name:ptr | n:int] -> [*]
 word _mc_called
-    _mc_st 200 + swap ! _mc_st 192 + swap !
+    _mc_st 200 + swap __! _mc_st 192 + swap __!
 end
 
 # A report finished: counted and written out, the block marked reported
 # (0: no block).
 [* | rec:ptr] -> [*]
 word _mc_error
-    dup if 200 + dup @ 1 bor ! else drop end
-    _mc_st 64 + dup @ 1 + !
+    dup if 200 + dup __@ 1 bor __! else drop end
+    _mc_st 64 + dup __@ 1 + __!
     _mc_flush
 end
 
@@ -554,9 +672,9 @@ end
 word _mc_slab
     let n l in
         n map_alloc
-        dup l @ !
-        dup 8 + n !
-        l over !
+        dup l __@ __!
+        dup 8 + n __!
+        l over __!
         16 +
     end
 end
@@ -564,9 +682,9 @@ end
 # The list's mappings unmapped.
 [* | list:ptr] -> [*]
 word _mc_unslab
-    dup @ swap 0 !
+    dup __@ swap 0 __!
     while dup do
-        dup @ swap dup 8 + @ map_free
+        dup __@ swap dup 8 + __@ map_free
     end
     drop
 end
@@ -574,18 +692,18 @@ end
 # A record, zeroed.
 [*] -> [* | rec:ptr]
 word _mc_rec_new
-    _mc_st 72 + @
+    _mc_st 72 + __@
     dup if
-        dup 184 + @ _mc_st 72 + swap !
+        dup 184 + __@ _mc_st 72 + swap __!
     else
         drop
-        _mc_st 88 + @ _MC_REC < if
-            _MC_REC 4096 * 16 + _mc_st 160 + _mc_slab _mc_st 80 + swap !
-            _mc_st 88 + _MC_REC 4096 * !
+        _mc_st 88 + __@ _MC_REC < if
+            _MC_REC 4096 * 16 + _mc_st 160 + _mc_slab _mc_st 80 + swap __!
+            _mc_st 88 + _MC_REC 4096 * __!
         end
-        _mc_st 80 + @
-        dup _MC_REC + _mc_st 80 + swap !
-        _mc_st 88 + dup @ _MC_REC - !
+        _mc_st 80 + __@
+        dup _MC_REC + _mc_st 80 + swap __!
+        _mc_st 88 + dup __@ _MC_REC - __!
     end
     dup _MC_REC memzero
 end
@@ -594,9 +712,9 @@ end
 [* | rec:ptr] -> [*]
 word _mc_rec_unlink
     let r in
-        r 224 + @ dup if 232 + r 232 + @ ! else drop _mc_st 176 + r 232 + @ ! end
-        r 232 + @ dup if 224 + r 224 + @ ! else drop _mc_st 184 + r 224 + @ ! end
-        r 232 + 0 !
+        r 224 + __@ dup if 232 + r 232 + __@ __! else drop _mc_st 176 + r 232 + __@ __! end
+        r 232 + __@ dup if 224 + r 224 + __@ __! else drop _mc_st 184 + r 224 + __@ __! end
+        r 232 + 0 __!
     end
 end
 
@@ -605,8 +723,8 @@ end
 word _mc_rec_free
     let r in
         r _mc_rec_unlink
-        r 184 + _mc_st 72 + @ !
-        _mc_st 72 + r !
+        r 184 + _mc_st 72 + __@ __!
+        _mc_st 72 + r __!
     end
 end
 
@@ -614,88 +732,154 @@ end
 [* | rec:ptr] -> [*]
 word _mc_rec_link
     let r in
-        r 224 + _mc_st 184 + @ !
-        _mc_st 184 + @ dup if 232 + r ! else drop _mc_st 176 + r ! end
-        _mc_st 184 + r !
+        r 224 + _mc_st 184 + __@ __!
+        _mc_st 184 + __@ dup if 232 + r __! else drop _mc_st 176 + r __! end
+        _mc_st 184 + r __!
     end
 end
 
-# Where a block's probe starts.
-[* | user:ptr] -> [* | slot:int]
-word _mc_home 4 shr 0x9E3779B97F4A7C15 * 32 shr _mc_st 8 + @ 1 - band end wrapping
+# The table's slots are 16 bytes, a block's address and its record (0 0: free).  At most
+# half are used; a slot given up takes the ones after it that belong further up, so that no
+# search goes past a free one.
 
 # The record of the block at user (live or freed), or 0.
-[* | user:ptr] -> [* | rec:ptr]
-word _mc_find
-    _mc_st 8 + @ 0 == if drop 0 ret end
-    dup _mc_home
-    let u s in
-        begin
-            _mc_st @ s 8 * + @
-            dup 0 == if ret end
-            dup 1 != if dup @ u == if ret end end
-            drop
-            s 1 + _mc_st 8 + @ 1 - band s!
-        again
-    end
-end
+[* | user:ptr:rdi] -> [* | rec:ptr:rax]
+:asm _mc_find {
+    lea r8, [rel _mc_st_global]
+    xor eax, eax
+    mov rcx, [r8 + 8]
+    test rcx, rcx
+    jz .done
+    dec rcx
+    mov r8, [r8]
+    mov rdx, rdi
+    shr rdx, 4
+    mov rax, 0x9E3779B97F4A7C15
+    imul rdx, rax
+    shr rdx, 32
+.look:
+    and rdx, rcx
+    mov rsi, rdx
+    shl rsi, 4
+    mov rax, [r8 + rsi]
+    test rax, rax
+    jz .done
+    inc rdx
+    cmp rax, rdi
+    jne .look
+    mov rax, [r8 + rsi + 8]
+.done:
+}
+;
 
 # Into the table, which has room.
-[* | rec:ptr] -> [*]
-word _mc_put_raw
-    dup @ _mc_home
-    let r s in
-        while _mc_st @ s 8 * + @ 1 u> do
-            s 1 + _mc_st 8 + @ 1 - band s!
-        end
-        _mc_st @ s 8 * +
-        dup @ 0 == if _mc_st 16 + dup @ 1 + ! end
-        r !
-        _mc_st 24 + dup @ 1 + !
-    end
-end
+[* | rec:ptr:rdi] -> [*]
+:asm _mc_put_raw {
+    lea r8, [rel _mc_st_global]
+    inc qword [r8 + 24]
+    mov rcx, [r8 + 8]
+    dec rcx
+    mov r8, [r8]
+    mov r9, [rdi]
+    mov rdx, r9
+    shr rdx, 4
+    mov rax, 0x9E3779B97F4A7C15
+    imul rdx, rax
+    shr rdx, 32
+.look:
+    and rdx, rcx
+    mov rsi, rdx
+    shl rsi, 4
+    inc rdx
+    cmp qword [r8 + rsi], 0
+    jne .look
+    mov [r8 + rsi], r9
+    mov [r8 + rsi + 8], rdi
+}
+;
 
-# Into the table, made again (larger when a quarter full) when 3/4 of its
-# slots are used.
+# Into the table, made again, twice as large, when half of its slots are used.
 [* | rec:ptr] -> [*]
 word _mc_put
-    _mc_st 16 + @ 1 + 4 * _mc_st 8 + @ 3 * > if
-        _mc_st @ _mc_st 8 + @
+    _mc_st 24 + __@ 1 + 2 * _mc_st 8 + __@ > if
+        _mc_st __@ _mc_st 8 + __@
         let old ocap in
-            _mc_st 24 + @ 4 * ocap >= if ocap 2 * else ocap end 1024 max
+            ocap 2 * 1024 max
             let cap in
-                cap 8 * map_alloc _mc_st swap !
-                _mc_st 8 + cap !
-                _mc_st 16 + 0 !
-                _mc_st 24 + 0 !
+                cap 16 * map_alloc _mc_st swap __!
+                _mc_st 8 + cap __!
+                _mc_st 24 + 0 __!
                 ocap for
-                    old ocap r@ - 8 * + @ dup 1 u> if _mc_put_raw else drop end
+                    old ocap r@ - 16 * + 8 + __@ dup if _mc_put_raw else drop end
                 end
-                old if old ocap 8 * map_free end
+                old if old ocap 16 * map_free end
             end
         end
     end
     _mc_put_raw
 end
 
-# The block's record out of the table (its slot a tombstone).
-[* | user:ptr] -> [*]
-word _mc_del
-    dup _mc_home
-    let u s in
-        begin
-            _mc_st @ s 8 * + dup @
-            dup 0 == if 2drop ret end
-            dup 1 != if
-                @ u == if 1 ! _mc_st 24 + dup @ 1 - ! ret end
-            else
-                drop
-            end
-            drop
-            s 1 + _mc_st 8 + @ 1 - band s!
-        again
-    end
-end
+# The block's record out of the table.
+[* | user:ptr:rdi] -> [*]
+:asm _mc_del {
+    lea r8, [rel _mc_st_global]
+    mov rcx, [r8 + 8]
+    test rcx, rcx
+    jz .done
+    dec rcx
+    mov r9, r8
+    mov r8, [r8]
+    mov r10, 0x9E3779B97F4A7C15
+    mov rdx, rdi
+    shr rdx, 4
+    imul rdx, r10
+    shr rdx, 32
+.look:
+    and rdx, rcx
+    mov rsi, rdx
+    shl rsi, 4
+    mov rax, [r8 + rsi]
+    test rax, rax
+    jz .done
+    inc rdx
+    cmp rax, rdi
+    jne .look
+    dec qword [r9 + 24]
+    lea r9, [rdx - 1]           ; the free slot
+    mov rdi, r9                 ; the one looked at
+.next:
+    inc rdi
+    and rdi, rcx
+    mov rsi, rdi
+    shl rsi, 4
+    mov rax, [r8 + rsi]
+    test rax, rax
+    jz .free
+    mov rdx, rax
+    shr rdx, 4
+    imul rdx, r10
+    shr rdx, 32
+    mov r11, rdi
+    sub r11, rdx
+    and r11, rcx                ; how far it is from where its search starts
+    mov rdx, rdi
+    sub rdx, r9
+    and rdx, rcx                ; and from the free slot
+    cmp r11, rdx
+    jb .next
+    mov rdx, [r8 + rsi + 8]
+    shl r9, 4
+    mov [r8 + r9], rax
+    mov [r8 + r9 + 8], rdx
+    mov r9, rdi
+    jmp .next
+.free:
+    shl r9, 4
+    mov [r8 + r9], rax
+    mov [r8 + r9 + 8], rax
+.done:
+}
+;
 
 # ---- The pages of the guards and the freed blocks (=full)
 
@@ -705,144 +889,349 @@ ifdef __L2_CHECK_MEMORY_FULL
 # own accesses.  A cell of the thread's block (core.sl's TLS_DSTACK + 16).
 # (In a C call no access is checked: _mc_c_entry's doing.)
 [* | bool] -> [*]
-word _mc_busy _mc_c? if drop ret end tls 49424 + swap ! end
+word _mc_busy _mc_c? if drop ret end tls 49424 + swap __! end
 
 # The word core.sl's @ and ! call on an access to a marked page.
 [* | xt:ptr:rax] -> [*]
 :asm _mc_hook! { mov [rel __l2_mc_hook], rax }
 ;
 
-# One more node of the page in core.sl's map (a count by its number's low
-# 16 bits, 255 for good): an access to a page with one is looked up.
-[* | page:int:rax] -> [*]
+# A page that guards or freed blocks reach into has an entry (32 bytes: its number, the
+# next one of its bucket, its newest node, its bitmap) in the page table, and is counted in
+# core.sl's map (by its number's low 16 bits, 255 for good): an access to a page with a
+# count is looked up.  The bitmap (520 bytes) has a bit for each byte of the page that is
+# not to be accessed; 1 in its place: the whole page, 0: none.  A node (40 bytes: the
+# entry, the record, the page's next, where the address of this one is, the record's next)
+# says that a block has such bytes there: with it a report finds the block.
+
+# The bytes [lo, hi) of the record's block marked in their pages, up to the first page there
+# is no room for (see _mc_room): where that is, or hi.
+[*, rec:ptr:rdi, lo:ptr:rsi | hi:ptr:rdx] -> [* | lo:ptr:rax]
 :asm _mc_mark {
-    and eax, 0xffff
-    lea rcx, [rel __l2_mc_map]
-    cmp byte [rcx + rax], 255
-    je .done
-    inc byte [rcx + rax]
+    push rbx
+    push rbp
+    lea r8, [rel _mc_st_global]
+.page:
+    cmp rsi, rdx
+    jae .done
+    mov r9, rsi
+    shr r9, 12
+    mov rcx, 0x9E3779B97F4A7C15
+    imul rcx, r9
+    shr rcx, 48
+    mov rax, [r8 + 104]
+    lea r10, [rax + rcx * 8]    ; its bucket
+    mov rax, [r10]
+.entry:
+    test rax, rax
+    jz .new
+    cmp [rax], r9
+    je .has
+    mov rax, [rax + 8]
+    jmp .entry
+.new:
+    mov rax, [r8 + 208]
+    test rax, rax
+    jz .more_entries
+    mov rcx, [rax + 8]
+    mov [r8 + 208], rcx
+    jmp .made
+.more_entries:
+    cmp qword [r8 + 224], 32
+    jb .done
+    mov rax, [r8 + 216]
+    add qword [r8 + 216], 32
+    sub qword [r8 + 224], 32
+.made:
+    mov [rax], r9
+    mov rcx, [r10]
+    mov [rax + 8], rcx
+    mov [r10], rax
+    xor ecx, ecx
+    mov [rax + 16], rcx
+    mov [rax + 24], rcx
+    movzx ecx, r9w
+    lea r11, [rel __l2_mc_map]
+    cmp byte [r11 + rcx], 255
+    je .has
+    inc byte [r11 + rcx]
+.has:
+    mov rbx, [rdi + 272]        ; (the guards before and after are mostly in one page)
+    test rbx, rbx
+    jz .node
+    cmp [rbx], rax
+    je .noded
+.node:
+    mov rbx, [r8 + 112]
+    test rbx, rbx
+    jz .more_nodes
+    mov rcx, [rbx + 16]
+    mov [r8 + 112], rcx
+    jmp .link
+.more_nodes:
+    cmp qword [r8 + 128], 40
+    jb .done
+    mov rbx, [r8 + 120]
+    add qword [r8 + 120], 40
+    sub qword [r8 + 128], 40
+.link:
+    mov [rbx], rax
+    mov [rbx + 8], rdi
+    mov rcx, [rax + 16]
+    mov [rbx + 16], rcx
+    test rcx, rcx
+    jz .first
+    lea r11, [rbx + 16]
+    mov [rcx + 24], r11
+.first:
+    lea r11, [rax + 16]
+    mov [rbx + 24], r11
+    mov [rax + 16], rbx
+    mov rcx, [rdi + 272]
+    mov [rbx + 32], rcx
+    mov [rdi + 272], rbx
+.noded:
+    mov r10, rsi
+    and r10d, 4095              ; the first byte
+    lea rbp, [r9 + 1]
+    shl rbp, 12
+    cmp rdx, rbp
+    cmovb rbp, rdx
+    lea r11, [rbp - 1]
+    and r11d, 4095              ; the last one
+    mov rbx, [rax + 24]
+    cmp rbx, 1
+    je .next
+    ja .bits
+    mov ecx, r11d
+    sub ecx, r10d
+    cmp ecx, 4095
+    jne .bitmap
+    mov qword [rax + 24], 1
+    jmp .next
+.bitmap:
+    mov rbx, [r8 + 232]
+    test rbx, rbx
+    jz .more_bitmaps
+    mov rcx, [rbx]
+    mov [r8 + 232], rcx
+    jmp .clear
+.more_bitmaps:
+    cmp qword [r8 + 248], 520
+    jb .done
+    mov rbx, [r8 + 240]
+    add qword [r8 + 240], 520
+    sub qword [r8 + 248], 520
+.clear:
+    mov [rax + 24], rbx
+    push rdi
+    mov rdi, rbx
+    xor eax, eax
+    mov ecx, 65
+    rep stosq
+    pop rdi
+.bits:
+    mov ecx, r10d
+    mov rax, -1
+    shl rax, cl
+    mov ecx, r11d
+    not ecx
+    mov r9, -1
+    shr r9, cl
+    shr r10d, 6
+    shr r11d, 6
+    cmp r10d, r11d
+    je .one
+    or [rbx + r10 * 8], rax
+.cells:
+    inc r10d
+    cmp r10d, r11d
+    je .last
+    mov qword [rbx + r10 * 8], -1
+    jmp .cells
+.one:
+    and r9, rax
+.last:
+    or [rbx + r11 * 8], r9
+.next:
+    mov rsi, rbp
+    jmp .page
 .done:
+    mov rax, rsi
+    pop rbp
+    pop rbx
 }
 ;
 
-# One node less.
-[* | page:int:rax] -> [*]
+# The block's bytes not marked any more, its nodes and the entries without one free.
+[* | rec:ptr:rdi] -> [*]
 :asm _mc_unmark {
-    and eax, 0xffff
-    lea rcx, [rel __l2_mc_map]
-    cmp byte [rcx + rax], 255
-    je .done
-    dec byte [rcx + rax]
+    push rbx
+    push rbp
+    lea r8, [rel _mc_st_global]
+    mov rdx, [rdi + 16]
+    mov rsi, [rdi + 24]
+    add rsi, rdx
+.node:
+    mov rbx, [rdi + 272]
+    test rbx, rbx
+    jz .done
+    mov rcx, [rbx + 32]
+    mov [rdi + 272], rcx
+    mov rax, [rbx]
+    mov rcx, [rbx + 16]
+    mov r11, [rbx + 24]
+    mov [r11], rcx
+    test rcx, rcx
+    jz .alone
+    mov [rcx + 24], r11
+.alone:
+    mov rcx, [r8 + 112]
+    mov [rbx + 16], rcx
+    mov [r8 + 112], rbx
+    mov rbp, [rax + 24]
+    test rbp, rbp
+    jz .cleared
+    mov r9, [rax]
+    shl r9, 12
+    mov r10, rdx
+    sub r10, r9
+    mov ecx, 0
+    cmovb r10, rcx              ; the block's first byte in the page
+    mov r11, rsi
+    sub r11, r9
+    dec r11
+    mov ecx, 4095
+    cmp r11, rcx
+    cmova r11, rcx              ; its last one
+    cmp rbp, 1
+    jne .bits
+    mov ecx, r11d
+    sub ecx, r10d
+    cmp ecx, 4095
+    jne .cleared
+    mov qword [rax + 24], 0
+    jmp .cleared
+.bits:
+    mov ecx, r10d
+    mov rbx, -1
+    shl rbx, cl
+    not rbx
+    mov ecx, r11d
+    not ecx
+    mov r9, -1
+    shr r9, cl
+    not r9
+    shr r10d, 6
+    shr r11d, 6
+    cmp r10d, r11d
+    je .one
+    and [rbp + r10 * 8], rbx
+.cells:
+    inc r10d
+    cmp r10d, r11d
+    je .last
+    mov qword [rbp + r10 * 8], 0
+    jmp .cells
+.one:
+    or r9, rbx
+.last:
+    and [rbp + r11 * 8], r9
+.cleared:
+    cmp qword [rax + 16], 0
+    jne .node
+    mov rbp, [rax + 24]
+    cmp rbp, 1
+    jbe .bare
+    mov rcx, [r8 + 232]
+    mov [rbp], rcx
+    mov [r8 + 232], rbp
+.bare:
+    mov r9, [rax]
+    mov rcx, 0x9E3779B97F4A7C15
+    imul rcx, r9
+    shr rcx, 48
+    mov r10, [r8 + 104]
+    lea r10, [r10 + rcx * 8]
+.before:
+    cmp [r10], rax
+    je .out
+    mov r10, [r10]
+    add r10, 8
+    jmp .before
+.out:
+    mov rcx, [rax + 8]
+    mov [r10], rcx
+    mov rcx, [r8 + 208]
+    mov [rax + 8], rcx
+    mov [r8 + 208], rax
+    movzx ecx, r9w
+    lea r11, [rel __l2_mc_map]
+    cmp byte [r11 + rcx], 255
+    je .node
+    dec byte [r11 + rcx]
+    jmp .node
 .done:
+    pop rbp
+    pop rbx
 }
 ;
 
-# The cell of the page's chain of nodes (page, record, next).
-[* | page:int] -> [* | cell:ptr]
-word _mc_bucket 0x9E3779B97F4A7C15 * 48 shr 8 * _mc_st 104 + @ + end wrapping
-
-# A node of the page and the record.
-[*, page:int | rec:ptr] -> [*]
-word _mc_pg_add
-    let p r in
-        _mc_st 112 + @
-        dup if
-            dup 16 + @ _mc_st 112 + swap !
-        else
-            drop
-            _mc_st 128 + @ 24 < if
-                1048576 16 + _mc_st 168 + _mc_slab _mc_st 120 + swap !
-                _mc_st 128 + 1048576 !
-            end
-            _mc_st 120 + @ dup 24 + _mc_st 120 + swap !
-            _mc_st 128 + dup @ 24 - !
-        end
-        let n in
-            n p !
-            n 8 + r !
-            p _mc_bucket
-            n 16 + over @ !
-            n !
-            p _mc_mark
-        end
+# Room for an entry, a node and a bitmap: a slab more of those that have none.
+[*] -> [*]
+word _mc_room
+    _mc_st 208 + __@ 0 == _mc_st 224 + __@ 32 < and if
+        524288 16 + _mc_st 168 + _mc_slab _mc_st 216 + swap __! _mc_st 224 + 524288 __!
+    end
+    _mc_st 112 + __@ 0 == _mc_st 128 + __@ 40 < and if
+        1048576 16 + _mc_st 168 + _mc_slab _mc_st 120 + swap __! _mc_st 128 + 1048576 __!
+    end
+    _mc_st 232 + __@ 0 == _mc_st 248 + __@ 520 < and if
+        1048576 16 + _mc_st 168 + _mc_slab _mc_st 240 + swap __! _mc_st 248 + 1048576 __!
     end
 end
 
-# The node of the page and the record taken out.
-[*, page:int | rec:ptr] -> [*]
-word _mc_pg_del
-    let p r in
-        p _mc_bucket
-        let c_ in
-            while c_ @ do
-                c_ @
-                let n in
-                    n @ p == n 8 + @ r == and if
-                        c_ n 16 + @ !
-                        n 16 + _mc_st 112 + @ !
-                        _mc_st 112 + n !
-                        p _mc_unmark
-                        ret
-                    end
-                    n 16 + c_!
-                end
-            end
-        end
-    end
-end
-
-# xt ([*, page:any | rec:any] -> [*]) for each page of the bytes [lo, hi).
-[*, rec:ptr, lo:any, hi:any | xt:ptr] -> [*]
+# The bytes [lo, hi) of the block marked.
+[*, rec:ptr, lo:ptr | hi:ptr] -> [*]
 word _mc_span
-    let r lo hi xt in
-        hi lo > if
-            lo 12 shr
-            let p in
-                while p hi 1 - 12 shr <= do
-                    p r xt call
-                    1 p+!
-                end
-            end
-        end
+    let r lo hi in
+        begin
+            r lo hi _mc_mark lo!
+            lo hi u< not if break end
+            _mc_room
+        again
     end
 end
 
-# xt for the pages of the block's guards.
-[*, rec:ptr | xt:ptr] -> [*]
-word _mc_guard_pages
-    let r xt in
-        r r 16 + @ r @ xt _mc_span
-        r r @ r 8 + @ + r 16 + @ r 24 + @ + xt _mc_span
-    end
-end
-
-# A live block's guards' pages, recorded.
+# A live block's guards marked.
 [* | rec:ptr] -> [*]
-word _mc_pages_live &_mc_pg_add _mc_guard_pages end
+word _mc_pages_live
+    let r in
+        r r 16 + __@ r __@ _mc_span
+        r r __@ r 8 + __@ + r 16 + __@ r 24 + __@ + _mc_span
+    end
+end
 
-# A freed block's: all of them.
+# A freed block's bytes: all of them.
 [* | rec:ptr] -> [*]
 word _mc_pages_freed
-    dup &_mc_pg_del _mc_guard_pages
-    dup 16 + @ over 24 + @ over + &_mc_pg_add _mc_span
-end
-
-# The block's pages, as its state has them, not recorded any more.
-[* | rec:ptr] -> [*]
-word _mc_pages_del
-    dup 40 + @ 2 == if
-        dup 16 + @ over 24 + @ over + &_mc_pg_del _mc_span
-    else
-        &_mc_pg_del _mc_guard_pages
+    let r in
+        # (one page: its node stays)
+        r 16 + __@ dup r 24 + __@ + 1 - bxor 12 shr if r _mc_unmark end
+        r r 16 + __@ dup r 24 + __@ + _mc_span
     end
 end
+
+# None of them, the record going away.
+[* | rec:ptr] -> [*]
+word _mc_pages_del _mc_unmark end
 
 elsedef
 
 ifdef __L2_CHECK_THREADS
 # (threadcheck.sl does not look at what is done under this file's lock.)
 [* | bool] -> [*]
-word _mc_busy _mc_c? if drop ret end tls 49424 + swap ! end
+word _mc_busy _mc_c? if drop ret end tls 49424 + swap __! end
 elsedef
 [* | bool] -> [*]
 word _mc_busy drop end
@@ -858,18 +1247,18 @@ endif
 
 # The lock taken, the thread's accesses not checked.
 [*] -> [*]
-word _mc_enter 1 _mc_busy _mc_take _mc_owner tls ! end
+word _mc_enter 1 _mc_busy _mc_take _mc_owner tls __! end
 
 [*] -> [*]
-word _mc_leave _mc_owner 0 ! _mc_drop 0 _mc_busy end
+word _mc_leave _mc_owner 0 __! _mc_drop 0 _mc_busy end
 
 # ---- The checks
 
 # The block's guard after it.
 [* | rec:ptr] -> [*, addr:ptr | n:int]
 word _mc_tail
-    dup @ over 8 + @ +
-    swap dup 16 + @ swap 24 + @ + over -
+    dup __@ over 8 + __@ +
+    swap dup 16 + __@ swap 24 + __@ + over -
 end
 
 # The block's guards checked: an overrun or underrun reported, with where
@@ -877,21 +1266,21 @@ end
 [*, rec:ptr, label:ptr | n:int] -> [*]
 word _mc_guards
     let r la ln in
-        r 200 + @ 1 band if ret end
-        r 16 + @ r 208 + @ _MC_GUARD _mc_diff
+        r 200 + __@ 1 band if ret end
+        r 16 + __@ r 208 + __@ _MC_GUARD _mc_diff
         r _mc_tail _MC_GUARD _mc_diff
         let b a in
             b 0 < a 0 < and if ret end
             a 0 >= if
                 "memcheck: overrun: " _mc_s r _mc_what " written past its end, " _mc_s
-                r 8 + @ a + r 8 + @ r _mc_tail _MC_GUARD _mc_rdiff + _mc_at "\n" _mc_s
+                r 8 + __@ a + r 8 + __@ r _mc_tail _MC_GUARD _mc_rdiff + _mc_at "\n" _mc_s
             end
             b 0 >= if
                 "memcheck: underrun: " _mc_s r _mc_what " written before its start, " _mc_s
-                b r 208 + @ - r 16 + @ r 208 + @ _MC_GUARD _mc_rdiff r 208 + @ - _mc_at "\n" _mc_s
+                b r 208 + __@ - r 16 + __@ r 208 + __@ _MC_GUARD _mc_rdiff r 208 + __@ - _mc_at "\n" _mc_s
             end
             r _mc_aline
-            r 40 + @ 2 == if r _mc_fline end
+            r 40 + __@ 2 == if r _mc_fline end
             la ln _mc_cline
             r _mc_error
         end
@@ -903,10 +1292,10 @@ end
 [*, rec:ptr, label:ptr | n:int] -> [*]
 word _mc_poisoned
     let r la ln in
-        r 200 + @ 1 band if ret end
-        r @ r 8 + @ _MC_POISON _mc_diff
+        r 200 + __@ 1 band if ret end
+        r __@ r 8 + __@ _MC_POISON _mc_diff
         dup 0 < if drop r la ln _mc_guards ret end
-        r @ r 8 + @ _MC_POISON _mc_rdiff
+        r __@ r 8 + __@ _MC_POISON _mc_rdiff
         let lo hi in
             "memcheck: use after free: " _mc_s r _mc_what " written after its free, " _mc_s
             lo hi _mc_at "\n" _mc_s
@@ -927,12 +1316,12 @@ word _mc_bad_free
     let r u kd in
         r 0 == if
             kd 2 == if 0 ret end
-            "memcheck: invalid free: " _mc_s _mc_st 192 + @ _mc_st 200 + @ _mc_s " of an address that is no " _mc_s kd 6 == if "mapping" else "block" end _mc_s "'s start\n" _mc_s
+            "memcheck: invalid free: " _mc_s _mc_st 192 + __@ _mc_st 200 + __@ _mc_s " of an address that is no " _mc_s kd 6 == if "mapping" else "block" end _mc_s "'s start\n" _mc_s
             "freed" _mc_cline
             0 _mc_error
             0 ret
         end
-        r 40 + @ 2 == if
+        r 40 + __@ 2 == if
             "memcheck: double free: " _mc_s r _mc_what " freed again\n" _mc_s
             r _mc_aline
             r _mc_fline
@@ -940,8 +1329,8 @@ word _mc_bad_free
             0 _mc_error
             0 ret
         end
-        r 32 + @ kd != if
-            "memcheck: mismatched free: " _mc_s r _mc_what ", " _mc_s r 32 + @ _mc_kind _mc_s ", freed as " _mc_s kd _mc_kind _mc_s "\n" _mc_s
+        r 32 + __@ kd != if
+            "memcheck: mismatched free: " _mc_s r _mc_what ", " _mc_s r 32 + __@ _mc_kind _mc_s ", freed as " _mc_s kd _mc_kind _mc_s "\n" _mc_s
             r _mc_aline
             "freed" _mc_cline
             0 _mc_error
@@ -956,34 +1345,34 @@ end
 [* | rec:ptr] -> [*]
 word _mc_q_push
     let r in
-        r 184 + 0 !
-        _mc_st 40 + @ dup if 184 + r ! else drop _mc_st 32 + r ! end
-        _mc_st 40 + r !
-        _mc_st 48 + dup @ r 24 + @ + !
-        _mc_st 56 + dup @ 1 + !
+        r 184 + 0 __!
+        _mc_st 40 + __@ dup if 184 + r __! else drop _mc_st 32 + r __! end
+        _mc_st 40 + r __!
+        _mc_st 48 + dup __@ r 24 + __@ + __!
+        _mc_st 56 + dup __@ 1 + __!
     end
 end
 
 # The oldest block of the quarantine, taken out.
 [*] -> [* | rec:ptr]
 word _mc_q_pop
-    _mc_st 32 + @
-    dup 184 + @ _mc_st 32 + swap !
-    _mc_st 32 + @ 0 == if _mc_st 40 + 0 ! end
-    _mc_st 48 + dup @ 2 pick 24 + @ - !
-    _mc_st 56 + dup @ 1 - !
+    _mc_st 32 + __@
+    dup 184 + __@ _mc_st 32 + swap __!
+    _mc_st 32 + __@ 0 == if _mc_st 40 + 0 __! end
+    _mc_st 48 + dup __@ 2 pick 24 + __@ - __!
+    _mc_st 56 + dup __@ 1 - __!
 end
 
 # A block out of the quarantine given back to its allocator.
 [* | rec:ptr] -> [*]
 word _mc_give
     let r in
-        r @ _mc_del
+        r __@ _mc_del
         r _mc_pages_del
-        r 32 + @ 5 == and-if _mc_c? not end if
-            r 16 + @ dup _mc_c_pending @ ! _mc_c_pending!
+        r 32 + __@ 5 == and-if _mc_c? not end if
+            r 16 + __@ dup _mc_c_pending __@ __! _mc_c_pending!
         else
-            r 16 + @ r 24 + @ r 48 + @ call
+            r 16 + __@ r 24 + __@ r 48 + __@ call
         end
         r _mc_rec_free
     end
@@ -999,7 +1388,7 @@ end
 # The oldest blocks given back while the quarantine is over its size.
 [*] -> [*]
 word _mc_q_trim
-    while _mc_st 56 + @ 1 > and-if _mc_st 48 + @ _MC_QBYTES > _mc_st 56 + @ _MC_QMAX > or end do
+    while _mc_st 56 + __@ 1 > and-if _mc_st 48 + __@ _MC_QBYTES > _mc_st 56 + __@ _MC_QMAX > or end do
         _mc_q_pop _mc_release
     end
 end
@@ -1012,14 +1401,14 @@ ifdef __L2_CHECK_MEMORY_FULL
 # it runs.)
 [*, addr:ptr | info:any] -> [*]
 word _mc_access
+    # (most are of bytes that are fine)
+    2dup _mc_fine? if 2drop ret end
     let a info in
         _mc_take
         a a info 255 band + 1 -
         let lo hi in
             lo hi _mc_look
-            dup if
-                # (the chain only now: most accesses to the page are of
-                # bytes that are fine)
+            dup and-if dup 200 + __@ 1 band not end if
                 _mc_cur _mc_chain
                 0 0 _mc_called
                 lo hi info _mc_hit
@@ -1031,43 +1420,144 @@ word _mc_access
     end
 end
 
-# The block whose guards an access of the bytes [lo, hi] reaches, or the
-# freed block it does (0: none), by the nodes of their pages.
-[*, lo:any | hi:any] -> [* | rec:ptr]
-:asm _mc_look {
-    mov rsi, [r12]              ; hi
-    mov rdi, [r12 + 8]          ; lo
-    add r12, 8
+# Whether the access's bytes are in one page and none of them is marked; 0 too when threads
+# run: this looks without the lock.
+[*, addr:ptr:rdi | info:int:rsi] -> [* | bool:rax]
+:asm _mc_fine? {
+    xor eax, eax
+    cmp qword [rel l2_tls_on], 0
+    jne .done
+    movzx esi, sil
+    cmp esi, 16
+    ja .done
+    mov ecx, edi
+    and ecx, 4095
+    lea edx, [rcx + rsi]
+    cmp edx, 4096
+    ja .done
+    shr rdi, 12
+    mov rdx, 0x9E3779B97F4A7C15
+    imul rdx, rdi
+    shr rdx, 48
     lea r8, [rel _mc_st_global]
-    mov r8, [r8 + 104]          ; the page table
+    mov r8, [r8 + 104]
+    mov r8, [r8 + rdx * 8]
+.entry:
+    test r8, r8
+    jz .fine
+    cmp [r8], rdi
+    je .has
+    mov r8, [r8 + 8]
+    jmp .entry
+.has:
+    mov r8, [r8 + 24]
+    cmp r8, 1
+    jb .fine
+    je .done
+    mov edx, ecx
+    shr edx, 3
+    mov edx, [r8 + rdx]
+    and ecx, 7
+    shr edx, cl                 ; (the bytes' bits, 25 or more)
+    mov ecx, esi
+    mov esi, 1
+    shl esi, cl
+    dec esi
+    test edx, esi
+    jnz .done
+.fine:
+    inc eax
+.done:
+}
+;
+
+# The block whose guards an access of the bytes [lo, hi] reaches, or the freed block it
+# does (0: none): the one with the first byte of them that is marked.
+[*, lo:ptr:rdi | hi:ptr:rsi] -> [* | rec:ptr:rax]
+:asm _mc_look {
+    push rbx
     mov r9, rdi
     shr r9, 12                  ; the page
-    mov r11, 0x9E3779B97F4A7C15
 .page:
-    mov rcx, r9
-    imul rcx, r11
+    mov rcx, 0x9E3779B97F4A7C15
+    imul rcx, r9
     shr rcx, 48
-    mov rcx, [r8 + rcx * 8]
+    lea r8, [rel _mc_st_global]
+    mov r8, [r8 + 104]
+    mov r8, [r8 + rcx * 8]
+.entry:
+    test r8, r8
+    jz .next
+    cmp [r8], r9
+    je .has
+    mov r8, [r8 + 8]
+    jmp .entry
+.has:
+    mov rcx, r9
+    shl rcx, 12
+    xor eax, eax
+    mov r10, rdi
+    sub r10, rcx
+    cmovb r10, rax              ; the first byte in the page
+    mov r11, rsi
+    sub r11, rcx
+    mov eax, 4095
+    cmp r11, rax
+    cmova r11, rax              ; the last one
+    mov rbx, [r8 + 24]
+    cmp rbx, 1
+    jb .next
+    je .marked
+    mov ecx, r10d
+    mov rax, -1
+    shl rax, cl
+    mov ecx, r11d
+    not ecx
+    mov rdx, -1
+    shr rdx, cl
+    shr r10d, 6
+    shr r11d, 6
+    cmp r10d, r11d
+    je .one
+    and rax, [rbx + r10 * 8]
+    jnz .bit
+.cells:
+    inc r10d
+    cmp r10d, r11d
+    je .last
+    mov rax, [rbx + r10 * 8]
+    test rax, rax
+    jnz .bit
+    jmp .cells
+.one:
+    and rdx, rax
+.last:
+    mov rax, [rbx + r11 * 8]
+    and rax, rdx
+    jz .next
+.bit:
+    bsf rax, rax
+    shl r10d, 6
+    add r10, rax
+.marked:
+    mov rcx, r9
+    shl rcx, 12
+    add r10, rcx                ; the first marked byte
+    mov rcx, [r8 + 16]
 .node:
     test rcx, rcx
     jz .next
-    cmp [rcx], r9
-    jne .skip
     mov rax, [rcx + 8]
-    mov rdx, [rax + 16]
-    cmp rsi, rdx
-    jb .skip                    ; before the raw block
-    add rdx, [rax + 24]
-    cmp rdi, rdx
-    jae .skip                   ; after it
+    mov rdx, r10
+    sub rdx, [rax + 16]
+    cmp rdx, [rax + 24]
+    jae .skip                   ; not in the raw block
     cmp qword [rax + 40], 2
     je .done
-    mov rdx, [rax]
-    cmp rdi, rdx
-    jb .done
-    add rdx, [rax + 8]
-    cmp rsi, rdx
-    jae .done
+    mov rdx, r10
+    sub rdx, [rax]
+    cmp rdx, [rax + 8]
+    jae .done                   ; in a guard
 .skip:
     mov rcx, [rcx + 16]
     jmp .node
@@ -1079,7 +1569,7 @@ end
     jbe .page
     xor eax, eax
 .done:
-    mov [r12], rax
+    pop rbx
 }
 ;
 
@@ -1087,16 +1577,16 @@ end
 [*, rec:ptr, lo:any, hi:any | info:any] -> [*]
 word _mc_hit
     let r lo hi info in
-        r 200 + @ 1 band if ret end
+        r 200 + __@ 1 band if ret end
         "memcheck: " _mc_s
-        r 40 + @ 2 == if "use after free: " elif lo r @ u< if "underrun: " else "overrun: " end _mc_s
+        r 40 + __@ 2 == if "use after free: " elif lo r __@ u< if "underrun: " else "overrun: " end _mc_s
         info 256 band if "a write of " else "a read of " end _mc_s hi lo - 1 + _mc_bytes
-        info 512 band if _mc_sys_regs @ 120 + @ 480 < if " by the system call " else " by " end _mc_s _mc_sys_name @ _mc_sys_len @ _mc_s end
-        info 256 band if " to " else " from " end _mc_s r _mc_what r 40 + @ 2 == if ", freed, " else ", " end _mc_s
-        lo r @ - hi r @ - _mc_at "\n" _mc_s
+        info 512 band if _mc_sys_regs __@ 120 + __@ 480 < if " by the system call " else " by " end _mc_s _mc_sys_name __@ _mc_sys_len __@ _mc_s end
+        info 256 band if " to " else " from " end _mc_s r _mc_what r 40 + __@ 2 == if ", freed, " else ", " end _mc_s
+        lo r __@ - hi r __@ - _mc_at "\n" _mc_s
         info 256 band if "written" else "read" end _mc_cline
         r _mc_aline
-        r 40 + @ 2 == if r _mc_fline end
+        r 40 + __@ 2 == if r _mc_fline end
         r _mc_error
     end
 end
@@ -1197,7 +1687,7 @@ __mc_sys_reserve
 
 # The system call's argument i, from 0.
 [* | i:int] -> [* | any]
-word _mc_arg 1 + 8 * _mc_sys_regs @ + @ end
+word _mc_arg 1 + 8 * _mc_sys_regs __@ + __@ end
 
 [*, name:ptr | n:int] -> [*]
 word _mc_sys_is _mc_sys_len! _mc_sys_name! end
@@ -1210,14 +1700,10 @@ word _mc_bytes_of
         # (the kernel moves no more at once)
         a a n 0x7ffff000 min + 1 - let lo hi in
             lo hi _mc_look
-            # (the block they begin in, not the one they run into)
-            dup and-if dup @ lo u> end if
-                lo over 16 + @ 1 - _mc_look dup if nip else drop end
-            end
             dup if
-                _mc_from _mc_sys_regs @ 136 + !
+                _mc_from _mc_sys_regs __@ 136 + __!
                 _mc_cur _mc_chain
-                _mc_from 0 !
+                _mc_from 0 __!
                 0 0 _mc_called
                 lo hi info _mc_hit
             else
@@ -1243,7 +1729,7 @@ end
 word _mc_reads_freed
     let i k in
         i _mc_arg let a in
-            a if a a _mc_look dup if 40 + @ 2 == end if i k _mc_reads end end
+            a if a a _mc_look dup if 40 + __@ 2 == end if i k _mc_reads end end
         end
     end
 end
@@ -1276,7 +1762,7 @@ word _mc_fills_upto
         k _mc_arg let p in
             p 4 _mc_mapped? if
                 p 4 768 _mc_bytes_of
-                i _mc_arg p @ 0xffffffff band 768 _mc_bytes_of
+                i _mc_arg p __@ 0xffffffff band 768 _mc_bytes_of
             end
         end
     end
@@ -1312,8 +1798,8 @@ word _mc_text _mc_arg _mc_text_at end
 word _mc_texts
     _mc_arg let p in
         0
-        while dup 0x4000 < and-if p over 8 * + dup 8 _mc_mapped? if @ else drop 0 end end do
-            p over 8 * + dup 8 512 _mc_bytes_of @ _mc_text_at
+        while dup 0x4000 < and-if p over 8 * + dup 8 _mc_mapped? if __@ else drop 0 end end do
+            p over 8 * + dup 8 512 _mc_bytes_of __@ _mc_text_at
             1 +
         end
         drop
@@ -1330,7 +1816,7 @@ word _mc_vec
         a n 16 * _mc_mapped? if
             0
             while dup n < do
-                a over 16 * + let p in p @ p 8 + @ info _mc_bytes_of end
+                a over 16 * + let p in p __@ p 8 + __@ info _mc_bytes_of end
                 1 +
             end
             drop
@@ -1352,9 +1838,9 @@ word _mc_msg
         i _mc_arg let m in
             m 56 512 _mc_bytes_of
             m 56 _mc_mapped? if
-                m @ m 8 + @ 0xffffffff band info _mc_bytes_of
-                m 16 + @ m 24 + @ info _mc_vec
-                m 32 + @ m 40 + @ info _mc_bytes_of
+                m __@ m 8 + __@ 0xffffffff band info _mc_bytes_of
+                m 16 + __@ m 24 + __@ info _mc_vec
+                m 32 + __@ m 40 + __@ info _mc_bytes_of
             end
         end
     end
@@ -1372,8 +1858,8 @@ word _mc_fills_msg 768 _mc_msg end
 word _mc_sys
     let regs in
         _mc_take
-        _mc_sys_regs regs !
-        regs 120 + @ _mc_sys_look
+        _mc_sys_regs regs __!
+        regs 120 + __@ _mc_sys_look
         _mc_drop
     end
 end
@@ -1494,15 +1980,15 @@ word _mc_sys_init
       132 235 280 133 161 44 45 46 47 42 49 43 288 51 52 53 54 55 7 271 232 281 233 22
       293 35 230 228 96 201 40 326 318 319 254 61 63 99 97 98 160 302 310 311 480 481 482 483 484 485 486 ]
     let l in
-        l @ 0
+        l __@ 0
         while 2dup > do
-            l over 1 + 8 * + @ _mc_sys_nrs + 1 u8!
+            l over 1 + 8 * + __@ _mc_sys_nrs + 1 u8!
             1 +
         end
         2drop
-        l dup @ 1 + 8 * munmap drop
+        l dup __@ 1 + 8 * munmap drop
     end
-    _mc_sys_xt &_mc_sys !
+    _mc_sys_xt &_mc_sys __!
     &_mc_sys_entry _mc_sys_hook!
 end
 
@@ -1514,7 +2000,7 @@ word _mc_c_unhook 0 _mc_hook! end
 # Checked again (the first block's _mc_init sets the hook).
 [*] -> [*]
 word _mc_c_rehook
-    _mc_c_on @ 1 == if _mc_st 136 + @ if &_mc_access _mc_hook! end end
+    _mc_c_on __@ 1 == if _mc_st 136 + __@ if &_mc_access _mc_hook! end end
 end
 
 # No more checks of the accesses (at exit).
@@ -1525,9 +2011,9 @@ word _mc_unhook 0 _mc_hook! end
 # C's malloc makes: _mc_c_rehook sets it, after the lock is given back).
 [*] -> [*]
 word _mc_init
-    _mc_st 136 + @ if ret end
-    _mc_st 136 + 1 !
-    65536 8 * map_alloc _mc_st 104 + swap !
+    _mc_st 136 + __@ if ret end
+    _mc_st 136 + 1 __!
+    65536 8 * map_alloc _mc_st 104 + swap __!
     _mc_sys_init
     _mc_c? not if &_mc_access _mc_hook! end
 end
@@ -1553,28 +2039,28 @@ word _mc_track
         _mc_init
         _mc_rec_new
         let r in
-            r raw bf + !
-            r 8 + sz !
-            r 16 + raw !
-            r 24 + rs !
-            r 32 + kd !
-            r 40 + 1 !
-            r 48 + pt !
-            r 208 + bf !
-            r 240 + na !
-            r 248 + nn !
+            r raw bf + __!
+            r 8 + sz __!
+            r 16 + raw __!
+            r 24 + rs __!
+            r 32 + kd __!
+            r 40 + 1 __!
+            r 48 + pt __!
+            r 208 + bf __!
+            r 240 + na __!
+            r 248 + nn __!
             r _mc_rec_link
             r 56 + _mc_chain
             raw bf _MC_GUARD _mc_fill
             raw bf + sz + raw rs + over - _MC_GUARD _mc_fill
             ar if
-                r 192 + ar !
-                r 216 + ar @ !
-                r 184 + ar 32 + @ !
-                ar 32 + r !
+                r 192 + ar __!
+                r 216 + ar __@ __!
+                r 184 + ar 32 + __@ __!
+                ar 32 + r __!
             end
             r _mc_put
-            kd 1 == if _mc_st 96 + dup @ 1 + ! end
+            kd 1 == if _mc_st 96 + dup __@ 1 + __! end
             r _mc_pages_live
             _mc_leave
             raw bf +
@@ -1620,13 +2106,13 @@ word _mc_free
         let r in
             r u kd _mc_bad_free dup if
                 r 120 + _mc_cur 64 memcpy 2drop
-                r 256 + na !
-                r 264 + nn !
+                r 256 + na __!
+                r 264 + nn __!
                 r "found when freed" _mc_guards
                 r _mc_pages_freed
-                r 40 + 2 !
-                u r 8 + @ _MC_POISON _mc_fill
-                kd 1 == if _mc_st 96 + dup @ 1 - ! end
+                r 40 + 2 __!
+                u r 8 + __@ _MC_POISON _mc_fill
+                kd 1 == if _mc_st 96 + dup __@ 1 - __! end
                 r _mc_q_push
                 _mc_q_trim
             end
@@ -1642,7 +2128,7 @@ end noinline
 word _mc_free_ok?
     let u in
         # (none, or an error's number; or an allocator gives its own memory back)
-        u 1 < _mc_owner @ tls == or if 1 ret end
+        u 1 < _mc_owner __@ tls == or if 1 ret end
         _mc_enter
         _mc_cur _mc_chain
         "free" _mc_called
@@ -1665,7 +2151,7 @@ word _mc_size
         na nn _mc_called
         u _mc_find
         let r in
-            r u kd _mc_bad_free if r 8 + @ else -1 end
+            r u kd _mc_bad_free if r 8 + __@ else -1 end
         end
         _mc_leave
     end
@@ -1693,7 +2179,7 @@ end noinline
 
 # The live blocks from halloc (hma.sl's halloc_count).
 [*] -> [* | n:int]
-word _mc_live _mc_st 96 + @ end
+word _mc_live _mc_st 96 + __@ end
 
 # Every record of a kind's blocks dropped, unchecked (hma.sl's hshutdown:
 # the memory is gone).
@@ -1702,26 +2188,24 @@ word _mc_forget_kind
     let kd in
         _mc_enter
         # (the quarantine without them)
-        _mc_st 32 + @
-        _mc_st 32 + 0 ! _mc_st 40 + 0 ! _mc_st 48 + 0 ! _mc_st 56 + 0 !
+        _mc_st 32 + __@
+        _mc_st 32 + 0 __! _mc_st 40 + 0 __! _mc_st 48 + 0 __! _mc_st 56 + 0 __!
         while dup do
-            dup 184 + @ swap
-            dup 32 + @ kd != if _mc_q_push else drop end
+            dup 184 + __@ swap
+            dup 32 + __@ kd != if _mc_q_push else drop end
         end
         drop
-        _mc_st 8 + @ for
-            _mc_st @ _mc_st 8 + @ r@ - 8 * + @
-            dup 1 u> if
-                dup 32 + @ kd == if
-                    dup @ _mc_del dup _mc_pages_del _mc_rec_free
-                else
-                    drop
-                end
+        _mc_st 176 + __@
+        while dup do
+            dup 232 + __@ swap
+            dup 32 + __@ kd == if
+                dup __@ _mc_del dup _mc_pages_del _mc_rec_free
             else
                 drop
             end
         end
-        kd 1 == if _mc_st 96 + 0 ! end
+        drop
+        kd 1 == if _mc_st 96 + 0 __! end
         _mc_leave
     end
 end
@@ -1736,14 +2220,14 @@ end
 
 # The record of the arena's newest block (0: none).
 [* | arena:ptr] -> [* | rec:ptr]
-word _mc_arena_newest 32 + @ end
+word _mc_arena_newest 32 + __@ end
 
 [* | rec:ptr] -> [* | user:ptr]
-word _mc_rec_user @ end
+word _mc_rec_user __@ end
 
 # The chunk the block was allocated in.
 [* | rec:ptr] -> [* | chunk:ptr]
-word _mc_rec_chunk 216 + @ end
+word _mc_rec_chunk 216 + __@ end
 
 # The arena's newest block checked (label: where, as "found when the arena
 # was reset"; name: the arena's word called), and forgotten.
@@ -1753,11 +2237,11 @@ word _mc_arena_forget
         _mc_enter
         _mc_cur _mc_chain
         na nn _mc_called
-        ar 32 + @
+        ar 32 + __@
         let r in
-            ar 32 + r 184 + @ !
+            ar 32 + r 184 + __@ __!
             r la ln _mc_guards
-            r @ _mc_del
+            r __@ _mc_del
             r _mc_pages_del
             r _mc_rec_free
         end
@@ -1887,10 +2371,10 @@ end noinline
 word _mc_c_ended
     let a b k in
         k 1 == k 3 == a 0 != and or a 0 != and if
-            a 16 - @ _MC_C_ENDED == if
+            a 16 - __@ _MC_C_ENDED == if
                 k 1 == b 0 == or if 0 ret end
                 b 0 0 _mc_c_real
-                dup if dup a a 8 - @ b min memcpy 2drop end
+                dup if dup a a 8 - __@ b min memcpy 2drop end
                 ret
             end
         end
@@ -1901,11 +2385,11 @@ end
 # C's call of malloc and the like, k as _mc_c_entry's r10.
 [*, a:any, b:int | k:any] -> [* | result:any]
 word _mc_c_do
-    _mc_c_on @ 2 == if _mc_c_ended ret end
+    _mc_c_on __@ 2 == if _mc_c_ended ret end
     _mc_c_unhook
-    _mc_c_pending @ if
-        _mc_enter _mc_c_pending @ 0 _mc_c_pending! _mc_leave
-        while dup do dup @ swap 0 1 _mc_c_real drop end
+    _mc_c_pending __@ if
+        _mc_enter _mc_c_pending __@ 0 _mc_c_pending! _mc_leave
+        while dup do dup __@ swap 0 1 _mc_c_real drop end
         drop
     end
     let a b k in
@@ -1922,9 +2406,9 @@ end noinline
 [* | rec:ptr] -> [*]
 word _mc_c_end
     let r in
-        r 32 + @ 5 == r 40 + @ 1 == and if
-            r @ 16 - _MC_C_ENDED !
-            r @ 8 - r 8 + @ !
+        r 32 + __@ 5 == r 40 + __@ 1 == and if
+            r __@ 16 - _MC_C_ENDED __!
+            r __@ 8 - r 8 + __@ __!
         end
     end
 end
@@ -1937,11 +2421,11 @@ global _mc_run_mark         # a record of no block: those after it are the run's
 [*] -> [*]
 word _mc_run_begin
     _mc_enter _mc_init
-    _mc_run_mark @ dup if
+    _mc_run_mark __@ dup if
         dup _mc_rec_unlink
     else
         # (as one reported: nothing checks it)
-        drop _mc_rec_new dup 200 + 1 ! dup _mc_run_mark!
+        drop _mc_rec_new dup 200 + 1 __! dup _mc_run_mark!
     end
     _mc_rec_link
     _mc_leave
@@ -1952,16 +2436,16 @@ end
 [*] -> [* | errors:int]
 word _mc_run_end
     _mc_enter
-    _mc_cur 0 !
+    _mc_cur 0 __!
     0 0 _mc_called
-    _mc_st 184 + @
-    while dup _mc_run_mark @ != do
-        dup dup 40 + @ 2 == if "found after the word" _mc_poisoned else "found after the word" _mc_guards end
-        224 + @
+    _mc_st 184 + __@
+    while dup _mc_run_mark __@ != do
+        dup dup 40 + __@ 2 == if "found after the word" _mc_poisoned else "found after the word" _mc_guards end
+        224 + __@
     end
     drop
     _mc_leave
-    _mc_st 64 + @
+    _mc_st 64 + __@
 end
 
 # The record of the block the address is in, live or freed, or 0.  (One inside it, not at
@@ -1971,10 +2455,10 @@ word _mc_block
     let a in
         _mc_enter
         a _mc_find dup not if
-            drop _mc_st 184 + @ 0 let r i in
+            drop _mc_st 184 + __@ 0 let r i in
                 while r 0 != i 4096 < and do
-                    r _mc_run_mark @ != a r @ >= and a r @ r 8 + @ + < and if r _mc_leave ret end
-                    r 224 + @ r! 1 i+!
+                    r _mc_run_mark __@ != a r __@ >= and a r __@ r 8 + __@ + < and if r _mc_leave ret end
+                    r 224 + __@ r! 1 i+!
                 end
             end
             0
@@ -1987,9 +2471,9 @@ end
 [*, rec:ptr, p:ptr | n:int] -> [* | bool]
 word _mc_run_held?
     let r p n in
-        r @ r 8 + @ + r @
+        r __@ r 8 + __@ + r __@
         let hi lo in
-            n for i in p i 8 * + @ dup lo >= swap hi < and if 1 ret end end
+            n for i in p i 8 * + __@ dup lo >= swap hi < and if 1 ret end end
         end
         0
     end
@@ -2004,40 +2488,40 @@ word _mc_run_leaks
         # (bit 2 of the flags: led to)
         begin
             0
-            _mc_st 184 + @
-            while dup _mc_run_mark @ != do
+            _mc_st 184 + __@
+            while dup _mc_run_mark __@ != do
                 let r in
-                    r 40 + @ 1 == r 200 + @ 4 band 0 == and if
+                    r 40 + __@ 1 == r 200 + __@ 4 band 0 == and if
                         r p n _mc_run_held?
-                        _mc_st 184 + @
-                        while over if 0 else dup _mc_run_mark @ != end do
+                        _mc_st 184 + __@
+                        while over if 0 else dup _mc_run_mark __@ != end do
                             let q in
-                                q 40 + @ 1 == q 200 + @ 4 band and if drop r q @ q 8 + @ 8 / _mc_run_held? end
-                                q 224 + @
+                                q 40 + __@ 1 == q 200 + __@ 4 band and if drop r q __@ q 8 + __@ 8 / _mc_run_held? end
+                                q 224 + __@
                             end
                         end
                         drop
-                        if r 200 + dup @ 4 bor ! 1 + end
+                        if r 200 + dup __@ 4 bor __! 1 + end
                     end
-                    r 224 + @
+                    r 224 + __@
                 end
             end
             drop
             0 == if break end
         again
         0
-        _mc_st 184 + @
-        while dup _mc_run_mark @ != do
+        _mc_st 184 + __@
+        while dup _mc_run_mark __@ != do
             let r in
-                r 40 + @ 1 == if
-                    r 200 + @ 4 band 0 == if
+                r 40 + __@ 1 == if
+                    r 200 + __@ 4 band 0 == if
                         1 +
                         "memcheck: leak: " _mc_s r _mc_what " is not freed, and nothing the word leaves leads to it\n" _mc_s
                         r _mc_aline _mc_flush
                     end
-                    r 200 + dup @ -5 band !
+                    r 200 + dup __@ -5 band __!
                 end
-                r 224 + @
+                r 224 + __@
             end
         end
         drop
@@ -2053,35 +2537,35 @@ end
 [* | status:int] -> [* | status:int]
 preserve word _mc_at_exit
     _mc_on? not if ret end
-    _mc_st 144 + @ if ret end
-    _mc_st 144 + 1 !
+    _mc_st 144 + __@ if ret end
+    _mc_st 144 + 1 __!
     _mc_enter
-    _mc_cur 0 !
+    _mc_cur 0 __!
     0 0 _mc_called
-    _mc_st 176 + @
+    _mc_st 176 + __@
     while dup do
-        dup dup 40 + @ 2 == if
+        dup dup 40 + __@ 2 == if
             "found at exit" _mc_poisoned
         else
             dup "found at exit" _mc_guards _mc_c_end
         end
-        232 + @
+        232 + __@
     end
     drop
-    _mc_st 64 + @
+    _mc_st 64 + __@
     dup if
         "memcheck: " _mc_s dup _mc_n dup 1 == if " error\n" else " errors\n" end _mc_s _mc_flush
     end
     # (everything given back, the quarantine's blocks and this file's
     # memory: a run under --leak-check reports what it would without it)
-    while _mc_st 32 + @ do _mc_q_pop _mc_give end
-    _mc_c_on @ if 2 _mc_c_on! end
+    while _mc_st 32 + __@ do _mc_q_pop _mc_give end
+    _mc_c_on __@ if 2 _mc_c_on! end
     _mc_unhook
-    _mc_st @ if _mc_st @ _mc_st 8 + @ 8 * map_free end
-    _mc_st 0 ! _mc_st 8 + 0 !
+    _mc_st __@ if _mc_st __@ _mc_st 8 + __@ 16 * map_free end
+    _mc_st 0 __! _mc_st 8 + 0 __!
     _mc_st 160 + _mc_unslab
     _mc_st 168 + _mc_unslab
-    _mc_st 104 + @ if _mc_st 104 + @ 65536 8 * map_free end
+    _mc_st 104 + __@ if _mc_st 104 + __@ 65536 8 * map_free end
     _mc_leave
     if dup 0 == if drop 1 end end
 end

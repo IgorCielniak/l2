@@ -1,0 +1,5 @@
+{
+  "description": "--check-memory=full with many blocks of all sizes: silent for their own bytes, three wrong accesses told; exit 1",
+  "compile_args": ["-W", "no-memory", "-W", "no-suspicious", "--check-memory=full"],
+  "expected_exit": 1
+}

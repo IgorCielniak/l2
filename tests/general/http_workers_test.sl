@@ -174,6 +174,29 @@ test "all of them answer, and one that dies is replaced"
     ended 0 assert=
 end
 
+# The most descriptors the one that watches may have open from now on.
+[* | n:int] -> [*]
+word may_open
+    16 alloc let n both in
+        both n ! both 8 + 1024 !
+        the_pid @ 7 both 0 syscall.prlimit64 0 assert=
+        both 16 free
+    end
+end
+
+test "one that cannot be started is tried again"
+    "2" begin_server
+    "/" "one" comes_to assert-true
+    2 are_up
+    3 may_open
+    "/crash" ask "" assert-str=
+    300 sleep_ms
+    1024 may_open
+    3 are_up
+    file ".up" str_cat file_size 0 assert= 3 assert=
+    ended 0 assert=
+end
+
 # How many of `n` connections, opened at once, the worker has that has the fewest.
 [* | n:int] -> [* | least:int]
 word fewest

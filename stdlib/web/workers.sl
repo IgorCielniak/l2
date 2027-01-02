@@ -386,15 +386,18 @@ word __hw_staying
 end
 
 # Starts workers in the place of those that are missing.  When one ended right
-# after it was started, the next is not started at once: the reason may last.
+# after it was started, the next is not started at once: the reason may last.  So it is when
+# none can be started, for want of memory, processes or descriptors: that is said once.
 [* | wait_ms:int] -> [*]
 word __hw_replace
-    __hw let wait_ms m:__Master in
+    __hw 0 let wait_ms m:__Master said in
         wait_ms async_sleep_ms
         # (while new ones are being started, __hw_renew does this at its end)
         while m.stopping@ m.renewing@ or not and-if __hw_staying m.count@ < end do
-            m __hw_start dup 0 == if drop break end
-            __hw_wait_ready not if 1000 async_sleep_ms end
+            m __hw_start let w:__Worker in
+                w 0 == said not and if 1 said! "no worker can be started now" 0 "it is tried again each second" __hw_say end
+                w and-if w __hw_wait_ready end not if 1000 async_sleep_ms end
+            end
         end
     end
 end

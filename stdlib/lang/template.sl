@@ -759,8 +759,8 @@ compile-only
 [*, name:any, what:any | token:any] -> [* | bool]
 word __tp-again?
     let name what tok in
-        "template.made" map-new ct-store-get-or let made in
-            made name map-get let m found in
+        "template.made " name string-append let key in
+            key ct-store-get let m found in
                 found if
                     m 0 list-get what string-equal? if 1 ret end
                     "'" name __tp-shown string-append "' is " string-append m 0 list-get __tp-shown string-append " already (" string-append
@@ -770,7 +770,7 @@ word __tp-again?
             name ct-kind-info nil? not name ct-def-exists? or if
                 "'" name __tp-shown string-append "' is taken: a kind, type or word has the name" string-append tok __tp-fail
             end
-            "template.made" made name list-new what list-append tok __tp-place list-append map-set ct-store-set
+            key list-new what list-append tok __tp-place list-append ct-store-set
         end
         0
     end

@@ -17,15 +17,15 @@ includes includes? str_contains contains has_substring|contains?|str.sl|asks whe
 upper uppercase toupper to_upper_case touppercase str_upper upcase strtoupper ucase|to_upper|str.sl|gives a new text in upper case, `char_upper` one letter
 lower lowercase tolower to_lower_case tolowercase str_lower downcase strtolower lcase|to_lower|str.sl|gives a new text in lower case, `char_lower` one letter
 strdup str_dup clone_string copy_string str_clone|str_copy|str.sl|gives a copy of a text
-strncmp strncasecmp stricmp|streq|| compares two texts; cut them first, or ask `starts_with?` (str.sl)
+strncmp strncasecmp stricmp|streq||compares two texts; cut them first, or ask `starts_with?` (str.sl)
 strcmpi equalsignorecase equals_ignore_case eq_ignore_case streqi|streq_ci|str.sl|compares two texts, large and small letters the same
 str_eq str= streq? equals string_equal strequal str_equal str_equals|streq||compares two texts: 1 when they are the same
 strtok explode str_split string_split tokenize|split|str.sl|gives a list of a text's parts: `\"a b\" \" \" split`; `strlist_get` takes one
 splitlines split_lines|lines|str.sl|gives a list of a text's lines
 implode str_join string_join|join|str.sl|joins a list of texts with another between them: `l \", \" join`
 str_replace replace_all replaceall gsub string_replace|replace|str.sl|replaces each place of a text: `\"a-b\" \"-\" \"+\" replace`
-ljust padend pad_end|pad_right|str.sl|fills a text with blanks at its end up to a width
-rjust padstart pad_start zfill|pad_left|str.sl|fills a text at its start up to a width
+ljust padend pad_end|pad_right|str.sl|fills a text at its end up to a width: `\"ab\" 5 32 pad_right` with blanks
+rjust padstart pad_start zfill|pad_left|str.sl|fills a text at its start up to a width: `\"7\" 3 '0' pad_left`
 ord char_code charcodeat|u8@||gives the byte at an address: `\"abc\" drop u8@`; a letter stands for its number: `'a'`
 char_at charat str_get str_at|u8@||gives the byte at an address; `s i + u8@` is the one at place i
 isdigit is_digit isnumeric is_numeric is_number|is_digit?|str.sl|asks whether a byte is a digit
@@ -47,8 +47,8 @@ putchar print_char printchar put_char write_char putch|putc||writes a byte
 newline nl endl print_newline|cr||ends the line
 print_hex put_hex printhex|int>hex|str.sl|gives a number in base 16 as a text; `\"%x\" printf` (fmt.sl) writes it
 sys.stdout.write process.stdout.write fputs print_string print_str putstr put_str print!|write_buf||writes a text, `puts` ends the line too
-read_all_stdin sys.stdin.read stdin_read slurp_stdin|read_stdin|fs.sl|gives all of the standard input as a text
-getchar read_char getch readchar|getc||gives the next byte of the input, -1 at its end
+read_all_stdin sys.stdin.read stdin_read slurp_stdin|read_stdin|fs.sl|gives all of the standard input as a text, and an error
+getchar read_char getch readchar|getc||gives the next byte of the input and an error
 calloc zalloc kzalloc alloc_zeroed new_array make_array allocate allocate_memory|alloc||gives memory that is all 0: `100 alloc`; `ADDRESS 100 free` gives it back
 memory_copy copy_memory memory_copy! mem_copy copy_bytes bcopy|memcpy||copies bytes: `to from n memcpy`
 bzero memclr mem_zero zero_memory|memzero||makes n bytes 0: `address n memzero`
@@ -70,7 +70,7 @@ new_list list_new vec_new new_vec arr_new array_new make_list newlist vec::new|d
 list_get vec_get arr_at list_at array_get nth|da_get|dyn_arr.sl|gives the value at a place of a growing list: `l 2 da_get`; `arr_get` that of a `[ ... ]` list
 list_set vec_set array_set set_at|da_set_at|dyn_arr.sl|puts a value at a place of a growing list: `l 2 VALUE da_set_at`
 list_len vec_len array_len array_length count len() arraylen list_length|da_len|dyn_arr.sl|gives the length of a growing list, `arr_len` that of a `[ ... ]` list
-extend concat_list list_concat|da_extend|dyn_arr.sl|puts the values of a list at the end of another
+extend concat_list list_concat|da_extend|dyn_arr.sl|puts n values at an address at the end of a growing list: `l ADDRESS n da_extend l!`
 filter select_if|da_filter|dyn_arr.sl|keeps the values of a growing list for which a word says yes
 reduce fold foldl inject accumulate|||a sum is a loop: `0 xs foreach let x in x + end end`
 qsort sort_list list_sort sort_array sort_ints std::sort|sort|arr.sl|sorts n cells at an address, `da_sort` (dyn_arr.sl) a growing list
@@ -123,15 +123,15 @@ times mul multiply|*||multiplies two values: `2 3 *`
 divide|/||divides: `7 2 /` is 3
 sign sgn|signum|math.sl|gives -1, 0 or 1
 popcnt bit_count bitcount hamming_weight|popcount|math.sl|counts the bits that are 1
-random random_int randint rand_int math.random rand_range randrange|rng_range|rand.sl|gives a number of a generator: `g 1 6 rng_range`; `rand` (time.sl) is the simple one
+random random_int randint rand_int math.random rand_range randrange|rng_range|rand.sl|gives a number of a generator: `g 1 6 rng_range`; `rand` is the simple one
 seed set_seed srandom|srand||starts `rand` with a number; rand.sl has better generators
 shuffle random_shuffle|rng_shuffle|rand.sl|mixes n cells
-now current_time time.time get_time gettime date.now time_now|realtime|time.sl|gives the seconds since 1970, `monotonic_ns` a clock to measure with
+now current_time time.time get_time gettime date.now time_now|realtime|time.sl|gives the seconds since 1970 and the nanoseconds, `monotonic_ns` a clock to measure with
 sleep time.sleep sleep_s|sleep_seconds|time.sl|waits some seconds
 usleep sleep_micros|sleep_us|time.sl|waits some microseconds
 delay settimeout wait_ms msleep sleep_millis|sleep_ms|time.sl|waits some milliseconds: `100 sleep_ms`
 clock perf_counter performance.now time_ns|monotonic_ns|time.sl|gives nanoseconds to measure with
-strftime format_time date_format time_to_string|time_format|time.sl|writes a time by a format: `SECONDS \"%Y-%m-%d\" time_format`
+strftime format_time date_format time_to_string|time_format|time.sl|writes a time by a format: `\"%Y-%m-%d\" SECONDS 0 time_format` (the 0: seconds east of UTC)
 exit() quit sys.exit process.exit os.exit terminate bye|exit||ends the program with a status: `0 exit`
 panic fatal error die_with panic! crash|die||writes a text to stderr and ends the program with status 1; `throw_msg` (except.sl) is an error that can be caught
 args sys.argv get_args command_line process.argv cmdline|arg||gives a program argument as a text: `1 arg` the first; `argc` counts them (and the program's name)
@@ -159,10 +159,10 @@ throw_error throw_new raise_error|throw_msg|except.sl|throws an error with a tex
 assert_eq assert_equal assertequal assertequals expect|assert=|test.sl|compares two numbers in a `test \"name\" ... end`, `assert-str=` two texts (run them with `l2 test`)
 json.parse json.loads json_decode json_loads parse_json|json_parse|json.sl|reads a JSON text; `json_get` takes a field, `json_free` gives it back
 json.dumps json_encode json_dumps to_json json.stringify json_stringify|json_to_str|json.sl|writes a JSON value as a text
-re.match regex_match regex_test preg_match re_match|regex_matches?|regex.sl|asks whether a pattern occurs in a text; `regex_compile` makes the pattern
-re.search regex_find regexec|regex_search|regex.sl|finds a pattern's next place in a text
-re.sub regex_sub preg_replace|regex_replace|regex.sl|replaces each place of a pattern
-md5 sha sha256sum hash_sha256|sha256_hex|hash.sl|gives the SHA-256 of a text in hex
+re.match regex_match regex_test preg_match re_match|regex_matches?|regex.sl|asks whether a pattern occurs in a text: `\"abab\" \"(ab)+\" regex_matches?`
+re.search regex_find regexec|regex_search|regex.sl|finds the first place of a pattern that `regex_compile` made; `regex_group` gives the place
+re.sub regex_sub preg_replace|regex_replace|regex.sl|replaces each place of a pattern that `regex_compile` made
+md5 sha sha256sum hash_sha256|sha256_hex|hash.sl|writes the SHA-256 of a text in hex to 64 bytes of yours: `TEXT ADDRESS sha256_hex`
 hash hashcode hash_code|fnv1a64|hash.sl|gives a fast 64-bit hash of a text
 crc|crc32|hash.sl|gives the CRC-32 of a text
 b64encode base64 btoa base64encode|base64_encode|encoding.sl|writes bytes as base64
@@ -176,7 +176,7 @@ create_thread pthread_create thread_create new_thread std::thread thread_start|t
 join_thread pthread_join|thread_join|threads.sl|waits for a thread and gives its result
 lock pthread_mutex_lock acquire mutex|mutex_lock|threads.sl|takes a lock that `mutex_new` made; `m with-lock ... end` gives it back too
 unlock pthread_mutex_unlock release|mutex_unlock|threads.sl|gives a lock back
-go goroutine async await promise coroutine async_def|||tasks are in async.sl: `&word ARGUMENT task_start` in an `async-main` or a `task-group`
+go goroutine async await promise coroutine async_def|||`task-group q( CODE ) task_start q( CODE ) task_start end` runs pieces of code side by side and waits for them (`import taskgroup.sl`)
 channel make_chan new_channel|chan_new|threads.sl|makes a channel with room for n values: `chan_put`, `chan_get`
 sigaction on_signal signal.signal|signal_handle|process.sl|calls a word of yours at a signal
 htons16|htons|net.sl|turns a port number's bytes round
@@ -208,7 +208,7 @@ pass noop no-op ...|||nothing has to stand where nothing is done: a comment insi
 undefined none nullptr null? nullopt|0||no address is 0
 is_none is_null isnull isnull? is_nil|0 ==||asks whether an address is none
 bool boolean|||`n 0 !=` makes 1 or 0 of a number; `b:bool` is the type
-char_to_int digit_to_int ctoi|digit_value|str.sl|gives a digit's number
+char_to_int digit_to_int ctoi|digit_value|str.sl|gives a digit's number: `'7' 10 digit_value`
 swap2|2swap||swaps two pairs
 copy clone|||`str_copy` (str.sl) copies a text, `da_clone` (dyn_arr.sl) a growing list
 time_diff elapsed|elapsed_ms|time.sl|gives the milliseconds since `timer_start`

@@ -226,6 +226,18 @@ end
 [*, p:WebPath | i:int] -> [* | s:str]
 inline word _web_text let p:WebPath i in i p.starts@[] i p.lens@[] end end
 
+# The place of that part among as many as the mask has: what its last 24 bytes are, for routes that
+# have many texts there.  (__wb-place is the same while compiling.)
+[*, p:WebPath, i:int | mask:int] -> [* | k:int]
+word _web_place
+    0 let p:WebPath i mask k in
+        i p.starts@[] i p.lens@[] let a n in
+            n 24 max 24 - n range j in k 33 * a j + u8@ + 0xffffff band k! end
+        end
+        k mask band
+    end
+end
+
 [*, p:WebPath | i:int] -> [* | bool]
 word _web_any? let p:WebPath i in i p.lens@[] 0 > end end
 
@@ -578,6 +590,47 @@ word __wb-of-text
 end
 compile-only
 
+# _web_place for that text.
+[*, text:any | mask:int] -> [* | k:int]
+word __wb-place
+    over "." source-cursor-new 0 let text mask c k in
+        text string-length let n in
+            n for j in c source-cursor-read nip let ch in j n 24 - >= if k 33 * ch + 0xffffff band k! end end end
+        end
+        k mask band
+    end
+end
+compile-only
+
+# The code that finds the one of the texts that part i is, for routes that all have one there.
+[*, out:any, routes:any | i:int] -> [*]
+word __wb-texts
+    over 0 list-get "handler" __wb-get over int>string let out texts i h at in
+        out h nil "_web_p " at " _web_text match" __wb-join __wb-words
+        while texts list-empty? not do
+            texts 0 list-get "parts" __wb-get i list-get "text" __wb-get let text in
+                out h nil "[ \"" text "\" ] =>" __wb-join __wb-words
+                out texts i text 1 __wb-of-text i 1 + __wb-code
+                texts i text 0 __wb-of-text texts!
+            end
+        end
+        out h "[ _ ] => end" __wb-words
+    end
+end
+compile-only
+
+# The routes whose part i is a text of that place, or of another.
+[*, routes:any, i:int, mask:int, place:int | is?:bool] -> [* | routes:any]
+word __wb-of-place
+    list-new let routes i mask place is some in
+        routes list-length for k in
+            routes k list-get "parts" __wb-get i list-get "text" __wb-get mask __wb-place place == is == if some routes k list-get list-append drop end
+        end
+        some
+    end
+end
+compile-only
+
 # The code that looks which of the routes the request is for; they have their first i parts in
 # common, and those fit.  A part is looked at once for all routes that go on with it, so that one
 # of hundreds is found soon.
@@ -600,15 +653,20 @@ word __wb-code
         # texts before numbers, these before a text's value, and that before all the rest
         longer i 0 __wb-of-kind let texts in
             texts list-empty? not if
-                out h nil "_web_p " at " _web_text match" __wb-join __wb-words
-                while texts list-empty? not do
-                    texts 0 list-get "parts" __wb-get i list-get "text" __wb-get let text in
-                        out h nil "[ \"" text "\" ] =>" __wb-join __wb-words
-                        out texts i text 1 __wb-of-text i 1 + __wb-code
-                        texts i text 0 __wb-of-text texts!
+                # (among many the text's place says first which few it can be)
+                texts list-length 8 <= if out texts i __wb-texts else
+                    8 while dup texts list-length < do 2 * end 1 - let mask in
+                        out h nil "_web_p " at " " mask int>string " _web_place match" __wb-join __wb-words
+                        while texts list-empty? not do
+                            texts 0 list-get "parts" __wb-get i list-get "text" __wb-get mask __wb-place let place in
+                                out h nil "[ " place int>string " ] =>" __wb-join __wb-words
+                                out texts i mask place 1 __wb-of-place i __wb-texts
+                                texts i mask place 0 __wb-of-place texts!
+                            end
+                        end
+                        out h "[ _ ] => end" __wb-words
                     end
                 end
-                out h "[ _ ] => end" __wb-words
             end
         end
         1 3 range kind in

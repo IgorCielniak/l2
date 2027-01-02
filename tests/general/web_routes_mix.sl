@@ -65,6 +65,20 @@ end
 [* | x:HttpExchange] -> [*] word r25 let x:HttpExchange in 25 noten  end end
 [* | x:HttpExchange] -> [*] word r26 let x:HttpExchange in 26 noten  end end
 [*, x:HttpExchange | v0:str] -> [*] word r27 let x:HttpExchange v0:str in 27 noten v0 note end end
+[* | x:HttpExchange] -> [*] word r28 drop 28 noten end
+[* | x:HttpExchange] -> [*] word r29 drop 29 noten end
+[* | x:HttpExchange] -> [*] word r30 drop 30 noten end
+[* | x:HttpExchange] -> [*] word r31 drop 31 noten end
+[* | x:HttpExchange] -> [*] word r32 drop 32 noten end
+[* | x:HttpExchange] -> [*] word r33 drop 33 noten end
+[* | x:HttpExchange] -> [*] word r34 drop 34 noten end
+[* | x:HttpExchange] -> [*] word r35 drop 35 noten end
+[* | x:HttpExchange] -> [*] word r36 drop 36 noten end
+[* | x:HttpExchange] -> [*] word r37 drop 37 noten end
+[* | x:HttpExchange] -> [*] word r38 drop 38 noten end
+[* | x:HttpExchange] -> [*] word r39 drop 39 noten end
+[* | x:HttpExchange] -> [*] word r40 drop 40 noten end
+[*, x:HttpExchange | v:str] -> [*] word r41 41 noten note drop end
 routes site
   PUT /a/{n:int} r0
   GET /long-part-namf/other r1
@@ -94,11 +108,34 @@ routes site
   GET /long-part-name/other r25
   GET /a/b r26
   GET /{o}/b/c r27
+  GET /g1 r28
+  GET /g2 r29
+  GET /g3 r30
+  GET /g4 r31
+  GET /ga r32
+  GET /gb r33
+  GET /a-text-of-more-than-24-bytes-1 r34
+  GET /b-text-of-more-than-24-bytes-1 r35
+  GET /b-text-of-more-than-24-bytes-2 r36
+  GET /same r37
+  GET /mesa r38
+  GET /G1 r39
+  GET /g r40
+  GET /g/g1/{v} r41
+  GET /g/g2/{v} r41
+  GET /g/g3/{v} r41
+  GET /g/g4/{v} r41
+  GET /g/ga/{v} r41
+  GET /g/gb/{v} r41
+  GET /g/a-text-of-more-than-24-bytes-1/{v} r41
+  GET /g/b-text-of-more-than-24-bytes-1/{v} r41
+  GET /g/b-text-of-more-than-24-bytes-2/{v} r41
+  GET /g/same/{v} r41
 end
 global x:HttpExchange
 [* | i:int] -> [* | s:str]
 word pc match [0] => "a" [1] => "b" [2] => "f" [3] => "c" [4] => "12" [5] => "007" [6] => "0" [7] => "" [8] => "x" [9] => "d" [10] => "long-part-name" [11] => "long-part-namf" [12] => "other"
-  [13] => "%61" [14] => "%zz" [15] => "1234567890123456789" [16] => "b%20c" [_] => "zz" end end
+  [13] => "%61" [14] => "%zz" [15] => "1234567890123456789" [16] => "b%20c" [17] => "g1" [18] => "g2" [19] => "g3" [20] => "g4" [21] => "ga" [22] => "gb" [23] => "a-text-of-more-than-24-bytes-1" [24] => "b-text-of-more-than-24-bytes-1" [25] => "b-text-of-more-than-24-bytes-2" [26] => "same" [27] => "mesa" [28] => "G1" [29] => "g" [30] => "c-text-of-more-than-24-bytes-1" [31] => "g5" [32] => "masse" [33] => "g 1" [_] => "zz" end end
 [* | i:int] -> [* | s:str]
 word meth match [0] => "GET" [1] => "HEAD" [2] => "POST" [3] => "PUT" [4] => "PATCH" [5] => "DELETE" [6] => "OPTIONS" [_] => "BREW" end end
 word main
@@ -106,9 +143,9 @@ word main
   x@ HttpHead.size halloc as HttpHead HttpExchange.head! x@ HttpExchange.head@ HttpHead.size memzero
   x@ 4096 arena_new_heap HttpExchange.memory! x@ 100 strbuf_new HttpExchange.headers! x@ 100 strbuf_new HttpExchange.body!
   100 strbuf_new let b in
-    20000 for
+    30000 for
       b strbuf_reset drop
-      1 20 rnd 0 == if drop 35 rnd end 5 rnd max  6 rnd min for b "/" strbuf_append 18 rnd pc strbuf_append drop end
+      1 20 rnd 0 == if drop 35 rnd end 5 rnd max  6 rnd min for b "/" strbuf_append 35 rnd pc strbuf_append drop end
       20 rnd 0 == if b "/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a/a" strbuf_append drop end
       x@ HttpExchange.head@ let h:HttpHead in b strbuf_str h.path! 8 rnd meth h.method! end
       x@ HttpExchange.memory@ arena_reset drop x@ HttpExchange.headers@ strbuf_reset drop x@ HttpExchange.body@ strbuf_reset drop 200 x@ swap HttpExchange.status!

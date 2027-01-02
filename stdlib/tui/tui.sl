@@ -836,7 +836,7 @@ end
 # of its own when nothing follows it within 30 ms.
 [* | timeout_ms:int] -> [* | key:any]
 word tui_read_key
-    let t in
+    dup 0 > if dup 1000000 * monotonic_ns + else 0 end let t until in
         begin
             _tui_incomplete? if
                 30 __tui_poll 0 > if _tui_read_more 0 > if continue end end
@@ -848,7 +848,8 @@ word tui_read_key
             __tui_winch @ if 0 __tui_winch! TUI_KEY_RESIZE ret end
             t __tui_poll
             let r in
-                r -4 == if continue end
+                # (a signal: on for the rest of the time)
+                r -4 == if until if until monotonic_ns - 999999 + 1000000 / 0 max t! end continue end
                 r 0 == if TUI_KEY_NONE ret end
                 r 0 < if TUI_KEY_EOF ret end
             end

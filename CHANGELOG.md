@@ -19,6 +19,8 @@ l2c's said `(l2c)`).
 - `bigint.sl`: products take about a third of the time, `big_divmod` half.
 - A `match` on texts compares four bytes at a time with what it looks for in normal builds too (as -O3 does): some 15 %
   faster.
+- poll.sl: `poller_wait` and `wait_fd` end in time although signals come all the time (each one made them wait for the
+  whole time again, so with a timer's signal every 10 ms a wait of 50 ms never ended); the same for `tui_read_key`.
 - regex.sl: long searches are many times faster: a regex that has searched about 2 KB is looked at once for what every
   match must have and where it can start.
 - fs.sl: `listdir`, `rm_tree`, `file_read`, `path_normalize` and `mkdir_p` are faster, with fewer system calls;

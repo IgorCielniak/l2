@@ -58,17 +58,30 @@ word poller_remove
     let ep fd in ep EPOLL_CTL_DEL fd 0 0 __poller_ctl end
 end
 
+# When a wait of ms milliseconds that begins now is over, on the monotonic clock in
+# nanoseconds (0 for a wait that does not end by time, or that does not wait).
+[* | ms:int] -> [* | end_ns:int]
+word __wait_end dup 0 > if 1 clock_read swap 1000000000 * + swap 1000000 * + else drop 0 end end
+
+# What is left of a wait of ms until end_ns, after a signal broke it off.
+[*, ms:int | end_ns:int] -> [* | ms:int]
+word __wait_left
+    dup 0 == if drop ret end
+    nip 1 clock_read swap 1000000000 * + - 999999 + 1000000 / 0 max
+end
+
 # Waits until a watched descriptor has events, or timeout_ms passes (-1:
 # no limit, 0: do not wait): how many events were written to buf (max of
 # them at most; read them with poll_event), 0 when the time ran out.  A wait
-# a signal breaks off is begun again.
+# a signal breaks off goes on for the rest of its time.
 [*, ep:Fd, buf:ptr, max:int | timeout_ms:int] -> [*, n:int | err:Err]
 word poller_wait
-    let ep buf max ms in
+    dup __wait_end let ep buf max ms until in
         begin
             ep buf max ms syscall.epoll_wait
             dup -4 != if checked ret end
             drop
+            ms until __wait_left ms!
         again
     end
 end
@@ -81,16 +94,17 @@ end
 
 # Waits until fd has one of the events (POLLIN, POLLOUT from linux.sl) or
 # timeout_ms passes (-1: no limit): the events it has (POLLERR, POLLHUP
-# or POLLNVAL, 32, too), 0 when the time ran out.
+# or POLLNVAL, 32, too), 0 when the time ran out (a signal changes nothing about it).
 [*, fd:Fd, events:int | timeout_ms:int] -> [*, revents:int | err:Err]
 word wait_fd
-    0 let fd ev ms pfd in
+    dup __wait_end 0 let fd ev ms until pfd in
         # (the struct pollfd, 8 bytes, in a local)
         &pfd fd u32! &pfd 4 + ev u16! &pfd 6 + 0 u16!
         begin
             &pfd 1 ms syscall.poll
             dup -4 != if break end
             drop
+            ms until __wait_left ms!
         again
         checked ?ret
         if &pfd 6 + u16@ else 0 end 0

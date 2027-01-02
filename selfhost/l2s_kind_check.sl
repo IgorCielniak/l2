@@ -2182,6 +2182,9 @@ word kw-tb-joined
         o lg-buf - LogOp.size 2 * >= and-if o LogOp.size - LogOp.kind@ 14 == end and-if o LogOp.size 2 * - LogOp.kind@ 13 == end if
             "; `[ ]` is a new list with nothing in it: `l 0 arr_get` reads an element" tb-append
         end
+        o lg-buf > and-if o LogOp.size - as LogOp let p:LogOp in p.kind@ 3 == and-if p.a@ p.n@ gv-global? end end end if
+            o LogOp.size - as LogOp let p:LogOp in "; `" tb-append p.a@ p.n@ fx-source-name tb-append "@` is what the global holds" tb-append end
+        end
     end
 end
 

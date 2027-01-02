@@ -544,6 +544,10 @@ test-each "the `end` that is missing, or one too many, is named"
 end
 
 test-each "two texts with a +, own in a let, a list's element and more are answered"
+    ( "import lang/gvars.sl\nglobal G\nword main 5 G! G puti 0 end" "'puti' takes n:int, but gets a ptr; `G@` is what the global holds" )
+    ( "word sq ( n -- n ) dup * end\nword main 4 sq puti 0 end" "what a word takes and leaves stands above it: `[* | n:int] -> [* | int]`" )
+    ( "word main 5 let x:string in x puts end 0 end" "unknown type 'string'; a text's type is `str`" )
+    ( "import lang/fill.sl\nstruct P\n    field x int\nend\nword main P{ x: 3 } let p:P in p.x@ puti end 0 end" "`P{ ... }` writes into the memory before it: `P.size alloc P{ ... }`" )
     ( "word main 10 for let i in i puti end end 0 end" "a `for` names its counter itself: `10 for i in ... end`" )
     ( "word main \"abc\" len puti 0 end" "a text has its length on top (`\"abc\" nip`); `arr_len` is a list's" )
     ( "word main \"a\" read_file puts 0 end" "`\"a.txt\" file_read` gives the text and an error (`import fs.sl`)" )

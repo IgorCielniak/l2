@@ -297,6 +297,16 @@ word hab-effect?
     end
 end
 
+# The ( at a begins `( a b -- c )`, as Forth has it: a -- before the ) on its line.
+[* | a:ptr] -> [* | bool]
+word hab-stack-comment?
+    let a in
+        a addr-file 0 == if 0 ret end
+        while a u8@ is? [0 | '\n' | ')'] not do a u8@ '-' == and-if a 1 + u8@ '-' == end if 1 ret end 1 a+! end
+        0
+    end
+end
+
 # The help for a token that is no name, in the place of one after a `let`.
 [*] -> [*]
 word let-help
@@ -383,7 +393,8 @@ word hab-word
             ["recurse"] => "a word calls itself by its name" ""
             [";"] => "a word ends with `end`" ""
             [","] => "values stand beside each other with a blank between them: `[ 1 2 3 ]`" ""
-            ["("] => "a comment goes from `#` to the end of its line" ""
+            ["("] =>
+                a hab-stack-comment? if "what a word takes and leaves stands above it: `[* | n:int] -> [* | int]`" else "a comment goes from `#` to the end of its line" end ""
             ["//"] => "a comment goes from `#` to the end of its line" "#"
             ["\\"] => "a comment goes from `#` to the end of its line" "#"
             ["--"] => "a comment goes from `#` to the end of its line" "#"

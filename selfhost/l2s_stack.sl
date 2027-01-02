@@ -1687,6 +1687,12 @@ word fx-empty
                     o nr-token "in" s= at 0 > and and-if at begin 1 - dup 0 <= or-if dup ops swap LogOp.[] LogOp.kind@ 3 != end if break end again ops swap 0 max LogOp.[] LogOp.kind@ 7 == end if
                         "; a `for` names its counter itself: `10 for i in ... end`" tb-append
                     end
+                    o nr-token let t tn in
+                        # (a struct's braces stand right after its name)
+                        tn 0 > and-if t tn + u8@ '{' == end if
+                            "; `" tb-append t tn tb-append "{ ... }` writes into the memory before it: `" tb-append t tn tb-append ".size alloc " tb-append t tn tb-append "{ ... }`" tb-append
+                        end
+                    end
                     o.kind@ 7 == if "; the count stands before the `for`: `10 for i in ... end`" tb-append end
                     f line fx-tb-own drop
                     e s tb-take fx-problem

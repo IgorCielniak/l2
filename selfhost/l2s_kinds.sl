@@ -528,7 +528,14 @@ word kd-unknown
         end
         "[parser-kind-invalid] unknown type '" tb-append a n tb-append "'" tb-append
         a n kd-tb-zero if s tb-take str-text tok-fail ret end
-        a n kd-tb-near
+        a n match
+            ["string" | "String" | "text"] => "; a text's type is `str`" tb-append
+            ["integer" | "Int" | "i64" | "u64" | "long" | "number" | "char" | "byte" | "u8"] => "; a number's type is `int`" tb-append
+            ["double" | "Float" | "f64" | "real"] => "; it is called `float`" tb-append
+            ["boolean" | "Bool"] => "; it is called `bool`" tb-append
+            ["pointer" | "void*" | "addr" | "address"] => "; an address's type is `ptr`" tb-append
+            [_] => a n kd-tb-near
+        end
         a n std-type-hint
         s tb-take str-text tok-fail
     end

@@ -128,7 +128,7 @@ compile-only
 # Emits the global's words: <name> pushes its address, <name>! stores the
 # top of the stack in it and <name>+! adds the top of the stack to it.  Their
 # `:asm` and names are made from the user's name token, so each definition is
-# located at the user's declaration.  Each has its effect, where the global has a
+# located at the user's declaration.  The address has its effect, and each where the global has a
 # type: the compiler takes <name>@'s from <name>!.
 [*, nameTok:any, type:any | label:any] -> [*]
 word gvars-accessor
@@ -136,7 +136,7 @@ word gvars-accessor
     let name ty label asm in
         name token-lexeme let n in
             ty "" string-equal? if
-                `$( asm ) $( name ) { lea rax, [rel $( label ) ] sub r12, 8 mov [r12], rax } ;
+                `[*] -> [* | addr:ptr] $( asm ) $( name ) { lea rax, [rel $( label ) ] sub r12, 8 mov [r12], rax } ;
                 $( asm ) $( name n "!" string-append token-with-lexeme ) { mov rax, [r12] add r12, 8 mov [rel $( label ) ], rax } ;
                 $( asm ) $( name n "+!" string-append token-with-lexeme ) { mov rax, [r12] add r12, 8 add [rel $( label ) ], rax } ;` emit
             else

@@ -2428,7 +2428,8 @@ word __sq_lock_less
 end
 
 # Puts the pages of a journal back in the file, and removes it.  Nobody else
-# has the file.
+# has the file.  (When the journal cannot be read it stays: to take that for its end
+# would leave the half change for good.)
 [*, db:Sqlite | path:str] -> [*]
 word __sq_play_back
     let db:Sqlite path:str in
@@ -2438,7 +2439,7 @@ word __sq_play_back
                 defer head hfree fd close ignore end
                 fd 0 2 seek ignore 0 -1 0 let size off pages page_size in
                     begin
-                        fd head 28 off _sq_pread 28 < if break end
+                        db fd head 28 off "cannot read its journal" _sq_pread_sure 28 < if break end
                         head be64@ _SQ_JOURNAL_MAGIC != if break end
                         head 8 + be32@ head 12 + be32@ head 20 + be32@ let count nonce sector in
                             off 0 == if head 16 + be32@ pages!  head 24 + be32@ page_size! end
@@ -2450,7 +2451,7 @@ word __sq_play_back
                                 defer buf page_size 8 + blk_free end
                                 0 let bad in
                                     count for i in
-                                        fd buf page_size 8 + off _sq_pread page_size 8 + < if 1 bad! break end
+                                        db fd buf page_size 8 + off "cannot read its journal" _sq_pread_sure page_size 8 + < if 1 bad! break end
                                         buf be32@ let n in
                                             n 0 == buf 4 + page_size + be32@ buf 4 + page_size nonce __sq_sum != or if 1 bad! break end
                                             n pages <= if db db.fd@ buf 4 + page_size n 1 - page_size * _sq_put "cannot undo a half change" __sq_must end

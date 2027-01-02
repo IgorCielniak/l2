@@ -322,6 +322,17 @@ word _sq_pread
     end
 end
 
+# The same of a file whose end says something: an error is thrown, not taken for it.
+[*, db:Sqlite, fd:Fd, buf:ptr, n:int, off:int | what:str] -> [* | got:int]
+word _sq_pread_sure
+    let db:Sqlite fd buf n off what:str in
+        fd buf n off _sq_pread let got in
+            got 0 < if db got what _sq_io end
+            got
+        end
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  Locks
 # ---------------------------------------------------------------------------
@@ -924,7 +935,7 @@ word __sq_wal_scan
                 begin
                     db.frames@ hm_clear drop  pending da_clear drop
                     0 0 0 let a b big in
-                        db.wal_fd@ head 32 0 _sq_pread 32 < if ret end
+                        db db.wal_fd@ head 32 0 "cannot read its WAL file" _sq_pread_sure 32 < if ret end
                         head be32@ dup 0x377f0683 == big! 0x377f0682 == big or not if ret end
                         head 4 + be32@ 3007000 != if ret end
                         head 24 big 0 0 __sq_wal_sum b! a!
@@ -933,7 +944,7 @@ word __sq_wal_scan
                         1 bufs 0 let frame buf left in
                             begin
                                 left size < if
-                                    bufs buf!  db.wal_fd@ buf room frame 1 - size * 32 + _sq_pread left!
+                                    bufs buf!  db db.wal_fd@ buf room frame 1 - size * 32 + "cannot read its WAL file" _sq_pread_sure left!
                                     left size < if break end
                                 end
                                 buf 8 + head 16 + 8 memeq not if break end
@@ -955,7 +966,7 @@ word __sq_wal_scan
                         end
                     end
                     # (one that writes may have begun it anew meanwhile)
-                    db.wal_fd@ head 32 + 32 0 _sq_pread 32 == and-if head head 32 + 32 memeq end if ret end
+                    db db.wal_fd@ head 32 + 32 0 "cannot read its WAL file" _sq_pread_sure 32 == and-if head head 32 + 32 memeq end if ret end
                 again
             end end
         end
@@ -997,23 +1008,23 @@ word _sq_hot?
                 1024 halloc let head in
                     defer head hfree fd as Fd close ignore end
                     begin
-                        fd as Fd head 28 0 _sq_pread 28 < if 0 ret end
+                        db fd as Fd head 28 0 "cannot read its journal" _sq_pread_sure 28 < if 0 ret end
                         head be64@ 0xd9d505f920a163d7 != if 0 ret end
                         # one without records is of a change that did not come to the
                         # database, but for a file that grew
                         head 8 + be32@ 0 == if db.fd@ 0 2 seek ignore head 16 + be32@ head 24 + be32@ * <= if 0 ret end end
                         # one that writes just now has a lock
                         db db.fd@ _SQ_RESERVED _sq_lock_taken? 2 != if 0 ret end
-                        fd as Fd head 32 + 28 0 _sq_pread 28 == and-if head head 32 + 28 memeq end if break end
+                        db fd as Fd head 32 + 28 0 "cannot read its journal" _sq_pread_sure 28 == and-if head head 32 + 28 memeq end if break end
                     again
                     # a change of several databases is over when the file that names them is gone
                     fd as Fd 0 2 seek ignore let size in
                         size 16 < if 1 ret end
-                        fd as Fd head 16 size 16 - _sq_pread 16 < if 1 ret end
+                        db fd as Fd head 16 size 16 - "cannot read its journal" _sq_pread_sure 16 < if 1 ret end
                         head 8 + be64@ 0xd9d505f920a163d7 != if 1 ret end
                         head be32@ let n in
                             n 0 == n 1000 > or n 16 + size > or if 1 ret end
-                            fd as Fd head n size 16 - n - _sq_pread n < if 1 ret end
+                            db fd as Fd head n size 16 - n - "cannot read its journal" _sq_pread_sure n < if 1 ret end
                             head n + 0 u8!  head 0 syscall.access 0 ==
                         end
                     end
@@ -1078,7 +1089,7 @@ word __sq_begin
                 db.page_size@ 0 == if 4096 db.page_size! 4096 db.usable! 1 db.encoding! end
                 ret
             end
-            db.fd@ h 100 0 _sq_pread 100 < if db.path@ SQ_NOT_A_DATABASE "it is not a SQLite database" str_copy _sq_fail end
+            db db.fd@ h 100 0 "cannot read it" _sq_pread_sure 100 < if db.path@ SQ_NOT_A_DATABASE "it is not a SQLite database" str_copy _sq_fail end
             db h _sq_head_take
             size db.page_size@ 1 - + db.page_size@ / let there in
                 h 28 + be32@ let said in

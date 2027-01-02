@@ -208,27 +208,6 @@ word json_key_at
     end
 end
 
-# The key's hash (FNV-1a, its bits mixed).
-[*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax]
-:asm __json_hash {
-    mov rax, 0xcbf29ce484222325
-    mov rdx, 0x100000001b3
-    test rcx, rcx
-    jz .mix
-.loop:
-    movzx edi, byte [rsi]
-    xor rax, rdi
-    imul rax, rdx
-    inc rsi
-    dec rcx
-    jnz .loop
-.mix:
-    mov rdx, rax
-    shr rdx, 32
-    xor rax, rdx
-}
-;
-
 # An object's index (at [o + 40], 0 when it has none: it is made when a lookup finds more than 8
 # members, and kept up to date as members are added) is a table of one qword for its size (a power
 # of 2) and then that many slots, each 0 or a member's number + 1, linear probing.  The table is
@@ -256,7 +235,7 @@ end
 [*, table:ptr, o:ptr | i:int] -> [*]
 word __json_ix_put
     let tb o i in
-        o 8 + @ i 24 * + dup @ swap 8 + @ __json_hash
+        o 8 + @ i 24 * + dup @ swap 8 + @ _bytes_hash
         tb @ 1 - band
         while dup 8 * tb + 8 + @ 0 != do 1 + tb @ 1 - band end
         8 * tb + 8 + i 1 + !
@@ -268,7 +247,7 @@ end
 word __json_ix_get
     let o p k in
         o 40 + @ let tb in
-            p k __json_hash tb @ 1 - band
+            p k _bytes_hash tb @ 1 - band
             begin
                 dup 8 * tb + 8 + @
                 dup 0 == if 2drop 0 ret end

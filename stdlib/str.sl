@@ -28,6 +28,7 @@
 import stdlib.sl
 import strbuf.sl
 import dyn_arr.sl
+import blk.sl
 import lang/quot.sl
 import lang/short_circuit.sl
 import lang/is.sl
@@ -1464,10 +1465,136 @@ word _strlist_cmp
     swap dup @ swap 8 + @ rot dup @ swap 8 + @ strcmp
 end
 
+# Sorting a list: each string has a record of 24 bytes, its first eight bytes
+# as a number that compares as they do, and its address and length.  Most
+# strings differ in the number, so few are read again.
+
+# The first eight bytes as such a number (0 for those the string lacks).
+[*, addr:ptr:rsi | len:int:rcx] -> [* | key:int:rax]
+:asm __str_key {
+    cmp rcx, 8
+    jb .short
+    mov rax, [rsi]
+    jmp .loaded
+.short:
+    xor eax, eax
+    test rcx, rcx
+    jz .loaded
+.byte:
+    dec rcx
+    shl rax, 8
+    movzx edx, byte [rsi + rcx]
+    or rax, rdx
+    test rcx, rcx
+    jnz .byte
+.loaded:
+    bswap rax
+    btc rax, 63            ; (it is compared with a sign)
+}
+;
+
+# 1 when record y goes before the record of key, a and n.
+[*, y:ptr, key:int, a:ptr | n:int] -> [* | bool]
+inline word __str_before?
+    let y key a n in
+        y @ key == if y 8 + @ y 16 + @ a n strcmp 0 < else y @ key < end
+    end
+end
+
+# Record p copied to q.
+[*, p:ptr | q:ptr] -> [*]
+inline word __str_move
+    let p q in
+        q p @ ! q 8 + p 8 + @ ! q 16 + p 16 + @ !
+    end
+end
+
+# The records from p up to end_ sorted in place, each put before the larger
+# ones.
+[*, p:ptr | end:ptr] -> [*]
+word __str_sort_few
+    over 24 + dup let p end_ i j in
+        while i end_ < do
+            i @ i 8 + @ i 16 + @ let key a n in
+                i j!
+                while
+                    j p > and-if
+                        j 24 - @ key == if a n j 16 - @ j 8 - @ strcmp 0 < else key j 24 - @ < end
+                    end
+                do
+                    -24 j+!
+                    j dup 24 + __str_move
+                end
+                j key ! j 8 + a ! j 16 + n !
+            end
+            24 i+!
+        end
+    end
+end
+
+# The sorted records from p up to mid and from mid up to end_, put in order
+# at out.
+[*, p:ptr, mid:ptr, end:ptr | out:ptr] -> [*]
+word __str_merge
+    2 pick let p mid end_ out q in
+        # (else they are in order as they stand)
+        mid end_ < and-if mid mid 24 - @ mid 16 - @ mid 8 - @ __str_before? end if
+            while p mid < q end_ < and do
+                q p @ p 8 + @ p 16 + @ __str_before? if
+                    q out __str_move 24 q+!
+                else
+                    p out __str_move 24 p+!
+                end
+                24 out+!
+            end
+        end
+        out p mid p - memcpy drop
+        mid p - + q end_ q - memcpy 2drop
+    end
+end
+
+const __STR_RUN 192                         # records sorted in place: 8
+
 # Sorts the list's strings in place by strcmp (stable).
 [* | sl:List(str)] -> [* | sl:List(str)]
 word strlist_sort
-    dup as List(any) da_data over strlist_len 16 q( _strlist_cmp ) sort_records
+    dup strlist_len over as List(any) da_data over 24 * let n cells_ size in
+        n 2 < if ret end
+        size 2 * blk_alloc dup dup size + let room src dst in
+            src n for i in
+                cells_ i 16 * + dup @ swap 8 + @ let a k in
+                    dup a k __str_key ! dup 8 + a ! dup 16 + k !
+                end
+                24 +
+            end
+            drop
+            0 while dup size < do
+                dup src + over __STR_RUN + size min src + __str_sort_few
+                __STR_RUN +
+            end
+            drop
+            __STR_RUN while dup size < do
+                0 while dup size < do
+                    let w at in
+                        src at + src at w + size min + src at w 2 * + size min + dst at + __str_merge
+                        w at w 2 * +
+                    end
+                end
+                drop
+                src dst src! dst!
+                2 *
+            end
+            drop
+            src n for i in
+                dup 8 + @ over 16 + @ let a k in
+                    cells_ i 16 * + dup a ! 8 + k !
+                end
+                24 +
+            end
+            drop
+            room size 2 * blk_free
+        end
+    end
 end
 
 # The text up to the first byte c, and what comes after it: all of it and ""

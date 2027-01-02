@@ -34,31 +34,9 @@ import lang/short_circuit.sl
 import lang/maptype.sl
 import lang/foreach.sl
 
-# The key's hash (FNV-1a, its bits mixed), 2 to 2^63 - 1.
-[*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax]
-:asm __smap_hash {
-    mov rax, 0xcbf29ce484222325
-    mov rdx, 0x100000001b3
-    test rcx, rcx
-    jz .mix
-.loop:
-    movzx edi, byte [rsi]
-    xor rax, rdi
-    imul rax, rdx
-    inc rsi
-    dec rcx
-    jnz .loop
-.mix:
-    mov rdx, rax
-    shr rdx, 32
-    xor rax, rdx
-    shr rax, 1             ; not negative: a slot's hash compares as a number
-    cmp rax, 2
-    jae .done
-    add rax, 2
-.done:
-}
-;
+# The key's hash, 2 to 2^63 - 1 (not negative: a slot's compares as a number).
+[*, addr:ptr | len:int] -> [* | hash:int]
+inline word __smap_hash _bytes_hash 1 shr 2 max end
 
 # The number of entries.
 [* | sm:Map(str v)] -> [* | n:int]

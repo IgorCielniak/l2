@@ -10,8 +10,8 @@ import hash.sl
 import arena.sl
 
 # Random adds, removals and lookups in a string map, a string set and a
-# sorted map: the hash of every answer and of each map's walk, which is what
-# maps with plain probe loops gave (the order of a walk is part of it).
+# sorted map: the hash of every answer and of what each map's walk meets (the
+# hash maps' in no order: their entries' hashes are added up).
 
 global seed
 global out
@@ -55,13 +55,14 @@ word round
                 k str_free
             end
         end
-        m as Map(str any) foreach note fnv1a64 note end m smap_len note
-        s as Set(str) foreach fnv1a64 note end s sset_len note
+        0 m as Map(str any) foreach let k:str v in k fnv1a64 v 1 + * + end end note m smap_len note
+        0 s as Set(str) foreach fnv1a64 dup * + end note s sset_len note
         o as SortedMap(int) foreach note note end
         m smap_clear "x" 1 smap_set smap_len note
         s sset_clear "y" sset_add note drop
     end
 end
+wrapping
 
 word main
     7 seed!

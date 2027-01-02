@@ -17,7 +17,7 @@
 # set keeps its own copy of each member (NUL-terminated, from hma.sl), so
 # the caller's buffer can be reused or freed after sset_add; the copy's
 # address stays the same while the member is in the set.  Strings are
-# hashed with FNV-1a and compared by length and bytes.
+# hashed and compared by length and bytes.
 #
 # Queries and updates leave the set below their result, as hashmap.sl's do:
 #   [*, set | x] iset_add -> [*, set | added]
@@ -39,7 +39,6 @@
 import stdlib.sl
 import hashmap.sl
 import hma.sl
-import hash.sl
 import lang/foreach.sl
 import lang/short_circuit.sl
 
@@ -228,7 +227,7 @@ end
 word sset_insert
     let s p n in
         s __sset_make_room
-        s p n p n fnv1a64 dup >r __sset_find
+        s p n p n _bytes_hash dup >r __sset_find
         if
             rdrop s swap 0
         else
@@ -254,13 +253,13 @@ end
 # The slot holding the string, or 0 when it is not a member.
 [*, set:Set(str), addr:ptr | len:int] -> [* | slot:ptr]
 word sset_slot
-    2dup fnv1a64 __sset_find
+    2dup _bytes_hash __sset_find
     not if drop 0 end
 end
 
 # 1 when the string is a member, else 0.
 [*, set:Set(str), addr:ptr | len:int] -> [* | bool]
-word sset_contains? 2dup fnv1a64 __sset_find nip end
+word sset_contains? 2dup _bytes_hash __sset_find nip end
 
 # Removes the string (and frees the set's copy); removed is 1 when it was
 # a member.

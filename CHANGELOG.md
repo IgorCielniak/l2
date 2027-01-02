@@ -17,6 +17,10 @@ l2c's said `(l2c)`).
 - `regex.sl`: a loop over one byte or set that nothing after it can start with (`[a-z]+[0-9]`, `\d*$`) gives no byte back, and a search goes on after its bytes: such a search takes about an eighth of the time, and a long text is gone through once.
 - `unicode.sl`: `str_width` takes about a fifth of the time for text beyond ASCII, and the lookups of a code point are faster (an index of the tables).
 - `bigint.sl`: products take about a third of the time, `big_divmod` half.
+- The library: `strlist_sort` is 8 times faster (100,000 strings: 99 -> 12 ms), a large INI file is read in time
+  that grows with its length (10,000 keys: 750 -> 5 ms), a line or slice of a text buffer with many edits is found at
+  once (88 -> 1 us with 20,000 pieces), and string maps, string sets and JSON objects hash keys eight bytes at a time.
+  The order in which a string map or set is walked, never promised, is another.
 - The own assembler sizes a program's jumps in some ten passes instead of hundreds: l2s.sl builds about 7 % faster, lev 4 %.
 - Every unknown word of a program is told at once (each name once, a missing import once; `--error-limit`), not only the first.
 - `here.x@` of a global, a const or a word that gives a struct says what to write (`here@ P.x@`), or that the struct has no such field.

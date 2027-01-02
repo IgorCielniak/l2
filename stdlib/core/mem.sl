@@ -1141,6 +1141,56 @@ word strcmp
     end
 end
 
+# A hash of the bytes for the library's own tables, eight bytes a step, each
+# multiplied to 128 bits whose halves are put together.  (Not one to write to
+# a file, as it may change: hash.sl has those.)
+[*, addr:ptr:rsi | len:int:rcx] -> [* | hash:int:rax]
+:asm _bytes_hash {
+    mov r9, 0x9E3779B97F4A7C15
+    mov rax, rcx
+    imul rax, r9
+    cmp rcx, 8
+    jb .short
+    lea r8, [rsi + rcx - 8]     ; the last eight (some of them seen before)
+.loop:
+    cmp rsi, r8
+    jae .last
+    xor rax, [rsi]
+    mul r9
+    xor rax, rdx
+    add rsi, 8
+    jmp .loop
+.last:
+    xor rax, [r8]
+    jmp .mix
+.short:
+    test rcx, rcx
+    jz .mix
+    mov edi, esi
+    lea ecx, [rcx * 8]
+    neg ecx                     ; (a shift by 64 less the string's bits)
+    and edi, 4095
+    cmp edi, 4088
+    ja .edge
+    mov rdx, [rsi]              ; (what is after the string is shifted out)
+    shl rdx, cl
+    xor rax, rdx
+    jmp .mix
+.edge:
+    neg ecx                     ; the page's end: the eight before its end
+    shr ecx, 3
+    mov rdx, [rsi + rcx - 8]
+    lea ecx, [rcx * 8]
+    neg ecx
+    shr rdx, cl
+    shl rdx, cl
+    xor rax, rdx
+.mix:
+    mul r9
+    xor rax, rdx
+}
+;
+
 # The index of the first occurrence of the byte in the string, or -1 (also
 # for a value that is not a byte, 0 to 255).
 [*, addr:ptr:rdi, len:int:rcx | byte:int:rax] -> [* | index:int:rax]

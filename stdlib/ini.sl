@@ -19,7 +19,9 @@ import str.sl
 import strbuf.sl
 import dyn_arr.sl
 import arr.sl
+import blk.sl
 import lang/is.sl
+import smap.sl
 
 # The entry of the section's key, or 0.
 [*, ini:ptr, sa:ptr, sn:int, ka:ptr | kn:int] -> [* | entry:ptr]
@@ -76,22 +78,32 @@ word __ini_put
     end
 end
 
-# Sets the key (copies of the strings) and gives its entry.
-[*, ini:ptr, sa:ptr, sn:int, ka:ptr, kn:int, va:ptr | vn:int] -> [*, ini:ptr | entry:ptr]
+# Sets the key (copies of the strings) and gives its entry.  seen: the
+# entries there are, by the section's length in 8 bytes, its name and the key.
+[*, ini:ptr, seen:Map(str ptr), sa:ptr, sn:int, ka:ptr, kn:int, va:ptr | vn:int] -> [*, ini:ptr | entry:ptr]
 word __ini_set
-    let ini sa sn ka kn va vn in
-        ini sa sn ka kn __ini_find
-        dup if
-            dup 32 + @ over 40 + @ str_free
-            dup 32 va vn __ini_put
-            ini swap ret
+    let ini seen:Map(str ptr) sa sn ka kn va vn in
+        sn kn + 8 + blk_alloc let name in
+            name sn !
+            name 8 + sa sn memcpy drop ka kn memcpy 2drop
+            seen name sn kn + 8 + smap_find if
+                let e in
+                    e 32 + @ e 40 + @ str_free
+                    e 32 va vn __ini_put
+                    ini e
+                end
+            else
+                drop
+                48 halloc let e in
+                    e 0 sa sn __ini_put
+                    e 16 ka kn __ini_put
+                    e 32 va vn __ini_put
+                    seen name sn kn + 8 + e smap_set drop
+                    ini e da_push e
+                end
+            end
+            name sn kn + 8 + blk_free
         end
-        drop
-        48 halloc
-        dup 0 sa sn __ini_put
-        dup 16 ka kn __ini_put
-        dup 32 va vn __ini_put
-        ini over da_push swap
     end
 end
 
@@ -108,8 +120,8 @@ end
 [*, addr:ptr | len:int] -> [*, own ini:ptr | err_line:int]
 word ini_parse
     let a n in
-        16 da_new "" str_copy 0 0 1 0
-        let ini sa sn last_ pos line res in
+        16 da_new 16 smap_new "" str_copy 0 0 1 0
+        let ini seen sa sn last_ pos line res in
             begin
                 pos n >= if break end
                 a pos + n pos - 10 index_of_byte dup 0 < if drop n pos - end
@@ -139,7 +151,7 @@ word ini_parse
                             # the first of = and :
                             over 0 < if nip elif dup 0 >= if min else drop end
                             let eq in
-                                ini sa sn
+                                ini seen sa sn
                                 ta eq trim
                                 ta eq + 1 + tn eq - 1 - trim
                                 __ini_set last_! ini!
@@ -150,6 +162,7 @@ word ini_parse
                 1 line+!
             again
             sa sn str_free
+            seen smap_free
             ini res
         end
     end

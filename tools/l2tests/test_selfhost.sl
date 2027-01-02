@@ -1859,7 +1859,7 @@ word native-build
         "L2_BACKEND" cmd_unset_env
         # (an object, compared with nasm's: the own assembler keeps a loop's jumps
         # off 32-byte boundaries, which nasm is not told)
-        f fn "--artifact obj" contains? if "L2_IR_OFF" "ir_place_jumps" cmd_env end
+        f fn "--artifact obj" contains? if "L2_IR_OFF" "ir_place_jumps" cmd_env "L2_JUMPS" "nasm" cmd_env end
         en if e en 61 str_cut drop cmd_env end
         120000 cmd_timeout run ran-ok
         out

@@ -495,34 +495,24 @@ word tb_line_count 40 + @ 1 + end
 # there): how many they are.
 [*, tb:ptr, pos:int, len:int | out:ptr] -> [* | len:int]
 word _tb_slice_to
-    let tb pos n out in
-        0 0
-        # (at: where the piece starts in the text; got: the bytes taken)
-        let at got in
-            tb __tb_npieces for j in
-                j got n >= if drop else
-                    tb swap __tb_pget
-                    let p in
-                        p 16 + @
-                        let pl in
-                            at pl + pos got + > if
-                                pos got + at -
-                                let skip in
-                                    pl skip - n got - min
-                                    let take in
-                                        out got + tb p __tb_ptext drop skip + take memcpy 2drop
-                                        take got+!
-                                    end
-                                end
-                            end
-                            pl at+!
+    0 let tb pos n out got in
+        n 0 > pos tb tb_len < and if
+            # (skip: the bytes of the piece before pos, of the first one)
+            tb pos __tb_piece_at pos swap - let i skip in
+                tb __tb_npieces i - for
+                    tb i __tb_pget let p in
+                        p 16 + @ skip - n got - min let take in
+                            out got + tb p __tb_ptext drop skip + take memcpy 2drop
+                            take got+!
                         end
                     end
+                    got n >= if break end
+                    0 skip! 1 i+!
                 end
             end
-            out got + 0 u8!
-            got
         end
+        out got + 0 u8!
+        got
     end
 end
 

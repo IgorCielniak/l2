@@ -30,8 +30,10 @@ l2c's said `(l2c)`).
   a constant, a struct's `x int` that `field` is missing, `n:integer`, `:string` and the like which type is meant.
   `Color.pink` is told which names Color has, and a loop `foreach x in` that leaves the element that x is its place.
 - The compiler tells when a file cannot be written (a full disk) and leaves the old program as it is; `-o DIRECTORY` is an
-  error and no longer "built"; a source that starts with a byte-order mark is read; `l2s DIRECTORY` and `l2s` alone at a
-  terminal say what is wrong.
+  error and no longer "built"; a source that starts with a byte-order mark is read; `l2s DIRECTORY` says what is wrong.
+- `l2s` no longer reads a program from stdin: without arguments it prints its help, with options and no file it is an error.
+- A literal format of `printf` and the like with a placeholder there is none of (`%y`, a single `%`), or with `100% sure`, whose
+  `% s` takes a value, is warned about: a percent sign is written `%%`.
 - `json_get` in objects of up to eight members takes a third less time.
 - `import ... as P`, private names: the text of an `:asm` word defines nothing. A comment such as `; from word 32 on` in one
   gave the file's 32 the prefix too (`unknown word 'P.32'`).

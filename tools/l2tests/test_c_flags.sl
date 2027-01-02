@@ -535,6 +535,19 @@ test "a file that cannot be written or read is an error"
     "prog" scratch-path tfile "old" assert-str=
 end
 
+# (a program comes from a file, never from stdin)
+test "without arguments the help is printed"
+    # (by itself: l2s gives it an option)
+    compiler-path cmd_new "word main 0 end\n" cmd_stdin run
+    code 0 assert=
+    out "usage: l2s [options] SOURCE.sl" starts_with? assert-true
+    err "" assert-str=
+    l2s "-O2" cmd_arg "word main 0 end\n" cmd_stdin run
+    code 2 assert=
+    out "" assert-str=
+    err "[error] no source file: l2s FILE.sl builds one" assert-contains
+end
+
 test "a source may start with a byte-order mark"
     "mark.sl" "\xef\xbb\xbfimport stdlib.sl\n[*] -> [* | int]\nword main 42 puti cr 0 end\n" write-scratch 2drop
     scratch l2s-in "mark.sl --no-cache --script" args run

@@ -24,7 +24,7 @@ end
 word usage
     let all in
     obuf errbuf ! on 0 !
-    "usage: l2s [options] [SOURCE.sl] [-- program arguments]" say
+    "usage: l2s [options] SOURCE.sl [-- program arguments]" say
     nl
     all not if
         1 errbuf on @ write-all
@@ -32,9 +32,9 @@ word usage
         1 "\nl2s --help-all lists the others, l2s --help OPTION tells all about one.\n" write-all
         0 exit
     end
-    "selfhost/l2s.sl: L2's compiler written in L2. It compiles SOURCE.sl (stdin" say
-    "without one) to NASM assembly and builds the program with its own" say
-    "assembler and linker (others: --backend, --linker)." say
+    "selfhost/l2s.sl: L2's compiler written in L2. It compiles SOURCE.sl" say
+    "to NASM assembly and builds the program with its own assembler and linker" say
+    "(others: --backend, --linker)." say
     nl
     "An option with a / after its dashes (--/help, -/o FILE) is commented out:" say
     "ignored, with the value it takes (before --)." say

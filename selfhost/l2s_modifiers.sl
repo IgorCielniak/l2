@@ -1938,7 +1938,7 @@ end
 [*] -> [*]
 word live-asked
     opt-live @ live-reads @ 0 == or if ret end
-    in-path @ 0 == if "[live-invalid] flags: --live is an option of the command line for a program read from stdin" fail end
+    in-path @ 0 == if "[live-invalid] flags: --live is an option of the command line for a program that is no file" fail end
     argc 3 + 8 * ct-alloc
     let av in
         av argv @ !

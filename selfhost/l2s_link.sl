@@ -39,8 +39,8 @@ word tb-link-args
     end
 end
 
-# The input's name without its directory and suffix ("a" for
-# stdin).
+# The input's name without its directory and suffix ("a" when it
+# has none).
 [*] -> [*, addr:ptr | n:int]
 word input-stem
     in-path @ 0 == if

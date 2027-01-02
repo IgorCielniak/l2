@@ -1801,27 +1801,22 @@ word compile-end-event
     ev-quiet? dg-errs @ 0 > or if ret end
     map-make
     let pl in
-        in-path @ 0 == if
-            pl "source" 1 "<stdin>" ct-str map-sput
-            pl "output_artifact" 1 "<stdin>" ct-str map-sput
-        else
-            in-path @ dup strlen
-            let a n in
-                pl "source" 1 a n abs-path-str map-sput
-                a n
-                let b bn in
-                    n for
-                        a r@ 1 - + u8@ '/' == b a == and if
-                            a r@ + b! n r@ - bn!
-                        end
+        in-path @ dup strlen
+        let a n in
+            pl "source" 1 a n abs-path-str map-sput
+            a n
+            let b bn in
+                n for
+                    a r@ 1 - + u8@ '/' == b a == and if
+                        a r@ + b! n r@ - bn!
                     end
-                    bn
-                    let m in
-                        bn for
-                            b r@ 1 - + u8@ '.' == m bn == and r@ 1 > and if r@ 1 - m! end
-                        end
-                        pl "output_artifact" 1 b m ct-str map-sput
+                end
+                bn
+                let m in
+                    bn for
+                        b r@ 1 - + u8@ '.' == m bn == and r@ 1 > and if r@ 1 - m! end
                     end
+                    pl "output_artifact" 1 b m ct-str map-sput
                 end
             end
         end

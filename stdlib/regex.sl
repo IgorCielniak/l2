@@ -1565,7 +1565,7 @@ end
 #   [t + 528]  which word is quickest: 0 __re_scan, 1 __re_scan_far, 2 __re_scan_near,
 #              3 __re_scan_loop, for which only these two are: at [t + 536] the table of
 #              the loop a match begins with, and [t + 520] is 1 when the loop can be all
-#              there is before the text's end
+#              there is before the text's end; 4 __re_scan_many, with tables of its own
 #   [t + 544]  for __re_scan_near: the bytes the first can be, from the one to that
 #              many after it, and another such pair, each 16 times
 const __RE_SCAN_SIZE 608
@@ -1768,6 +1768,34 @@ const __RE_SCAN_SIZE 608
     mov rcx, r10
 .end:
     pop rbx
+}
+;
+
+# The same, for a match that begins with many bytes of one set (at [t + 512] how many, bit
+# 0 in the first table): as many places are passed over at a byte that is not in it.
+[*, text:ptr:rsi, n:int:rdx, tables:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx]
+:asm __re_scan_many {
+    mov r8, [rdi + 512]
+    sub rdx, r8
+    mov r9, rcx                    ; the bytes from rcx to before it are in the set
+.place:
+    cmp rcx, rdx
+    jg .none
+    lea r10, [rcx + r8]
+    mov r11, r10
+.back:
+    dec r11
+    cmp r11, r9
+    jl .end
+    movzx eax, byte [rsi + r11]
+    test byte [rdi + rax], 1
+    jnz .back
+    lea rcx, [r11 + 1]
+    mov r9, r10
+    jmp .place
+.none:
+    lea rcx, [rdx + r8 + 1]
+.end:
 }
 ;
 
@@ -2292,7 +2320,10 @@ end
 #   [t + 128] the bytes (a table of 256) that a match can have before it, or 0:
 #             any
 const __RE_TEXT_BEFORE 128
-const __RE_TEXT_SIZE 136
+#   [t + 136] how far after where it starts a match does, when it is the text of a
+#             `(?<=...)` that the pattern begins with, else 0
+const __RE_TEXT_AFTER 136
+const __RE_TEXT_SIZE 144
 
 # Where the text t is next in the n bytes, from pos on, or -1.
 [*, text:ptr:rsi, n:int:rdx, t:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx]
@@ -2449,8 +2480,13 @@ word __rx_reach
                         g ins 16 + @ __rx_go_to
                     elif op __RE_SPLIT == op __RE_GIVE == or op __RE_LAZY == or if
                         ins __rx_ways let a b in g a __rx_go_to g b __rx_go_to end
-                    elif op __RE_JMP == op __RE_LOOKI == or if
+                    elif op __RE_JMP == if
                         g ins 8 + @ __rx_go_to
+                    elif op __RE_LOOKI == if
+                        # (`(?=...)` that is the pattern's end says what comes; else what is after it)
+                        ins 8 + @ while dup 24 * g.re@ @ + u32@ __RE_SAVE == do 1 + end
+                        24 * g.re@ @ + u32@ __RE_MATCH == ins 16 + @ 3 band 0 == and
+                        g swap if pc 1 + else ins 8 + @ end __rx_go_to
                     elif op __RE_PROGRESS == if
                         g pc 1 + __rx_go_to g ins 16 + @ __rx_go_to
                     elif op __RE_MATCH == op __RE_LOOKEND == or op __RE_BREF == or if
@@ -2635,6 +2671,33 @@ word __rx_note_pairs
     end
 end
 
+# The tables for __re_scan_many, when a match begins with more than 8 bytes of one set.
+[* | re:ptr] -> [* | made:bool]
+word __rx_note_many
+    0 0 let re pc n in
+        while re @ pc 24 * + u32@ __RE_SAVE == do 1 pc+! end
+        re @ pc 24 * + let first in
+            first __re_one? not if 0 ret end
+            begin
+                1 n+!
+                first n 24 * + let ins in
+                    ins u32@ first u32@ != if break end
+                    ins 8 + @ first 8 + @ == or-if first u32@ __RE_CLASS == and-if ins 8 + @ first 8 + @ 256 memeq end end
+                    not if break end
+                end
+            again
+            n 8 <= if 0 ret end
+            re __RE_SCAN_SIZE 8 + __rx_block 8 + let tab in
+                tab __RE_SCAN_SIZE memzero
+                first tab 1 __rx_mark
+                tab 512 + n ! tab 528 + 4 !
+                re 264 + tab !
+            end
+        end
+        1
+    end
+end
+
 # The tables of __re_scan, by up to 8 of a match's first bytes, and which of the
 # words is quickest (in about a thousandth of a cycle for a byte of a text).
 [*, re:ptr | g:__RxGo] -> [*]
@@ -2741,12 +2804,43 @@ word __rx_before
     end
 end
 
+# The text of a `(?<=...)` that the pattern begins with, put in room (see __rx_note_text): its
+# length, 0 when there is none.
+[*, re:ptr | room:ptr] -> [* | len:int]
+word __rx_behind_text
+    0 0 let re room pc n in
+        while re @ pc 24 * + u32@ __RE_SAVE == do 1 pc+! end
+        re @ pc 24 * + let look in
+            look u32@ __RE_LOOKI == and-if look 16 + @ 3 band 2 == end not if 0 ret end
+            look 8 + @ 2 - pc - n!
+            n 16 > if 0 ret end
+            n for i in
+                look i 1 + 24 * + let ins in
+                    ins u32@ __RE_CHAR == if ins 8 + @
+                    elif ins u32@ __RE_CLASS == if ins 8 + @ __rx_letter
+                    else -1 end
+                    let c in
+                        c 0 < if 0 ret end
+                        room i + c u8! room 16 + i + ins u32@ __RE_CLASS == if 32 else 0 end u8!
+                    end
+                end
+            end
+        end
+        n
+    end
+end
+
 # Finds the text worth most among those that every match has in it (the bytes of
 # instructions no way goes around).
 [* | re:ptr] -> [*]
 word __rx_note_text
-    96 halloc 0 0 0 0 0 0 let re room pc n from best bn bfrom in
+    96 halloc 0 0 0 0 0 0 0 let re room pc n from best bn bfrom behind in
         # (room: the text's bytes, the bits not looked at; the same of the best)
+        re room __rx_behind_text n!
+        n if
+            room n __rx_worth best! n bn! n behind! 0 n!
+            room 32 + room 32 memcpy 2drop
+        end
         begin
             re @ pc 24 * + let ins in
                 ins u32@ let op in
@@ -2760,7 +2854,7 @@ word __rx_note_text
                         op __RE_SAVE == op __RE_BOL >= op __RE_STREND <= and or if 1 pc+! continue end
                         op __RE_LOOKI == if ins 8 + @ pc! continue end
                         room n __rx_worth let worth in
-                            n worth best > and if worth best! n bn! from bfrom! room 32 + room 32 memcpy 2drop end
+                            n worth best > and if worth best! n bn! from bfrom! 0 behind! room 32 + room 32 memcpy 2drop end
                         end
                         0 n!
                         c 0 >= if continue end
@@ -2799,7 +2893,8 @@ word __rx_note_text
                         t 64 + k + t 112 + i + u8@ u8! t 80 + k + t 112 + j + u8@ u8!
                     end
                 end
-                t __RE_TEXT_BEFORE + re bfrom __rx_before !
+                t __RE_TEXT_AFTER + behind !
+                t __RE_TEXT_BEFORE + behind if 0 else re bfrom __rx_before end !
                 re 288 + t !
             end
         end
@@ -2816,7 +2911,7 @@ word __rx_prepare
         __RxGo.size halloc as __RxGo let g:__RxGo in
             re g.re! np 9 * 16 + halloc g.work!
             re g __rx_note_loops
-            kind 3 band 0 == if re __rx_note_head re g __rx_note_scan end
+            kind 3 band 0 == if re __rx_note_head re __rx_note_many not if re g __rx_note_scan end end
             re 264 + @ re 280 + @ or re 288 + @ or if re 56 + 8 +! end
             g.work@ hfree g hfree
         end
@@ -2858,7 +2953,7 @@ word __rx_scan_skip
         tables 0 == if p ret end
         __rx_t @ __rx_n @ tables p
         tables 528 + @ let how in
-            how 2 == if __re_scan_near elif how 3 == if __re_scan_loop elif how if __re_scan_far else __re_scan end
+            how 2 == if __re_scan_near elif how 3 == if __re_scan_loop elif how 4 == if __re_scan_many elif how if __re_scan_far else __re_scan end
         end
     end
 end
@@ -2883,10 +2978,13 @@ word __rx_text_skip
         __rx_n @ p - 64 < if re 264 + @ p __rx_scan_skip ret end
         begin
             re 296 + @ p < if
-                __rx_t @ __rx_n @ re 288 + @ p __re_find_text let at in
-                    at 0 < if __rx_n @ 1 + ret end
-                    re 296 + at !
-                    re 304 + re 288 + @ __RE_TEXT_BEFORE + @ dup if __rx_t @ p rot at 1 - __re_span_while else drop p end !
+                re 288 + @ __RE_TEXT_AFTER + @ let after in
+                    __rx_t @ __rx_n @ re 288 + @ p after - 0 max __re_find_text let at in
+                        at 0 < if __rx_n @ 1 + ret end
+                        re 296 + at after + !
+                        re 304 + after if at after +
+                        else re 288 + @ __RE_TEXT_BEFORE + @ dup if __rx_t @ p rot at 1 - __re_span_while else drop p end end !
+                    end
                 end
             end
             re 304 + @ p max

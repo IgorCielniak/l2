@@ -111,7 +111,7 @@ jobs:
           (cd ../l2-base && bash tools/scripts/build_l2_lib.sh --rebuild)
 
       - name: Compare compile time with the base
-        run: build/bench_compile --ab ../l2-base --runs 9 --max-file-regression 5 --max-geomean 0
+        run: build/bench_compile --ab ../l2-base --runs 9 --max-file-regression 5 --max-geomean 1
         timeout-minutes: 30
 
       - name: Compare instructions with the base

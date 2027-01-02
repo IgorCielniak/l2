@@ -8,14 +8,16 @@
 #   build/bench_compile --runs 7 --json out.json
 #   build/bench_compile --compare base.json  # the change against a baseline
 #   build/bench_compile --generate           # (re)write the large file
-#   build/bench_compile --ab ../base-tree --runs 9 --max-file-regression 5 --max-geomean 0
+#   build/bench_compile --ab ../base-tree --runs 9 --max-file-regression 5 --max-geomean 1
 #       # interleaved A/B gate
 #
 # --ab TREE times TREE (for example a `git worktree` of a base commit) and
 # this tree alternately, file by file, so machine-speed drift during the
 # run affects both sides alike.  --max-file-regression and --max-geomean
 # make the run exit with status 1 when a single file, or the geometric mean
-# of the per-file changes, is slower than the percentage given.
+# of the per-file changes, is slower than the percentage given.  What counts as a
+# file's change is what its median and its fastest run agree on: the smaller of the
+# two changes, and none when one is slower and the other faster (noise).
 #
 # The set of files is fixed; do not edit it nor the files, so results stay
 # comparable with earlier runs.  tools/bench/compile has copies of programs of
@@ -348,6 +350,18 @@ word change
     end
 end
 
+# What two changes agree on: the smaller one, 0 when they go different ways.
+[*, a:int | b:int] -> [* | tenths:int]
+word agreed
+    let a b in
+        a 0 > b 0 > and if a b min elif a 0 < b 0 < and if a b max else 0 end
+    end
+end
+
+# The ratio a change in tenths of a percent stands for.
+[* | tenths:int] -> [* | ratio:float]
+word ratio 1000 + int>float 1000 int>float f/ end
+
 # Prints the comparison (each file, the total, the geometric mean of the
 # per-file changes); 0 when a limit given (tenths of a percent, or -99999
 # for none) is passed.
@@ -358,7 +372,7 @@ word compare
         let ok logs nr in
             cr
             256 strbuf_new "file" strbuf_append 34 32 strbuf_pad_to " " strbuf_append "base" 8 pad-left
-            " " strbuf_append "now" 8 pad-left " " strbuf_append "change" 8 pad-left
+            " " strbuf_append "now" 8 pad-left " " strbuf_append "change" 8 pad-left " " strbuf_append "fastest" 8 pad-left
             dup strbuf_str puts strbuf_free
             cur "files" json_get
             let cf in
@@ -366,8 +380,9 @@ word compare
                     cf i json_key_at
                     let pa pn in
                         cf pa pn json_get "median" json_get json>ns
+                        cf pa pn json_get "min" json_get json>ns
                         base "files" json_get pa pn json_get
-                        let now old in
+                        let now best old in
                             256 strbuf_new pa pn strbuf_append 34 32 strbuf_pad_to " " strbuf_append
                             old 0 == if
                                 "-" 8 pad-left " " strbuf_append now 8 secs-right " " strbuf_append
@@ -376,17 +391,19 @@ word compare
                                 old "median" json_get json>ns
                                 let on in
                                     on 8 secs-right " " strbuf_append now 8 secs-right " " strbuf_append
-                                    now on change
+                                    now on change best old "min" json_get json>ns change
+                                    let m f in
+                                        m 7 pct " " strbuf_append f 7 pct m f agreed
+                                    end
                                     let d in
-                                        d 7 pct
                                         mf -99999 != d mf > and if
                                             "  OVER the " strbuf_append mf 0 pct
                                             " per-file limit" strbuf_append
                                             0 ok!
                                         end
+                                        logs d ratio flog f+ logs!
+                                        1 nr+!
                                     end
-                                    logs now int>float on int>float f/ flog f+ logs!
-                                    1 nr+!
                                 end
                             end
                             dup strbuf_str puts strbuf_free

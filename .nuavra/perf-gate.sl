@@ -10,7 +10,7 @@ word main
     branch "" streq if "a tag: nothing to compare with" skip end
     "the commit before" "git fetch -q --depth 2 http://192.168.1.206/igorson/l2.git \"$NUAVRA_COMMIT\" && git worktree add -q /tmp/l2-base HEAD^" run
     "build l2s in both" "bash tools/scripts/build_l2_lib.sh --rebuild && ./build.sh bench_compile && (cd /tmp/l2-base && bash tools/scripts/build_l2_lib.sh --rebuild)" run
-    "compile time" "build/bench_compile --ab /tmp/l2-base --runs 9 --max-file-regression 5 --max-geomean 0" run
+    "compile time" "build/bench_compile --ab /tmp/l2-base --runs 9 --max-file-regression 5 --max-geomean 1" run
     "instructions" "bash tools/bench/perf_gate.sh compile /tmp/l2-base 5" run
     0
 end

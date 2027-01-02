@@ -934,6 +934,35 @@ word wait-for
     end
 end
 
+test "linedit.sl: pasted text is drawn once, not for each letter"
+    "import linedit.sl
+word main
+    le_new let le in le \"> \" 2 le_read puti \" read \" write_buf drop le le_free end
+    0
+end
+" tui-prog
+    "./p" cmd_new "." scratch-path cmd_cwd let cmd in
+        8 40 vt_new let vt in
+            cmd 8 40 pty_spawn 0 assert= let pid master:Fd in
+                vt master "> " wait-for assert-true
+                "abcdefghi " 200 str_repeat let paste:str in master paste write_all ignore paste str_free end
+                # (a key that is no letter after it)
+                master "\x01X\r" write_all ignore
+                master 10000 pty_read_all let o:str in
+                    o "> Xabcdefghi abcdefghi " contains? assert-true
+                    o "2001 read " contains? assert-true
+                    o nip 50000 < assert-true
+                    o str_free
+                end
+                pid wait_code 0 assert=
+                master close ignore
+            end
+            vt vt_free
+        end
+        cmd cmd_free
+    end
+end
+
 test "a SIGTSTP from outside gives the terminal back until it goes on"
     "word main
     tui_init not if 2 ret end tui_term_size tui_screen_new

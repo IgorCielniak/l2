@@ -158,6 +158,17 @@ word __le_getc
     end
 end
 
+# Whether stdin has more to read at once (pasted text, mostly).
+[*] -> [* | bool]
+word __le_more?
+    0
+    let n in
+        # (FIONREAD)
+        0 0x541b &n syscall.ioctl drop
+        n 0 >
+    end
+end
+
 # A line editor (no history file, no completer).
 [*] -> [* | own le:ptr]
 word le_new
@@ -684,14 +695,19 @@ word le_read
         le 24 + 0 !
         le 152 + @ not if le pa pn __le_read_plain ret end
         le __le_raw
-        le 80 + @ 0
-        let hi eof in
+        # (stale: letters put in that are not drawn yet, as more came with them)
+        le 80 + @ 0 0
+        let hi eof stale in
             __le_fresh_line
             le pa pn pw 0 __le_refresh
             begin
                 __le_getc
                 le 24 + @
                 let c pos in
+                    stale c 32 < c 127 == or and if
+                        le pa pn pw pos __le_refresh
+                        0 stale!
+                    end
                     c 0 < if le 8 + @ 0 == eof! break end
                     c is? ['\r' | '\n'] if break end
                     0
@@ -753,6 +769,12 @@ word le_read
                         elif c 32 >= if
                             le pos &c 1 __le_insert
                             1 pos+!
+                            __le_more? if
+                                le 24 + pos !
+                                1 stale!
+                                continue
+                            end
+                            0 stale!
                         end
                         le 24 + pos !
                         step if

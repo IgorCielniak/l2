@@ -425,7 +425,7 @@ end
 # The words of a quotation's text are uses of the imports that define them.
 test "a name used only in a quotation"
     "qlib.sl" "word qword 1 end\n" write-scratch 2drop
-    "q.sl" "import stdlib.sl\nimport ./qlib.sl\nword mk `1 qword drop` emit end\nimmediate compile-only\nword main mk 0 end\n"
+    "q.sl" "import stdlib.sl\nimport ./qlib.sl\nword mk `1 qword 2drop` emit end\nimmediate compile-only\nword main mk 0 end\n"
     "--check -W unused-import -W unused" check-scratch
     code 0 assert=
     err "warning[" assert-not-contains
@@ -672,11 +672,11 @@ test "-W syscall-names"
 import core/linux.sl
 const SYS 1
 word main
-    1 \"a\" swap 1 3 1 syscall drop
-    1 \"a\" swap 1 1 syscall3 drop
-    1 \"a\" swap 1 syscall.write drop
-    1 \"a\" swap 1 3 SYS syscall drop
-    0 2 60 syscall drop
+    1 \"a\" 3 1 syscall drop
+    1 \"a\" 1 syscall3 drop
+    1 \"a\" syscall.write drop
+    1 \"a\" 3 SYS syscall drop
+    0 0 2 60 syscall drop
     0
 end
 " "-W syscall-names" check-scratch

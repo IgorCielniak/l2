@@ -167,16 +167,16 @@ word main
 				path path_len data data_len write_file_new drop
 
 				"write old ns: " puts
-				path path_len data data_len iterations bench_write_old dup puti cr
+				path path_len data data_len iterations bench_write_old puti cr
 				"write new ns: " puts
-				path path_len data data_len iterations bench_write_new dup puti cr
+				path path_len data data_len iterations bench_write_new puti cr
 
 				path path_len file_size ignore let buf_len in
 					buf_len alloc let buffer in
 						"read old ns: " puts
-						path path_len buffer buf_len iterations bench_read_old dup puti cr
+						path path_len buffer buf_len iterations bench_read_old puti cr
 						"read new ns: " puts
-						path path_len buffer buf_len iterations bench_read_new dup puti cr
+						path path_len buffer buf_len iterations bench_read_new puti cr
 						buffer buf_len free
 					end
 				end

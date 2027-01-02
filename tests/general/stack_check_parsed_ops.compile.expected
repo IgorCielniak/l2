@@ -1,3 +1,8 @@
+warning[warning-suspicious]: 'main' ends with 3 values under its exit code, and nothing takes them: the first is on the stack from here on
+  --> stack_check_parsed_ops.sl:16:5
+     |
+  16 |     4 5 6 7 take-three
+     |     ^
 error[effect-wrong]: 'take-three' takes 3 cells, but its effect says 1; `drop` at line 7 takes more than there is
   --> stack_check_parsed_ops.sl:5:1
     |
@@ -19,4 +24,4 @@ warning[warning-stack-check]: in 'add-zero': '+' needs 2 values, but only 1 on t
   12 |     0 +
      |       ^
 
-2 error(s) and 2 warning(s) emitted
+2 error(s) and 3 warning(s) emitted

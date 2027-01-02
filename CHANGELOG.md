@@ -11,6 +11,7 @@ l2c's said `(l2c)`).
 - Fixed: a `defer` was not run when the throw that left its scope was put there by a compile-time word and nothing else in the scope could throw: `?fail "MSG"`, a test's asserts, a word of your own.
 - Fixed: `?ret`, `?fail` and macros with an `if ... end` of their own can stand in the condition of an `elif` (`elif path file_size ?ret 0 > if`).
 - Types are also checked in a word with a call of an unknown effect (a `printf` whose format is no literal) up to that call, and what the call takes at the top: `"x" 5 printf` was not told of. `"a" + "b"` and `for i in 10` get a hint.
+- `-W suspicious` tells of values that `main` leaves under its exit code (`"12" parse_int puti` prints whether it was a number, and leaves the number).
 - Fixed: a script of `l2 mux` with a clock that asks the server for something (a part of the status line) could stop for good when a command came at the same moment: "it did not answer".
 - Fixed: a generator that waits in a `defer` which an error of its own runs went on with the error of another one that failed meanwhile; each now keeps its own.
 - Fixed: `[ 1 2 ] foreach` a certain number of tokens after an inline word with an `as TYPE` in it (`checked ?ret drop [ 1 ] foreach`) was refused, or read as that type.

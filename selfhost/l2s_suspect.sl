@@ -1477,6 +1477,23 @@ word su-check-locals
     end
 end
 
+# What main leaves under its exit code: nothing took it. (A main with an effect is held to that.)
+[*] -> [*]
+word su-check-left
+    su-end @ 1 - let left in
+        left 0 > and-if kw-e@ let e:Entry in e.name@ e.name_len@ "main" s= and-if e fx-decl fd-hi @ fd-ho @ and not end end end not if ret end
+        # (the op that the lowest one is there since)
+        -1 su-n @ for i in su-seen @ i + u8@ and-if su-sdep @ i 8 * + @ 0 <= end if drop i end end
+        let at in
+            at 0 < if ret end
+            at su-pc!
+            su-begin "'main' ends with " tb-append left tb-dec left 1 == if " value" else " values" end tb-append
+            " under its exit code, and nothing takes " tb-append left 1 == if "it: it is" else "them: the first is" end tb-append " on the stack from here on" tb-append
+            su-op su-tell-at
+        end
+    end
+end
+
 # The definition kd-walk was given.
 [*] -> [*]
 word su-walk
@@ -1543,6 +1560,7 @@ word su-go
                 end
                 su-skip @ 1 + pc+! 0 su-skip!
             end
+            live if su-check-left end
         end
         su-check-locals
     end

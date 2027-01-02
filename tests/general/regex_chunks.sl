@@ -135,6 +135,8 @@ word main
     "(?i)(ab)\\1" "xABab" 0 t
     "x[0-9]+" "aaax12bbx3" 0 t
     "[xyz]+q" "..xyzq.zq" 0 t
+    "[xyz]+q" "xyzxyz.yzqzz" 0 t
+    "([xyz]+)(q|\\d+)$" "xyq.zz12 yzx3" 0 t
     "(foo|bar)baz" "..foobaz barbaz" 0 t
     "^b" "a\nb\nc" REGEX_MULTILINE t
     "a$" "a\na\n" REGEX_MULTILINE t

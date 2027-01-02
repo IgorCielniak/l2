@@ -11,6 +11,8 @@
 (?i)(ab)\1 differing: 0
 x[0-9]+ differing: 0
 [xyz]+q differing: 0
+[xyz]+q differing: 0
+([xyz]+)(q|\d+)$ differing: 0
 (foo|bar)baz differing: 0
 ^b differing: 0
 a$ differing: 0

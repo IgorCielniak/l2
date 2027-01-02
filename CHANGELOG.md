@@ -14,6 +14,7 @@ l2c's said `(l2c)`).
 - `-W suspicious` tells of values that `main` leaves under its exit code (`"12" parse_int puti` prints whether it was a number, and leaves the number), and of a loop in `main` that leaves something each round (`[ 1 2 ] foreach x in x puti end`).
 - The address of a global without a type is a `ptr` for the type check: `G puti` is told of, with `G@`.
 - `base64_decode` refuses a text that ends in more than two `=`.
+- `regex.sl`: a loop over one byte or set that nothing after it can start with (`[a-z]+[0-9]`, `\d*$`) gives no byte back, and a search goes on after its bytes: such a search takes about an eighth of the time, and a long text is gone through once.
 - Every unknown word of a program is told at once (each name once, a missing import once; `--error-limit`), not only the first.
 - `here.x@` of a global, a const or a word that gives a struct says what to write (`here@ P.x@`), or that the struct has no such field.
 - `csv.sl`: a row of one empty field is written as `""`, not as an empty line, which other programs pass over.

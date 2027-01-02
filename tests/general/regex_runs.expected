@@ -1,0 +1,21 @@
+[a-b]+1: 0 wrong
+a*b: 0 wrong
+a{2,}b: 0 wrong
+([a-c]+)([0-9]+): 0 wrong
+[a-z]+$: 0 wrong
+[^\n]*$: 0 wrong
+[a-z]*: 0 wrong
+[a-b]+b: 0 wrong
+[a-b]+\b: 0 wrong
+a+(?<=aa): 0 wrong
+a+(?!1): 0 wrong
+(a+)[bc]+\1: 0 wrong
+(?:a+|b)*c: 0 wrong
+(?:[ab]+[c1])+ : 0 wrong
+(?:a*c?)*1: 0 wrong
+(?:a+c)?a+b: 0 wrong
+[ab]+(?:c|1|$): 0 wrong
+b[a]+c|a+1: 0 wrong
+(?:(a+)c)+(?:a+1)?: 0 wrong
+[ab][a]*c: 0 wrong
+0

@@ -60,6 +60,8 @@ import lang/is.sl
 const REGEX_ICASE 1
 const REGEX_MULTILINE 2
 const REGEX_DOTALL 4
+# (for regex_words.sl: the instructions without the matcher's own)
+const _REGEX_STEPS 256
 
 # Instructions (3 cells: the operation and its two operands) and the nodes
 # of a parsed pattern share the numbers of the operations that match a byte
@@ -83,6 +85,7 @@ const __RE_PROGRESS 14
 const __RE_LOOKI 15
 const __RE_LOOKEND 16
 const __RE_BREF 17
+const __RE_RUN 18
 const __RE_CAT 20
 const __RE_ALT 21
 const __RE_REP 22
@@ -989,6 +992,138 @@ word __re_first_set
     end
 end
 
+# Whether the instruction takes one byte, whatever stands around it.
+[* | ins:ptr] -> [* | bool]
+word __re_one? u32@ __RE_CLASS <= end
+
+# Whether an instruction that takes one byte takes that one.
+[*, ins:ptr | c:int] -> [* | bool]
+word __re_takes?
+    let ins c in
+        ins u32@ let op in
+            op __RE_CHAR == if c ins 8 + @ ==
+            elif op __RE_CLASS == if ins 8 + @ c + u8@ 0 !=
+            elif op __RE_ANY == if c 10 !=
+            else 1 end
+        end
+    end
+end
+
+# Whether no byte is in both sets (256 bytes, 0 or 1 each).
+[*, a:ptr | b:ptr] -> [* | bool]
+word __re_apart?
+    let a b in
+        32 for i in a i 8 * + @ b i 8 * + @ band if 0 ret end end
+        1
+    end
+end
+
+# Whether none of the bytes in the table is one that the instructions from pc on
+# can start with (the end of the match or of the text is none).  For work: room
+# for a byte and then a cell for each instruction.
+[*, re:ptr, pc:int, table:ptr | work:ptr] -> [* | bool]
+word __re_ends_run?
+    let re from tab vis in
+        re 8 + @ let np in
+            vis np memzero
+            vis np 7 + -8 band + dup from ! dup 8 + let base top in
+                vis from + 1 u8!
+                while top base > do
+                    8 top-!
+                    re @ top @ 24 * + let ins in
+                        -1 -1 let a b in
+                            # (no match: see __re_first_set)
+                            ins u32@ let op in
+                                op __RE_CHAR == if tab ins 8 + @ + u8@ if 0 ret end
+                                elif op __RE_CLASS == if tab ins 8 + @ __re_apart? not if 0 ret end
+                                elif op __RE_RUN == if
+                                    tab ins 8 + @ __re_apart? not if 0 ret end
+                                    ins 16 + @ a!
+                                elif op __RE_SAVE == if top @ 1 + a!
+                                elif op __RE_JMP == if ins 8 + @ a!
+                                elif op __RE_SPLIT == if ins 8 + @ a! ins 16 + @ b!
+                                elif op __RE_PROGRESS == if top @ 1 + a! ins 16 + @ b!
+                                elif op __RE_EOL == if tab 10 + u8@ if 0 ret end
+                                elif op __RE_MATCH != op __RE_STREND != and if 0 ret end
+                            end
+                            a 0 >= and-if vis a + u8@ 0 == end if vis a + 1 u8! top a ! 8 top+! end
+                            b 0 >= and-if vis b + u8@ 0 == end if vis b + 1 u8! top b ! 8 top+! end
+                        end
+                    end
+                end
+            end
+        end
+        1
+    end
+end
+
+# Makes the greedy loops over one byte (`[a-z]+`, `\d*`) whose bytes nothing after
+# them can start with an __RE_RUN: it takes all that there are, and gives none
+# back, as no match is to be had from fewer.
+[* | re:ptr] -> [*]
+word __re_note_runs
+    0 let re work in
+        re 8 + @ 3 - 0 max for i in
+            re @ i 24 * + let ins in
+                # SPLIT i+1 i+3, the byte, JMP i
+                ins u32@ __RE_SPLIT ==
+                and-if ins 8 + @ i 1 + == end and-if ins 16 + @ i 3 + == end
+                and-if ins 24 + __re_one? end
+                and-if ins 48 + u32@ __RE_JMP == end and-if ins 56 + @ i == end
+                if
+                    work 0 == if re 8 + @ 9 * 16 + halloc work! end
+                    ins 24 + u32@ __RE_CLASS == let own in
+                        own if ins 32 + @ else 256 halloc end let t in
+                            own not if 256 for c in t c + ins 24 + c __re_takes? u8! end end
+                            re i 3 + t work __re_ends_run? if
+                                # (the class after it, which nothing runs any more, keeps the table)
+                                ins __RE_RUN ! ins 8 + t ! ins 24 + __RE_CLASS ! ins 32 + t !
+                            elif own not if t hfree end
+                        end
+                    end
+                end
+            end
+        end
+        work if work hfree re __re_head_run end
+    end
+end
+
+# Notes at a run that the regex begins with (`[a-z]+`: the byte, and the run of
+# it) that a match that failed after it fails from all its bytes: each of them
+# would run to the same place.  Not where a back-reference could tell them
+# apart, nor in a loop, where the run is not the first one.
+[* | re:ptr] -> [*]
+word __re_head_run
+    0 let re pc in
+        while re @ pc 24 * + u32@ __RE_SAVE == do 1 pc+! end
+        pc let first in
+            while re @ pc 24 * + __re_one? do 1 pc+! end
+            re @ pc 24 * + let run in
+                run u32@ __RE_RUN != if ret end
+                pc first - for k in
+                    re @ first k + 24 * + let ins in
+                        ins u32@ __RE_CLASS == if
+                            ins 8 + @ run 8 + @ 256 memeq not if ret end
+                        else
+                            256 for c in ins c __re_takes? run 8 + @ c + u8@ != if ret end end
+                        end
+                    end
+                end
+                re 8 + @ for i in
+                    re @ i 24 * + let ins in
+                        ins u32@ let op in
+                            op __RE_BREF == if ret end
+                            op __RE_JMP == op __RE_SPLIT == or and-if ins 8 + @ pc <= end and-if i pc 2 + != end if ret end
+                            op __RE_SPLIT == op __RE_PROGRESS == or and-if ins 16 + @ pc <= end if ret end
+                        end
+                    end
+                end
+                run 4 + 1 u32!
+            end
+        end
+    end
+end
+
 # How a match of the regex can start (for skipping positions in a search).
 [* | re:ptr] -> [*]
 word __re_start_kind
@@ -1100,6 +1235,7 @@ word __regex_compile
     dup 208 + -1 !
     dup 240 + 0 !
     dup __re_start_kind
+    __re_flags @ _REGEX_STEPS band 0 == if dup __re_note_runs end
     __re_note_ways
 end
 
@@ -1250,7 +1386,7 @@ end
 [*] -> [* | r:int]
 word __rx_step
     __rx_prog @ __rx_pc @ 24 * +
-    dup 8 + @ over 16 + @ rot @
+    dup 8 + @ over 16 + @ rot u32@
     let a b op in
         op match
             [__RE_CHAR] => __rx_cur a == __rx_adv
@@ -1267,6 +1403,9 @@ word __rx_step
             [__RE_NWORDB] => __rx_prev __re_isword __rx_cur __re_isword == __rx_zw
             [__RE_LOOKI] => a b __rx_look
             [__RE_BREF] => a b __rx_bref
+            [__RE_RUN] =>
+                # (up to the window's end; __rx_run goes on)
+                __rx_cur dup 0 >= if a + u8@ else drop 0 end if __rx_sp 1 +! else __rx_pc b ! end 1
             [_] => 0
         end
     end
@@ -1344,6 +1483,14 @@ word __rx_run
                 elif sp re 136 + @ < if
                     re sp ins top steps 4 __rx_leave ret
                 end
+            elif op __RE_RUN == if
+                ins 8 + @ c! lo size + op!
+                sp lo >= if
+                    while sp op < and-if c text sp + u8@ + u8@ end do 1 sp+! end
+                end
+                sp lo - size u>= and-if sp re 136 + @ < end if re sp ins top steps 4 __rx_leave ret end
+                ins 4 + u32@ if re 200 + sp ! end
+                prog ins 16 + @ 24 * + ins! continue
             elif op __RE_SPLIT == if
                 top full u>= if re sp ins top steps 5 __rx_leave ret end
                 steps re 152 + @ >= if re sp ins top steps 6 __rx_leave ret end
@@ -1433,6 +1580,8 @@ word __rx_next_start
         re 200 + @ re 56 + @ re 120 + @ re 128 + @ +
         let p kind end_ in
             p 0 < kind 3 band or re 240 + @ or if -1 ret end
+            # (the window has gone on since: the next one is before it)
+            p 1 + re 120 + @ < if -1 ret end
             p 1 +
             kind if re 112 + @ end_ re 72 + @ 3 pick __re_set_skip nip end
             dup end_ < if dup re 200 + swap ! ret end

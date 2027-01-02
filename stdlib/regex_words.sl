@@ -2287,7 +2287,7 @@ word regex
             while 0 ct-parser-peek __rg-text? do toks ct-parser-consume list-append drop end
             toks list-length 0 == if "regex needs a pattern, a string: regex Date \"\\d+-\\d+\"" name __rg-error end
             toks __rg-read let text len places in
-                text len 0 regex_compile let re in
+                text len _REGEX_STEPS regex_compile let re in
                     re 0 == if toks places __rg-wrong end
                     name toks places text len toks places __rg-names re __rg-make
                     re regex_free

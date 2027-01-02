@@ -23,16 +23,19 @@ import lang/is.sl
 
 const __BIG_BASE 1000000000
 
-# A big of n limbs, all 0, with the sign given.
+# A big of n limbs, which are still to be written, with the sign given.
 [*, n:int | neg:bool] -> [* | big:ptr]
-word __big_new
+word __big_room
     let n neg in
         n 8 * 16 + halloc
         dup neg !
         dup 8 + n !
-        dup 16 + n 8 * memzero
     end
 end
+
+# The same, all its limbs 0.
+[*, n:int | neg:bool] -> [* | big:ptr]
+word __big_new __big_room dup 16 + over 8 + @ 8 * memzero end
 
 # Its zero limbs at the top dropped (zero not negative).
 [* | big:ptr] -> [* | big:ptr]
@@ -78,26 +81,42 @@ end
 # The la + 1 limbs at r: the limbs at a and at b added (la >= lb).
 [*, r:ptr:rdi, a:ptr:rsi, la:int:rcx, b:ptr:rdx | lb:int:r8] -> [*]
 :asm __big_add_row {
+    sub rcx, r8                    ; the limbs that only a has
     xor r9d, r9d                   ; the limb's number
-    xor r10d, r10d                 ; the carry
+    mov r10, -1                    ; the carry less 1
+    jmp .both
 .limb:
-    cmp r9, rcx
-    jge .top
     mov rax, [rsi + r9*8]
-    add rax, r10
-    cmp r9, r8
-    jge .put
     add rax, [rdx + r9*8]
-.put:
-    xor r10d, r10d
-    lea r11, [rax - 1000000000]
-    cmp rax, 1000000000
-    setae r10b
-    cmovae rax, r11
+    sub rax, 999999999
+    add rax, r10
+    mov r10, rax                   ; below 0: no carry, and 10^9 too many taken
+    sar r10, 63
+    mov r11, r10
+    and r11d, 1000000000
+    add rax, r11
     mov [rdi + r9*8], rax
     inc r9
-    jmp .limb
-.top:
+.both:
+    cmp r9, r8
+    jl .limb
+    add rcx, r9
+    jmp .one
+.next:
+    mov rax, [rsi + r9*8]
+    sub rax, 999999999
+    add rax, r10
+    mov r10, rax
+    sar r10, 63
+    mov r11, r10
+    and r11d, 1000000000
+    add rax, r11
+    mov [rdi + r9*8], rax
+    inc r9
+.one:
+    cmp r9, rcx
+    jl .next
+    inc r10
     mov [rdi + r9*8], r10
 }
 ;
@@ -105,35 +124,47 @@ end
 # The la limbs at r: the limbs at b taken from those at a (not less).
 [*, r:ptr:rdi, a:ptr:rsi, la:int:rcx, b:ptr:rdx | lb:int:r8] -> [*]
 :asm __big_sub_row {
+    sub rcx, r8                    ; the limbs that only a has
     xor r9d, r9d                   ; the limb's number
-    xor r10d, r10d                 ; the borrow
+    xor r10d, r10d                 ; -1 when one is borrowed
+    jmp .both
 .limb:
-    cmp r9, rcx
-    jge .done
     mov rax, [rsi + r9*8]
-    sub rax, r10
-    cmp r9, r8
-    jge .put
     sub rax, [rdx + r9*8]
-.put:
-    xor r10d, r10d
-    lea r11, [rax + 1000000000]
-    test rax, rax
-    sets r10b
-    cmovs rax, r11
+    add rax, r10
+    mov r10, rax
+    sar r10, 63
+    mov r11, r10
+    and r11d, 1000000000
+    add rax, r11
     mov [rdi + r9*8], rax
     inc r9
-    jmp .limb
-.done:
+.both:
+    cmp r9, r8
+    jl .limb
+    add rcx, r9
+    jmp .one
+.next:
+    mov rax, [rsi + r9*8]
+    add rax, r10
+    mov r10, rax
+    sar r10, 63
+    mov r11, r10
+    and r11d, 1000000000
+    add rax, r11
+    mov [rdi + r9*8], rax
+    inc r9
+.one:
+    cmp r9, rcx
+    jl .next
 }
 ;
 
-# The n + 1 limbs at dst: src's n limbs times x added (dst's top one is
-# replaced).
+# The n + 1 limbs at dst: src's n limbs times x.
 [*, dst:ptr:rdi, src:ptr:rsi, n:int:rcx | x:int:r8] -> [*]
 :asm __big_mul_row {
-    ; rcx the limbs left; dst + src * x + carry of a limb is r11, whose
-    ; quotient by 10^9 is the next carry and whose remainder is put
+    ; each product in two parts by itself, the remainder of 10^9 and the quotient, so that
+    ; a limb waits for the one before it only for the quotient's place in the sum
     xor r9d, r9d                   ; the carry
     mov r10, 0x44b82fa09b5a53      ; (a division by 10^9: >> 9, times this >> 75)
     test rcx, rcx
@@ -141,15 +172,18 @@ end
 .limb:
     mov r11, [rsi]
     imul r11, r8
-    add r11, [rdi]
-    add r11, r9
     mov rax, r11
     shr rax, 9
     mul r10
     shr rdx, 11
+    imul rax, rdx, 1000000000
+    sub r11, rax
+    add r11, r9
+    lea rax, [r11 - 1000000000]
     mov r9, rdx
-    imul rdx, rdx, 1000000000
-    sub r11, rdx
+    cmp r11, 1000000000
+    cmovae r11, rax
+    sbb r9, -1                     ; (one more where it was as much)
     mov [rdi], r11
     add rsi, 8
     add rdi, 8
@@ -305,26 +339,34 @@ end
 # v's n limbs times x taken from u's: what is still to take from u's next one.
 [*, u:ptr:rdi, v:ptr:rsi, n:int:rcx | x:int:r8] -> [* | more:int:r9]
 :asm __big_mulsub_row {
-    ; as __big_mul_row, the product (in r11) taken from the limb at u
-    xor r9d, r9d                   ; the carry (with the borrow)
+    ; as __big_mul_row, each limb of the product (in r11) taken from the one at u
+    push rbx
+    xor r9d, r9d                   ; the carry
+    xor ebx, ebx                   ; -1 when one is borrowed
     mov r10, 0x44b82fa09b5a53
     test rcx, rcx
     jle .done
 .limb:
     mov r11, [rsi]
     imul r11, r8
-    add r11, r9
     mov rax, r11
     shr rax, 9
     mul r10
     shr rdx, 11
+    imul rax, rdx, 1000000000
+    sub r11, rax
+    add r11, r9
+    lea rax, [r11 - 1000000000]
     mov r9, rdx
-    imul rdx, rdx, 1000000000
-    sub r11, rdx
+    cmp r11, 1000000000
+    cmovae r11, rax
+    sbb r9, -1
     mov rax, [rdi]
     sub rax, r11
-    sbb rdx, rdx                   ; (-1 where it was less, without a jump)
-    sub r9, rdx
+    add rax, rbx
+    mov rbx, rax
+    sar rbx, 63
+    mov edx, ebx
     and edx, 1000000000
     add rax, rdx
     mov [rdi], rax
@@ -332,7 +374,9 @@ end
     add rdi, 8
     dec rcx
     jnz .limb
+    sub r9, rbx
 .done:
+    pop rbx
 }
 ;
 
@@ -341,7 +385,7 @@ end
 word __big_add_mag
     let a b neg in
         a 8 + @ b 8 + @ < if b a neg __big_add_mag ret end
-        a 8 + @ 1 + neg __big_new
+        a 8 + @ 1 + neg __big_room
         dup 16 + a 16 + a 8 + @ b 16 + b 8 + @ __big_add_row
         __big_norm
     end
@@ -351,7 +395,7 @@ end
 [*, a:ptr, b:ptr | neg:bool] -> [* | big:ptr]
 word __big_sub_mag
     let a b neg in
-        a 8 + @ neg __big_new
+        a 8 + @ neg __big_room
         dup 16 + a 16 + a 8 + @ b 16 + b 8 + @ __big_sub_row
         __big_norm
     end
@@ -557,7 +601,9 @@ const __BIG_FAR 400
 word __big_mul_limbs
     let r a la b lb in
         lb __BIG_HALVES < if
-            lb 0 > if
+            lb 1 == if
+                r a la b @ __big_mul_row
+            elif lb 0 > if
                 a b == la lb == and if r a la __big_square_columns else r a la b lb __big_mul_columns end
             end
             ret
@@ -1048,17 +1094,24 @@ word __big_mul_halves
     end
 end
 
+# How many of its lowest limbs are 0 (as in a power of ten).
+[* | big:ptr] -> [* | n:int]
+word __big_low_zeros
+    let b in
+        b 8 + @ 0 while 2dup > and-if dup 8 * b + 16 + @ 0 == end do 1 + end nip
+    end
+end
+
 [*, a:ptr | b:ptr] -> [* | own big:ptr]
 word big_mul
-    2dup 8 + @ swap 8 + @ > if swap end
-    let a b in
-        a 8 + @ b 8 + @
-        let la lb in
-            la lb + 1 + a @ b @ != __big_new
-            let r in
-                lb if r 16 + a 16 + la b 16 + lb __big_mul_limbs end
-                r __big_norm
+    2dup __big_low_zeros swap __big_low_zeros let a b zb za in
+        a 8 + @ b 8 + @ + 1 + a @ b @ != __big_new
+        a 8 + @ za - b 8 + @ zb - let r la lb in
+            la 0 > lb 0 > and if
+                r 16 + za zb + cells + a 16 + za cells + la b 16 + zb cells + lb
+                la lb < if 2swap end __big_mul_limbs
             end
+            r __big_norm
         end
     end
 end
@@ -1151,15 +1204,6 @@ word __big_divmod_small
                 q __big_norm swap
             end
         end
-    end
-end
-
-# dst's n+1 limbs: src's n limbs times d (d < 10^9).
-[*, src:ptr, n:int, dst:ptr | d:int] -> [*]
-word __big_scale
-    let src n dst d in
-        dst n 1 + 8 * memzero
-        dst src n d __big_mul_row
     end
 end
 
@@ -1259,8 +1303,8 @@ word __big_divmod_mag
             __BIG_BASE b 16 + n 1 - 8 * + @ 1 + /
             la 1 + 8 * halloc n 1 + 8 * halloc la n - 1 + 0 __big_new
             let d u v q in
-                a 16 + la u d __big_scale
-                b 16 + n v d __big_scale
+                u a 16 + la d __big_mul_row
+                v b 16 + n d __big_mul_row
                 # (n limbs of the quotient at a time at most, the top ones first)
                 la n - 1 + let left in
                     while left 0 > do
@@ -1283,6 +1327,26 @@ word __big_divmod_mag
     end
 end
 
+# The same of a b whose lowest z limbs are 0: these of a are the remainder's.
+[*, a:ptr, b:ptr | z:int] -> [*, q:ptr | r:ptr]
+word __big_divmod_low
+    let a b z in
+        a 8 + @ z - 0 __big_room b 8 + @ z - 0 __big_room let ta tb in
+            ta 16 + a 16 + z cells + ta 8 + @ cells memcpy 2drop
+            tb 16 + b 16 + z cells + tb 8 + @ cells memcpy 2drop
+            tb 8 + @ 1 == if ta tb 16 + @ __big_divmod_small big_from_int else ta tb __big_divmod_mag end
+            let q high in
+                high 8 + @ z + 0 __big_room let r in
+                    r 16 + a 16 + z cells memcpy 2drop
+                    r 16 + z cells + high 16 + high 8 + @ cells memcpy 2drop
+                    high big_free ta big_free tb big_free
+                    q r __big_norm
+                end
+            end
+        end
+    end
+end
+
 # a divided by b, Python's way: q floored, r = a - q*b with b's sign;
 # 0 0 when b is zero.
 [*, a:ptr | b:ptr] -> [*, own q:ptr | own r:ptr]
@@ -1291,6 +1355,8 @@ word big_divmod
         b 8 + @ 0 == if 0 0 ret end
         a b __big_cmp_mag 0 < if
             0 0 __big_new a big_copy
+        elif b 16 + @ 0 == if
+            a b dup __big_low_zeros __big_divmod_low
         elif b 8 + @ 1 == if
             a b 16 + @ __big_divmod_small big_from_int
         else

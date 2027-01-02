@@ -285,6 +285,7 @@ var emit_tail_calls
 var emit_ct_run_main
 var g_builtin_syscall_def 16
 var g_fx_exact 32
+var g_ir_labels StrMap      # a global's label -> the one text of it that values have
 var g_ir_reg StrMap
 var g_ir_reg_log
 var g_ir_regmode

@@ -698,6 +698,16 @@ word ir_offset_label?
     end end
 end
 
+# The label's one text: that of the first label of this name.
+[* | label:ptr] -> [* | label:ptr]
+word ir_same_label
+    let s in
+        g_ir_labels s strmap_get let first in first if s c-free first ret end end
+        g_ir_labels s s strmap_set
+        s
+    end
+end
+
 # A label's offset (`name + 0x10`: 16, the label cut to `name`), or 0.
 [* | label:ptr] -> [* | offset:int]
 word ir_label_offset

@@ -363,9 +363,11 @@ word ir_word
                 kc if pushed 1 + str_dup pushed c-free pushed! end
                 b 21 -1 -1 0 ir_insn v_2!
                 b.values.data@ v_2 IrValue.[] pushed IrValue.label!
-                pushed ir_label_offset dup if
-                    b swap ir_const b 3 v_2 3 pick ir_binary v_2! drop
-                else drop end
+                pushed ir_label_offset let off in
+                    # (one text for a name: two reads of a global are the same by its address)
+                    b.values.data@ v_2 IrValue.[] pushed ir_same_label IrValue.label!
+                    off if b off ir_const let k in b 3 v_2 k ir_binary v_2! end end
+                end
                 kc '!' == if
                     b ir_pop_value
                     let val in b 19 v_2 val 0 ir_insn drop end

@@ -209,50 +209,44 @@ word __l2t-path
 end
 compile-only
 
-# Whether the token is the anchor or comes before it on its line, in the
-# same file.
-[*, anchor:any | token:any] -> [* | bool]
-word __l2t-same-line?
-    over token-line over token-line == not if 2drop 0 ret end
-    over token-column over token-column < if 2drop 0 ret end
-    __l2t-path swap __l2t-path string-equal?
-end
-compile-only
-
-# Whether the token is on the line of the token __l2t-mark kept and not
-# after it: one made from it (or it).
-[* | token:any] -> [* | bool]
-word __l2t-made?
-    "l2t.mark-tok" ct-store-get not if 2drop 0 ret end
-    dup nil? if 2drop 0 ret end
-    over token-line over token-line == not if 2drop 0 ret end
-    over token-column over token-column > if 2drop 0 ret end
-    __l2t-path swap __l2t-path string-equal?
-end
-compile-only
-
 # The tokens of the token's line up to it (the token is the check just
 # consumed), its last 32 joined by spaces: the source of a check, for its
 # message.  They are read from the position __l2t-mark kept.  What a macro
 # on the line made (its tokens have the macro's column, those of a body it
-# gives again an earlier one) is left out.
+# gives again an earlier one) is left out, and what was made from the token
+# __l2t-mark kept: what is on its line and not after it.
 [* | token:any] -> [* | text:any]
 word __l2t-line-text
     "l2t.mark" ct-store-get not if 2drop "" ret end   # anchor mark
     ct-parser-get-pos                                  # anchor mark pos
     2dup swap - 4000 > if 2drop drop "" ret end
     ct-parser-slice                                    # anchor toks
+    over token-line 2 pick token-column 3 pick __l2t-path
+    "l2t.mark-tok" ct-store-get if
+        dup nil? if drop -1 -1 "" else dup token-line over token-column rot __l2t-path end
+    else
+        drop -1 -1 ""
+    end
     list-new -1
-    let anchor toks kept column in
-        toks list-length for i in
-            toks i list-get let tok in
-                anchor tok __l2t-same-line? if
-                    tok token-column column > tok __l2t-made? not and if
-                        tok token-column column!
-                        kept tok list-append drop
+    let toks line last path mline mlast mpath kept column in
+        drop
+        toks list-length for i in toks i list-get let tok in
+            tok token-line line == if
+                tok token-column let at in
+                    at last <= at column > and if
+                        # (the paths last: each is a text made)
+                        tok __l2t-path let from in
+                            from path string-equal? if
+                                line mline == at mlast <= and if from mpath string-equal? else 0 end
+                                not if
+                                    at column!
+                                    kept tok list-append drop
+                                end
+                            end
+                        end
                     end
                 end
-            end
+            end end
         end
         kept
     end

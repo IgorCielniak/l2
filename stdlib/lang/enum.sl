@@ -98,13 +98,7 @@ compile-only
 # is located at the declaration.
 [*, template:any | text:any] -> [* | syntax:any]
 word __en-syntax
-    "<enum.sl>" ct-tokenizer-run list-new
-    let t toks out in
-        toks list-length for k in
-            out t toks k list-get token-lexeme token-with-lexeme list-append drop
-        end
-        out list>syntax
-    end
+    swap ct-tokens-at list>syntax
 end
 compile-only
 
@@ -804,8 +798,8 @@ compile-only
 # next name's is one more (an enum's) or the next bit (bits').
 [*, form:any, t:any | tokens:any] -> [* | members:any]
 word __en-members
-    list-new 3 pick "bits" string-equal? if 1 else 0 end 0
-    let form t toks out next named in
+    list-new map-new 4 pick "bits" string-equal? if 1 else 0 end 0
+    let form t toks out names next named in
         toks list-length for k in
             toks k list-get
             let tok in
@@ -833,12 +827,11 @@ word __en-members
                             s string-append "' is not a name (an identifier) or an integer value" string-append
                             tok __en-err
                         end
-                        out list-length for j in
-                            out j list-get "name" map-get drop s string-equal? if
-                                form " " string-append t __en-shown-type string-append ": the name '" string-append
-                                s string-append "' is there twice" string-append tok __en-err
-                            end
+                        names s map-has? if
+                            form " " string-append t __en-shown-type string-append ": the name '" string-append
+                            s string-append "' is there twice" string-append tok __en-err
                         end
+                        names s 1 map-set drop
                         form "bits" string-equal? next __en-bit? not and if
                             "bits " t __en-shown-type string-append ": " string-append s string-append
                             " would be past bit 62, the last a bits type has" string-append tok __en-err
@@ -861,16 +854,18 @@ compile-only
 # An error when two members have the same value.
 [*, form:any, t:any | members:any] -> [*]
 word __en-distinct
-    let form t ms in
+    map-new let form t ms names in
         ms list-length for k in
-            k for j in
-                ms j list-get "value" map-get drop ms k list-get "value" map-get drop == if
+            ms k list-get let m in
+                names m "value" map-get drop map-get if
                     form " " string-append t __en-shown-type string-append ": " string-append
-                    ms k list-get "name" map-get drop string-append "'s value " string-append
-                    ms k list-get "value" map-get drop int>string string-append " is also " string-append
-                    ms j list-get "name" map-get drop string-append "'s" string-append
-                    ms k list-get "token" map-get drop __en-err
+                    m "name" map-get drop string-append "'s value " string-append
+                    m "value" map-get drop int>string string-append " is also " string-append
+                    swap string-append "'s" string-append
+                    m "token" map-get drop __en-err
                 end
+                drop
+                names m "value" map-get drop m "name" map-get drop map-set drop
             end
         end
     end
@@ -891,18 +886,18 @@ end
 compile-only
 
 # `const TYPE.NAME VALUE` for each member.
-[*, type:any | members:any] -> [* | text:any]
+[* | members:any] -> [* | text:any]
 word __en-consts
-    ""
-    let type ms out in
+    list-new
+    let ms out in
         ms list-length for k in
             ms k list-get
             let m in
-                out "const " string-append m "full" map-get drop string-append " " string-append
-                m "value" map-get drop int>string string-append "\n" string-append out!
+                out "const " list-append m "full" map-get drop list-append " " list-append
+                m "value" map-get drop int>string list-append "\n" list-append drop
             end
         end
-        out
+        out "" string-join
     end
 end
 compile-only
@@ -918,18 +913,19 @@ word enum
             "enum" t "enum" t __en-body __en-members
             let ms in
                 "enum" t ms __en-distinct
-                name ms __en-consts
+                ms __en-consts
                 "const " string-append name string-append ".count " string-append
                 ms list-length int>string string-append "\n" string-append
                 "word " string-append name string-append ".name\n    match" string-append
+                list-new swap list-append
                 ms list-length for k in
                     ms k list-get
                     let m in
-                        " [" string-append m "value" map-get drop int>string string-append "] => " string-append
-                        m "name" map-get drop __en-str string-append
+                        " [" list-append m "value" map-get drop int>string list-append "] => \"" list-append
+                        m "name" map-get drop list-append "\"" list-append
                     end
                 end
-                " [_] => \"\" end\nend\n" string-append
+                " [_] => \"\" end\nend\n" list-append "" string-join
                 t swap __en-syntax
                 name map-new "form" "enum" map-set "name" name map-set "members" ms __en-plain map-set
                 __en-record
@@ -1007,7 +1003,7 @@ word bits
                         room m "name" map-get drop string-utf8-length + 1 + room!
                     end
                 end
-                name ms __en-consts
+                ms __en-consts
                 "const " string-append name string-append ".all " string-append all int>string string-append
                 "\nconst " string-append name string-append ".count " string-append
                 ms list-length int>string string-append

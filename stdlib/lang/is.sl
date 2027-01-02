@@ -58,7 +58,9 @@ word __is-parts
     list-new let toks out in
         toks list-length for i in
             toks i list-get dup token-lexeme let tok text in
-                text "|" string-equal? "'\"" text 0 1 string-slice string-contains? or if out tok list-append drop
+                # (most are one element or a | already)
+                text "|" string-equal? or-if text ".." string-contains? text "|" string-contains? or not end
+                or-if "'\"" text 0 1 string-slice string-contains? end if out tok list-append drop
                 else
                     text "|" " | " string-replace ".." " .. " string-replace " " string-split let ws in
                         ws list-length for k in
@@ -84,8 +86,8 @@ compile-only
 [*, parts:any | i:int] -> [* | text:any]
 word __is-element
     2dup __is-at let parts i text in
-        # (one search for the common case, an element)
-        "|.._*" text string-contains? if
+        # (one test for the common case, an element)
+        text string-length 3 < and-if "|.._*" text string-contains? end if
             text string-length 0 == if "is?: an element is missing at the end of its [ ]" ct-parser-current __is-fail end
             text "|" string-equal? text ".." string-equal? or if
                 "is?: an element is missing before '" text string-append "'" string-append parts i list-get __is-fail

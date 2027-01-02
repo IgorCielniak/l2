@@ -38,25 +38,13 @@ word _fw-collect-body
 end
 compile-only
 
-# The new token keeps the template token's origin.
-[*, out:a, template:any | lexeme:any] -> [* | out:a]
-word __fw-append-lex-at
-    token-with-lexeme
-    list-append
-end
-compile-only
-
 # Appends the space-separated words of text to out as tokens, each with the
 # template token's origin.
 [*, out:a, tpl:any | text:any] -> [* | out:a]
 word _fw-append-words
     " " string-split
     let out_ tpl words in
-        0 while dup words list-length < do
-            out_ tpl 2 pick words swap list-get __fw-append-lex-at out_!
-            1 +
-        end
-        drop out_
+        out_ words list-length for i in tpl words i list-get token-with-lexeme list-append end
     end
 end
 compile-only
@@ -194,6 +182,7 @@ compile-only
 # The names of a type's parameters, `str` and `List(int)` of `Map(str List(int))`.
 [* | type:any] -> [* | params:any]
 word __fe-params
+    dup "(" string-contains? not if drop list-new ret end
     list-new 0 "" let type params depth word_ in
         type "(" string-split 0 list-get string-length let open in
             open type string-length == if params exit end
@@ -216,8 +205,8 @@ compile-only
 # The each-with of a type, or of the one that has `any` for its last parameters (nil: none).
 [* | type:any] -> [* | way:any]
 word __fe-way-of
+    "foreach " over string-append ct-store-get if nip ret end drop
     dup __fe-params let type params in
-        "foreach " type string-append ct-store-get if exit end drop
         params list-length let n in
             while n 0 > do
                 -1 n+!

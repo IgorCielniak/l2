@@ -30,7 +30,7 @@ compile-only
 
 # What stands between a pattern's elements, or in a range.
 [* | lexeme:any] -> [* | bool]
-word __mn-joins? "| .. ," " " string-split swap list-contains? end
+word __mn-joins? dup "|" string-equal? over ".." string-equal? or swap "," string-equal? or end
 compile-only
 
 # A number, a character or a text.
@@ -49,13 +49,14 @@ word __mn-named?
         pat list-length 2 < if 0 ret end
         # (most end in a number or a text: those need no more)
         pat pat list-length 1 - _mc-lexeme __mn-literal? if 0 ret end
+        # (an alternative or a range's end, alone: no name)
+        pat pat list-length 2 - list-get token-lexeme "|" string-equal? if 0 ret end
         # (match_pattern.sl's: what is after its arguments)
         pat _mc-last-alt let at in
             pat at _mc-lexeme _mc-pattern dup nil? if drop
             else 1 list-get at + 2 + pat list-length == ret end
         end
-        pat pat list-length 2 - _mc-lexeme
-        __mn-joins? if 0 ret end
+        pat pat list-length 2 - list-get token-lexeme __mn-joins? if 0 ret end
         pat pat list-length 1 - _mc-lexeme
         dup "_" string-equal? if drop 0 ret end
         __mn-name string-length 0 >
@@ -104,12 +105,9 @@ word __mn-let
 end
 compile-only
 
-# What the clause names the value (NAME or NAME:KIND), "" when it does not.
+# What the clause names the value (NAME or NAME:KIND), "" when it does not (__mn-any? found it).
 [* | clause:any] -> [* | text:any]
-word __mn-of
-    0 list-get
-    let pat in pat __mn-named? if pat pat list-length 1 - _mc-lexeme else "" end end
-end
+word __mn-of 4 list-get end
 compile-only
 
 # The name for the match's own let: the first clause's that has one, so that
@@ -213,7 +211,8 @@ word __mn-write
 end
 compile-only
 
-# Whether one of the clauses names the value; a match on a variant has none.
+# Whether one of the clauses names the value; a match on a variant has none.  The name is
+# added to each clause.
 [* | clauses:any] -> [* | bool]
 word __mn-any?
     0
@@ -222,7 +221,7 @@ word __mn-any?
             cs k list-get 0 list-get
             let pat in
                 pat __mn-variant? if 0 ret end
-                pat __mn-named? if 1 named! end
+                cs k list-get pat __mn-named? if 1 named! pat list-last token-lexeme else "" end list-append drop
             end
         end
         named
@@ -237,7 +236,7 @@ word __mn-check
         cs list-length for k in
             cs k list-get 0 list-get
             let pat in
-                pat __mn-named? pat list-length 3 >= and
+                cs k list-get __mn-of "" string-equal? not pat list-length 3 >= and
                 and-if pat pat list-length 3 - _mc-lexeme __mn-joins? not end
                 and-if pat pat _mc-last-alt _mc-lexeme _mc-pattern nil? end if
                     "a match clause gives the value one name: '" pat pat list-length 1 - _mc-lexeme string-append

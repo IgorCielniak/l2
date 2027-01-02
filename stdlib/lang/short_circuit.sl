@@ -12,14 +12,9 @@
 #
 #   a and-if b end and-if c end or-if d end       # ((a and b) and c) or d
 
-# One of the tokens is one of the names.
-[*, tokens:any | names:any] -> [* | bool]
-word __sc-has?
-    let toks names in
-        toks list-length for i in names toks i list-get token-lexeme list-contains? if 1 ret end end
-        0
-    end
-end
+# One of the tokens has the text; at is any token.
+[*, tokens:any, at:any | text:any] -> [* | bool]
+word __sc-has? token-with-lexeme list-contains? end
 compile-only
 
 # The usual mistake, `A and-if B if`: B's own `end` left out, before the `if`
@@ -31,17 +26,17 @@ compile-only
 word __sc-look
     ct-control-depth dup 1 > if drop ret end
     if ct-control-peek "type" ct-control-get "elif" string-equal? if ret end end
-    ct-parser-current ct-parser-checkpoint let at back in
-        ct-parser-collect-block swap "if do" " " string-split __sc-has? and if
-            ct-control-depth 1 + for
-                ct-parser-collect-block swap "word" " " string-split __sc-has? if
+    ct-parser-current ct-parser-checkpoint ct-control-depth 1 + let at back left in
+        ct-parser-collect-block swap dup at "if" __sc-has? swap at "do" __sc-has? or and if
+            while left 0 > do
+                -1 left+!
+                ct-parser-collect-block swap at "word" __sc-has? if
                     drop
                     "note" "short-circuit-end" nil nil "is the 'end' of this '" at token-lexeme string-append
                     "' missing? It comes before the 'if' or 'do' that tests the condition" string-append
                     at token-origin list-new diagnostic-new ct-diagnostic-note
-                    break
-                end
-                not if break end
+                    0 left!
+                elif not if 0 left! end
             end
         end
         back ct-parser-restore drop

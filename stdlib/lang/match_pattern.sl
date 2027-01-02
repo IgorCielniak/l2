@@ -174,7 +174,7 @@ compile-only
 word __mp-ahead?
     let toks in
         toks list-length for i in
-            "[ |" " " string-split toks i _mc-lexeme list-contains? and-if toks i 1 + _mc-lexeme _mc-pattern nil? not end if 1 ret end
+            toks i list-get token-lexeme dup "[" string-equal? swap "|" string-equal? or and-if toks i 1 + _mc-lexeme _mc-pattern nil? not end if 1 ret end
         end
         0
     end

@@ -19,7 +19,7 @@ compile-only
 word _mc-find
     let toks k text in
         while k toks list-length < do
-            toks k _mc-lexeme text string-equal? if k ret end
+            toks k list-get token-lexeme text string-equal? if k ret end
             1 k+!
         end
         -1
@@ -104,13 +104,17 @@ compile-only
 # compile-only`), whose match reads tokens.  The parser is moved.
 [*] -> [* | bool]
 word _mc-ct?
-    "" let before in
-        while ct-parser-eof? not do
-            ct-parser-consume token-lexeme
-            let lx in
-                lx "word" string-equal? if 0 ret end
-                before "end" string-equal? and-if "immediate compile-only" " " string-split lx list-contains? end if 1 ret end
-                lx "inline" string-equal? not if lx before! end
+    "word" ct-parser-collect-until drop let toks in
+        # (most have neither word: one search for each)
+        toks list-empty? if 0 ret end
+        toks toks 0 list-get "immediate" token-with-lexeme list-contains?
+        toks toks 0 list-get "compile-only" token-with-lexeme list-contains? or not if 0 ret end
+        toks list-length for i in
+            toks i list-get token-lexeme "end" string-equal? if
+                i 1 + let k in
+                    while toks k _mc-lexeme "inline" string-equal? do 1 k+! end
+                    toks k _mc-lexeme dup "immediate" string-equal? swap "compile-only" string-equal? or if 1 ret end
+                end
             end
         end
     end
@@ -131,7 +135,7 @@ compile-only
 word _mc-last-alt
     let pat in
         pat list-length for i in
-            pat list-length 1 - i - let k in pat k _mc-lexeme "|" string-equal? if k 1 + ret end end
+            pat list-length 1 - i - let k in pat k list-get token-lexeme "|" string-equal? if k 1 + ret end end
         end
         0
     end

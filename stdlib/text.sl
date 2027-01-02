@@ -13,10 +13,11 @@
 # Positions are byte offsets, from 0 to tb_len; lines count from 0, each
 # ended by "\n" but the last.  The text is pieces of two strings that
 # never change: the original (the file as read) and an append buffer that
-# every insertion adds to, so an edit costs O(pieces) and keeps no copy
-# of the text.  Each piece knows its newlines, and where each line starts
-# is kept as far as it was asked for (an edit forgets the lines after it):
-# line -> position is O(1) and position -> line O(log lines) once known.
+# every insertion adds to, so an edit keeps no copy of the text.  The pieces
+# are a tree that knows the bytes and newlines under each of them, and the
+# places of each string's newlines are kept (of the original as far as they
+# were asked for): an edit, line -> position and position -> line cost
+# O(log pieces + log lines).
 # Words that give text give a new string: free it with str_free.
 #
 # A mark is a position that moves with the text around it.  Its gravity
@@ -43,31 +44,40 @@
 # those undo and redo make, with [*, pos, deleted_len, ins_addr | ins_len]:
 # what an LSP client or a compiler needs to follow the text.
 #
-# Buffer layout (176 bytes):
+# Buffer layout (208 bytes):
 #   [tb +  0] the original text      [tb +  8] its length
 #   [tb + 16] the append buffer (a strbuf)
-#   [tb + 24] the pieces (a dyn_arr of piece records)
+#   [tb + 24] the pieces: their tree's root, 0 for an empty text
 #   [tb + 32] the length             [tb + 40] the newlines
-#   [tb + 48] the marks (a dyn_arr)  [tb + 56] the undo node it is at
+#   [tb + 48] the marks: the first block of them, or 0
+#   [tb + 56] the undo node it is at
 #   [tb + 64] the undo tree's root   [tb + 72] the open group's node, or 0
 #   [tb + 80] the listeners (a dyn_arr of quotations)
 #   [tb + 88] the path (a string), 0 for none   [tb + 96] its length
 #   [tb + 104] the file's mtime (ns) when read or saved   [tb + 112] its size
 #   [tb + 120] the undo node saved last (0: the root, when opened)
-#   [tb + 128] where the lines start, as far as known (a dyn_arr; 0 none)
+#   [tb + 128] where the original's newlines are, as far as known (a dyn_arr)
 #   [tb + 136] 1 when the file's lines end in CR LF (tb_save writes them so)
 #   [tb + 144] the length of the original text when it is a mapping of the
 #              file (a large file is mapped, not read), else 0
-#   [tb + 152] 1 when the piece index is current (any change to the pieces
-#              clears it; a lookup rebuilds it)
-#   [tb + 160] the index: where each piece starts (a dyn_arr; 0 none yet)
-#   [tb + 168] the index: the newlines before each piece (a dyn_arr)
+#   [tb + 152] how many of the original's bytes were looked through for them
+#   [tb + 160] where the append buffer's newlines are (a dyn_arr)
+#   [tb + 168] the undo nodes in the order of their numbers, the root first
+#              (a dyn_arr)
 #   [tb + 176] the lines of the file (a FileLines of file_lines.sl) for a
 #              text from tb_open_large, whose original text is its mapping; 0
 #   [tb + 184] 1: the lines of such a text end in CR LF, and the CRs are in it
-# Piece (32 bytes): [+0] 0 the original, 1 the append buffer, [+8] start,
-#   [+16] length, [+24] its newlines.
-# Mark (16 bytes): [+0] position, [+8] gravity.
+#   [tb + 192] the marks not in use: the first of them, or 0
+#   [tb + 200] the piece a regex search was given last
+# Piece (80 bytes), a node of a splay tree in the text's order: [+0] the pieces
+#   before it that are under it (their root, 0: none), [+8] those after it,
+#   [+16] its length, [+24] its newlines, [+32] the bytes and [+40] the
+#   newlines of the pieces at [+0], [+48] the piece it is under, [+56] 0 the
+#   original, 1 the append buffer, [+64] where it starts there, [+72] the
+#   newlines before it there.  The length and newlines change only at the root.
+# Marks are in blocks: [+0] the next block, [+8] how many of its marks were
+#   given out, [+16] the marks.  A mark (16 bytes): [+0] position, [+8]
+#   gravity; of one not in use the least number and the next such mark.
 # Undo node (48 bytes): [+0] parent, [+8] children (a dyn_arr), [+16] the
 #   edits (a dyn_arr), [+24] the child redo goes to, [+32] its number
 #   (the changes' order, in every buffer: later changes larger), [+40]
@@ -94,11 +104,12 @@ import file_lines.sl
 #  Pieces
 # ---------------------------------------------------------------------------
 
-[*, src:int, start:int, len:int | nl:any] -> [* | piece:ptr]
+[*, src:int, start:int, len:int, nl:int | before:int] -> [* | piece:ptr]
 word __tb_piece
-    32 halloc
-    let s st n nl p in
-        p s ! p 8 + st ! p 16 + n ! p 24 + nl !
+    80 halloc
+    let s st n nl nf p in
+        p 0 ! p 8 + 0 ! p 16 + n ! p 24 + nl ! p 32 + 0 ! p 40 + 0 ! p 48 + 0 !
+        p 56 + s ! p 64 + st ! p 72 + nf !
         p
     end
 end
@@ -107,25 +118,239 @@ end
 [*, tb:ptr | piece:ptr] -> [*, addr:ptr | len:int]
 word __tb_ptext
     let tb p in
-        p @ if tb 16 + @ strbuf_data else tb @ end
-        p 8 + @ + p 16 + @
+        p 56 + @ if tb 16 + @ strbuf_data else tb @ end
+        p 64 + @ + p 16 + @
     end
 end
 
-[* | tb:ptr] -> [* | n:int]
-word __tb_npieces 24 + @ da_len end
+# The piece put in the place of the one it is under, which goes under it.
+[* | piece:ptr] -> [*]
+word __tb_rotate
+    dup 48 + @ dup 48 + @ let x p g in
+        p @ x == if
+            x 8 + @ dup p swap ! dup if 48 + p ! else drop end
+            x 8 + p !
+            # (no longer before p: x and what is before x)
+            p 32 + x 32 + @ x 16 + @ + neg +!
+            p 40 + x 40 + @ x 24 + @ + neg +!
+        else
+            x @ dup p 8 + swap ! dup if 48 + p ! else drop end
+            x p !
+            x 32 + p 32 + @ p 16 + @ + +!
+            x 40 + p 40 + @ p 24 + @ + +!
+        end
+        p 48 + x ! x 48 + g !
+        g if g g @ p == if 0 else 8 end + x ! end
+    end
+end
 
-[*, tb:ptr | i:int] -> [* | piece:any]
-word __tb_pget swap 24 + @ swap da_get end
+# The piece made its tree's root, those it was under on the way brought nearer.
+[* | piece:ptr] -> [*]
+word __tb_splay
+    let x in
+        while x 48 + @ do
+            x 48 + @ dup 48 + @ let p g in
+                g if
+                    g @ p == p @ x == == if p else x end __tb_rotate
+                end
+                x __tb_rotate
+            end
+        end
+    end
+end
+
+# The piece made the root of the text's tree.
+[*, tb:ptr | piece:ptr] -> [*]
+word __tb_root
+    let tb p in p 48 + @ if p __tb_splay tb 24 + p ! end end
+end
+
+const __TB_DEEP 24              # steps to a piece after which it is made the root
+
+# The way from the root down to the piece with byte x (d 0) or newline x (d 8),
+# both from 0, which there must be: the piece, the byte's or newline's number
+# in it, how many of the other are before the piece, and the steps.
+[*, root:ptr:rsi, x:int:rdx | d:int:rcx] -> [*, piece:ptr:rsi, rest:int:rdx, before:int:rdi | steps:int:r8]
+:asm __tb_down {
+    xor edi, edi
+    xor r8d, r8d
+    jmp .look
+.before:
+    mov rsi, [rsi]
+.step:
+    inc r8
+.look:
+    mov rax, [rsi + rcx + 32]
+    cmp rdx, rax
+    jl .before
+    sub rdx, rax
+    mov rax, rsi
+    sub rax, rcx
+    add rdi, [rax + 40]
+    mov r9, [rsi + rcx + 16]
+    cmp rdx, r9
+    jl .done
+    sub rdx, r9
+    add rdi, [rax + 24]
+    mov rsi, [rsi + 8]
+    jmp .step
+.done:
+}
+;
+
+# The piece with byte or newline x of the text, as __tb_down.
+[*, tb:ptr, x:int | d:int] -> [*, piece:ptr, rest:int | before:int]
+word __tb_seek
+    let tb x d in
+        tb 24 + @ x d __tb_down
+        __TB_DEEP > if let p rest before in tb p __tb_root p rest before end end
+    end
+end
+
+# The first piece of the text, 0 for none.
+[* | tb:ptr] -> [* | piece:ptr|0]
+word __tb_first 24 + @ dup if while dup @ dup do nip end drop end end
+
+# The piece after it, 0 for the last.
+[*, tb:ptr | piece:ptr] -> [* | piece:ptr|0]
+word __tb_next
+    dup 8 + @ 0 let tb p q steps in
+        q if
+            while q @ do q @ q! 1 steps+! end
+        else
+            while p 48 + @ q! q and-if q 8 + @ p == end do q p! 1 steps+! end
+        end
+        q and-if steps __TB_DEEP > end if tb q __tb_root end
+        q
+    end
+end
+
+# Frees the piece and all under it.
+[* | piece:ptr|0] -> [*]
+word __tb_free_pieces
+    let p in
+        while p do
+            p @ if
+                p @ p 0 ! p!
+            elif p 8 + @ if
+                p 8 + @ p 8 + 0 ! p!
+            else
+                p 48 + @ p hfree p!
+            end
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+#  Newlines
+# ---------------------------------------------------------------------------
+
+# The places of the newlines among the bytes, each with base added, put at out:
+# the address after them.
+[*, addr:ptr:rsi, len:int:rcx, base:int:rdx | out:ptr:rdi] -> [* | end:ptr:rdi]
+:asm __tb_put_nl {
+    mov eax, 0x0a0a0a0a
+    movd xmm1, eax
+    pshufd xmm1, xmm1, 0
+    sub rcx, 16
+    jl .tail
+.block:
+    movdqu xmm0, [rsi]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    test eax, eax
+    jz .next
+.bit:
+    bsf r8d, eax
+    add r8, rdx
+    mov [rdi], r8
+    add rdi, 8
+    lea r8d, [rax - 1]
+    and eax, r8d
+    jnz .bit
+.next:
+    add rsi, 16
+    add rdx, 16
+    sub rcx, 16
+    jge .block
+.tail:
+    add rcx, 16
+    jz .done
+.byte:
+    cmp byte [rsi], 10
+    jne .not
+    mov [rdi], rdx
+    add rdi, 8
+.not:
+    inc rsi
+    inc rdx
+    dec rcx
+    jnz .byte
+.done:
+}
+;
+
+# The first index from lo on whose element is x or more, hi when there is none.
+[*, arr:List(int):rsi, lo:int:rax, hi:int:rcx | x:int:rdx] -> [* | i:int:rax]
+:asm __tb_lower {
+    mov rsi, [rsi + 16]
+    sub rcx, rax                   ; how many are left
+    jle .done
+.half:
+    cmp rcx, 1
+    je .last
+    mov rdi, rcx
+    shr rdi, 1
+    lea r8, [rax + rdi]
+    cmp [rsi + r8*8 - 8], rdx
+    cmovl rax, r8
+    sub rcx, rdi
+    jmp .half
+.last:
+    cmp [rsi + rax*8], rdx
+    setl cl
+    movzx ecx, cl
+    add rax, rcx
+.done:
+}
+;
+
+# The newlines of n bytes put on the list, the first byte's place base.
+[*, own nls:List(int), addr:ptr, n:int | base:int] -> [* | own nls:List(int)]
+word __tb_add_nl
+    let nls a n base in
+        a n fl_newlines dup if
+            nls da_len + let k in
+                k nls da_cap > if nls k nls da_cap 2 * max da_reserve nls! end
+                a n base nls da_data nls da_len cells + __tb_put_nl drop
+                nls k !
+            end
+        else drop end
+        nls
+    end
+end
+
+# The original's newlines known through its byte n, and through its newline k
+# (from 1; to its end when it has fewer, as when another program changed the
+# file that is mapped).
+[*, tb:ptr, n:int | k:int] -> [*]
+word __tb_know
+    let tb n k in
+        while tb 152 + @ n < tb 128 + @ da_len k < or tb 152 + @ tb 8 + @ < and do
+            tb 8 + @ tb 152 + @ - 65536 min let part in
+                tb 128 + tb 128 + @ tb @ tb 152 + @ + part tb 152 + @ __tb_add_nl !
+                tb 152 + part +!
+            end
+        end
+    end
+end
 
 # The line breaks in the original text's bytes (with those that are not in
 # the file, for a large one).
 [*, tb:ptr, start:int | len:int] -> [* | n:int]
 word __tb_orig_nl
     let tb st n in
-        tb 176 + @ let f in
-            f if f st n + fl_line_of f st fl_line_of - else tb @ st + n fl_newlines end
-        end
+        tb 176 + @ let f in f st n + fl_line_of f st fl_line_of - end
     end
 end
 
@@ -133,119 +358,66 @@ end
 [*, tb:ptr, piece:ptr | k:int] -> [* | n:int]
 word __tb_pnl
     let tb p k in
-        p @ if tb p __tb_ptext drop k fl_newlines else tb p 8 + @ k __tb_orig_nl end
+        p 56 + @ if
+            tb 160 + @
+        else
+            tb 176 + @ if tb p 64 + @ k __tb_orig_nl ret end
+            tb p 64 + @ k + 0 __tb_know
+            tb 128 + @
+        end
+        let nls in nls p 72 + @ dup p 24 + @ + nls da_len min p 64 + @ k + __tb_lower p 72 + @ - end
     end
 end
 
-# Makes the piece index current: where each piece starts and the newlines
-# before it, for the lookups by position and line (binary searches).
-[* | tb:ptr] -> [*]
-word __tb_index
-    let tb in
-        tb 152 + @ if ret end
-        tb 160 + @ 0 == if
-            tb 160 + 64 da_new !
-            tb 168 + 64 da_new !
-        end
-        tb 160 + @ da_clear drop
-        tb 168 + @ da_clear drop
-        0 0
-        let at nl in
-            tb __tb_npieces for j in
-                j tb swap __tb_pget
-                let p in
-                    tb 160 + @ at da_push tb 160 + swap !
-                    tb 168 + @ nl da_push tb 168 + swap !
-                    p 16 + @ at+!
-                    p 24 + @ nl+!
-                end
+# Where in its string newline i of the piece's string is (from 0, which it has);
+# not for the original of a large text.
+[*, tb:ptr, piece:ptr | i:int] -> [* | at:int]
+word __tb_nl_at
+    let tb p i in
+        p 56 + @ if
+            tb 160 + @
+        else
+            i tb 128 + @ da_len >= if
+                tb 0 i 1 + __tb_know
+                i tb 128 + @ da_len >= if tb 8 + @ 1 - ret end
             end
+            tb 128 + @
         end
-        tb 152 + 1 !
+        i da_get
     end
 end
 
-# The piece pos is in (the last one starting at or before pos), and where
-# it starts.  pos must be inside the text.
-[*, tb:ptr | pos:int] -> [*, i:int | at:any]
-word __tb_piece_at
-    let tb pos in
-        tb __tb_index
-        0 tb __tb_npieces 1 -
-        let lo hi in
-            while lo hi < do
-                lo hi + 1 + 2 /
-                dup tb 160 + @ swap da_get pos <= if lo! else 1 - hi! end
-            end
-            lo dup tb 160 + @ swap da_get
-        end
-    end
-end
-
-# Adds dx to the elements of the dyn_arr from index `from` on.
-[*, arr:any:rsi, from:any:rcx | dx:any:rdx] -> [*]
-:asm __tb_shift {
-    mov rdi, [rsi + 16]
-    mov rax, [rsi]
-    sub rax, rcx
-    jbe .done
-    lea rdi, [rdi + rcx * 8]
-.loop:
-    add [rdi], rdx
-    add rdi, 8
-    dec rax
-    jnz .loop
-.done:
-}
-;
-
-# A piece entering the index at i (the index kept current): starts at `at`,
-# with nl newlines before it.
-[*, tb:ptr, i:int, at:int | nl:any] -> [*]
-word __tb_ix_add
-    let tb i at nl in
-        tb 152 + @ 0 == if ret end
-        tb 160 + @ i at da_insert tb 160 + swap !
-        tb 168 + @ i nl da_insert tb 168 + swap !
-    end
-end
-
-# The pieces from index `from` on moved dn bytes and dl newlines (the index
-# kept current).
-[*, tb:ptr, from:int, dn:int | dl:any] -> [*]
-word __tb_ix_shift
-    let tb from dn dl in
-        tb 152 + @ 0 == if ret end
-        tb 160 + @ from dn __tb_shift
-        tb 168 + @ from dl __tb_shift
-    end
-end
-
-# The index of the piece starting at pos, splitting the piece pos is in
-# (the number of pieces for the end of the text).
-[*, tb:ptr | pos:int] -> [* | i:int]
+# The piece, the tree's root, cut in two after its first k bytes, where it has
+# more: the second part, which is the root then.
+[*, tb:ptr, piece:ptr | k:int] -> [* | piece:ptr]
 word __tb_split
-    let tb pos in
-        pos tb tb_len >= if tb __tb_npieces ret end
-        tb pos __tb_piece_at
-        let i at in
-            at pos == if i ret end
-            tb i __tb_pget
-            let p in
-                # split p at pos - at
-                pos at -
-                let k in
-                    tb p k __tb_pnl
-                    let lnl in
-                        p @ p 8 + @ k + p 16 + @ k - p 24 + @ lnl - __tb_piece
-                        p 16 + k !
-                        p 24 + lnl !
-                        tb 24 + @ i 1 + rot da_insert tb 24 + swap !
-                        tb i 1 + pos tb 168 + @ i da_get lnl + __tb_ix_add
-                    end
-                end
+    let tb p k in
+        tb p k __tb_pnl
+        let lnl in
+            p 56 + @ p 64 + @ k + p 16 + @ k - p 24 + @ lnl - p 72 + @ lnl + __tb_piece
+            let q in
+                p 16 + k ! p 24 + lnl !
+                p 8 + @ dup q 8 + swap ! dup if 48 + q ! else drop end
+                p 8 + 0 !
+                q p ! p 48 + q !
+                q 32 + p 32 + @ k + ! q 40 + p 40 + @ lnl + !
+                tb 24 + q !
+                q
             end
-            i 1 +
+        end
+    end
+end
+
+# The piece that starts at pos made the root, split from the one pos is in (0
+# for the end of the text).
+[*, tb:ptr | pos:int] -> [* | piece:ptr|0]
+word __tb_cut
+    let tb pos in
+        pos tb tb_len >= if 0 ret end
+        tb pos 0 __tb_seek drop
+        let p k in
+            tb p __tb_root
+            k if tb p k __tb_split else p end
         end
     end
 end
@@ -254,16 +426,18 @@ end
 #  Making and freeing
 # ---------------------------------------------------------------------------
 
-[* | parent:ptr] -> [* | node:ptr]
+# A new undo node under parent (0: the root), with that number.
+[*, tb:ptr, parent:ptr | number:int] -> [* | node:ptr]
 word __tb_node
     48 halloc
-    let parent n in
+    let tb parent number n in
         n parent !
         n 8 + 4 da_new !
         n 16 + 4 da_new !
         n 24 + 0 !
-        n 32 + 0 !
+        n 32 + number !
         n 40 + realtime drop !
+        tb 168 + dup @ n da_push !
         parent if
             parent 8 + dup @ n da_push !
             parent 24 + n !
@@ -275,23 +449,22 @@ end
 # A buffer whose original text is the string (the buffer owns it).
 [*, addr:ptr | len:int] -> [* | tb:ptr]
 word __tb_from
-    192 halloc
+    208 halloc
     let a n tb in
-        tb 192 memzero
+        tb 208 memzero
         tb a !
         tb 8 + n !
         tb 16 + 64 strbuf_new !
-        tb 24 + 8 da_new !
         a n fl_newlines
         let nl in
-            n 0 > if
-                tb 24 + dup @ 0 0 n nl __tb_piece da_push !
-            end
+            n 0 > if tb 24 + 0 0 n nl 0 __tb_piece ! end
             tb 40 + nl !
         end
         tb 32 + n !
-        tb 48 + 4 da_new !
-        0 __tb_node
+        tb 128 + 4 da_new !
+        tb 160 + 4 da_new !
+        tb 168 + 4 da_new !
+        tb 0 0 __tb_node
         tb 56 + over ! tb 64 + over ! tb 120 + swap !
         tb 80 + 2 da_new !
         tb
@@ -318,10 +491,13 @@ end
 # How many of the text's lines end with CR LF.
 [*, a:ptr | n:int] -> [* | count:int]
 word __tb_crlfs
-    let a n in
-        0 n for j in
-            j dup a + u8@ 10 == if dup 0 > and-if a over + 1 - u8@ 13 == end if swap 1 + swap end end drop
-        end
+    0 0 let a n count at in
+        begin
+            a at + n at - 10 index_of_byte dup 0 < if drop count ret end
+            at + at!
+            at and-if a at + 1 - u8@ 13 == end if 1 count+! end
+            1 at+!
+        again
     end
 end
 
@@ -336,12 +512,19 @@ word __tb_crlf
             # (every LF after a CR)
             a n __tb_crlfs
             nl != if a n 0 ret end
-            n nl - strbuf_new
-            n for i in
-                a i + u8@ 13 == i 1 + n < and and-if a i + 1 + u8@ 10 == end
-                not if a i + u8@ strbuf_append_char end
+            n nl - 1 + halloc dup 0
+            let out to at in
+                # (each line but its CR, then the last one, which has no LF)
+                nl for
+                    a at + n at - 10 index_of_byte let k in
+                        to a at + k 1 - memcpy + 10 u8!
+                        k to+! k 1 + at+!
+                    end
+                end
+                to a at + n at - memcpy + 0 u8!
+                a n str_free
+                out n nl - 1
             end
-            strbuf_detach a n str_free 1
         end
     end
 end
@@ -436,26 +619,14 @@ word __tb_free_edits
     end
 end
 
-# Frees the tree (not recursively: a long chain of changes is as deep as
-# it is long).
-[* | node:any] -> [*]
-word __tb_free_tree
-    16 da_new swap da_push
-    let todo in
-        while todo da_len 0 > do
-            todo todo da_len 1 - da_get
-            todo todo da_len 1 - da_truncate drop
-            let n in
-                n 8 + @
-                let cs in
-                    cs da_len for j in j todo cs 2 pick da_get da_push todo! drop end
-                    cs da_free
-                end
-                n __tb_free_edits
-                n hfree
-            end
+# Frees the undo nodes.
+[* | nodes:ptr] -> [*]
+word __tb_free_nodes
+    let nodes in
+        nodes da_len for j in
+            nodes j da_get let n in n 8 + @ da_free n __tb_free_edits n hfree end
         end
-        todo da_free
+        nodes da_free
     end
 end
 
@@ -464,17 +635,16 @@ end
 [* | own tb:ptr] -> [*]
 word tb_free
     let tb in
-        tb 24 + @ dup da_len for j in j over swap da_get hfree end da_free
-        tb 48 + @ dup da_len for j in j over swap da_get hfree end da_free
+        tb 24 + @ __tb_free_pieces
+        tb 48 + @ while dup do dup @ swap hfree end drop
         tb 80 + @ dup da_len for j in j over swap da_get qfree end da_free
-        tb 160 + @ if tb 160 + @ da_free tb 168 + @ da_free end
-        tb 64 + @ __tb_free_tree
+        tb 128 + @ da_free tb 160 + @ da_free
+        tb 168 + @ __tb_free_nodes
         tb 176 + @ if tb 176 + @ fl_close
         elif tb 144 + @ if tb @ map_unwatch tb @ tb 144 + @ syscall.munmap drop
         else tb @ tb 8 + @ str_free end
         tb 16 + @ strbuf_free
         tb 88 + @ if tb 88 + @ tb 96 + @ str_free end
-        tb 128 + @ if tb 128 + @ da_free end
         tb hfree
     end
 end
@@ -497,18 +667,17 @@ word tb_line_count 40 + @ 1 + end
 word _tb_slice_to
     0 let tb pos n out got in
         n 0 > pos tb tb_len < and if
-            # (skip: the bytes of the piece before pos, of the first one)
-            tb pos __tb_piece_at pos swap - let i skip in
-                tb __tb_npieces i - for
-                    tb i __tb_pget let p in
-                        p 16 + @ skip - n got - min let take in
-                            out got + tb p __tb_ptext drop skip + take memcpy 2drop
-                            take got+!
-                        end
+            # (k: the bytes of the piece before pos, of the first one)
+            tb pos 0 __tb_seek drop let p k in
+                begin
+                    p 16 + @ k - n got - min let take in
+                        out got + tb p __tb_ptext drop k + take memcpy 2drop
+                        take got+!
                     end
                     got n >= if break end
-                    0 skip! 1 i+!
-                end
+                    tb p __tb_next p! 0 k!
+                    p not if break end
+                again
             end
         end
         out got + 0 u8!
@@ -536,58 +705,8 @@ word tb_text 0 over tb_len tb_slice end
 word tb_byte
     let tb pos in
         pos 0 < pos tb tb_len >= or if -1 ret end
-        tb pos __tb_piece_at
-        let i at in
-            tb tb i __tb_pget __tb_ptext drop pos at - + u8@
-        end
-    end
-end
-
-# Where the lines start (a dyn_arr: line i at [i]), known through the line
-# (through the last line, for a line past it).
-[*, tb:ptr | line:int] -> [* | starts:any]
-word __tb_lines_to
-    let tb line in
-        tb 128 + @ 0 == if tb 128 + 64 da_new 0 da_push ! end
-        tb 128 + @ da_len line > if tb 128 + @ ret end
-        # (on from the start of the last line known)
-        tb 128 + @ dup da_len 1 - da_get 0
-        let s at in
-            tb __tb_npieces for j in
-                j tb swap __tb_pget
-                let p in
-                    at p 16 + @ + s > if
-                        tb p __tb_ptext
-                        s at - 0 max
-                        let a n o in
-                            while o n < tb 128 + @ da_len line <= and do
-                                a o + n o - 10 index_of_byte
-                                dup 0 < if
-                                    drop n o!
-                                else
-                                    o + 1 + dup o!
-                                    at + tb 128 + @ swap da_push tb 128 + swap !
-                                end
-                            end
-                        end
-                        tb 128 + @ da_len line > if tb 128 + @ ret end
-                    end
-                    p 16 + @ at+!
-                end
-            end
-        end
-        tb 128 + @
-    end
-end
-
-# The starts of the lines after pos forgotten (an edit at pos moves them).
-[*, tb:ptr | pos:int] -> [*]
-word __tb_cut_lines
-    let tb pos in
-        tb 128 + @ 0 == if ret end
-        while tb 128 + @ da_len 1 > and-if tb 128 + @ dup da_len 1 - da_get pos > end do
-            tb 128 + @ da_pop drop tb 128 + swap !
-        end
+        tb pos 0 __tb_seek drop
+        let p k in tb p __tb_ptext drop k + u8@ end
     end
 end
 
@@ -597,9 +716,10 @@ word tb_line_start
     let tb line in
         line 0 <= if 0 ret end
         tb 176 + @ if tb line __tb_big_start drop ret end
-        tb line __tb_lines_to
-        dup da_len line > if line da_get ret end
-        drop tb tb_len
+        line tb 40 + @ > if tb tb_len ret end
+        # (after newline line - 1)
+        tb line 1 - 8 __tb_seek
+        let p j at in tb p p 72 + @ j + __tb_nl_at 1 + p 64 + @ - at + end
     end
 end
 
@@ -614,26 +734,17 @@ word __tb_big_start
             4 for
                 v 0 <= if 0 0 ret end
                 v tb 40 + @ > if tb tb_len v ret end
-                tb __tb_index
-                # (the last piece with fewer line breaks before it than v)
-                0 tb __tb_npieces 1 -
-                let lo hi in
-                    while lo hi < do
-                        lo hi + 1 + 2 /
-                        dup tb 168 + @ swap da_get v < if lo! else 1 - hi! end
-                    end
-                    tb lo __tb_pget tb 160 + @ lo da_get v tb 168 + @ lo da_get -
-                    let p at k in
-                        p @ if at tb p __tb_ptext k __tb_nth_nl + v ret end
-                        f p 8 + @ fl_line_of k +
-                        let fv in
-                            f fv fl_need
-                            let skip in
-                                skip 0 == if
-                                    f fv fl_start p 8 + @ - 0 max p 16 + @ min at + v ret
-                                end
-                                skip v+!
+                tb v 1 - 8 __tb_seek swap 1 +
+                let p at k in
+                    p 56 + @ if at tb p __tb_ptext k __tb_nth_nl + v ret end
+                    f p 64 + @ fl_line_of k +
+                    let fv in
+                        f fv fl_need
+                        let skip in
+                            skip 0 == if
+                                f fv fl_start p 64 + @ - 0 max p 16 + @ min at + v ret
                             end
+                            skip v+!
                         end
                     end
                 end
@@ -673,45 +784,14 @@ word __tb_big_end
     end
 end
 
-# The line pos is on, by the lines' starts (pos before the last one's).
-[*, starts:ptr | pos:int] -> [* | line:int]
-word __tb_line_in
-    0 2 pick da_len 1 -
-    let ls pos lo hi in
-        # (ls[lo] <= pos < ls[hi])
-        while hi lo - 1 > do
-            lo hi + 2 /
-            dup ls swap da_get pos <= if lo! else hi! end
-        end
-        lo
-    end
-end
-
 # The line pos is on.
 [*, tb:ptr | pos:int] -> [* | line:any]
 word tb_line_of
-    over 128 + @
-    let tb pos ls in
-        ls if
-            ls da_len 1 > if
-                ls dup da_len 1 - da_get pos > if ls pos __tb_line_in ret end
-            end
-        end
-        tb pos __tb_line_of_scan
-    end
-end
-
-# The line pos is on, counting the newlines before it.
-[*, tb:ptr | pos:int] -> [* | line:any]
-word __tb_line_of_scan
     let tb pos in
         pos tb tb_len >= if tb 40 + @ ret end
         pos 0 < if 0 ret end
-        tb pos __tb_piece_at
-        let i at in
-            tb tb i __tb_pget pos at - __tb_pnl
-            tb 168 + @ i da_get +
-        end
+        tb pos 0 __tb_seek
+        let p k nl in tb p k __tb_pnl nl + end
     end
 end
 
@@ -729,6 +809,19 @@ end
 [*, tb:ptr | line:int] -> [*, own addr:ptr | len:int]
 word tb_line
     let tb line in
+        line 0 > line tb 40 + @ < and and-if tb 176 + @ 0 == end if
+            tb line 1 - 8 __tb_seek drop
+            let p j in
+                j 1 + p 24 + @ < if
+                    # (both its newlines in one piece: the text is between them)
+                    p 72 + @ j + let i in
+                        tb p i 1 + __tb_nl_at tb p i __tb_nl_at 1 + let e s in
+                            p 56 + @ if tb 16 + @ strbuf_data else tb @ end s + e s - str_copy ret
+                        end
+                    end
+                end
+            end
+        end
         tb line tb_line_start
         tb line tb_line_end over -
         tb -rot tb_slice
@@ -739,31 +832,49 @@ end
 #  Changing: the edits themselves
 # ---------------------------------------------------------------------------
 
-# Where a mark goes when del bytes at pos are replaced by ins bytes:
-# after the replaced text, it moves with what follows; inside it, or at
+# Moves the marks of a block for del bytes at pos replaced by ins bytes: one
+# after the replaced text moves with what follows; inside it, or at
 # pos, it goes to the start of the new text (gravity 0) or its end (1).
-[*, mpos:int, pos:int, del:int, ins:int | gravity:any] -> [* | mpos:int]
-word __tb_move
-    let mp pos del ins g in
-        mp pos < if mp ret end
-        mp pos del + > del 0 > mp pos del + == and or if mp ins + del - ret end
-        pos g if ins + end
-    end
-end
+[*, marks:ptr:rsi, n:int:rcx, pos:int:rdx, del:int:rdi | ins:int:rax] -> [*]
+:asm __tb_move_marks {
+    push rbx
+    lea r8, [rdx + rdi]            ; the first place that moves with what follows
+    cmp rdi, 1
+    adc r8, 0
+    lea r9, [rdx + rax]            ; where the new text ends
+    sub rax, rdi                   ; how far what follows moves
+    shl rcx, 4
+    jz .done
+    add rcx, rsi
+.mark:
+    mov r10, [rsi]
+    lea r11, [r10 + rax]
+    mov rbx, rdx
+    cmp qword [rsi + 8], 0
+    cmovne rbx, r9
+    cmp r10, r8
+    cmovge rbx, r11
+    cmp r10, rdx
+    cmovl rbx, r10
+    mov [rsi], rbx
+    add rsi, 16
+    cmp rsi, rcx
+    jb .mark
+.done:
+    pop rbx
+}
+;
 
 # Moves the marks and calls the listeners.
 [*, tb:ptr, pos:int, del:int, ins_addr:ptr | ins_len:int] -> [*]
 word __tb_notify
     let tb pos del ia in_n in
         tb 48 + @
-        let ms in
-            ms da_len for j in
-                j ms swap da_get
-                let m in
-                    m m @ pos del in_n m 8 + @ __tb_move !
-                end
-            end
+        while dup do
+            dup 16 + over 8 + @ pos del in_n __tb_move_marks
+            @
         end
+        drop
         tb 80 + @
         let ls in
             ls da_len for j in
@@ -773,29 +884,57 @@ word __tb_notify
     end
 end
 
-# Deletes the bytes (no undo record).
+# Two trees of pieces made one, the first one's text before the other's (either
+# may be 0).  Pieces that meet and are one part of their string become one.
+[*, tb:ptr, before:ptr|0 | after:ptr|0] -> [* | root:ptr|0]
+word __tb_join
+    let tb p q in
+        p not if q ret end
+        while p 8 + @ do p 8 + @ p! end
+        p __tb_splay
+        # (q has nothing before it)
+        q and-if p 56 + @ q 56 + @ == p 64 + @ p 16 + @ + q 64 + @ == and p 56 + @ tb 176 + @ 0 == or and end if
+            p 16 + q 16 + @ +!
+            p 24 + q 24 + @ +!
+            q 8 + @ q hfree q!
+        end
+        p 8 + q ! q if q 48 + p ! end
+        p
+    end
+end
+
+# The pieces before the root taken off it: their root, 0 for none.
+[* | piece:ptr] -> [* | before:ptr|0]
+word __tb_take_before
+    let p in
+        p @ dup if dup 48 + 0 ! end
+        p 0 ! p 32 + 0 ! p 40 + 0 !
+    end
+end
+
+# Deletes the bytes, all of them in the text (no undo record).
 [*, tb:ptr, pos:int | len:int] -> [*]
 word __tb_delete
     let tb pos n in
         n 0 <= if ret end
-        tb pos __tb_cut_lines
-        tb pos __tb_split
-        tb pos n + __tb_split
-        let i j in
-            j i - for
-                tb 24 + @ i da_remove
-                let arr p in
-                    tb 40 + dup @ p 24 + @ - !
-                    tb 152 + @ if
-                        tb 160 + @ i da_remove 2drop
-                        tb 168 + @ i da_remove 2drop
-                        tb i 0 p 16 + @ - 0 p 24 + @ - __tb_ix_shift
-                    end
-                    p hfree
+        # (the tree in three: what is before pos, the bytes, what is after them)
+        tb pos __tb_cut
+        dup 40 + @ over __tb_take_before
+        let p nl before in
+            pos n + tb tb_len < if tb n __tb_cut else 0 end
+            let after in
+                after if
+                    tb 40 + after 40 + @ neg +!
+                    after __tb_take_before
+                else
+                    tb 40 + nl !
+                    p
                 end
+                __tb_free_pieces
+                tb 24 + tb before after __tb_join !
             end
         end
-        tb 32 + dup @ n - !
+        tb 32 + n neg +!
     end
 end
 
@@ -804,35 +943,44 @@ end
 word __tb_insert
     let tb pos a n in
         n 0 <= if ret end
-        tb pos __tb_cut_lines
-        tb 16 + @ strbuf_len
-        a n fl_newlines
-        let start nl in
-            tb 16 + @ a n strbuf_append tb 16 + swap !
-            tb pos __tb_split
-            let i in
-                # (typing on: the piece before ends where the append buffer did)
-                i 0 > if
-                    tb i 1 - __tb_pget
-                    let p in
-                        p @ 1 == p 8 + @ p 16 + @ + start == and if
-                            tb i n nl __tb_ix_shift
-                            p 16 + dup @ n + !
-                            p 24 + dup @ nl + !
-                            tb 32 + dup @ n + !
-                            tb 40 + dup @ nl + !
+        tb 16 + @ strbuf_len tb 160 + @ da_len
+        let start nf in
+            tb 160 + tb 160 + @ a n start __tb_add_nl !
+            tb 16 + tb 16 + @ a n strbuf_append !
+            tb 160 + @ da_len nf - 0 tb 24 + @
+            # (p what is before pos, r what is after it)
+            let nl p r in
+                tb 32 + n +!
+                tb 40 + nl +!
+                pos 0 > if
+                    tb pos 1 - 0 __tb_seek drop 1 + let k in
+                        p!
+                        tb p __tb_root
+                        p 16 + @ k == and-if p 56 + @ 1 == p 64 + @ k + start == and end if
+                            # (typing on: the piece ends where the append buffer did)
+                            p 16 + n +!
+                            p 24 + nl +!
                             ret
+                        end
+                        p 16 + @ k > if
+                            tb p k __tb_split r!
+                            r __tb_take_before drop
+                        else
+                            p 8 + @ r!
+                            p 8 + 0 !
                         end
                     end
                 end
-                tb 152 + @ if
-                    tb i pos i tb 168 + @ da_len < if tb 168 + @ i da_get else tb 40 + @ end __tb_ix_add
-                    tb i 1 + n nl __tb_ix_shift
+                1 start n nl nf __tb_piece
+                let q in
+                    p if
+                        q p ! p 48 + q !
+                        q 32 + p 32 + @ p 16 + @ + ! q 40 + p 40 + @ p 24 + @ + !
+                    end
+                    q 8 + r ! r if r 48 + q ! end
+                    tb 24 + q !
                 end
-                tb 24 + @ i 1 start n nl __tb_piece da_insert tb 24 + swap !
             end
-            tb 32 + dup @ n + !
-            tb 40 + dup @ nl + !
         end
     end
 end
@@ -854,14 +1002,17 @@ end
 
 global __tb_counter
 
+# The next change's number.
+[*] -> [* | n:int]
+word __tb_number __tb_counter dup 1 +! @ end
+
 # Adds the edit (whose strings it takes) to the open group's node, or to
 # a new node of its own.
 [*, tb:ptr, pos:int, del_addr:ptr, del_len:int, ins_addr:ptr | ins_len:int] -> [*]
 word __tb_record
     let tb pos da dn ia in_n in
         tb 72 + @ dup 0 == if
-            drop tb 56 + @ __tb_node
-            __tb_counter dup @ 1 + ! __tb_counter @ over 32 + swap !
+            drop tb tb 56 + @ __tb_number __tb_node
             tb 56 + over !
         end
         40 halloc
@@ -904,9 +1055,8 @@ word tb_group_begin
         tb 72 + @ if ret end
         # (while it is open its redo child is the one its parent had, for a
         # group that ends with no change)
-        tb 56 + @ dup 24 + @ swap __tb_node
+        tb 56 + @ dup 24 + @ swap tb swap __tb_number __tb_node
         dup 24 + rot !
-        __tb_counter dup @ 1 + ! __tb_counter @ over 32 + swap !
         dup tb 56 + swap ! tb 72 + swap !
     end
 end
@@ -927,6 +1077,8 @@ word tb_group_end
                     parent 24 + g 24 + @ !
                     tb 56 + parent !
                 end
+                # (it was made last)
+                tb 168 + @ da_pop 2drop
                 g __tb_free_edits g 8 + @ da_free g hfree
             else
                 g 24 + 0 !
@@ -997,6 +1149,9 @@ word tb_undo_join
                 n 16 + @ da_len for i in p 16 + @ n 16 + @ i da_get da_push p 16 + swap ! end
                 n 16 + @ da_clear drop
                 n 8 + @ da_len for i in n 8 + @ i da_get p ! end
+                # (n's place among the nodes is p's now)
+                tb 168 + @ dup p 32 + @ __tb_node_index da_remove 2drop
+                tb 168 + @ dup n 32 + @ __tb_node_index p da_set_at
                 p 8 + @ da_free p 8 + n 8 + @ !
                 p 24 + n 24 + @ ! p 32 + n 32 + @ ! p 40 + n 40 + @ !
                 tb 120 + @ n == if tb 120 + p ! end
@@ -1027,28 +1182,24 @@ end
 [* | tb:ptr] -> [* | n:int]
 word tb_branches 56 + @ 8 + @ da_len end
 
-# Every node of the undo tree, the root first (a dyn_arr to free); not a
-# group open with no change yet (which ends as no node).
-[* | tb:ptr] -> [* | nodes:ptr]
+# The undo nodes, one less when the last is a group open with no change yet
+# (which ends as no node).
+[* | tb:ptr] -> [*, nodes:List(ptr) | n:int]
 word __tb_nodes
-    8 da_new
-    let tb all_ in
-        all_ tb 64 + @ da_push all_!
-        0
-        let i in
-            while i all_ da_len < do
-                all_ i da_get 8 + @
-                let cs in
-                    cs da_len for j in
-                        j cs swap da_get
-                        dup tb 72 + @ == and-if dup 16 + @ da_len 0 == end
-                        if drop else all_ swap da_push all_! end
-                    end
-                end
-                1 i+!
-            end
+    let tb in
+        tb 168 + @ dup da_len
+        tb 72 + @ dup if 16 + @ da_len 0 == end if 1 - end
+    end
+end
+
+# The place of the node with that number among them, or -1.
+[*, nodes:List(ptr) | number:int] -> [* | i:int]
+word __tb_node_index
+    over da_len 0 let nodes k hi lo in
+        while lo hi < do
+            lo hi + 2 / dup nodes swap da_get 32 + @ k < if 1 + lo! else hi! end
         end
-        all_
+        lo nodes da_len < and-if nodes lo da_get 32 + @ k == end if lo else -1 end
     end
 end
 
@@ -1075,10 +1226,9 @@ word tb_undo_seq tb_group_end_keep 32 + @ end
 [*, tb:ptr | n:int] -> [* | seconds:any]
 word tb_undo_time
     let tb k in
-        tb __tb_nodes
-        let all in
-            -1 all da_len for j in j all swap da_get dup 32 + @ k == if 40 + @ nip else drop end end
-            all da_free
+        tb __tb_nodes swap dup k __tb_node_index
+        let n nodes i in
+            i 0 < i n >= or if -1 else nodes i da_get 40 + @ end
         end
     end
 end
@@ -1087,14 +1237,13 @@ end
 # 1970; 0: the text as opened), -1 when the text was opened after it.
 [*, tb:ptr | seconds:int] -> [* | n:int]
 word tb_undo_at_time
-    let tb t in
-        tb __tb_nodes
-        let all in
-            -1 all da_len for j in
-                j all swap da_get
-                let nd in nd 40 + @ t <= if nd 32 + @ max end end
+    let t in
+        __tb_nodes let nodes n in
+            while n 0 > do
+                -1 n+!
+                nodes n da_get let nd in nd 40 + @ t <= if nd 32 + @ ret end end
             end
-            all da_free
+            -1
         end
     end
 end
@@ -1106,42 +1255,25 @@ end
 word tb_undo_goto
     let tb k in
         tb tb_group_end
-        tb __tb_nodes
-        let all in
-            0 all da_len for j in j all swap da_get dup 32 + @ k == if nip else drop end end
-            all da_free
-        end
-        let target in
-            target 0 == if 0 ret end
-            # (its path up to the root)
-            8 da_new
-            let path in
-                target while dup do path over da_push path! @ end drop
-                # (back until the text is at a node on the path)
-                begin
-                    tb 56 + @
-                    let here in
-                        0 path da_len for j in j path swap da_get here == or end
-                        if break end
-                    end
-                    tb tb_undo drop
-                again
-                # (then down the path, each node's redo child the next)
-                tb 56 + @
-                let here in
-                    0 path da_len for j in j dup path swap da_get here == if nip else drop end end
-                    let at in
-                        at for
-                            path r@ 1 - da_get
-                            let kid in kid @ 24 + kid ! end
-                            tb tb_redo drop
-                        end
-                    end
-                end
-                path da_free
+        tb 168 + @ dup k __tb_node_index dup 0 < if 2drop 0 ret end
+        da_get tb 56 + @ over
+        let target here at in
+            # (the last change both come from: a change's number is larger than that of
+            # the one it was made from)
+            while here at != do
+                here 32 + @ at 32 + @ > if here @ here! else at @ at! end
             end
-            1
+            while tb 56 + @ here != do tb tb_undo drop end
+            # (then from it down, each change's redo child the next on the way)
+            0 target at!
+            while at here != do
+                at @ 24 + at !
+                at @ at!
+                1 +
+            end
+            for tb tb_redo drop end
         end
+        1
     end
 end
 
@@ -1152,21 +1284,10 @@ end
 word tb_undo_step
     let tb d in
         tb tb_undo_seq
-        tb __tb_nodes
-        let cur all in
-            -1 all da_len for j in
-                j all swap da_get 32 + @
-                let k in
-                    d 0 < if
-                        k cur < if dup 0 < if drop k else k max end end
-                    else
-                        k cur > if dup 0 < if drop k else k min end end
-                    end
-                end
-            end
-            all da_free
-            dup 0 < if drop 0 ret end
-            tb swap tb_undo_goto
+        tb 168 + @ dup rot __tb_node_index d 0 < if 1 - else 1 + end
+        let nodes i in
+            i 0 < i nodes da_len >= or if 0 ret end
+            tb nodes i da_get 32 + @ tb_undo_goto
         end
     end
 end
@@ -1178,26 +1299,19 @@ end
 word tb_undo_leaves
     dup __tb_nodes
     8 da_new
-    let tb all out_ in
-        all da_len for j in
-            j all swap da_get
+    let tb nodes n out_ in
+        # (the nodes are in the numbers' order)
+        n for j in
+            nodes j da_get
             let nd in
                 tb nd __tb_kids 0 == nd @ 0 != and if
                     0 nd while dup @ do @ swap 1 + swap end drop
                     let depth in
-                        # (in the numbers' order)
-                        out_ da_len 3 /
-                        let at in
-                            while at 0 > and-if out_ at 1 - 3 * da_get nd 32 + @ > end do -1 at+! end
-                            out_ at 3 * nd 32 + @ da_insert out_!
-                            out_ at 3 * 1 + depth da_insert out_!
-                            out_ at 3 * 2 + nd 40 + @ da_insert out_!
-                        end
+                        out_ nd 32 + @ da_push depth da_push nd 40 + @ da_push out_!
                     end
                 end
             end
         end
-        all da_free
         out_
     end
 end
@@ -1225,15 +1339,28 @@ word tb_mark_saved dup 120 + swap __tb_here ! end
 #  Marks and listeners
 # ---------------------------------------------------------------------------
 
+const __TB_MARKS 63             # in a block
+
 # A mark at pos (gravity 0: left, 1: right).
 [*, tb:ptr, pos:int | gravity:int] -> [* | mark:ptr]
 word tb_mark_new
-    16 halloc
-    let tb pos g m in
-        m pos 0 max tb tb_len min !
-        m 8 + g !
-        tb 48 + dup @ m da_push !
-        m
+    let tb pos g in
+        tb 192 + @ if
+            # (one that was freed)
+            tb 192 + @ tb 192 + over 8 + @ !
+        else
+            tb 48 + @ dup if 8 + @ __TB_MARKS == else drop 1 end if
+                16 __TB_MARKS 16 * + halloc
+                dup tb 48 + @ ! dup 8 + 0 !
+                tb 48 + swap !
+            end
+            tb 48 + @ dup 8 + @ 16 * 16 + over + swap 8 + 1 +!
+        end
+        let m in
+            m pos 0 max tb tb_len min !
+            m 8 + g !
+            m
+        end
     end
 end
 
@@ -1247,9 +1374,9 @@ word tb_mark_set ! end
 [*, tb:ptr | own mark:ptr] -> [*]
 word tb_mark_free
     let tb m in
-        tb 48 + @ dup m da_find
-        dup 0 >= if da_swap_remove 2drop else 2drop end
-        m hfree
+        m 1 63 shl !
+        m 8 + tb 192 + @ !
+        tb 192 + m !
     end
 end
 
@@ -1294,45 +1421,38 @@ word tb_find
         n 0 == if from ret end
         from 0 max from!
         tb 176 + @ if tb from a n __tb_big_find ret end
-        n 64 + strbuf_new n 64 + strbuf_new 0
-        let tail win at in
-            tb __tb_npieces for i in
-                tb i __tb_pget
-                let p in
-                    p 16 + @
-                    let pl in
-                        at pl + from > if
-                            tb p __tb_ptext drop
-                            from at - 0 max
-                            let pa sk in
-                                pa sk + pl sk -
-                                let ra rl in
-                                    # (a match across the join with the text before)
-                                    tail strbuf_len 0 > if
-                                        win strbuf_reset drop
-                                        win tail strbuf_str strbuf_append drop
-                                        win ra rl n 1 - min strbuf_append drop
-                                        win strbuf_str a n _bytes_search
-                                        dup 0 >= if
-                                            at sk + tail strbuf_len - + tail strbuf_free win strbuf_free
-                                            ret
-                                        end
-                                        drop
-                                    end
-                                    ra rl a n _bytes_search
-                                    dup 0 >= if
-                                        at sk + + tail strbuf_free win strbuf_free
-                                        ret
-                                    end
-                                    drop
-                                    # (the last n - 1 bytes of the text so far)
-                                    n 1 > if tail win ra rl n 1 - __tb_keep_tail end
-                                end
-                            end
+        from tb tb_len >= if -1 ret end
+        tb from 0 __tb_seek drop
+        n 64 + strbuf_new n 64 + strbuf_new
+        # (sk: where in the piece the search goes on)
+        let p sk tail win in
+            while p do
+                tb p __tb_ptext sk - swap sk + swap
+                let ra rl in
+                    # (a match across the join with the text before)
+                    tail strbuf_len 0 > if
+                        win strbuf_reset drop
+                        win tail strbuf_str strbuf_append drop
+                        win ra rl n 1 - min strbuf_append drop
+                        win strbuf_str a n _bytes_search
+                        dup 0 >= if
+                            from + tail strbuf_len - tail strbuf_free win strbuf_free
+                            ret
                         end
-                        pl at+!
+                        drop
                     end
+                    ra rl a n _bytes_search
+                    dup 0 >= if
+                        from + tail strbuf_free win strbuf_free
+                        ret
+                    end
+                    drop
+                    # (the last n - 1 bytes of the text so far)
+                    n 1 > if tail win ra rl n 1 - __tb_keep_tail end
+                    rl from+!
                 end
+                0 sk!
+                tb p __tb_next p!
             end
             tail strbuf_free win strbuf_free
             -1
@@ -1340,11 +1460,16 @@ word tb_find
     end
 end
 
-# The text of piece i (an address of 0 past the last).
+# The text of piece i (an address of 0 past the last): asked for from the first
+# on, one after the other.
 [*, i:int | tb:ptr] -> [*, addr:ptr | len:int]
 word __tb_chunk
     let i tb in
-        i tb __tb_npieces < if tb tb i __tb_pget __tb_ptext else 0 0 end
+        i if tb tb 200 + @ __tb_next else tb __tb_first end
+        let p in
+            tb 200 + p !
+            p if tb p __tb_ptext else 0 0 end
+        end
     end
 end
 
@@ -1357,8 +1482,8 @@ end
 word tb_regex_find
     let tb from re in
         tb 176 + @ if tb from tb tb_len re tb_regex_find_to ret end
-        tb __tb_npieces 1 == if
-            tb tb 0 __tb_pget __tb_ptext
+        tb 24 + @ and-if tb 24 + @ dup @ swap 8 + @ bor 0 == end if
+            tb tb 24 + @ __tb_ptext
             let t tn in
                 re t tn from regex_search_from
                 if re 0 regex_group else -1 -1 end
@@ -1433,6 +1558,26 @@ word __tb_target
     str_copy
 end
 
+# The string with a CR put before each newline (the old string freed).
+[*, own addr:ptr | len:int] -> [*, own addr:ptr | len:int]
+word __tb_with_crs
+    let a n in
+        n a n 10 count_byte + dup 1 + halloc dup 0
+        let tn t to at in
+            begin
+                a at + n at - 10 index_of_byte let k in
+                    k 0 < if break end
+                    to a at + k memcpy + dup 13 u8! 1 + 10 u8!
+                    k 2 + to+! k 1 + at+!
+                end
+            again
+            to a at + n at - memcpy + 0 u8!
+            a n str_free
+            t tn
+        end
+    end
+end
+
 # Writes the text to the buffer's file (the one a symbolic link leads to): to a new file beside it,
 # renamed over it, keeping its mode and (where it may) its owner; a new file gets
 # 0644.  (-EINVAL with no path.)
@@ -1447,13 +1592,7 @@ word tb_save
             # (the owner, from the struct stat file_mode filled)
             p pn file_mode if drop -1 else end dup 0 >= if _fs_stat_buf dup 28 + u32@ swap 32 + u32@ else -1 -1 end
             tb tb_text
-            tb tb_crlf? if
-                let ca cn in
-                    cn ca cn 10 count_byte + strbuf_new
-                    cn for j in j ca swap + u8@ dup 10 == if swap 13 strbuf_append_char swap end strbuf_append_char end
-                    strbuf_detach ca cn str_free
-                end
-            end
+            tb tb_crlf? if __tb_with_crs end
             let mode uid gid t tn in
                 p pn t tn file_write_atomic
                 t tn str_free
@@ -1509,12 +1648,10 @@ end
 [*, tb:ptr | f:FileLines] -> [*]
 word __tb_whole
     let tb f in
-        tb 24 + @ da_len for i in tb 24 + @ i da_get hfree end
-        tb 24 + @ da_clear drop
+        tb 24 + @ __tb_free_pieces
         tb f fl_addr ! tb 8 + f fl_len ! tb 32 + f fl_len !
         tb 40 + f fl_last_line !
-        tb 24 + dup @ 0 0 f fl_len f fl_last_line __tb_piece da_push !
-        tb 152 + 0 !
+        tb 24 + 0 0 f fl_len f fl_last_line 0 __tb_piece !
     end
 end
 
@@ -1537,15 +1674,16 @@ word tb_settle
     let tb in
         tb tb_unsettled? not if 0 ret end
         tb 176 + @ fl_settle drop
-        0 tb __tb_npieces for i in
-            tb i __tb_pget
-            let p in
-                p @ 0 == if p 24 + tb p 8 + @ p 16 + @ __tb_orig_nl ! end
+        0 tb __tb_first let p in
+            while p do
+                # (made the root, so that what is counted for those above it stays right)
+                tb p __tb_root
+                p 56 + @ 0 == if p 24 + tb p 64 + @ p 16 + @ __tb_orig_nl ! end
                 p 24 + @ +
+                tb p __tb_next p!
             end
         end
         tb 40 + swap !
-        tb 152 + 0 !
         1
     end
 end
@@ -1581,24 +1719,22 @@ word tb_true_line
         tb 176 + @
         let f in
             f 0 == if tb pos tb_line_of ret end
-            0 0
-            let at n in
-                tb __tb_npieces for i in
-                    tb i __tb_pget
-                    let p in
-                        pos at - 0 max p 16 + @ min
-                        let k in
-                            p @ if tb p k __tb_pnl n+! elif k 0 > if
-                                f p 8 + @ k + fl_true f p 8 + @ fl_true
-                                let e s in
-                                    e 0 < s 0 < or if -1 ret end
-                                    e s - n+!
-                                end
+            0 0 tb __tb_first
+            let at n p in
+                while p do
+                    pos at - 0 max p 16 + @ min
+                    let k in
+                        p 56 + @ if tb p k __tb_pnl n+! elif k 0 > if
+                            f p 64 + @ k + fl_true f p 64 + @ fl_true
+                            let e s in
+                                e 0 < s 0 < or if -1 ret end
+                                e s - n+!
                             end
-                            p 16 + @ at+!
-                            at pos >= if n ret end
                         end
+                        p 16 + @ at+!
+                        at pos >= if n ret end
                     end
+                    tb p __tb_next p!
                 end
                 n
             end
@@ -1616,30 +1752,28 @@ word tb_true_start
         let f in
             k 0 <= if 0 ret end
             f 0 == if k tb tb_line_count >= if -1 else tb k tb_line_start end ret end
-            0
-            let at in
-                tb __tb_npieces for i in
-                    tb i __tb_pget
-                    let p in
-                        p @ if
-                            tb p p 16 + @ __tb_pnl
-                            let n in
-                                k n <= if tb p __tb_ptext k __tb_nth_nl at + ret end
-                                n neg k+!
-                            end
-                        else
-                            f p 8 + @ __tb_count_to not if -2 ret end
-                            f p 8 + @ fl_true
-                            let s in
-                                f s k + fl_true_start
-                                dup -2 == if ret end
-                                dup 0 >= over p 8 + @ p 16 + @ + <= and if p 8 + @ - at + ret end
-                                drop
-                                f p 8 + @ p 16 + @ + fl_true s - neg k+!
-                            end
+            0 tb __tb_first
+            let at p in
+                while p do
+                    p 56 + @ if
+                        p 24 + @
+                        let n in
+                            k n <= if tb p __tb_ptext k __tb_nth_nl at + ret end
+                            n neg k+!
                         end
-                        p 16 + @ at+!
+                    else
+                        f p 64 + @ __tb_count_to not if -2 ret end
+                        f p 64 + @ fl_true
+                        let s in
+                            f s k + fl_true_start
+                            dup -2 == if ret end
+                            dup 0 >= over p 64 + @ p 16 + @ + <= and if p 64 + @ - at + ret end
+                            drop
+                            f p 64 + @ p 16 + @ + fl_true s - neg k+!
+                        end
                     end
+                    p 16 + @ at+!
+                    tb p __tb_next p!
                 end
                 -1
             end
@@ -1676,18 +1810,17 @@ word __tb_parts
     8 da_new
     let tb from to parts in
         from to < if
-            tb from __tb_piece_at
-            let i at in
-                while at to < i tb __tb_npieces < and do
-                    tb tb i __tb_pget __tb_ptext
+            tb from 0 __tb_seek drop
+            from over - let p k at in
+                while p and-if at to < end do
+                    tb p __tb_ptext
                     let a n in
-                        from at - 0 max to at - n min
-                        let s e in
-                            e s > if parts a s + da_push e s - da_push parts! end
+                        to at - n min k - let m in
+                            m 0 > if parts a k + da_push m da_push parts! end
                         end
-                        n at+!
+                        n at+! 0 k!
                     end
-                    1 i+!
+                    tb p __tb_next p!
                 end
             end
         end
@@ -1756,13 +1889,10 @@ end
 word __tb_passed
     let tb from n in
         tb 176 + @ 0 == n 1048576 < or if ret end
-        tb from __tb_piece_at
-        let i at in
-            tb i __tb_pget
-            let p in
-                p @ if ret end
-                tb 176 + @ p 8 + @ from at - + n p 16 + @ from at - - min fl_let_go
-            end
+        tb from 0 __tb_seek drop
+        let p k in
+            p 56 + @ if ret end
+            tb 176 + @ p 64 + @ k + n p 16 + @ k - min fl_let_go
         end
     end
 end
@@ -1983,18 +2113,16 @@ word __tb_big_out
                 st 120 free
             end
             f fl_fd _fs_stat_buf syscall.fstat drop _fs_stat_buf 64 + @ 512 * f fl_len min
-            tb __tb_npieces for i in tb i __tb_pget dup @ if 16 + @ + else drop end end
+            tb __tb_first while dup do dup 56 + @ if swap over 16 + @ + swap end tb swap __tb_next end drop
             < if -28 ret end
-            0
-            let done in
-                tb __tb_npieces for i in
-                    tb i __tb_pget
-                    let q in
-                        q @ if fd tb q __tb_ptext done tb tb_len __tb_write_part
-                        else fd f q 8 + @ q 16 + @ done tb tb_len __tb_write_orig end
-                        ?ret
-                        q 16 + @ done+!
-                    end
+            0 tb __tb_first
+            let done q in
+                while q do
+                    q 56 + @ if fd tb q __tb_ptext done tb tb_len __tb_write_part
+                    else fd f q 64 + @ q 16 + @ done tb tb_len __tb_write_orig end
+                    ?ret
+                    q 16 + @ done+!
+                    tb q __tb_next q!
                 end
             end
             0
@@ -2028,26 +2156,24 @@ end
 [* | tb:ptr] -> [* | places:ptr]
 word __tb_bare_lfs
     8 da_new
-    let tb out_ in
-        tb __tb_index
-        tb __tb_npieces for i in
-            tb i __tb_pget tb 160 + @ i da_get
-            let p at in
-                p @ if
-                    tb p __tb_ptext 0
-                    let a n o in
-                        begin
-                            a o + n o - 10 index_of_byte dup 0 < if drop break end
-                            o + o!
-                            o if a o + 1 - u8@ else tb at 1 - tb_byte end 13 != if out_ at o + da_push out_! end
-                            1 o+!
-                        again
-                    end
-                # (the file's own newline whose CR was deleted)
-                elif p 16 + @ 0 > at 0 > and and-if tb at tb_byte 10 == tb at 1 - tb_byte 13 != and end if
-                    out_ at da_push out_!
+    0 2 pick __tb_first let tb out_ at p in
+        while p do
+            p 56 + @ if
+                tb p __tb_ptext 0
+                let a n o in
+                    begin
+                        a o + n o - 10 index_of_byte dup 0 < if drop break end
+                        o + o!
+                        o if a o + 1 - u8@ else tb at 1 - tb_byte end 13 != if out_ at o + da_push out_! end
+                        1 o+!
+                    again
                 end
+                # (the file's own newline whose CR was deleted)
+            elif p 16 + @ 0 > at 0 > and and-if tb at tb_byte 10 == tb at 1 - tb_byte 13 != and end if
+                out_ at da_push out_!
             end
+            p 16 + @ at+!
+            tb p __tb_next p!
         end
         out_
     end
@@ -2075,6 +2201,7 @@ word __tb_big_save
                         tb 176 + f !
                         tb f __tb_whole
                         tb 16 + @ strbuf_reset drop
+                        tb 160 + @ da_clear drop
                     end
                 end
                 tb __tb_stat

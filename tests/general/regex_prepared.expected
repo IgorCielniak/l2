@@ -1,0 +1,39 @@
+ab|bc|x1: 0 wrong
+(?:abc|b1|c)[a-c]: 0 wrong
+[a-c][0-9]: 0 wrong
+[A-Z0-9_]{2}: 0 wrong
+\b[a-b]\w\b: 0 wrong
+(?i)[x-z]b?[0-1]: 0 wrong
+a?b?c?1: 0 wrong
+(?:x|(?=a)|1)b: 0 wrong
+\w+_\w+: 0 wrong
+(?i)ab: 0 wrong
+(?i)x_?a: 0 wrong
+[^\n]*x1?: 0 wrong
+(?m)^.*_.*$: 0 wrong
+(?:a|b(?:b|c)|x)*1 : 0 wrong
+(?:[a-c]|1)+_(?:x|a): 0 wrong
+a{1,2}x{0,2}1_: 0 wrong
+(?s).*x_: 0 wrong
+(?<=a)_|x-: 0 wrong
+(?=a_)\w+: 0 wrong
+(a|b)\1_: 0 wrong
+[a-c]+ab: 0 wrong
+[a-c]*?1: 0 wrong
+(\w*)(a|1)(\w*?)b: 0 wrong
+(?:\w+ )*x: 0 wrong
+(?:[a-b]*c?)*1: 0 wrong
+.*$: 0 wrong
+.*?$: 0 wrong
+(?m)[ab]+$: 0 wrong
+\w*\b: 0 wrong
+.*(?=b): 0 wrong
+(.+)_\1: 0 wrong
+(?:a*b|a*c)*_: 0 wrong
+[ab]+[ab]+c: 0 wrong
+(?:(a+?)b)+: 0 wrong
+[a-z]{2,}x: 0 wrong
+0
+0
+0
+0

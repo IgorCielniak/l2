@@ -86,12 +86,14 @@ const __RE_LOOKI 15
 const __RE_LOOKEND 16
 const __RE_BREF 17
 const __RE_RUN 18
+const __RE_GIVE 19
 const __RE_CAT 20
 const __RE_ALT 21
 const __RE_REP 22
 const __RE_GROUP 23
 const __RE_EMPTY 24
 const __RE_LOOK 25
+const __RE_LAZY 26
 
 # A compiled regex (heap allocated, 10 cells and the matcher's):
 #   [re +  0]  the instructions
@@ -103,7 +105,9 @@ const __RE_LOOK 25
 #   [re + 40]  the backtracking stack (2 cells an entry)
 #   [re + 48]  its capacity in entries
 #   [re + 56]  how a match can start: 0 anywhere, 1 with the byte at
-#              [re + 64], 2 at the start of a line, 3 at the start only
+#              [re + 64], 2 at the start of a line, 3 at the start only, 4 with
+#              a byte of the set at [re + 72] (256 bits); 8 more when
+#              __rx_prepare found a quicker way to where one can
 #
 # The compiler's state are the program's cells, and so are a few of the
 # matcher's, so once threads run,
@@ -153,6 +157,16 @@ global __re_set
 #   [re + 216]  how many bytes every match starts with (kind 1), 16 at most,
 #   [re + 224]  and these bytes
 #   [re + 240]  1: only a match of the whole text counts (regex_fullmatch)
+# What is worth finding out about a regex only when it has searched a few
+# thousand bytes (__rx_prepare), for text that is not in chunks:
+#   [re + 248]  how many bytes until then
+#   [re + 256]  the blocks it took, each one's first cell the next (0: none)
+#   [re + 264]  tables by which bytes are passed over (__re_scan; 0: none)
+#   [re + 280]  the bytes (256, bit 0) of the loop a match begins with, when a
+#               match that failed from one of them fails from all (0: no such)
+#   [re + 288]  a text every match has in it (__re_find_text; 0: none),
+#   [re + 296]  where it is next (-1: not looked for yet),
+#   [re + 304]  and where the first match that has that one can start
 global __rx
 [*] -> [* | any]
 inline word __rx_sp __rx @ 80 + end
@@ -190,7 +204,7 @@ inline word __rx_start __rx @ 200 + end
 inline word __rx_must __rx @ 208 + end
 [*] -> [* | any]
 inline word __rx_whole __rx @ 240 + end
-const __RX_SIZE 248
+const __RX_SIZE 312
 # The text in chunks (0 for contiguous text): 3 cells a chunk (where it starts in
 # the text, its address, its length), their number, the one found last.
 global __rx_ch
@@ -1234,6 +1248,8 @@ word __regex_compile
     dup 72 + 0 !
     dup 208 + -1 !
     dup 240 + 0 !
+    dup 248 + 64 memzero
+    dup 248 + __re_flags @ _REGEX_STEPS band if 0x7fffffffffffffff else 2048 end !
     dup __re_start_kind
     __re_flags @ _REGEX_STEPS band 0 == if dup __re_note_runs end
     __re_note_ways
@@ -1250,6 +1266,7 @@ word regex_free
             1 +
         end drop
         re 72 + @ dup 0 != if hfree else drop end
+        re 256 + @ while dup do dup @ swap hfree end drop
         re @ hfree re 32 + @ hfree re 40 + @ hfree re hfree
     end
 end
@@ -1454,6 +1471,336 @@ word __rx_seen?
 end
 wrapping
 
+# Notes the choice at ins with each position from sp to last, up to one that
+# was noted before: the last one before that (sp - 1 when sp was).
+[*, re:ptr, sp:int, ins:ptr | last:int] -> [* | last:int]
+word __rx_unseen
+    let re sp ins last_ in
+        begin
+            re sp ins __rx_seen? if break end
+            1 sp+!
+            sp last_ > if break end
+        again
+        sp 1 -
+    end
+end
+
+# The first position from pos whose byte is not in the table (bit 0), or n.
+[*, text:ptr:rsi, n:int:rdx, table:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx]
+:asm __re_span {
+.loop:
+    cmp rcx, rdx
+    jge .end
+    movzx eax, byte [rsi + rcx]
+    test byte [rdi + rax], 1
+    jz .end
+    inc rcx
+    jmp .loop
+.end:
+}
+;
+
+# The first position from pos whose byte is stop - 1, or n.
+[*, text:ptr, n:int, stop:int | pos:int] -> [* | pos:int]
+inline word __rx_span_to
+    let text n stop pos in
+        text pos + n pos - stop 1 - index_of_byte dup 0 < if drop n else pos + end
+    end
+end
+
+# The first position from pos whose byte has not just bit 0 in the table, or n.
+[*, text:ptr:rsi, n:int:rdx, table:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx]
+:asm __re_span_lazy {
+.loop:
+    cmp rcx, rdx
+    jge .end
+    movzx eax, byte [rsi + rcx]
+    cmp byte [rdi + rax], 1
+    jne .end
+    inc rcx
+    jmp .loop
+.end:
+}
+;
+
+# The last position up to pos whose byte has bit 1 in the table, first - 1
+# when none from first on has.
+[*, text:ptr:rsi, first:int:rdx, table:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx]
+:asm __re_span_back {
+.loop:
+    cmp rcx, rdx
+    jl .end
+    movzx eax, byte [rsi + rcx]
+    test byte [rdi + rax], 2
+    jnz .end
+    dec rcx
+    jmp .loop
+.end:
+}
+;
+
+# The place before the bytes from first to pos that all have bit 0 in the
+# table: where the first of them is (pos + 1 when none has).
+[*, text:ptr:rsi, first:int:rdx, table:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx]
+:asm __re_span_while {
+.loop:
+    cmp rcx, rdx
+    jl .end
+    movzx eax, byte [rsi + rcx]
+    test byte [rdi + rax], 1
+    jz .end
+    dec rcx
+    jmp .loop
+.end:
+    inc rcx
+}
+;
+
+# Tables for going on to where a match can start, by its first bytes:
+#   [t +   0]  256 bytes: how far on the next place to look at is, by the byte
+#              that is the last of the first [t + 520] (0: it fits)
+#   [t + 256]  256 bytes: bit i says that the byte can be number i
+#   [t + 512]  how many bytes of a match are known (8 at most)
+#   [t + 520]  how many the first table is for
+#   [t + 528]  which word is quickest: 0 __re_scan, 1 __re_scan_far, 2 __re_scan_near
+#   [t + 544]  for __re_scan_near: the bytes the first can be, from the one to that
+#              many after it, and another such pair, each 16 times
+const __RE_SCAN_SIZE 608
+
+# The first position from pos where a match can start, or n + 1: a place looked at
+# tells how far on the next one is.
+[*, text:ptr:rsi, n:int:rdx, tables:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx]
+:asm __re_scan {
+    mov r8, [rdi + 512]
+    lea r10, [rdx + 1]
+    sub rdx, r8
+    mov r9, [rdi + 520]
+    lea r9, [rsi + r9 - 1]
+.loop:
+    cmp rcx, rdx
+    jg .none
+    movzx eax, byte [r9 + rcx]
+    movzx eax, byte [rdi + rax]
+    add rcx, rax
+    test eax, eax
+    jnz .loop
+    mov r11, r8
+.more:
+    sub r11, 1
+    js .end
+    lea rax, [rsi + r11]
+    movzx eax, byte [rax + rcx]
+    movzx eax, byte [rdi + rax + 256]
+    bt eax, r11d
+    jc .more
+    inc rcx
+    jmp .loop
+.none:
+    mov rcx, r10
+.end:
+}
+;
+
+# The same, for where nearly every place looked at has a byte that is nowhere in
+# the first ones: the next one does not wait for the table.
+[*, text:ptr:rsi, n:int:rdx, tables:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx]
+:asm __re_scan_far {
+    push rbx
+    mov r8, [rdi + 512]
+    lea r10, [rdx + 1]
+    sub rdx, r8
+    mov rbx, [rdi + 520]
+    lea r9, [rsi + rbx - 1]
+.loop:
+    cmp rcx, rdx
+    jg .none
+    movzx eax, byte [r9 + rcx]
+    movzx eax, byte [rdi + rax]
+    cmp eax, ebx
+    jne .near
+    add rcx, rbx
+    jmp .loop
+.near:
+    add rcx, rax
+    test eax, eax
+    jnz .loop
+    mov r11, r8
+.more:
+    sub r11, 1
+    js .end
+    lea rax, [rsi + r11]
+    movzx eax, byte [rax + rcx]
+    movzx eax, byte [rdi + rax + 256]
+    bt eax, r11d
+    jc .more
+    inc rcx
+    jmp .loop
+.none:
+    mov rcx, r10
+.end:
+    pop rbx
+}
+;
+
+# The same, for where the first byte is from one or two ranges: 16 places at a time.
+[*, text:ptr:rsi, n:int:rdx, tables:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx]
+:asm __re_scan_near {
+    push rbx
+    mov r8, [rdi + 512]
+    lea r10, [rdx + 1]
+    sub rdx, r8
+    movdqu xmm2, [rdi + 544]
+    movdqu xmm3, [rdi + 560]
+    movdqu xmm4, [rdi + 576]
+    movdqu xmm5, [rdi + 592]
+.vec:
+    lea rax, [rcx + 15]
+    cmp rax, rdx
+    jg .tail
+    movdqu xmm0, [rsi + rcx]
+    movdqa xmm1, xmm0
+    psubb xmm0, xmm2
+    psubb xmm1, xmm4
+    movdqa xmm6, xmm0
+    movdqa xmm7, xmm1
+    pminub xmm0, xmm3
+    pminub xmm1, xmm5
+    pcmpeqb xmm0, xmm6
+    pcmpeqb xmm1, xmm7
+    por xmm0, xmm1
+    pmovmskb r9d, xmm0
+.bits:
+    test r9d, r9d
+    jz .next
+    bsf ebx, r9d
+    add rbx, rcx
+    mov r11, r8
+.more:
+    sub r11, 1
+    jz .found
+    lea rax, [rsi + r11]
+    movzx eax, byte [rax + rbx]
+    movzx eax, byte [rdi + rax + 256]
+    bt eax, r11d
+    jc .more
+    lea eax, [r9 - 1]
+    and r9d, eax
+    jmp .bits
+.found:
+    mov rcx, rbx
+    jmp .end
+.next:
+    add rcx, 16
+    jmp .vec
+.tail:
+    cmp rcx, rdx
+    jg .none
+    mov r11, r8
+.tmore:
+    sub r11, 1
+    js .end
+    lea rax, [rsi + r11]
+    movzx eax, byte [rax + rcx]
+    movzx eax, byte [rdi + rax + 256]
+    bt eax, r11d
+    jc .tmore
+    inc rcx
+    jmp .tail
+.none:
+    mov rcx, r10
+.end:
+    pop rbx
+}
+;
+
+# Runs a __RE_GIVE: all the bytes the loop can take, then back to one where what
+# comes after it can go on.  The ways left are two entries: the first place, and
+# the next one to try, as a negative position, with which this is run again.  How
+# many steps it was; ins is 0 when there is no way.
+[*, re:ptr, sp:int, ins:ptr | top:ptr] -> [*, sp:int, ins:ptr, top:ptr | steps:int]
+word __rx_give
+    0 3 pick 5 pick 112 + @ 6 pick 128 + @ 0 let re sp ins top steps first text size c in
+        sp 0 < if
+            -1 sp - c!
+            -16 top+! top 8 + @ first!
+        elif size re 136 + @ != if
+            # (chunks: a choice as others)
+            re 160 + @ and-if re sp ins __rx_seen? end if 0 0 top 1 ret end
+            top ins 16 + @ ! top 8 + sp !
+            sp re @ ins 16 + @ 2 - 24 * + top 16 + 1 ret
+        else
+            ins 4 + u32@ 8 shr let stop in
+                stop if text size stop sp __rx_span_to else text size ins 8 + @ sp __re_span end c!
+            end
+            c sp - 1 + steps!
+            re 160 + @ if re sp ins c __rx_unseen c! end
+        end
+        c size == and-if ins 4 + u32@ 1 band 0 == end if -1 c+! end
+        c size < if text first ins 8 + @ c __re_span_back c! end
+        c first < if 0 0 top steps ret end
+        c first > if
+            top 0 ! top 8 + first !
+            top 16 + ins re @ - 24 / ! top 24 + 0 c - !
+            32 top+!
+        end
+        c re @ ins 16 + @ 24 * + top steps
+    end
+end noinline
+
+# Runs a __RE_LAZY: on to the next byte where what comes after the loop can go on.
+[*, re:ptr, sp:int, ins:ptr | top:ptr] -> [*, sp:int, ins:ptr, top:ptr | steps:int]
+word __rx_lazy
+    2 pick 4 pick 112 + @ 5 pick 128 + @ 0 0 let re sp ins top first text size c b in
+        size re 136 + @ != if
+            re 160 + @ and-if re sp ins __rx_seen? end if 0 0 top 1 ret end
+            top ins 16 + @ 2 - ! top 8 + sp !
+            sp re @ ins 16 + @ 24 * + top 16 + 1 ret
+        end
+        text size ins 8 + @ sp __re_span_lazy c!
+        re 160 + @ and-if re sp ins c __rx_unseen c != end if 0 0 top c first - 1 + ret end
+        c size == if ins 4 + u32@ 2 * else ins 8 + @ text c + u8@ + u8@ end b!
+        b 2 band 0 == if 0 0 top c first - 1 + ret end
+        b 1 band if top ins re @ - 24 / ! top 8 + c 1 + ! 16 top+! end
+        c re @ ins 16 + @ 24 * + top c first - 1 +
+    end
+end noinline
+
+# Runs a __RE_BREF of the same case in text that is not in chunks: past what the
+# group took; ins is 0 when that is not here, or the group took nothing.
+[*, re:ptr, sp:int, ins:ptr | top:ptr] -> [*, sp:int, ins:ptr, top:ptr | steps:int]
+word __rx_same
+    let re sp ins top in
+        re 32 + @ ins 8 + @ 16 * + dup @ swap 8 + @ re 112 + @ let from to text in
+            from 0 >= to from >= and and-if sp to from - + re 136 + @ <= end
+            and-if text from + text sp + to from - memeq end if
+                sp to from - + ins 24 + top 0
+            else
+                0 0 as ptr top 0
+            end
+        end
+    end
+end noinline
+
+# Runs an instruction that is not one of those __rx_run knows: where that leaves
+# its state, and 1 to go on, 0 when it failed, else what __rx_run is to end with.
+[*, re:ptr, sp:int, ins:ptr, top:ptr | steps:int] -> [*, sp:int, ins:ptr, top:ptr, steps:int | r:int]
+word __rx_more
+    0 let re sp ins top steps r in
+        ins u32@ let op in
+            op __RE_GIVE == op __RE_LAZY == or if
+                top 16 + re 40 + @ re 48 + @ 16 * + u>= if 5 r! end
+                steps re 152 + @ >= if 6 r! end
+            elif op __RE_BREF == and-if re 128 + @ re 136 + @ == ins 16 + @ 0 == and end not if
+                4 r!
+            end
+            r if re sp ins top steps r __rx_leave drop sp ins top steps r ret end
+            re sp ins top
+            op __RE_GIVE == if __rx_give elif op __RE_LAZY == if __rx_lazy else __rx_same end
+            2 pick 0 != swap steps + swap
+        end
+    end
+end noinline
+
 # Runs the instructions from the state's, going back to the last choice when
 # one fails, until: 0 no choice is left, 2 the regex matched, 3 a look-around's
 # end, 4 an instruction for __rx_step (a look-around, a back-reference, or
@@ -1484,12 +1831,18 @@ word __rx_run
                     re sp ins top steps 4 __rx_leave ret
                 end
             elif op __RE_RUN == if
-                ins 8 + @ c! lo size + op!
-                sp lo >= if
-                    while sp op < and-if c text sp + u8@ + u8@ end do 1 sp+! end
+                ins 4 + u32@ op!
+                sp lo - size u< if
+                    op 255 > if
+                        text lo size + op 8 shr sp __rx_span_to sp!
+                    else
+                        ins 8 + @ c! lo size + op!
+                        while sp op < and-if c text sp + u8@ + u8@ end do 1 sp+! end
+                        ins 4 + u32@ op!
+                    end
                 end
                 sp lo - size u>= and-if sp re 136 + @ < end if re sp ins top steps 4 __rx_leave ret end
-                ins 4 + u32@ if re 200 + sp ! end
+                op 1 band if re 200 + sp ! end
                 prog ins 16 + @ 24 * + ins! continue
             elif op __RE_SPLIT == if
                 top full u>= if re sp ins top steps 5 __rx_leave ret end
@@ -1551,7 +1904,9 @@ word __rx_run
                     text sp + u8@ 10 == if 24 ins+! continue end
                 end
             else
-                re sp ins top steps 4 __rx_leave ret
+                re sp ins top steps __rx_more op! steps! top! ins! sp!
+                op 1 > if op ret end
+                op if continue end
             end
             # it failed: back to the last choice, the captures made since undone
             begin
@@ -1571,9 +1926,21 @@ word __rx_run
     end
 end
 
-# The next position of the window where a match can start, noted as the one
-# tried, for a regex that can start anywhere or with a byte of its set; -1
-# when there is none in the window, or in a look-around.
+# __rx_next_start after p for a regex that __rx_prepare found out something about.
+[*, re:ptr | p:int] -> [* | start:int]
+word __rx_far_start
+    __rx_n @ let re p n in
+        re 280 + @ if __rx_t @ n re 280 + @ p __re_span p! end
+        p n < if
+            re 288 + @ if re p 1 + __rx_text_skip else re 264 + @ p 1 + __rx_scan_skip end
+        else n 1 + end p!
+        p n > if re 200 + n ! -1 ret end
+        re 200 + p ! p
+    end
+end noinline
+
+# The next position where a match can start, noted as the one tried; -1 when
+# there is none (in the window), or in a look-around.
 [* | re:ptr] -> [* | start:int]
 word __rx_next_start
     let re in
@@ -1582,8 +1949,9 @@ word __rx_next_start
             p 0 < kind 3 band or re 240 + @ or if -1 ret end
             # (the window has gone on since: the next one is before it)
             p 1 + re 120 + @ < if -1 ret end
+            kind 8 >= and-if __rx_ch @ 0 == end if re p __rx_far_start ret end
             p 1 +
-            kind if re 112 + @ end_ re 72 + @ 3 pick __re_set_skip nip end
+            kind 4 band if re 112 + @ end_ re 72 + @ 3 pick __re_set_skip nip end
             dup end_ < if dup re 200 + swap ! ret end
             # (the ones up to the window's end are no starts)
             drop re 200 + p end_ 1 - max ! -1
@@ -1731,10 +2099,14 @@ end
 # the last one tried).
 [* | start:int] -> [* | matched:bool]
 word __rx_exec
-    dup __rx_start swap !
-    __rx_sp swap ! __rx_pc 0 ! __rx_top 0 ! __rx_floor 0 !
-    __rx @ 24 + @ for __rx_caps @ r@ 1 - 8 * + -1 ! end
-    __rx_window
+    __rx @ let re in
+        dup re 200 + swap !
+        re 80 + swap ! re 88 + 0 ! re 96 + 0 ! re 104 + 0 !
+        re 32 + @ dup re 24 + @ 8 * + let cell end_ in
+            while cell end_ < do cell -1 ! 8 cell+! end
+        end
+    end
+    __rx_ch @ if __rx_window end
     -1 __rx_go
 end
 
@@ -1851,6 +2223,493 @@ end
 }
 ;
 
+# A text that is searched for 16 places at a time, by two of its bytes:
+#   [t +  0]  the next block (re + 256)
+#   [t +  8]  its length, 16 bytes at most
+#   [t + 16]  which two (they may be one)
+#   [t + 32]  the first of them, 16 times, with the bits of [t + 64]
+#   [t + 48]  the second, with those of [t + 80]
+#   [t + 64], [t + 80]  the bits not looked at: 32 where either case fits
+#   [t + 96]  the bytes, and [t + 112] the bits not looked at in each
+#   [t + 128] the bytes (a table of 256) that a match can have before it, or 0:
+#             any
+const __RE_TEXT_BEFORE 128
+const __RE_TEXT_SIZE 136
+
+# Where the text t is next in the n bytes, from pos on, or -1.
+[*, text:ptr:rsi, n:int:rdx, t:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx]
+:asm __re_find_text {
+    push rbx
+    sub rdx, [rdi + 8]
+    mov r10, [rdi + 16]
+    mov r11, [rdi + 24]
+    movdqu xmm2, [rdi + 32]
+    movdqu xmm3, [rdi + 48]
+    movdqu xmm4, [rdi + 64]
+    movdqu xmm5, [rdi + 80]
+    add r10, rsi
+    add r11, rsi
+.vec:
+    lea rax, [rcx + 15]
+    cmp rax, rdx
+    jg .tail
+    movdqu xmm0, [r10 + rcx]
+    movdqu xmm1, [r11 + rcx]
+    por xmm0, xmm4
+    por xmm1, xmm5
+    pcmpeqb xmm0, xmm2
+    pcmpeqb xmm1, xmm3
+    pand xmm0, xmm1
+    pmovmskb r9d, xmm0
+.bits:
+    test r9d, r9d
+    jz .next
+    bsf r8d, r9d
+    add r8, rcx
+    add r8, rsi
+    mov rbx, [rdi + 8]
+.cmp:
+    movzx eax, byte [r8 + rbx - 1]
+    or al, [rdi + rbx + 111]
+    cmp al, [rdi + rbx + 95]
+    jne .miss
+    dec rbx
+    jnz .cmp
+    mov rcx, r8
+    sub rcx, rsi
+    jmp .end
+.miss:
+    lea eax, [r9 - 1]
+    and r9d, eax
+    jmp .bits
+.next:
+    add rcx, 16
+    jmp .vec
+.tail:
+    cmp rcx, rdx
+    jg .none
+    lea r8, [rsi + rcx]
+    mov rbx, [rdi + 8]
+.tcmp:
+    movzx eax, byte [r8 + rbx - 1]
+    or al, [rdi + rbx + 111]
+    cmp al, [rdi + rbx + 95]
+    jne .tnext
+    dec rbx
+    jnz .tcmp
+    jmp .end
+.tnext:
+    inc rcx
+    jmp .tail
+.none:
+    mov rcx, -1
+.end:
+    pop rbx
+}
+;
+
+# ---------------------------------------------------------------------------
+#  What is found out about a regex that searches much
+# ---------------------------------------------------------------------------
+
+# A block that goes with the regex, its first cell not to be written.
+[*, re:ptr | size:int] -> [* | block:ptr]
+word __rx_block
+    halloc let re b in b re 256 + @ ! re 256 + b ! b end
+end
+
+# How common a byte is in texts, very roughly (of 224).
+[* | byte:int] -> [* | n:int]
+word __rx_common
+    let c in
+        c is? ['a'..'z'] if "\x08\x02\x04\x04\x0c\x03\x02\x04\x08\x01\x01\x05\x03\x07\x08\x03\x01\x07\x07\x0a\x04\x01\x02\x01\x02\x01" drop c + 'a' - u8@ ret end
+        c 32 == if 20 ret end
+        c 10 == if 4 ret end
+        c is? [0..8] if 0 ret end
+        c 128 < if 1 else 0 end
+    end
+end
+
+# The two ways on from an instruction that is a choice, else -1 -1.  (A loop
+# over one byte made a __RE_GIVE or __RE_LAZY starts two before where it ends.)
+[* | ins:ptr] -> [*, a:int | b:int]
+word __rx_ways
+    let ins in
+        ins u32@ let op in
+            op __RE_SPLIT == if ins 8 + @ ins 16 + @ ret end
+            op __RE_GIVE == op __RE_LAZY == or if ins 16 + @ dup 2 - ret end
+            -1 -1
+        end
+    end
+end
+
+# The bytes a match can go on with at an instruction that takes one put in
+# the table with the bit.
+[*, ins:ptr, table:ptr | bit:int] -> [*]
+word __rx_mark
+    let ins tab bit in
+        ins u32@ __RE_CHAR == if tab ins 8 + @ + dup u8@ bit bor u8! ret end
+        256 for c in ins c __re_takes? if tab c + dup u8@ bit bor u8! end end
+    end
+end
+
+# A walk over the instructions that can come next without a byte taken: the bytes
+# that they can go on at get the bit in the table.
+struct __RxGo
+    field re ptr
+    field table ptr
+    field bit int
+    field next ptr              # 0, or a list (its number, then a cell each) for the
+                                # instructions after the ones that take a byte
+    field work ptr              # a byte an instruction: seen; then room for their list
+    field top ptr               # its end
+end
+
+# One more instruction to go through.
+[*, g:__RxGo | pc:int] -> [*]
+word __rx_go_to
+    let g:__RxGo pc in
+        g.work@ pc + dup u8@ if drop else 1 u8! g.top@ pc ! 8 g.top+! end
+    end
+end
+
+# The walk over the list from base on: whether a match can end there, or what comes
+# cannot be told (every byte has the bit then, unless a list is wanted).
+[*, g:__RxGo | base:ptr] -> [* | end:bool]
+word __rx_reach
+    0 let g:__RxGo base end_ in
+        while g.top@ base > do
+            -8 g.top+!
+            g.top@ @ dup 24 * g.re@ @ + let pc ins in
+                ins u32@ let op in
+                    op __RE_CLASS <= if
+                        ins g.table@ g.bit@ __rx_mark
+                        g.next@ if g.next@ dup @ 1 + 8 * + pc 1 + ! g.next@ 1 +! end
+                    elif op __RE_RUN == if
+                        256 for c in ins 8 + @ c + u8@ if g.table@ c + dup u8@ g.bit@ bor u8! end end
+                        g.next@ if g.next@ dup @ 1 + 8 * + pc ! g.next@ 1 +! end
+                        g ins 16 + @ __rx_go_to
+                    elif op __RE_SPLIT == op __RE_GIVE == or op __RE_LAZY == or if
+                        ins __rx_ways let a b in g a __rx_go_to g b __rx_go_to end
+                    elif op __RE_JMP == op __RE_LOOKI == or if
+                        g ins 8 + @ __rx_go_to
+                    elif op __RE_PROGRESS == if
+                        g pc 1 + __rx_go_to g ins 16 + @ __rx_go_to
+                    elif op __RE_MATCH == op __RE_LOOKEND == or op __RE_BREF == or if
+                        1 end_!
+                        g.next@ 0 == if 256 for c in g.table@ c + dup u8@ g.bit@ bor u8! end end
+                    elif g.next@ 0 == op __RE_STREND == op __RE_EOL == or and if
+                        1 end_!
+                        op __RE_EOL == if g.table@ 10 + dup u8@ g.bit@ bor u8! end
+                    else
+                        g pc 1 + __rx_go_to
+                    end
+                end
+            end
+        end
+        end_
+    end
+end
+
+# The byte that is the only one without bit 0 in the table, plus 1, shifted by 8;
+# 0 when there are more, or none.
+[* | table:ptr] -> [* | stop:int]
+word __rx_stop
+    0 let t stop in
+        256 for c in t c + u8@ 1 band 0 == if stop if 0 ret end c 1 + 8 shl stop! end end
+        stop
+    end
+end
+
+# Makes the loops over one byte that can give some back, or are lazy, a __RE_GIVE
+# or __RE_LAZY: each has a table of the bytes it takes (bit 0) and of those that
+# what comes after it can go on at (bit 1).
+[*, re:ptr | g:__RxGo] -> [*]
+word __rx_note_loops
+    0 let re g:__RxGo made in
+        re 8 + @ let np in
+            g.work@ np + 7 + -8 band let base in
+                np for i in
+                    re @ i 24 * + let ins in
+                        ins u32@ __RE_RUN == if ins 4 + dup u32@ ins 8 + @ __rx_stop bor u32! end
+                        ins u32@ __RE_SPLIT == if
+                            ins 8 + @ ins 16 + @ 2dup min let a b body in
+                                a b - abs 2 == and-if re @ body 24 * + __re_one? end
+                                and-if re @ body 1 + 24 * + let back in back u32@ __RE_SPLIT == and-if back 8 + @ a == back 16 + @ b == and end end end
+                                # (the jump back stays a choice, for chunks)
+                                made 64 < and i body 1 + != and if
+                                    re 264 __rx_block 8 + let tab in
+                                        tab 256 memzero
+                                        re @ body 24 * + tab 1 __rx_mark
+                                        g.work@ np memzero base g.top! tab g.table! 2 g.bit! 0 g.next!
+                                        g body 2 + __rx_go_to
+                                        g base __rx_reach let end_ in
+                                            ins a b < if __RE_GIVE tab __rx_stop else __RE_LAZY 0 end end_ bor 32 shl bor !
+                                        end
+                                        ins 8 + tab ! ins 16 + body 2 + !
+                                        1 made+!
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# Notes the loop a match begins with (`.*x`, `[a-z]+ing`), when a match that failed
+# from one of its bytes fails from all there are: each of them goes on at the
+# same places, or fewer.  Not where a back-reference could tell them apart, nor
+# in another loop.
+[* | re:ptr] -> [*]
+word __rx_note_head
+    0 let re pc in
+        while re @ pc 24 * + u32@ __RE_SAVE == do 1 pc+! end
+        pc let first in
+            while re @ pc 24 * + __re_one? do 1 pc+! end
+            re @ pc 24 * + let loop_ in
+                loop_ u32@ dup __RE_GIVE == swap __RE_LAZY == or loop_ 16 + @ pc 3 + == and not if ret end
+                pc first - for k in
+                    re @ first k + 24 * + let ins in
+                        256 for c in ins c __re_takes? loop_ 8 + @ c + u8@ 1 band != if ret end end
+                    end
+                end
+                re 8 + @ for i in
+                    re @ i 24 * + let ins in
+                        ins u32@ __RE_BREF == if ret end
+                        i pc != i pc 2 + != and if
+                            ins __rx_ways let a b in a 0 >= a b min pc 1 + <= and if ret end end
+                            ins u32@ dup __RE_JMP == swap __RE_LOOKI == or and-if ins 8 + @ pc 1 + <= end if ret end
+                            ins u32@ __RE_PROGRESS == and-if ins 16 + @ pc 1 + <= end if ret end
+                        end
+                    end
+                end
+                re 280 + loop_ 8 + @ !
+            end
+        end
+    end
+end
+
+# How far on the next place to look at is, when the last of a match's first know
+# bytes would be c: 0 when it can be.
+[*, sets:ptr, know:int | c:int] -> [* | n:int]
+word __rx_far
+    let sets know c in
+        know for i in sets know 1 - i - 256 * + c + u8@ if i ret end end
+        know
+    end
+end
+
+# The bytes that bit 0 is set for in the 256 written as one or two ranges, the way
+# __re_scan_near has them: whether that is possible.
+[*, bytes:ptr | out:ptr] -> [* | ok:bool]
+word __rx_ranges
+    0 0 0 let t out n was from in
+        257 for c in
+            c 256 < if t c + u8@ 1 band else 0 end let is_ in
+                is_ was 0 == and if c from! end
+                is_ not was and if
+                    n 2 == if 0 ret end
+                    # (one range is there twice)
+                    2 n - for k in
+                        out n k + 32 * + 16 from memset_bytes out n k + 32 * + 16 + 16 c 1 - from - memset_bytes
+                    end
+                    1 n+!
+                end
+                is_ was!
+            end
+        end
+        n 0 >
+    end
+end
+
+# The tables of __re_scan, by up to 8 of a match's first bytes, and which of the
+# words is quickest (in about a thousandth of a cycle for a byte of a text).
+[*, re:ptr | g:__RxGo] -> [*]
+word __rx_note_scan
+    let re g:__RxGo in
+        re 8 + @ let np in
+            g.work@ np + 7 + -8 band 2048 halloc np 1 + 8 * halloc 0 let base sets next_ know in
+                sets 2048 memzero
+                next_ 1 ! next_ 8 + 0 !
+                begin
+                    # (what comes after the bytes before)
+                    g.work@ np memzero base g.top!
+                    next_ @ for i in g next_ i 1 + 8 * + @ __rx_go_to end
+                    next_ 0 !
+                    sets know 256 * + g.table! 1 g.bit! next_ g.next!
+                    g base __rx_reach if break end
+                    1 know+!
+                    know 8 == next_ @ 0 == or if break end
+                again
+                0x7fffffffffffffff 0 0 0 1000 let best take how total every in
+                    256 for c in c __rx_common total+! end
+                    know for k in
+                        0 0 0 0 let fits whole on can in
+                            256 for c in
+                                c __rx_common let w in
+                                    sets k 1 + c __rx_far let d in
+                                        d 0 == if w fits+! end
+                                        d k 1 + == if w whole+! end
+                                        d 1 max w * on+!
+                                    end
+                                    sets k 256 * + c + u8@ if w can+! end
+                                end
+                            end
+                            every can * total / every!
+                            total 11 * fits 20 * + 1000 * on / total 3 * total whole - 22 * + 1000 * on / let one two in
+                                one two min best < if one two min best! k 1 + take! two one < how! end
+                            end
+                            # (16 at a time: some 30 cycles to begin with)
+                            k 0 == and-if 500 can 50000 * total / + best < end if 2 how! end
+                        end
+                    end
+                    # (the set of the first byte, when it is all there is, does as well where
+                    # most places fit, or one at a time are looked at)
+                    re 56 + @ 4 != if 800
+                    elif re 280 + @ re 288 + @ or if 1001
+                    elif know 1 == how 2 != and if 0
+                    else 200 end
+                    every > take and if
+                        re __RE_SCAN_SIZE 8 + __rx_block 8 + let tab in
+                            tab 512 memzero
+                            how 2 == and-if sets tab 544 + __rx_ranges not end if take 1 == how! end
+                            256 for c in
+                                tab c + sets take c __rx_far u8!
+                                know for i in sets i 256 * + c + u8@ if tab 256 + c + dup u8@ 1 i shl bor u8! end end
+                            end
+                            tab 512 + know ! tab 520 + take ! tab 528 + how !
+                            re 264 + tab !
+                        end
+                    end
+                end
+                sets hfree next_ hfree
+            end
+        end
+    end
+end
+
+# The letter of a set of its two cases, the small one, or -1.
+[* | set:ptr] -> [* | c:int]
+word __rx_letter
+    0 -1 let set n low in
+        256 for c in set c + u8@ if 1 n+! c low! n 1 == and-if c is? ['A'..'Z'] not end if -1 ret end end end
+        n 2 == and-if low 32 - set + u8@ end if low else -1 end
+    end
+end
+
+# How much a text is worth searching for: more when it is long and its bytes are
+# rare.
+[*, t:ptr | n:int] -> [* | worth:int]
+word __rx_worth
+    let t n in
+        0 n for i in
+            t i + u8@ __rx_common let w in w 10 >= if 1 elif w 5 >= if 2 elif w 2 >= if 3 else 5 end + end
+        end
+    end
+end
+
+# The bytes that the instructions before pc can take, 0 when that may be all.
+[*, re:ptr | pc:int] -> [* | table:ptr]
+word __rx_before
+    let re pc in
+        re 264 __rx_block 8 + let tab in
+            tab 256 memzero
+            pc for i in
+                re @ i 24 * + let ins in
+                    ins u32@ __RE_BREF == if 0 ret end
+                    ins __re_one? if ins tab 1 __rx_mark end
+                    ins u32@ __RE_RUN == if 256 for c in ins 8 + @ c + u8@ if tab c + 1 u8! end end end
+                end
+            end
+            tab 256 0 index_of_byte 0 < if 0 else tab end
+        end
+    end
+end
+
+# Finds the text worth most among those that every match has in it (the bytes of
+# instructions no way goes around).
+[* | re:ptr] -> [*]
+word __rx_note_text
+    96 halloc 0 0 0 0 0 0 let re room pc n from best bn bfrom in
+        # (room: the text's bytes, the bits not looked at; the same of the best)
+        begin
+            re @ pc 24 * + let ins in
+                ins u32@ let op in
+                    op __RE_CLASS == if ins 8 + @ __rx_letter elif op __RE_CHAR == if ins 8 + @ else -1 end let c in
+                        c 0 >= n 16 < and if
+                            n 0 == if pc from! end
+                            room n + c u8! room 16 + n + op __RE_CLASS == if 32 else 0 end u8!
+                            1 n+! 1 pc+! continue
+                        end
+                        # (a word's edge and the like take no byte)
+                        op __RE_SAVE == op __RE_BOL >= op __RE_STREND <= and or if 1 pc+! continue end
+                        op __RE_LOOKI == if ins 8 + @ pc! continue end
+                        room n __rx_worth let worth in
+                            n worth best > and if worth best! n bn! from bfrom! room 32 + room 32 memcpy 2drop end
+                        end
+                        0 n!
+                        c 0 >= if continue end
+                        op __RE_CLASS <= op __RE_BREF == or op __RE_PROGRESS == or if 1 pc+!
+                        elif op __RE_RUN == if ins 16 + @ pc!
+                        elif op __RE_SPLIT == if
+                            # (other ways end with a jump on to where they all go on; one to a
+                            # choice is a copy of it, that starts before its first way)
+                            ins 8 + @ ins 16 + @ max dup 1 - 24 * re @ + let out last_ in
+                                last_ u32@ __RE_JMP == if last_ 8 + @
+                                elif last_ u32@ __RE_SPLIT == if last_ 8 + @ last_ 16 + @ min 1 -
+                                else 0 end
+                                out max pc!
+                            end
+                        elif op __RE_JMP == and-if ins 8 + @ pc > end if ins 8 + @ pc!
+                        else break end
+                    end
+                end
+            end
+        again
+        best 4 > if
+            re __RE_TEXT_SIZE __rx_block let t in
+                t 8 + bn !
+                t 96 + room 32 + 32 memcpy 2drop
+                0 1000 1000 0 let i least less j in
+                    bn for k in
+                        t 96 + k + u8@ __rx_common let w in
+                            w least < if least less! i j! w least! k i!
+                            elif w less < if w less! k j! end
+                        end
+                    end
+                    bn 1 == if i j! end
+                    t 16 + i ! t 24 + j !
+                    16 for k in
+                        t 32 + k + t 96 + i + u8@ u8! t 48 + k + t 96 + j + u8@ u8!
+                        t 64 + k + t 112 + i + u8@ u8! t 80 + k + t 112 + j + u8@ u8!
+                    end
+                end
+                t __RE_TEXT_BEFORE + re bfrom __rx_before !
+                re 288 + t !
+            end
+        end
+        room hfree
+    end
+end
+
+# The regex has searched much: what is worth finding out about it.
+[* | re:ptr] -> [*]
+word __rx_prepare
+    dup 8 + @ over 56 + @ let re np kind in
+        np 4000 > if ret end
+        kind 1 != kind 3 != and if re __rx_note_text end
+        __RxGo.size halloc as __RxGo let g:__RxGo in
+            re g.re! np 9 * 16 + halloc g.work!
+            re g __rx_note_loops
+            kind 3 band 0 == if re __rx_note_head re g __rx_note_scan end
+            re 264 + @ re 280 + @ or re 288 + @ or if re 56 + 8 +! end
+            g.work@ hfree g hfree
+        end
+    end
+end
 # __rx_skip over text in chunks (kind 1, 2 or 4, p inside the text): each
 # chunk from the one holding p is skipped in as the contiguous text is.
 [*, re:ptr, kind:int | p:int] -> [* | pos:int]
@@ -1880,6 +2739,56 @@ word __rx_cskip
     end
 end
 
+# __rx_skip by the tables of __re_scan (0: none).
+[*, tables:ptr | p:int] -> [* | pos:int]
+word __rx_scan_skip
+    let tables p in
+        tables 0 == if p ret end
+        __rx_t @ __rx_n @ tables p
+        tables 528 + @ let how in
+            how 2 == if __re_scan_near elif how if __re_scan_far else __re_scan end
+        end
+    end
+end
+
+# The first start of a line from pos on (past the end when there is none).
+[* | pos:int] -> [* | pos:int]
+word __rx_line_skip
+    let p in
+        p 0 == if 0 ret end
+        __rx_t @ p + 1 - u8@ 10 == if p ret end
+        __rx_t @ p + __rx_n @ p - 10 index_of_byte
+        dup 0 < if drop __rx_n @ 1 + else p + 1 + end
+    end
+end
+
+# __rx_skip for a regex whose matches all have a text in them: where that is
+# next, and the first place before it a match can start at.
+[*, re:ptr | p:int] -> [* | pos:int]
+word __rx_text_skip
+    let re p in
+        # (not worth it for a short one)
+        __rx_n @ p - 64 < if re 264 + @ p __rx_scan_skip ret end
+        begin
+            re 296 + @ p < if
+                __rx_t @ __rx_n @ re 288 + @ p __re_find_text let at in
+                    at 0 < if __rx_n @ 1 + ret end
+                    re 296 + at !
+                    re 304 + re 288 + @ __RE_TEXT_BEFORE + @ dup if __rx_t @ p rot at 1 - __re_span_while else drop p end !
+                end
+            end
+            re 304 + @ p max
+            re 264 + @ if
+                re 264 + @ swap __rx_scan_skip
+            elif re 56 + @ 2 band and-if dup __rx_n @ < end if
+                __rx_line_skip
+            end
+            p!
+            p re 296 + @ <= p __rx_n @ > or if p ret end
+        again
+    end
+end
+
 # The first position from pos where a match can start (past the end when
 # none can).
 [*, re:ptr | pos:int] -> [* | pos:int]
@@ -1887,6 +2796,12 @@ word __rx_skip
     let re p in
         re 56 + @
         dup 0 == if drop p ret end
+        dup 8 >= if
+            __rx_ch @ 0 == if
+                drop re 288 + @ if re p __rx_text_skip else re 264 + @ p __rx_scan_skip end ret
+            end
+            7 band dup 0 == if drop p ret end
+        end
         dup 3 == if drop p 0 == if 0 else __rx_n @ 1 + end ret end
         p __rx_n @ >= if drop p ret end
         __rx_ch @ if
@@ -1902,10 +2817,7 @@ word __rx_skip
             re 216 + @ 1 > if re 224 + re 216 + @ _bytes_search else re 64 + @ index_of_byte end
             dup 0 < if drop __rx_n @ 1 + else p + end
         else
-            p 0 == if 0 ret end
-            __rx_t @ p + 1 - u8@ 10 == if p ret end
-            __rx_t @ p + __rx_n @ p - 10 index_of_byte
-            dup 0 < if drop __rx_n @ 1 + else p + 1 + end
+            p __rx_line_skip
         end
     end
 end
@@ -1913,7 +2825,7 @@ end
 # Whether a search can skip to where a match may start (its first byte, or a
 # line start) instead of trying every position.
 [* | re:ptr] -> [* | bool]
-word regex_skips? 56 + @ dup 1 == swap is? [2 | 4] or end
+word regex_skips? 56 + @ 7 band is? [1 | 2 | 4] end
 
 # Searches the text from the position start for the first match (see
 # regex_group for where it is).
@@ -1936,23 +2848,25 @@ end
 word __regex_search_run
     let re t n st in
         re __rx!
-        __rx_t t ! __rx_n n ! __rx_lo 0 !
-        __rx_size __rx_ch @ if 0 else n end !
-        __rx_steps 0 ! __rx_seen 0 !
+        re 288 + @ if re 296 + -1 ! end
+        re 248 + @ 0 > if re 248 + n st - 16 + neg +! re 248 + @ 0 <= if re __rx_prepare end end
+        re 112 + t ! re 136 + n ! re 120 + 0 !
+        re 128 + __rx_ch @ if 0 else n end !
+        re 144 + 0 ! re 160 + 0 !
         re 168 + st !
-        __rx_event n 4 * 2000 + !
-        __rx_limit n 64 * 50000000 + !
+        re 152 + n 4 * 2000 + !
+        re 184 + n 64 * 50000000 + !
         0
         st
         begin
             re swap __rx_skip
             dup n > if drop break end
             dup __rx_exec if drop drop 1 break end
-            __rx_whole @ if drop break end
-            __rx_steps @ __rx_limit @ >= if drop break end
-            drop __rx_start @ 1 +
+            re 240 + @ if drop break end
+            re 144 + @ re 184 + @ >= if drop break end
+            drop re 200 + @ 1 +
         again
-        __rx_seen @ if __rx_seen @ __rx_seen_size @ free end
+        re 160 + @ if re 160 + @ re 192 + @ free end
     end
 end
 

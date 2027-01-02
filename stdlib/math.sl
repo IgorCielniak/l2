@@ -51,7 +51,8 @@ end
 # a / b rounded up, for a >= 0 and b > 0.
 [*, a:int | b:int] -> [* | q:int]
 word div_ceil
-    swap over + 1 - swap /
+    # (a + b - 1 may not fit)
+    over 0 > if swap 1 - swap / 1 + else / end
 end
 
 # a / b rounded down (toward minus infinity), not toward 0 as `/`.
@@ -415,11 +416,13 @@ wrapping
 word div_round
     let a b in
         a b /
-        a b % abs 2 * b abs >= if
+        # (|a % b| against what is left of |b|: twice the remainder may not fit)
+        a b % abs dup b abs swap - u>= if
             a 0 < b 0 < != if 1 - else 1 + end
         end
     end
 end
+wrapping
 
 # The SplitMix64 finalizer: a bijection that spreads every bit of x over
 # all of y (for hashing integers and seeding generators).

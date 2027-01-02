@@ -1,6 +1,7 @@
 # Cases where the library once differed from Python, C's library or zlib: each with their answer.
 import stdlib.sl
 import bitset.sl
+import math.sl
 import str.sl
 
 # its numbers, and how many
@@ -13,6 +14,9 @@ word bits
     end
 end
 
+[*, a:int | b:int] -> [*]
+word rounded let a b in a b div_ceil puti space a b div_round puti cr end end
+
 word main
     # a set and a smaller one: the numbers past the smaller go; and a larger one: none past the set's own
     200 bitset_new 5 bitset_add 70 bitset_add 150 bitset_add 199 bitset_add
@@ -22,5 +26,10 @@ word main
         big small bitset_intersect drop "big and small: " big bits
         big bitset_free small bitset_free
     end
+
+    # near the ends of 64 bits
+    INT_MAX 2147483648 rounded
+    INT_MAX 2 / 5 + INT_MAX rounded
+    5 INT_MIN div_round puti cr
     0
 end

@@ -2028,7 +2028,13 @@ end
 [*, q:SqSelect, a:SqValue, b:SqValue, op:SqSelectOp, as:int | by:int] -> [* | t:int]
 word __sqs_is
     let q:SqSelect a:SqValue b:SqValue op:SqSelectOp as_ by in
-        a.kind@ SqKind.null == b.kind@ SqKind.null == or op SqSelectOp.is < and if 2 ret end
+        a.kind@ b.kind@ let x y in
+            x SqKind.null == y SqKind.null == or if op SqSelectOp.is < if 2 else x y != op __sqs_says end ret end
+            x y == as_ SqAffinity.text as int != and if
+                x SqKind.int == if a.v@ b.v@ > a.v@ b.v@ < - op __sqs_says ret end
+                x SqKind.real == if a.v@ as float b.v@ as float f> a.v@ as float b.v@ as float f< - op __sqs_says ret end
+            end
+        end
         q a b as_ by __sqs_compare op __sqs_says
     end
 end

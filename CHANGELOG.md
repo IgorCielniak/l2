@@ -19,6 +19,8 @@ l2c's said `(l2c)`).
 - `bigint.sl`: products take about a third of the time, `big_divmod` half.
 - A `match` on texts compares four bytes at a time with what it looks for in normal builds too (as -O3 does): some 15 %
   faster.
+- The compiler: files with many words that a macro or a compile-time word makes no longer take time by the square of their
+  number: 3,000 `test`s compile in a third of the time, 4,000 words made by a macro in a fifteenth.
 - sqlite/select.sl: sorting takes about a third of the time and ORDER BY with LIMIT about a fifth; long IN lists are looked
   up, OFFSET skips rows unread; three and more tables are joined in the shorter order, and columns of different types by a
   hash. Rows without ORDER BY may come in another order. sqlite.sl: files with many tables open in about 60 % of the

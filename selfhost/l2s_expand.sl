@@ -744,6 +744,8 @@ word cm-text
     end
 end
 
+var cm-origin-last              # the number of the file cm-origin-place found last
+
 # Where the line of a token made from an origin starts, in the text of the
 # origin's file (0 0: no origin, or the file was not read).
 [* | token:TokenValue] -> [*, file:File | at:ptr]
@@ -754,9 +756,11 @@ word cm-origin-place
         o "start_line" map-lookup drop nip
         let a n line in
             n 0 == if 0 0 ret end
-            nfiles @ for
-                nfiles @ r@ - files entry let f:File in
-                    f file-abs-path norm-path str-text a n s= if
+            # (tokens one after another are mostly of one file: the last one is looked at first)
+            nfiles @ 1 + for k in
+                k 0 == if cm-origin-last @ else k 1 - end files entry let f:File in
+                    cm-origin-last @ nfiles @ < k 0 != or and-if f file-abs-path norm-path str-text a n s= end if
+                        k 0 != if cm-origin-last k 1 - ! end
                         f.start@ let p in
                             line 1 - for
                                 while p f.end@ < and-if p u8@ '\n' != end do 1 p+! end

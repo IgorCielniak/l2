@@ -1774,10 +1774,24 @@ global wa-at        # and the first one (the end: none)
 # for: most files have none, or none any more.
 [*] -> [* | bool]
 word wa-modifiers?
-    # (other input comes after the file's, or tokens put back)
-    mdepth @ mfloor @ > pl-top @ tok-count @ > or file@ 0 == or if 1 ret end
-    cur @ src-end @ file@
-    let p stop f:File in
+    # (tokens put back come before the file's)
+    pl-top @ tok-count @ > file@ 0 == or if 1 ret end
+    cur @ src-end @ file@ mdepth @
+    let p stop f:File d in
+        # (past text that was put in, a macro's or a word's, when it has none; a long one is
+        # left to the scan, which ends at the next definition in it)
+        while d mfloor @ > do
+            stop p - let n in
+                n 1024 > if 1 ret end
+                n 8 >= if
+                    p n "immediate" text-find p n "compile-only" text-find band p n "on-event" text-find band 0 >= if 1 ret end
+                end
+            end
+            d 0x7fffffffffff band as InputFrame let m:InputFrame in
+                m.file@ if 1 ret end
+                m.cur@ p! m.end@ stop! m.depth@ d!
+            end
+        end
         p f.start@ < stop f.end@ > or if 1 ret end
         p wa-text @ < stop wa-text-end @ != or p wa-at @ > or if
             p wa-text! stop wa-text-end! stop wa-at!

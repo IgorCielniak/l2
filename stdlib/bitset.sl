@@ -236,13 +236,33 @@ word __bitset_shared __bitset_cells swap __bitset_cells min end
 }
 ;
 
-# Adds every number of b to a.
+# Clears the bits of the last cell that are past the set's numbers: a larger set may have put some there.
+[* | bs:ptr] -> [*]
+word __bitset_trim
+    dup @ 63 band dup if 1 swap shl 1 - over __bitset_cells cells rot + swap over @ band ! else 2drop end
+end
+
+# Clears a's cells past those of b, which is smaller.
+[*, a:ptr | b:ptr] -> [*]
+word __bitset_cut
+    let a b in
+        b __bitset_cells let n in a n 1 + cells + a __bitset_cells n - cells memzero end
+    end
+end
+
+# Adds every number of b to a, but for those a has no room for.
 [*, a:ptr | b:ptr] -> [* | a:ptr]
-word bitset_union 2dup __bitset_shared __bitset_or end
+word bitset_union
+    over @ over @ < if 2dup __bitset_shared __bitset_or dup __bitset_trim ret end
+    2dup __bitset_shared __bitset_or
+end
 
 # Keeps in a only the numbers b has too.
 [*, a:ptr | b:ptr] -> [* | a:ptr]
-word bitset_intersect 2dup __bitset_shared __bitset_and end
+word bitset_intersect
+    over @ over @ > if 2dup __bitset_cut end
+    2dup __bitset_shared __bitset_and
+end
 
 # Removes from a every number of b.
 [*, a:ptr | b:ptr] -> [* | a:ptr]

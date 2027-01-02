@@ -408,39 +408,49 @@ end
     push r14
     push r15
     push rdi
-    sub rsp, 256            ; the message schedule
-    xor edx, edx
-.load:
-    mov eax, [rsi + rdx*4]
-    bswap eax
-    mov [rsp + rdx*4], eax
-    inc edx
-    cmp edx, 16
-    jb .load
-.extend:
-    mov eax, [rsp + rdx*4 - 60]
-    mov edi, eax
-    mov ebp, eax
-    ror edi, 11
-    shr ebp, 3
-    xor edi, eax
-    ror edi, 7
-    xor edi, ebp
-    mov ecx, [rsp + rdx*4 - 8]
-    add edi, [rsp + rdx*4 - 64]
-    mov eax, ecx
-    mov ebp, ecx
-    ror eax, 2
-    shr ebp, 10
-    xor eax, ecx
-    ror eax, 17
-    xor eax, ebp
-    add edi, [rsp + rdx*4 - 28]
-    add eax, edi
-    mov [rsp + rdx*4], eax
-    inc edx
-    cmp edx, 64
-    jb .extend
+    sub rsp, 256            ; the message schedule, the constants added to it
+    lea r15, [rel l2_sha256_k]
+    ; the block's words, the bytes of each turned round
+    movdqu xmm0, [rsi + 0]
+    movdqa xmm4, xmm0
+    psrlw xmm0, 8
+    psllw xmm4, 8
+    por xmm0, xmm4
+    pshuflw xmm0, xmm0, 0xb1
+    pshufhw xmm0, xmm0, 0xb1
+    movdqu xmm4, [r15 + 0]
+    paddd xmm4, xmm0
+    movdqu [rsp + 0], xmm4
+    movdqu xmm1, [rsi + 16]
+    movdqa xmm4, xmm1
+    psrlw xmm1, 8
+    psllw xmm4, 8
+    por xmm1, xmm4
+    pshuflw xmm1, xmm1, 0xb1
+    pshufhw xmm1, xmm1, 0xb1
+    movdqu xmm4, [r15 + 16]
+    paddd xmm4, xmm1
+    movdqu [rsp + 16], xmm4
+    movdqu xmm2, [rsi + 32]
+    movdqa xmm4, xmm2
+    psrlw xmm2, 8
+    psllw xmm4, 8
+    por xmm2, xmm4
+    pshuflw xmm2, xmm2, 0xb1
+    pshufhw xmm2, xmm2, 0xb1
+    movdqu xmm4, [r15 + 32]
+    paddd xmm4, xmm2
+    movdqu [rsp + 32], xmm4
+    movdqu xmm3, [rsi + 48]
+    movdqa xmm4, xmm3
+    psrlw xmm3, 8
+    psllw xmm4, 8
+    por xmm3, xmm4
+    pshuflw xmm3, xmm3, 0xb1
+    pshufhw xmm3, xmm3, 0xb1
+    movdqu xmm4, [r15 + 48]
+    paddd xmm4, xmm3
+    movdqu [rsp + 48], xmm4
     mov rdi, [rsp + 256]     ; the state
     mov eax, [rdi]
     mov ebx, [rdi + 4]
@@ -450,11 +460,104 @@ end
     mov r9d, [rdi + 20]
     mov r10d, [rdi + 24]
     mov r11d, [rdi + 28]
-    lea r15, [rel l2_sha256_k]
     xor esi, esi
     mov ebp, ebx             ; b ^ c, then each round's a ^ b
     xor ebp, ecx
 .rounds:                   ; eight rounds, the registers' roles moved on by one after each
+    cmp esi, 192
+    jae .mix
+    ; the eight words after the next eight
+    movdqa xmm4, xmm0         ; t-15 to t-12
+    movss xmm4, xmm1
+    pshufd xmm4, xmm4, 0x39
+    movdqa xmm5, xmm2         ; t-7 to t-4
+    movss xmm5, xmm3
+    pshufd xmm5, xmm5, 0x39
+    paddd xmm0, xmm5
+    movdqa xmm5, xmm4         ; ror 7 ^ ror 18 ^ shr 3
+    movdqa xmm6, xmm4
+    psrld xmm4, 3
+    psrld xmm5, 7
+    pslld xmm6, 14
+    pxor xmm4, xmm5
+    psrld xmm5, 11
+    pxor xmm4, xmm6
+    pslld xmm6, 11
+    pxor xmm4, xmm5
+    pxor xmm4, xmm6
+    paddd xmm0, xmm4
+    pshufd xmm4, xmm3, 0xfa   ; t-2 and t-1: ror 17 ^ ror 19 ^ shr 10
+    movdqa xmm5, xmm4
+    psrld xmm4, 10
+    psrlq xmm5, 17
+    pxor xmm4, xmm5
+    psrlq xmm5, 2
+    pxor xmm4, xmm5
+    pshufd xmm4, xmm4, 0x80
+    psrldq xmm4, 8
+    paddd xmm0, xmm4
+    pshufd xmm4, xmm0, 0x50   ; the same of the two just made
+    movdqa xmm5, xmm4
+    psrld xmm4, 10
+    psrlq xmm5, 17
+    pxor xmm4, xmm5
+    psrlq xmm5, 2
+    pxor xmm4, xmm5
+    pshufd xmm4, xmm4, 0x08
+    pslldq xmm4, 8
+    paddd xmm0, xmm4
+    movdqu xmm5, [r15 + rsi + 64]
+    paddd xmm5, xmm0
+    movdqu [rsp + rsi + 64], xmm5
+    movdqa xmm4, xmm1         ; t-15 to t-12
+    movss xmm4, xmm2
+    pshufd xmm4, xmm4, 0x39
+    movdqa xmm5, xmm3         ; t-7 to t-4
+    movss xmm5, xmm0
+    pshufd xmm5, xmm5, 0x39
+    paddd xmm1, xmm5
+    movdqa xmm5, xmm4         ; ror 7 ^ ror 18 ^ shr 3
+    movdqa xmm6, xmm4
+    psrld xmm4, 3
+    psrld xmm5, 7
+    pslld xmm6, 14
+    pxor xmm4, xmm5
+    psrld xmm5, 11
+    pxor xmm4, xmm6
+    pslld xmm6, 11
+    pxor xmm4, xmm5
+    pxor xmm4, xmm6
+    paddd xmm1, xmm4
+    pshufd xmm4, xmm0, 0xfa   ; t-2 and t-1: ror 17 ^ ror 19 ^ shr 10
+    movdqa xmm5, xmm4
+    psrld xmm4, 10
+    psrlq xmm5, 17
+    pxor xmm4, xmm5
+    psrlq xmm5, 2
+    pxor xmm4, xmm5
+    pshufd xmm4, xmm4, 0x80
+    psrldq xmm4, 8
+    paddd xmm1, xmm4
+    pshufd xmm4, xmm1, 0x50   ; the same of the two just made
+    movdqa xmm5, xmm4
+    psrld xmm4, 10
+    psrlq xmm5, 17
+    pxor xmm4, xmm5
+    psrlq xmm5, 2
+    pxor xmm4, xmm5
+    pshufd xmm4, xmm4, 0x08
+    pslldq xmm4, 8
+    paddd xmm1, xmm4
+    movdqu xmm5, [r15 + rsi + 80]
+    paddd xmm5, xmm1
+    movdqu [rsp + rsi + 80], xmm5
+    movdqa xmm4, xmm0         ; (the four in their order again)
+    movdqa xmm0, xmm2
+    movdqa xmm2, xmm4
+    movdqa xmm4, xmm1
+    movdqa xmm1, xmm3
+    movdqa xmm3, xmm4
+.mix:
     mov edi, r8d
     mov r14d, r9d
     ror edi, 14
@@ -467,7 +570,6 @@ end
     add r11d, r14d
     ror edi, 6
     add r11d, [rsp + rsi]
-    add r11d, [r15 + rsi]
     add r11d, edi
     mov edi, eax
     mov r14d, eax
@@ -495,7 +597,6 @@ end
     add r10d, r14d
     ror edi, 6
     add r10d, [rsp + rsi + 4]
-    add r10d, [r15 + rsi + 4]
     add r10d, edi
     mov edi, r11d
     mov r14d, r11d
@@ -523,7 +624,6 @@ end
     add r9d, r14d
     ror edi, 6
     add r9d, [rsp + rsi + 8]
-    add r9d, [r15 + rsi + 8]
     add r9d, edi
     mov edi, r10d
     mov r14d, r10d
@@ -551,7 +651,6 @@ end
     add r8d, r14d
     ror edi, 6
     add r8d, [rsp + rsi + 12]
-    add r8d, [r15 + rsi + 12]
     add r8d, edi
     mov edi, r9d
     mov r14d, r9d
@@ -579,7 +678,6 @@ end
     add edx, r14d
     ror edi, 6
     add edx, [rsp + rsi + 16]
-    add edx, [r15 + rsi + 16]
     add edx, edi
     mov edi, r8d
     mov r14d, r8d
@@ -607,7 +705,6 @@ end
     add ecx, r14d
     ror edi, 6
     add ecx, [rsp + rsi + 20]
-    add ecx, [r15 + rsi + 20]
     add ecx, edi
     mov edi, edx
     mov r14d, edx
@@ -635,7 +732,6 @@ end
     add ebx, r14d
     ror edi, 6
     add ebx, [rsp + rsi + 24]
-    add ebx, [r15 + rsi + 24]
     add ebx, edi
     mov edi, ecx
     mov r14d, ecx
@@ -663,7 +759,6 @@ end
     add eax, r14d
     ror edi, 6
     add eax, [rsp + rsi + 28]
-    add eax, [r15 + rsi + 28]
     add eax, edi
     mov edi, ebx
     mov r14d, ebx
@@ -814,25 +909,214 @@ end
 :asm sha1_compress {
     push rbx
     push rbp
-    sub rsp, 320            ; the message schedule, 80 words
-    xor ecx, ecx
-.load:
-    mov eax, [rsi + rcx*4]
-    bswap eax
-    mov [rsp + rcx*4], eax
-    inc ecx
-    cmp ecx, 16
-    jb .load
-.expand:
-    mov eax, [rsp + rcx*4 - 12]
-    xor eax, [rsp + rcx*4 - 32]
-    xor eax, [rsp + rcx*4 - 56]
-    xor eax, [rsp + rcx*4 - 64]
-    rol eax, 1
-    mov [rsp + rcx*4], eax
-    inc ecx
-    cmp ecx, 80
-    jb .expand
+    sub rsp, 640            ; the message schedule, 80 words: with the constants, and without
+    mov eax, 0x5a827999
+    movd xmm7, eax
+    pshufd xmm7, xmm7, 0
+    ; the block's words, the bytes of each turned round
+    movdqu xmm0, [rsi + 0]
+    movdqa xmm4, xmm0
+    psrlw xmm0, 8
+    psllw xmm4, 8
+    por xmm0, xmm4
+    pshuflw xmm0, xmm0, 0xb1
+    pshufhw xmm0, xmm0, 0xb1
+    movdqu [rsp + 320], xmm0
+    movdqa xmm4, xmm0
+    paddd xmm4, xmm7
+    movdqu [rsp + 0], xmm4
+    movdqu xmm1, [rsi + 16]
+    movdqa xmm4, xmm1
+    psrlw xmm1, 8
+    psllw xmm4, 8
+    por xmm1, xmm4
+    pshuflw xmm1, xmm1, 0xb1
+    pshufhw xmm1, xmm1, 0xb1
+    movdqu [rsp + 336], xmm1
+    movdqa xmm4, xmm1
+    paddd xmm4, xmm7
+    movdqu [rsp + 16], xmm4
+    movdqu xmm2, [rsi + 32]
+    movdqa xmm4, xmm2
+    psrlw xmm2, 8
+    psllw xmm4, 8
+    por xmm2, xmm4
+    pshuflw xmm2, xmm2, 0xb1
+    pshufhw xmm2, xmm2, 0xb1
+    movdqu [rsp + 352], xmm2
+    movdqa xmm4, xmm2
+    paddd xmm4, xmm7
+    movdqu [rsp + 32], xmm4
+    movdqu xmm3, [rsi + 48]
+    movdqa xmm4, xmm3
+    psrlw xmm3, 8
+    psllw xmm4, 8
+    por xmm3, xmm4
+    pshuflw xmm3, xmm3, 0xb1
+    pshufhw xmm3, xmm3, 0xb1
+    movdqu [rsp + 368], xmm3
+    movdqa xmm4, xmm3
+    paddd xmm4, xmm7
+    movdqu [rsp + 48], xmm4
+    ; four words, the last of which needs the first
+    movdqa xmm4, xmm0
+    shufpd xmm4, xmm1, 1      ; t-14
+    pxor xmm0, xmm2         ; t-16, t-8
+    movdqa xmm5, xmm3
+    psrldq xmm5, 4            ; t-3
+    pxor xmm0, xmm4
+    pxor xmm0, xmm5
+    movdqa xmm4, xmm0
+    movdqa xmm5, xmm0
+    pslldq xmm4, 12
+    psrld xmm5, 31
+    paddd xmm0, xmm0
+    por xmm0, xmm5
+    movdqa xmm5, xmm4
+    psrld xmm4, 30
+    pslld xmm5, 2
+    pxor xmm0, xmm4
+    pxor xmm0, xmm5
+    movdqu [rsp + 384], xmm0
+    movdqa xmm4, xmm0
+    paddd xmm4, xmm7
+    movdqu [rsp + 64], xmm4
+    mov eax, 0x6ed9eba1
+    movd xmm7, eax
+    pshufd xmm7, xmm7, 0
+    movdqa xmm4, xmm1
+    shufpd xmm4, xmm2, 1      ; t-14
+    pxor xmm1, xmm3         ; t-16, t-8
+    movdqa xmm5, xmm0
+    psrldq xmm5, 4            ; t-3
+    pxor xmm1, xmm4
+    pxor xmm1, xmm5
+    movdqa xmm4, xmm1
+    movdqa xmm5, xmm1
+    pslldq xmm4, 12
+    psrld xmm5, 31
+    paddd xmm1, xmm1
+    por xmm1, xmm5
+    movdqa xmm5, xmm4
+    psrld xmm4, 30
+    pslld xmm5, 2
+    pxor xmm1, xmm4
+    pxor xmm1, xmm5
+    movdqu [rsp + 400], xmm1
+    movdqa xmm4, xmm1
+    paddd xmm4, xmm7
+    movdqu [rsp + 80], xmm4
+    movdqa xmm4, xmm2
+    shufpd xmm4, xmm3, 1      ; t-14
+    pxor xmm2, xmm0         ; t-16, t-8
+    movdqa xmm5, xmm1
+    psrldq xmm5, 4            ; t-3
+    pxor xmm2, xmm4
+    pxor xmm2, xmm5
+    movdqa xmm4, xmm2
+    movdqa xmm5, xmm2
+    pslldq xmm4, 12
+    psrld xmm5, 31
+    paddd xmm2, xmm2
+    por xmm2, xmm5
+    movdqa xmm5, xmm4
+    psrld xmm4, 30
+    pslld xmm5, 2
+    pxor xmm2, xmm4
+    pxor xmm2, xmm5
+    movdqu [rsp + 416], xmm2
+    movdqa xmm4, xmm2
+    paddd xmm4, xmm7
+    movdqu [rsp + 96], xmm4
+    movdqa xmm4, xmm3
+    shufpd xmm4, xmm0, 1      ; t-14
+    pxor xmm3, xmm1         ; t-16, t-8
+    movdqa xmm5, xmm2
+    psrldq xmm5, 4            ; t-3
+    pxor xmm3, xmm4
+    pxor xmm3, xmm5
+    movdqa xmm4, xmm3
+    movdqa xmm5, xmm3
+    pslldq xmm4, 12
+    psrld xmm5, 31
+    paddd xmm3, xmm3
+    por xmm3, xmm5
+    movdqa xmm5, xmm4
+    psrld xmm4, 30
+    pslld xmm5, 2
+    pxor xmm3, xmm4
+    pxor xmm3, xmm5
+    movdqu [rsp + 432], xmm3
+    movdqa xmm4, xmm3
+    paddd xmm4, xmm7
+    movdqu [rsp + 112], xmm4
+    mov ecx, 128              ; from word 32 on: rol(t-6 ^ t-16 ^ t-28 ^ t-32, 2)
+.expand1:
+    shufpd xmm2, xmm3, 1
+    movdqu xmm4, [rsp + rcx + 256]
+    movdqu xmm5, [rsp + rcx + 208]
+    movdqu xmm6, [rsp + rcx + 192]
+    pxor xmm2, xmm4
+    pxor xmm5, xmm6
+    pxor xmm2, xmm5
+    movdqa xmm4, xmm2
+    psrld xmm2, 30
+    pslld xmm4, 2
+    por xmm4, xmm2
+    movdqu [rsp + rcx + 320], xmm4
+    movdqa xmm2, xmm3
+    movdqa xmm3, xmm4
+    paddd xmm4, xmm7
+    movdqu [rsp + rcx], xmm4
+    add ecx, 16
+    cmp ecx, 160
+    jb .expand1
+    mov eax, 0x8f1bbcdc
+    movd xmm7, eax
+    pshufd xmm7, xmm7, 0
+.expand2:
+    shufpd xmm2, xmm3, 1
+    movdqu xmm4, [rsp + rcx + 256]
+    movdqu xmm5, [rsp + rcx + 208]
+    movdqu xmm6, [rsp + rcx + 192]
+    pxor xmm2, xmm4
+    pxor xmm5, xmm6
+    pxor xmm2, xmm5
+    movdqa xmm4, xmm2
+    psrld xmm2, 30
+    pslld xmm4, 2
+    por xmm4, xmm2
+    movdqu [rsp + rcx + 320], xmm4
+    movdqa xmm2, xmm3
+    movdqa xmm3, xmm4
+    paddd xmm4, xmm7
+    movdqu [rsp + rcx], xmm4
+    add ecx, 16
+    cmp ecx, 240
+    jb .expand2
+    mov eax, 0xca62c1d6
+    movd xmm7, eax
+    pshufd xmm7, xmm7, 0
+.expand3:
+    shufpd xmm2, xmm3, 1
+    movdqu xmm4, [rsp + rcx + 256]
+    movdqu xmm5, [rsp + rcx + 208]
+    movdqu xmm6, [rsp + rcx + 192]
+    pxor xmm2, xmm4
+    pxor xmm5, xmm6
+    pxor xmm2, xmm5
+    movdqa xmm4, xmm2
+    psrld xmm2, 30
+    pslld xmm4, 2
+    por xmm4, xmm2
+    movdqu [rsp + rcx + 320], xmm4
+    movdqa xmm2, xmm3
+    movdqa xmm3, xmm4
+    paddd xmm4, xmm7
+    movdqu [rsp + rcx], xmm4
+    add ecx, 16
+    cmp ecx, 320
+    jb .expand3
     mov eax, [rdi]          ; a, b, c, d, e
     mov ebx, [rdi + 4]
     mov ecx, [rdi + 8]
@@ -843,7 +1127,6 @@ end
     add ebp, [rsp + rsi]
     mov r8d, ecx
     xor r8d, edx
-    add ebp, 0x5a827999
     and r8d, ebx
     mov r9d, eax
     xor r8d, edx
@@ -854,7 +1137,6 @@ end
     add edx, [rsp + rsi + 4]
     mov r8d, ebx
     xor r8d, ecx
-    add edx, 0x5a827999
     and r8d, eax
     mov r9d, ebp
     xor r8d, ecx
@@ -865,7 +1147,6 @@ end
     add ecx, [rsp + rsi + 8]
     mov r8d, eax
     xor r8d, ebx
-    add ecx, 0x5a827999
     and r8d, ebp
     mov r9d, edx
     xor r8d, ebx
@@ -876,7 +1157,6 @@ end
     add ebx, [rsp + rsi + 12]
     mov r8d, ebp
     xor r8d, eax
-    add ebx, 0x5a827999
     and r8d, edx
     mov r9d, ecx
     xor r8d, eax
@@ -887,7 +1167,6 @@ end
     add eax, [rsp + rsi + 16]
     mov r8d, edx
     xor r8d, ebp
-    add eax, 0x5a827999
     and r8d, ecx
     mov r9d, ebx
     xor r8d, ebp
@@ -902,7 +1181,6 @@ end
     add ebp, [rsp + rsi]
     mov r8d, ecx
     xor r8d, edx
-    add ebp, 0x6ed9eba1
     mov r9d, eax
     xor r8d, ebx
     rol r9d, 5
@@ -912,7 +1190,6 @@ end
     add edx, [rsp + rsi + 4]
     mov r8d, ebx
     xor r8d, ecx
-    add edx, 0x6ed9eba1
     mov r9d, ebp
     xor r8d, eax
     rol r9d, 5
@@ -922,7 +1199,6 @@ end
     add ecx, [rsp + rsi + 8]
     mov r8d, eax
     xor r8d, ebx
-    add ecx, 0x6ed9eba1
     mov r9d, edx
     xor r8d, ebp
     rol r9d, 5
@@ -932,7 +1208,6 @@ end
     add ebx, [rsp + rsi + 12]
     mov r8d, ebp
     xor r8d, eax
-    add ebx, 0x6ed9eba1
     mov r9d, ecx
     xor r8d, edx
     rol r9d, 5
@@ -942,7 +1217,6 @@ end
     add eax, [rsp + rsi + 16]
     mov r8d, edx
     xor r8d, ebp
-    add eax, 0x6ed9eba1
     mov r9d, ebx
     xor r8d, ecx
     rol r9d, 5
@@ -959,7 +1233,6 @@ end
     xor r8d, ebx
     and r10d, ebx
     and r8d, edx
-    add ebp, 0x8f1bbcdc
     mov r9d, eax
     add ebp, r10d
     rol r9d, 5
@@ -972,7 +1245,6 @@ end
     xor r8d, eax
     and r10d, eax
     and r8d, ecx
-    add edx, 0x8f1bbcdc
     mov r9d, ebp
     add edx, r10d
     rol r9d, 5
@@ -985,7 +1257,6 @@ end
     xor r8d, ebp
     and r10d, ebp
     and r8d, ebx
-    add ecx, 0x8f1bbcdc
     mov r9d, edx
     add ecx, r10d
     rol r9d, 5
@@ -998,7 +1269,6 @@ end
     xor r8d, edx
     and r10d, edx
     and r8d, eax
-    add ebx, 0x8f1bbcdc
     mov r9d, ecx
     add ebx, r10d
     rol r9d, 5
@@ -1011,7 +1281,6 @@ end
     xor r8d, ecx
     and r10d, ecx
     and r8d, ebp
-    add eax, 0x8f1bbcdc
     mov r9d, ebx
     add eax, r10d
     rol r9d, 5
@@ -1025,7 +1294,6 @@ end
     add ebp, [rsp + rsi]
     mov r8d, ecx
     xor r8d, edx
-    add ebp, 0xca62c1d6
     mov r9d, eax
     xor r8d, ebx
     rol r9d, 5
@@ -1035,7 +1303,6 @@ end
     add edx, [rsp + rsi + 4]
     mov r8d, ebx
     xor r8d, ecx
-    add edx, 0xca62c1d6
     mov r9d, ebp
     xor r8d, eax
     rol r9d, 5
@@ -1045,7 +1312,6 @@ end
     add ecx, [rsp + rsi + 8]
     mov r8d, eax
     xor r8d, ebx
-    add ecx, 0xca62c1d6
     mov r9d, edx
     xor r8d, ebp
     rol r9d, 5
@@ -1055,7 +1321,6 @@ end
     add ebx, [rsp + rsi + 12]
     mov r8d, ebp
     xor r8d, eax
-    add ebx, 0xca62c1d6
     mov r9d, ecx
     xor r8d, edx
     rol r9d, 5
@@ -1065,7 +1330,6 @@ end
     add eax, [rsp + rsi + 16]
     mov r8d, edx
     xor r8d, ebp
-    add eax, 0xca62c1d6
     mov r9d, ebx
     xor r8d, ecx
     rol r9d, 5
@@ -1080,7 +1344,7 @@ end
     add [rdi + 8], ecx
     add [rdi + 12], edx
     add [rdi + 16], ebp
-    add rsp, 320
+    add rsp, 640
     pop rbp
     pop rbx
 }

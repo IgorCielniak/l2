@@ -2111,7 +2111,7 @@ ir_simplify_params ir_fold_known ]
 ir_merge_blocks ir_prune_unreachable ir_hoist_common ir_if_convert ir_thread_jumps ir_merge_blocks
 ir_count_loops ir_close_loops ir_unroll_hot ir_split_branches ir_forward_puts ir_drop_same_puts
 ir_drop_dead_puts ir_dup_returns ir_regroup_sums ir_fold_addresses ir_drop_dead_stores ir_pre_loads
-ir_licm ir_sink_counts ir_sink_adjs ir_thread_jumps ir_dup_returns ir_drop_dead_params
+ir_licm ir_sink_counts ir_sink_adjs ir_thread_jumps ir_thread_tests ir_dup_returns ir_drop_dead_params
 ir_drop_unused ir_sink_cold ir_sink_loads"
 end
 

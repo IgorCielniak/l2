@@ -21,6 +21,7 @@ l2c's said `(l2c)`).
 - Fixed: `l2 fmt` with several files: one that ended with `const` changed how the next one's first lists were indented.
 - The stack checks look fewer names up, and the time of an event is asked for only when something takes the event: lev takes 2 % less processor time.
 - Many library words map no memory for a few bytes any more, they take it from the heap: `uuid4`, `poller_add`/`poller_mod`, `timerfd_set`, `log_info` and the like are about seven times as fast (6 µs less), `listdir` and the web server's look at a file too; `br_new` makes reading many small files line by line three times as fast.
+- `-O3`: `x and 0`, `x * 0` and a flag `or 1` are known, and so is a branch on `x or 1` (an inlined word given a fixed flag loses its other side); a comparison handed to an `if` behind a join jumps itself.
 - `-O3`: what is made before an `if` and read on one side only is made on that side: the compiler is 0.8 % faster, `split_ws`, `path_join` and `regex_search` 7 to 9 %.
 - `-O3`: a number known before a branch in a `for` loop is known after it too: `"the " streq` and `starts_with?` in a loop compare in place and no longer call `memeq`.
 - Fixed: libl2: each eval that failed after its compile-time code had called an `:asm` word with `xmm` registers (`memset`, `memeq`) kept up to half a KB.

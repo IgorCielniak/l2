@@ -2284,6 +2284,97 @@ word ir_thread_jumps
     end
 end
 
+# The arguments of e, an edge out of mid, for a block that went to mid by way: what it gave
+# for mid's parameters in their place.
+[*, b:IrBuilder, e:IrEdge, mid:int, way:IrEdge, uses:ptr | to:IrEdge] -> [*]
+word ir_edge_past
+    let b:IrBuilder e:IrEdge mid way:IrEdge uses to:IrEdge in
+        e.target@ to.target!
+        to.args.addr vec-init
+        e.args.len@ for i in
+            e.args.data@ i 3 shl + @ let x in
+                b.values.data@ x IrValue.[] let v:IrValue in
+                    v.kind@ 2 == and-if v.block@ mid == end if way.args.data@ v.k@ 3 shl + @ x! end
+                end
+                to.args.addr x vec-push
+                uses x 3 shl + 1 +!
+            end
+        end
+    end
+end
+
+# The edge's arguments that are the value.
+[*, e:IrEdge | v:int] -> [* | n:int]
+word ir_edge_reads
+    let e:IrEdge v in
+        0 let n in e.args.len@ for i in e.args.data@ i 3 shl + @ v == if 1 n+! end end n end
+    end
+end
+
+# The block makes nothing (a constant has no place: it may stay there).
+[*, b:IrBuilder | t:IrBlock] -> [* | bool]
+word ir_only_consts?
+    let b:IrBuilder t:IrBlock in
+        t.insns.len@ for i in b.values.data@ t.insns.data@ i 3 shl + @ IrValue.[] IrValue.kind@ 0 != if 0 ret end end
+        1
+    end
+end
+
+struct IrThreadTestsFrame
+    field then_e IrEdge
+    field else_e IrEdge
+end
+
+# A block that jumps to one which only tests what it is given makes the test itself: a
+# comparison is then followed by its jump, and not made a number that is tested.  (Not
+# back to a loop's start; not where the parameters are read further on.)
+[* | b:IrBuilder] -> [*]
+word ir_thread_tests
+    0 0 0 0 0 0 0
+    let b:IrBuilder uses at oi bi t:IrBlock mid:IrBlock fr:IrThreadTestsFrame in
+        cstk @ fr! cstk fr IrThreadTestsFrame.size + !
+        # (a block -> its place in the order)
+        b.nblocks@ 1 + 8 ir_calloc at!
+        b.order.len@ for i in at b.order.data@ i 3 shl + @ 3 shl + i ! end
+        while oi b.order.len@ u< do
+            b.order.data@ oi 3 shl + @ bi!
+            1 oi+!
+            b.blocks@ bi IrBlock.[] t!
+            t.term@ 1 != if continue end
+            b.blocks@ t.then_e.target@ IrBlock.[] mid!
+            mid.term@ 2 == and-if b mid ir_only_consts? end and-if mid.cond@ 0 >= end and-if at t.then_e.target@ 3 shl + @ oi >= end not if continue end
+            b.values.data@ mid.cond@ IrValue.[] let c:IrValue in
+                c.kind@ 2 == and-if c.block@ t.then_e.target@ == end not if continue end
+                uses 0 == if b ir_use_counts uses! end
+                0 let past in
+                    mid.params.len@ for i in
+                        mid.params.data@ i 3 shl + @ let p in
+                            uses p 3 shl + @ mid.cond@ p == mid.then_e.addr p ir_edge_reads + mid.else_e.addr p ir_edge_reads + > if 1 past! end
+                        end
+                    end
+                    past if continue end
+                end
+                # (another value is tested as well there as here)
+                t.then_e.args.data@ c.k@ 3 shl + @ let given in
+                    b given ir_is_flag 0 != and-if uses given 3 shl + @ 1 == end and-if b.values.data@ given IrValue.[] IrValue.block@ bi == end not if continue end
+                end
+                b mid.then_e.addr t.then_e.target@ t.then_e.addr uses fr.then_e.addr ir_edge_past
+                b mid.else_e.addr t.then_e.target@ t.then_e.addr uses fr.else_e.addr ir_edge_past
+                t.then_e.args.data@ c.k@ 3 shl + @ dup t.cond! 3 shl uses + 1 +!
+                t.then_e.args.len@ for i in uses t.then_e.args.data@ i 3 shl + @ 3 shl + -1 +! end
+                t.then_e.args.addr vec-free
+                t.then_e.addr fr.then_e.addr IrEdge.size memmove
+                t.else_e.addr fr.else_e.addr IrEdge.size memmove
+                2 t.term!
+                b ir_changed
+            end
+        end
+        uses if uses c-free b ir_prune_unreachable end
+        at c-free
+        cstk fr !
+    end
+end
+
 struct IrEdgeCopyFrame
     field c IrEdge
 end

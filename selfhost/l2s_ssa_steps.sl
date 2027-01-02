@@ -75,6 +75,7 @@ word ir_step_word
         ["ir_split_branches"] => &ir_split_branches
         ["ir_thread_jumps"] => &ir_thread_jumps
         ["ir_thread_known"] => &ir_thread_known
+        ["ir_thread_tests"] => &ir_thread_tests
         [_] => 0
     end
 end

@@ -19,6 +19,13 @@ l2c's said `(l2c)`).
 - `bigint.sl`: products take about a third of the time, `big_divmod` half.
 - A `match` on texts compares four bytes at a time with what it looks for in normal builds too (as -O3 does): some 15 %
   faster.
+- async.sl: `async_sleep_ms` no longer returns at once when the process has no descriptor left; tasks start and end in
+  11 us instead of 28, and sleeping ones need no descriptor. Commands start without a copy of the process (0.4 ms from
+  one of 400 MB instead of 15).
+- tui/: the terminal emulator takes colours, UTF-8 and cursor moves about twice as fast; `tui.sl` draws 3 to 14 times as
+  fast and writes only what changed in a row; tables of 100,000 rows are sorted in about 11 ms.
+- `sort`, `sort8`, `bsearch`, bitset.sl, the string maps and sets, a hash map's `foreach`, lru.sl, `gcd`, `isqrt`, mt.sl and
+  ring.sl are faster; sortedmap.sl is a B+ tree and three to six times as fast with a million keys.
 - The compiler: files with many words that a macro or a compile-time word makes no longer take time by the square of their
   number: 3,000 `test`s compile in a third of the time, 4,000 words made by a macro in a fifteenth.
 - sqlite/select.sl: sorting takes about a third of the time and ORDER BY with LIMIT about a fifth; long IN lists are looked

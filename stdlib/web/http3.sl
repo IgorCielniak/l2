@@ -98,14 +98,23 @@ extern int BIO_recvmmsg(void* bio, void* msg, unsigned long stride, unsigned lon
 extern int BIO_free(void* bio)
 extern void* BIO_ADDR_new()
 extern void BIO_ADDR_free(void* addr)
+extern unsigned long ERR_peek_error()
 
 # So many packets may wait on their way to OpenSSL, in bytes, and from it: a burst that is
 # larger is more than many a client can take at once.
 const __H3_PAIR 1048576
 const __H3_PAIR_OUT 65536
-# A packet, and how many are read before others have their turn.
+# A packet, and how many are read before others have their turn, so many at once.
 const __H3_PACKET 65536
 const __H3_PACKETS 64
+const __H3_AT_ONCE 32
+# So many packets are sent together, and so many bytes.
+const __H3_TOGETHER 64
+const __H3_TOGETHER_BYTES 64000
+# How many packets OpenSSL takes each time it is let work.
+const __H3_TICK 32
+# What is read of a stream at least, for the small pieces that are asked for.
+const __H3_NEAR 512
 # Packets that may begin a connection and wait for their turn.
 const __H3_WAITING 256
 # What is written and has not arrived yet, of the answers of a connection; each may
@@ -158,8 +167,13 @@ struct Http3
     field looked i64            # when all connections were looked at (monotonic ms)
     field conns Http3Conn*
     field by_address ptr        # a map: a client's address -> its connection
-    field packet ptr
-    field from Http3Path*       # where the last packet that was read came from
+    field packet ptr            # the packet that is looked at, one of `packets`,
+    field from Http3Path*       # and where it came from, one of `paths`
+    field packets ptr           # room for __H3_AT_ONCE of them,
+    field paths ptr
+    field messages ptr          # and what the kernel wants to know: a mmsghdr of each, an iovec of each
+    field fed i64               # packets that OpenSSL has not taken yet
+    field begins bool           # one of them may begin a connection
     field asking ptr            # Http3Path-s: clients without a connection whose packets
     field asking_n i64          # OpenSSL gets now
     field opens Http3Path*      # the one that has begun a connection, 0: none
@@ -169,9 +183,12 @@ struct Http3
     field asked ptr             # a map: who has asked here since `placed`, 0 when that is long ago
     field placed i64            # when this process took the place of an older one (monotonic ms)
     field reader TaskCall*      # the task that reads the packets; 0: another process does
-    field out_packet ptr
+    field out Http3Out*         # 0: in use
+    field together bool         # the kernel takes several packets at once
     field out_to ptr            # a BIO_ADDR
     field in_from ptr           # one, too
+    field given u8 40           # a BIO_MSG
+    field alarm_at i64          # when the timer goes off (monotonic us), 0: it does not
 end
 
 # Where packets come from, and the address here that they were sent to: answers have
@@ -181,6 +198,17 @@ struct Http3Path
     field len i64
     field control u8 40         # IP_PKTINFO or IPV6_PKTINFO, as the kernel gave it
     field control_len i64
+end
+
+# Packets on their way out: one client's that are equally long (the last may be shorter) are
+# given to the kernel together, which makes the packets of them (UDP_SEGMENT).
+struct Http3Out
+    field to u8 88              # an Http3Path,
+    field next u8 88            # and of the packet that is to go after these
+    field message u8 72
+    field control u8 64
+    field bio u8 40             # a BIO_MSG
+    field bytes u8 131072       # room for those, and one more
 end
 
 struct Http3Packet
@@ -203,6 +231,7 @@ struct Http3Conn
     field touched bool          # something came
     field code i64              # why it ends, when it has to (0: it does not)
     field gone bool             # the client is, or has closed it
+    field out i64               # bytes sent that have not arrived, of all streams
     field leaving i64           # 1: the server ends, soon; 2: no new requests
     field newest i64            # the next request's number, at least
     field last_taken i64        # when leaving is 2: the first that does not count
@@ -233,6 +262,9 @@ struct Http3Stream
     field reading bool          # the task waits for bytes,
     field writing bool          # or for room to send
     field used i64              # bytes sent that have not arrived
+    field near_at i64           # what was read and is not used yet: from here
+    field near_n i64            # so many bytes of
+    field near u8 512           # (__H3_NEAR; the last field)
 end
 
 [*] -> [* | ms:int]
@@ -244,6 +276,10 @@ global __h3_hearing           # there is a task for what another process sends
 # ---------------------------------------------------------------------------
 #  Packets
 # ---------------------------------------------------------------------------
+
+# OpenSSL remembers no mistake.  (To clear what is clear takes it longer than a small read.)
+[*] -> [*]
+word __h3_clear ERR_peek_error if ERR_clear_error end end
 
 # There is work for the task that lets OpenSSL work.
 [* | e:Http3] -> [*]
@@ -274,43 +310,86 @@ end
 [* | n:int] -> [* | own p:ptr]
 word __h3_zeroed let n in n halloc dup n memzero end end
 
-# Sends a packet: it waits while the socket is full; one that cannot be sent is lost, as
-# others are on their way.
-[*, socket:Fd, path:Http3Path, buf:ptr | n:int] -> [*]
-word __h3_send_packet
-    72 __h3_zeroed let socket:Fd path:Http3Path buf n m in
-        defer m hfree end
-        m path buf n __h3_message
-        begin
-            socket m MSG_NOSIGNAL syscall.sendmsg let res in
-                res EAGAIN neg == if socket await_writable
-                elif res EINTR neg != if break end
+# Sends n bytes to o's client, as packets of `each` bytes: it waits while the socket is full.
+# What cannot be sent is lost, as others are on their way; the error then, else not below 0.
+[*, e:Http3, o:Http3Out, bytes:ptr, n:int | each:int] -> [* | res:int]
+word __h3_send_bytes
+    let e:Http3 o:Http3Out bytes n each in
+        o.message.addr o.to.addr as Http3Path let m path:Http3Path in
+            m path bytes n __h3_message
+            n each > if
+                # (beside the address: UDP_SEGMENT, 18 bytes long, and the length)
+                o.control.addr path.control.addr path.control_len@ memcpy 2drop
+                path.control_len@ 7 + -8 band let at in
+                    o.control.addr at + let c in c 18 !  c 8 + 17 u32!  c 12 + 103 u32!  c 16 + each ! end
+                    m 32 + o.control.addr !
+                    m 40 + at 24 + !
+                end
             end
-        again
+            begin
+                e.listener@ HttpListener.socket@ m MSG_NOSIGNAL syscall.sendmsg let res in
+                    res EAGAIN neg == if e.listener@ HttpListener.socket@ await_writable
+                    elif res EINTR neg != if res ret end
+                end
+            again
+        end
     end
 end
 
-# Reads a packet into `packet` and `from`: its length, or an error.
-[*, e:Http3 | socket:Fd] -> [* | n:int|Err]
-word __h3_read_packet
-    72 __h3_zeroed let e:Http3 socket:Fd m in
-        defer m hfree end
-        e.from@ let path:Http3Path in
-            path Http3Path.size memzero
-            32 path.len!  40 path.control_len!
-            m path e.packet@ __H3_PACKET __h3_message
-            socket m 0 syscall.recvmsg let n in
-                m 8 + u32@ path.len!
-                m 40 + @ 40 min path.control_len!
-                # (not which card it came by: the way back may be another one)
-                path.control.addr path.control_len@ 28 >= if
-                    path.address.addr sockaddr_family AF_INET6 == if
-                        # (but an address that is good for one card only)
-                        dup 16 + u16@ 0xc0ff band 0x80fe != if dup 32 + 0 u32! end
-                    else dup 16 + 0 u32! end
-                end drop
-                n
+# As __h3_send_bytes, for what begins o's bytes: where they cannot go together each goes by itself.
+[*, e:Http3, o:Http3Out, n:int | each:int] -> [*]
+word __h3_send_out
+    let e:Http3 o:Http3Out n each in
+        e o o.bytes.addr n each __h3_send_bytes let res in
+            res 0 >= n each <= or if ret end
+            # (a card that cannot do it)
+            res EIO neg == if 0 e.together! end
+        end
+        0 let at in
+            while at n < do
+                e o o.bytes.addr at + n at - each min each __h3_send_bytes drop
+                each at+!
             end
+        end
+    end
+end
+
+# Prepares for the i-th packet of those that are read at once.
+[*, e:Http3 | i:int] -> [*]
+word __h3_ready
+    let e:Http3 i in
+        e.messages@ i 64 * + e.paths@ i Http3Path.size * + as Http3Path e.messages@ __H3_AT_ONCE 64 * + i 16 * + let m path:Http3Path piece in
+            m 64 memzero
+            m path.address.addr !
+            m 8 + 32 !
+            m 16 + piece !
+            m 24 + 1 !
+            m 32 + path.control.addr !
+            m 40 + 40 !
+            piece e.packets@ i __H3_PACKET * + !
+            piece 8 + __H3_PACKET !
+        end
+    end
+end
+
+# Takes the i-th packet that was read: it is in `packet`, and where it came from in `from`.
+[*, e:Http3 | i:int] -> [* | n:int]
+word __h3_take
+    let e:Http3 i in
+        e.messages@ i 64 * + e.paths@ i Http3Path.size * + as Http3Path let m path:Http3Path in
+            path e.from!
+            e.packets@ i __H3_PACKET * + e.packet!
+            m 8 + u32@ path.len!
+            m 40 + @ 40 min path.control_len!
+            m 8 + 32 !  m 40 + 40 !
+            # (not which card it came by: the way back may be another one)
+            path.control.addr path.control_len@ 28 >= if
+                path.address.addr sockaddr_family AF_INET6 == if
+                    # (but an address that is good for one card only)
+                    dup 16 + u16@ 0xc0ff band 0x80fe != if dup 32 + 0 u32! end
+                else dup 16 + 0 u32! end
+            end drop
+            m 56 + u32@
         end
     end
 end
@@ -339,21 +418,40 @@ end
 # Sends the packets that OpenSSL has made: how many.
 [* | e:Http3] -> [* | n:int]
 word __h3_drain
-    __H3_BIO_MSG blk_alloc0 0 0 let e:Http3 m count done in
-        defer m __H3_BIO_MSG blk_free end
-        begin
-            m e.out_packet@ !
-            m 8 + __H3_PACKET !
-            m 16 + 0 !
-            m 24 + e.out_to@ !
-            m 32 + 0 !
-            0 done!
-            e.side@ m __H3_BIO_MSG 1 0 &done BIO_recvmmsg 0 <= done 0 == or if break end
-            e e.out_to@ __h3_way let path:Http3Path in
-                path if e.listener@ HttpListener.socket@ path e.out_packet@ m 8 + @ __h3_send_packet end
-            end
-            1 count+!
-        again
+    # (another task may wait with `out` for room in the socket)
+    dup Http3.out@ dup 0 == if drop Http3Out.size halloc as Http3Out end
+    0 0 0 0 let e:Http3 o:Http3Out used each count done in
+        0 as Http3Out e.out!
+        defer e.out@ if o hfree else o e.out! end end
+        o.bio.addr let m in
+            m 16 + 0 !  m 24 + e.out_to@ !  m 32 + 0 !
+            begin
+                m o.bytes.addr used + !
+                m 8 + __H3_PACKET !
+                0 done!
+                e.side@ m __H3_BIO_MSG 1 0 &done BIO_recvmmsg 0 <= done 0 == or if break end
+                1 count+!
+                e e.out_to@ __h3_way m 8 + @ let path:Http3Path n in
+                    path 0 == if continue end
+                    used 0 > and-if
+                        n each > used n + __H3_TOGETHER_BYTES > or used each __H3_TOGETHER * >= or
+                        or-if path o.to.addr Http3Path.size memeq not end
+                    end if
+                        # (a copy: the connection may end while this waits)
+                        o.next.addr path Http3Path.size memcpy 2drop
+                        o.next.addr as Http3Path path!
+                        e o used each __h3_send_out
+                        o.bytes.addr o.bytes.addr used + n memmove
+                        0 used!
+                    end
+                    used 0 == if o.to.addr path Http3Path.size memcpy 2drop  n each! end
+                    n used+!
+                    # (a shorter one is the last)
+                    n each < e.together@ not or if e o used each __h3_send_out 0 used! end
+                end
+            again
+        end
+        used 0 > if e o used each __h3_send_out end
         count
     end
 end
@@ -361,17 +459,20 @@ end
 # Gives OpenSSL a packet that came from there.
 [*, e:Http3, path:Http3Path, bytes:ptr | n:int] -> [*]
 word __h3_feed
-    __H3_BIO_MSG blk_alloc0 0 let e:Http3 path:Http3Path bytes n m done in
-        defer m __H3_BIO_MSG blk_free end
+    0 let e:Http3 path:Http3Path bytes n done in
+        1 e.fed+!
+        bytes u8@ 128 band if 1 e.begins! end
         # (a BIO_ADDR is a union of the kernel's kinds of address)
         e.in_from@ path.address.addr path.len@ memcpy 2drop
-        m bytes !
-        m 8 + n !
-        m 16 + 0 !
-        m 24 + e.in_from@ !
-        m 32 + 0 !
-        # (when there is no room it is lost)
-        e.side@ m __H3_BIO_MSG 1 0 &done BIO_sendmmsg not if ERR_clear_error end
+        e.given.addr let m in
+            m bytes !
+            m 8 + n !
+            m 16 + 0 !
+            m 24 + e.in_from@ !
+            m 32 + 0 !
+            # (when there is no room it is lost)
+            e.side@ m __H3_BIO_MSG 1 0 &done BIO_sendmmsg not if __h3_clear end
+        end
     end
 end
 
@@ -518,11 +619,31 @@ const __H3_AT_END 6
 # Up to n bytes: how many; 0 at the end, -1 when the client is gone or gave up.
 [*, st:Http3Stream, buf:ptr | n:int] -> [* | n:int]
 word __h3_get
+    let st:Http3Stream buf n in
+        st.near_n@ 0 == if
+            n __H3_NEAR >= if st buf n __h3_read_on ret end
+            # (frames begin with single bytes: what is there of the next ones is read with them)
+            st st.near.addr __H3_NEAR __h3_read_on let got in
+                got 0 <= if got ret end
+                0 st.near_at!  got st.near_n!
+            end
+        end
+        st.gone@ if -1 ret end
+        n st.near_n@ min n!
+        buf st.near.addr st.near_at@ + n memcpy 2drop
+        n st.near_at+!  n neg st.near_n+!
+        n
+    end
+end
+
+# As __h3_get, past what was read already.
+[*, st:Http3Stream, buf:ptr | n:int] -> [* | n:int]
+word __h3_read_on
     0 let st:Http3Stream buf n got in
         begin
             st.gone@ if -1 ret end
             st.ended@ if 0 ret end
-            ERR_clear_error
+            __h3_clear
             st.ssl@ buf n &got SSL_read_ex let res in
                 # (the client may be told that it can send more)
                 res 0 > if st.conn@ Http3Conn.engine@ __h3_due got ret end
@@ -606,11 +727,9 @@ end
 word __h3_room?
     0 let st:Http3Stream used in
         st.ssl@ 0 8 &used SSL_get_value_uint not if 1 ret end
-        used st.used!
-        used __H3_OUT_SMALL < if 1 ret end
-        0 st.conn@ Http3Conn.streams@ let all o:Http3Stream in
-            while o do o.used@ all+! o.next@ o! end
-            all __H3_OUT_MOST <
+        st.conn@ let h:Http3Conn in
+            used st.used@ - h.out+!  used st.used!
+            used __H3_OUT_SMALL < or-if h.out@ __H3_OUT_MOST < end
         end
     end
 end
@@ -628,7 +747,7 @@ word __h3_put
                 break
             end
             st __h3_room? if
-                ERR_clear_error
+                __h3_clear
                 # (a piece: the others are to have their turn)
                 text.len 65536 min let n in
                     st.ssl@ text.ptr n last n text.len == and if 1 else 0 end &done SSL_write_ex2 let res in
@@ -871,9 +990,11 @@ word __h3_head_fields
                 st.gone@ st.ended@ not or not if st __H3_FRAME_WRONG __h3_refuse_all drop end 0 ret
             end
             # (whether that was all is known when its end came with it)
-            ERR_clear_error
-            st.ssl@ &byte 1 &got SSL_peek_ex let res in
-                res 0 <= and-if st.ssl@ res SSL_get_error __H3_AT_END == end if 1 st.ended! end
+            st.near_n@ 0 == if
+                __h3_clear
+                st.ssl@ &byte 1 &got SSL_peek_ex let res in
+                    res 0 <= and-if st.ssl@ res SSL_get_error __H3_AT_END == end if 1 st.ended! end
+                end
             end
             r HpackReader.size memzero
             buf n r.text!  http_server HttpServer.head_most@ r.most!
@@ -895,6 +1016,7 @@ word __h3_free
     let st:Http3Stream in
         st.conn@ let h:Http3Conn in
             h.streams.addr while dup @ st != do @ Http3Stream.next.addr end st.next@ !
+            st.used@ neg h.out+!
             st.work@ strbuf_free
             h.code@ if h.over@ st.next! st h.over! ret end
             st.ssl@ SSL_free
@@ -1080,7 +1202,7 @@ end
 [*, h:Http3Conn | ssl:ptr] -> [* | st:Http3Stream]
 word __h3_stream_new
     Http3Stream.size halloc as Http3Stream let h:Http3Conn ssl st:Http3Stream in
-        st Http3Stream.size memzero
+        st Http3Stream.near.offset memzero
         h st.conn!  ssl st.ssl!
         ssl SSL_get_stream_id st.id!
         256 strbuf_new st.work!
@@ -1096,7 +1218,7 @@ word __h3_take_streams
     let h:Http3Conn in
         begin
             h.ssl@ 1 SSL_accept_stream let ssl in
-                ssl 0 == if ERR_clear_error ret end
+                ssl 0 == if __h3_clear ret end
                 h ssl __h3_stream_new let st:Http3Stream in
                     ssl SSL_get_stream_type 3 != if q( st | st __h3_one_way ) task_start continue end
                     h.leaving@ 2 == st.id@ h.last_taken@ >= and if st __H3_REJECTED __h3_reset st __h3_free continue end
@@ -1120,7 +1242,7 @@ word __h3_goaway
         h.control@ if
             sb __H3Type.goaway as int __h3_put_number id __h3_number_size __h3_put_number id __h3_put_number sb!
             h.control@ sb strbuf_str 0 &done SSL_write_ex2 drop
-            ERR_clear_error
+            __h3_clear
             h.engine@ __h3_due
         end
     end
@@ -1144,7 +1266,7 @@ word __h3_begin
         1 http_server HttpServer.head_most@ __h3_number_size + __h3_put_number
         6 __h3_put_number http_server HttpServer.head_most@ __h3_put_number sb!
         h.control@ sb strbuf_str 0 &done SSL_write_ex2 drop
-        ERR_clear_error
+        __h3_clear
         h.engine@ __h3_due
         h __h3_time
         http_server HttpServer.stopping@ if h.conn@ __h3_stop end
@@ -1245,7 +1367,7 @@ word __h3_conn_free
             0 as HttpCarrier h.conn@ swap HttpConn.carrier!
             h.conn@ _http_conn_free
             h hfree
-            ERR_clear_error
+            __h3_clear
         end
     end
 end
@@ -1274,7 +1396,7 @@ word __h3_accept
     http_server let e:Http3 s:HttpServer in
         begin
             e.ssl@ 1 SSL_accept_connection let ssl in
-                ssl 0 == if ERR_clear_error ret end
+                ssl 0 == if __h3_clear ret end
                 e.opens@ 0 == if ssl SSL_free continue end
                 Http3Conn.size halloc as Http3Conn Http3Path.size halloc as Http3Path let h:Http3Conn path:Http3Path in
                     h Http3Conn.size memzero
@@ -1286,6 +1408,8 @@ word __h3_accept
                     e.by_address@ path __h3_key h smap_set drop
                     ssl 0 SSL_set_default_stream_mode drop
                     ssl 1 0 SSL_set_incoming_stream_policy drop
+                    # (it works when we say so, as the listener: else with each read and write)
+                    ssl 0 6 2 SSL_set_value_uint drop
                     e.listener@ path.address.addr _http_conn_new_from let c:HttpConn in
                         c h.conn!
                         h c.carried!
@@ -1330,7 +1454,8 @@ word __h3_look
     end
 end
 
-# Sets the timer to when OpenSSL wants to go on, or to when we look at all connections.
+# Sets the timer to when OpenSSL wants to go on, or to when we look at all connections.  One that
+# goes off before that stays: most of the times are put off again and again.
 [* | e:Http3] -> [*]
 word __h3_set_timer
     32 __h3_zeroed 0 let e:Http3 t never in
@@ -1338,6 +1463,13 @@ word __h3_set_timer
         e.ssl@ t &never SSL_get_event_timeout drop
         never if 0 else t @ 1000000 * t 8 + @ + 100 max end let us in
             e.conns@ if __H3_LOOK_MS 1000 * us if us min end us! end
+            us 0 == if e.alarm_at@ 0 == if ret end 0 e.alarm_at!
+            else
+                monotonic_ns 1000 / us + let at in
+                    e.alarm_at@ 0 != e.alarm_at@ at <= and if ret end
+                    at e.alarm_at!
+                end
+            end
             t 32 memzero
             t 16 + us 1000000 / !
             t 24 + us 1000000 % 1000 * !
@@ -1357,8 +1489,15 @@ word __h3_pump
             e __h3_next_waiting
             e.ssl@ SSL_handle_events drop
             e __h3_drain if 1 e.due! end
-            e __h3_accept
-            0 e.asking_n!
+            e.fed@ __H3_TICK - 0 max e.fed!
+            # (it lets OpenSSL work once more)
+            e.begins@ e.fed@ or if
+                0 e.begins!
+                e __h3_accept
+                e.fed@ __H3_TICK - 0 max e.fed!
+                e.fed@ if 1 e.due! end
+            end
+            e.fed@ 0 == if 0 e.asking_n! end
             __h3_ms e.looked@ - __H3_LOOK_MS >= let all in
                 all if __h3_ms e.looked! end
                 e.conns@ let h:Http3Conn in
@@ -1370,7 +1509,7 @@ word __h3_pump
                     end
                 end
             end
-            ERR_clear_error
+            __h3_clear
             e __h3_set_timer
             # (those that were woken may have something to send: all of it goes together)
             yield
@@ -1384,6 +1523,7 @@ word __h3_clock
         begin
             e.timer@ await_readable
             e.timer@ &times 8 syscall.read drop
+            0 e.alarm_at!
             e __h3_due
         again
     end
@@ -1402,7 +1542,7 @@ word __h3_cert
             # (those it was signed with: SSL_CTRL_GET_CHAIN_CERTS, SSL_CTRL_CHAIN)
             d.ctx@ 115 0 &chain SSL_CTX_ctrl drop
             e.ctx@ 88 1 chain SSL_CTX_ctrl drop
-            ERR_clear_error
+            __h3_clear
         end
     end
 end
@@ -1453,10 +1593,11 @@ word __h3_read_packets
         e.listener@ HttpListener.socket@ let socket:Fd in
             begin
                 socket await_readable
-                __H3_PACKETS for
-                    e socket __h3_read_packet let n in
-                        n 0 < if break end
-                        n if e n __h3_packet end
+                __H3_PACKETS __H3_AT_ONCE / for
+                    socket e.messages@ __H3_AT_ONCE 0 0 syscall.recvmmsg let got in
+                        got 0 > if got for i in e i __h3_take let n in n if e n __h3_packet end end end end
+                        # (there are no more)
+                        got __H3_AT_ONCE < if break end
                     end
                 end
                 e __h3_due
@@ -1642,12 +1783,16 @@ word __h3_start
         l.data@ as Http3 let e:Http3 in
             e __h3_open not if
                 "http3: OpenSSL cannot begin; the server goes on without HTTP/3" eputs
-                ERR_clear_error
+                __h3_clear
                 ret
             end
             64 smap_new e.by_address!
-            __H3_PACKET halloc e.packet!  __H3_PACKET halloc e.out_packet!
-            Http3Path.size halloc as Http3Path e.from!
+            # (only what is used of it takes memory)
+            __H3_AT_ONCE __H3_PACKET * map_alloc dup e.packets! e.packet!
+            __H3_AT_ONCE Http3Path.size * halloc dup __H3_AT_ONCE Http3Path.size * memzero dup e.paths! as Http3Path e.from!
+            __H3_AT_ONCE 80 * halloc e.messages!
+            __H3_AT_ONCE for i in e i __h3_ready end
+            0 4 let one len in e.listener@ HttpListener.socket@ 17 103 &one &len syscall.getsockopt 0 == e.together! end
             Http3Path.size __H3_PACKETS 1 + * halloc e.asking!
             BIO_ADDR_new e.out_to!  BIO_ADDR_new e.in_from!
             CLOCK_MONOTONIC 526336 syscall.timerfd_create as Fd e.timer!

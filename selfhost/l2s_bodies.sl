@@ -126,6 +126,11 @@ end
 # entry, or 0: the word an op 7 calls.
 [* | op:CodeOp] -> [* | entry:Entry]
 word rc-callee
+    # (most of the time: the entry it has is still the one seen of its name)
+    dup CodeOp.z@ as Entry dup if
+        dup Entry.seen@ if 2dup Entry.name@ swap CodeOp.x@ == if nip ret end end
+    end
+    drop
     dup CodeOp.x@ over CodeOp.y@ find-name
     let o:CodeOp e in
         e if

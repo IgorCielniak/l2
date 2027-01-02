@@ -89,6 +89,7 @@ import ../encoding.sl
 import ../unicode.sl
 import ../lang/short_circuit.sl
 import ../lang/is.sl
+import ./cells.sl
 
 # ---------------------------------------------------------------------------
 #  Keys
@@ -908,6 +909,7 @@ word tui_color 0 swap tui_fg end
 
 sized_global __tui_rgbs 2040    # the colours tui_rgb made: 0xRRGGBB each
 global __tui_nrgb
+sized_global __tui_rgb_at 1024   # for a hash of a colour the number + 1 of the one asked for last
 
 # The 256-colour palette's colour nearest to 0xRRGGBB: from its 6x6x6
 # cube, or its grey ramp for a grey.
@@ -934,14 +936,17 @@ word tui_rgb
     let r g b in
         r 255 band 16 shl g 255 band 8 shl bor b 255 band bor
         let rgb in
-            __tui_nrgb @ for j in
-                j dup 8 * __tui_rgbs + @ rgb == if 256 + ret end
-                drop
+            rgb 0x9e3779b1 * 22 shr 1023 band __tui_rgb_at + let at in
+                at u8@ let i in i and-if i 1 - 8 * __tui_rgbs + @ rgb == end if i 255 + ret end end
+                __tui_nrgb @ for j in
+                    j 8 * __tui_rgbs + @ rgb == if at j 1 + u8! j 256 + ret end
+                end
+                __tui_nrgb @ 255 >= if rgb __tui_rgb_256 ret end
+                __tui_nrgb @ 8 * __tui_rgbs + rgb !
+                __tui_nrgb @ 256 +
+                1 __tui_nrgb+!
+                at __tui_nrgb @ u8!
             end
-            __tui_nrgb @ 255 >= if rgb __tui_rgb_256 ret end
-            __tui_nrgb @ 8 * __tui_rgbs + rgb !
-            __tui_nrgb @ 256 +
-            1 __tui_nrgb+!
         end
     end
 end
@@ -1011,15 +1016,21 @@ word tui_cp_width uc_width end
 # measure them).
 [*, addr:ptr | len:int] -> [* | cols:any]
 word tui_width
-    0 let s n w in
-        while n 0 > do
-            s n grapheme_len
-            let g in
-                s g grapheme_width w+!
-                g s+! n g - n!
+    # (a mark after printable ASCII makes it no wider, but for U+FE0F)
+    2dup _cells_ascii_len over == if nip else str_width end
+end
+
+# How many of the characters the text starts with are printable ASCII ones and a
+# cluster each: all such, but not one before what belongs to it.
+[*, addr:ptr | len:int] -> [* | n:int]
+word __tui_plain
+    let s n in
+        s n _cells_ascii_len let k in
+            k 0 > k n < and and-if s k + u8@ 127 > end if
+                s k + n k - utf8_decode drop uc_props 127 band if -1 k+! end
             end
+            k
         end
-        w
     end
 end
 
@@ -1029,6 +1040,12 @@ end
 word tui_fit
     0 0 let s n max w at in
         while at n < do
+            s at + n at - __tui_plain let k in
+                k if
+                    w k + max > if s at max w - let rest in rest 0 > if rest + end end ret end
+                    k w+! k at+! continue
+                end
+            end
             s at + n at - grapheme_len
             let g in
                 w s at + g grapheme_width + max > if s at ret end
@@ -1045,6 +1062,7 @@ end
 # a new string.
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word tui_expand_tabs
+    2dup 9 index_of_byte 0 < if str_copy ret end
     0 0 let s n col i in
         n 16 + strbuf_new
         while i n < do
@@ -1081,23 +1099,46 @@ const TUI_CLUSTER 0x80000000
 
 global __tui_cl_s:List(ptr)  # the clusters' texts (addresses), or 0
 global __tui_cl_n:List(int)  # and their lengths
+global __tui_cl_at:List(int) # their numbers by the texts' hashes, 0 for a free place (at least half are)
+
+# Where the number of the cluster with that text is, or goes, in __tui_cl_at.
+[*, addr:ptr | len:int] -> [* | i:int]
+word __tui_cluster_place
+    let s n in
+        s n _bytes_hash __tui_cl_at@ da_len 1 - let i last in
+            begin
+                last i band i!
+                __tui_cl_at@ i da_get let id in
+                    id 0 == if i ret end
+                    __tui_cl_s@ id 1 - da_get __tui_cl_n@ id 1 - da_get s n streq if i ret end
+                end
+                1 i+!
+            again
+        end
+    end
+end
 
 # The number of the cluster with that text (a new one when it is not in
 # the table); 1 and up.
 [*, addr:ptr | len:int] -> [* | id:any]
 word __tui_cluster_id
-    __tui_cl_s@ 0 == if 64 da_new __tui_cl_s! 64 da_new __tui_cl_n! end
+    __tui_cl_s@ 0 == if
+        64 da_new __tui_cl_s! 64 da_new __tui_cl_n!
+        128 da_new 128 for 0 da_push end __tui_cl_at!
+    end
     let s n in
-        0
-        while dup __tui_cl_s@ da_len < do
-            __tui_cl_n@ over da_get n == if
-                __tui_cl_s@ over da_get s n memeq if 1 + ret end
-            end
-            1 +
+        s n __tui_cluster_place let at in
+            __tui_cl_at@ at da_get dup if ret end drop
+            __tui_cl_s@ s n str_copy drop da_push __tui_cl_s!
+            __tui_cl_n@ n da_push __tui_cl_n!
+            __tui_cl_at@ at __tui_cl_s@ da_len da_set_at
         end
-        drop
-        __tui_cl_s@ s n str_copy drop da_push __tui_cl_s!
-        __tui_cl_n@ n da_push __tui_cl_n!
+        __tui_cl_s@ da_len 2 * __tui_cl_at@ da_len > if
+            __tui_cl_at@ dup da_len 2 * let size in da_clear size for 0 da_push end __tui_cl_at! end
+            __tui_cl_s@ da_len for i in
+                __tui_cl_at@ __tui_cl_s@ i da_get __tui_cl_n@ i da_get __tui_cluster_place i 1 + da_set_at
+            end
+        end
         __tui_cl_s@ da_len
     end
 end
@@ -1113,6 +1154,23 @@ end
 [*, sb:ptr | low:int] -> [* | sb:ptr]
 word __tui_append_low
     dup TUI_CLUSTER band if __tui_cluster_text strbuf_append else strbuf_append_utf8 end
+end
+
+# Appends what n cells draw.
+[*, sb:ptr, cells_:ptr | n:int] -> [* | sb:ptr]
+word __tui_append_cells
+    let sb p n in
+        while n 0 > do
+            sb n 4 * strbuf_reserve sb!
+            sb strbuf_data sb strbuf_len + let to in
+                to p n _cells_utf8 to - sb 8 + swap +! let k in
+                    k n < if sb p k cells + @ 4294967295 band __tui_append_low sb! 1 k+! end
+                    k cells p+! k n-!
+                end
+            end
+        end
+        sb
+    end
 end
 
 struct TuiScreen
@@ -1283,12 +1341,10 @@ end
 # attribute; what is outside the screen is left out.
 [*, scr:ptr, row:int, col:int, height:int, width:int, cp:int | attr:int] -> [*]
 word tui_fill
-    let scr r c h w cp a in
-        h for j in
-            j r + w for k in
-                k over swap c + scr -rot cp a tui_set
-            end
-            drop
+    let scr:TuiScreen r c h w cp a in
+        r 0 max c 0 max r h + scr.rows@ min c w + scr.cols@ min let top left bottom right in
+            right left <= if ret end
+            top bottom range y in scr y left __tui_cell_addr right left - a 32 shl cp 4294967295 band bor _cells! end
         end
     end
 end
@@ -1297,9 +1353,7 @@ end
 [* | scr:ptr] -> [*]
 word tui_clear
     let scr in
-        scr TuiScreen.rows@ scr TuiScreen.cols@ *
-        scr TuiScreen.back@
-        swap for dup 32 ! 8 + end drop
+        scr TuiScreen.back@ scr TuiScreen.rows@ scr TuiScreen.cols@ * 32 _cells!
         scr 0 TuiScreen.cshow!
     end
 end
@@ -1325,6 +1379,43 @@ word tui_cursor_hide 0 TuiScreen.cshow! end
 [*, scr:TuiScreen | shape:int] -> [*]
 word tui_cursor_shape 0 max 6 min TuiScreen.cshape! end
 
+# The characters of more than one byte at s, in one or two columns, that are a cluster
+# each and fit before column mx: drawn from the cell on.  The bytes they took and the
+# columns.
+[*, scr:ptr, row:int, col:int, addr:ptr, len:int, attr:int | mx:int] -> [*, k:int | cols:int]
+word __tui_put_simple
+    let scr r c s n a mx in
+        scr r c __tui_cell_addr a 32 shl 0 0 let p attr k w in
+            s n utf8_decode over uc_props let cp size props in
+                begin
+                    props 127 band if break end
+                    k size + let next in
+                        props 7 shr 3 band let cols in
+                            cols 0 == c w + cols + mx > or if break end
+                            # (what follows: nothing, ASCII, or another one without a class)
+                            next n < and-if s next + u8@ 127 > end let more in
+                                0 0 0 let cp2 size2 props2 in
+                                    more if
+                                        s next + n next - utf8_decode size2! cp2!
+                                        cp2 uc_props props2!
+                                        props2 127 band if break end
+                                    end
+                                    p cp attr bor ! 8 p+!
+                                    cols 2 == if p attr ! 8 p+! end
+                                    cols w+! next k!
+                                    more not if break end
+                                    cp2 cp! size2 size! props2 props!
+                                end
+                            end
+                        end
+                    end
+                again
+            end
+            k w
+        end
+    end
+end
+
 # Draws the UTF-8 text from the cell on, in the attribute, up to column
 # maxcol (not included) and the screen's edge: the column after the last
 # cell drawn.  Each grapheme cluster (a character with its combining
@@ -1339,6 +1430,17 @@ word tui_put_clip
         mx_ scr TuiScreen.cols@ min mx_!
         r 0 < r scr TuiScreen.rows@ >= or if c_ ret end
         while n 0 > do
+            # (ASCII, and what follows nothing and is followed by nothing that joins it)
+            c_ 0 >= c_ mx_ < and if
+                s n __tui_plain mx_ c_ - min let k in
+                    k if
+                        scr r c_ __tui_cell_addr s k a 32 shl _cells_ascii
+                        k c_+! k s+! n k - n!
+                        continue
+                    end
+                end
+                s u8@ 127 > if scr r c_ s n a mx_ __tui_put_simple let k w in k if k s+! n k - n! w c_+! continue end end end
+            end
             s n grapheme_len
             let g in
                 s n utf8_decode drop
@@ -1404,19 +1506,9 @@ end
 [*, scr:ptr, row:int, col:int, width:int | attr:int] -> [*]
 word tui_attr_range
     let scr r c w a in
-        w for j in
-            j c +
-            let x in
-                scr r x tui_cell
-                let cp old in
-                    cp 0 >= if
-                        scr r x __tui_cell_raw 4294967295 band
-                        let low in
-                            scr r x __tui_cell_addr a 32 shl low bor !
-                        end
-                    end
-                end
-            end
+        r 0 < r scr TuiScreen.rows@ >= or if ret end
+        c 0 max c w + scr TuiScreen.cols@ min range x in
+            scr r x __tui_cell_addr 4 + a u32!
         end
     end
 end
@@ -1431,10 +1523,7 @@ word tui_text
             scr TuiScreen.rows@ for r in
                 sb strbuf_len
                 let start in
-                    scr TuiScreen.cols@ for j in
-                        j scr r rot __tui_cell_raw 4294967295 band
-                        dup 0 > if sb swap __tui_append_low sb! else drop end
-                    end
+                    sb scr r 0 __tui_cell_addr scr TuiScreen.cols@ __tui_append_cells sb!
                     # (the spaces at the end of the row)
                     while sb strbuf_len start > and-if sb strbuf_data sb strbuf_len + 1 - u8@ 32 == end do
                         sb sb strbuf_len 1 - strbuf_truncate drop
@@ -1456,44 +1545,65 @@ word __tui_goto
     end
 end
 
-# Appends what draws the cells of the row that changed (one run, from the
-# first to the last), and marks them shown.
-[*, scr:TuiScreen, sb:ptr | row:int] -> [* | sb:ptr]
+# So many cells that are the same between two changes are not written again.
+const __TUI_GAP 8
+
+# Appends what draws the cells of the row that changed, and marks them shown.  cur: the
+# attribute set so far (-1: not known).
+[*, scr:TuiScreen, sb:ptr, row:int | cur:int] -> [*, sb:ptr | cur:int]
 word __tui_render_row
-    -1 -1 -1
-    let scr sb r first last_ cur in
+    let scr sb r cur in
         scr TuiScreen.cols@
         let cols in
             scr TuiScreen.back@ r cols * 8 * +
             scr TuiScreen.front@ r cols * 8 * +
-            let bk fr in
-                cols for i in
-                    bk i cells + @ fr i cells + @ != if
-                        first 0 < if i first! end
-                        i last_!
+            0 0 cols
+            let bk fr i runs gap in
+                begin
+                    bk i cells + fr i cells + cols i - _cells_same i+!
+                    i cols >= if break end
+                    # (a terminal may give a cluster another width: what is right of one then is
+                    # written again)
+                    runs 0 == if
+                        bk i cells + cols i - _cells_or fr i cells + cols i - _cells_or bor TUI_CLUSTER band not if __TUI_GAP gap! end
                     end
-                end
-                first 0 < if sb ret end
-                # (from the start of a wide character; to the end of one)
-                while first 0 > bk first cells + @ 4294967295 band 0 == and do -1 first+! end
-                last_ 1 + cols < if
-                    bk last_ 1 + cells + @ 4294967295 band 0 == if 1 last_+! end
-                end
-                sb r first __tui_goto sb!
-                first last_ 1 + range i in
-                    bk i cells + @
-                    let cell in
-                        cell 4294967295 band 0 != if
-                            cell 32 shr cur != if
-                                sb cell 32 shr __tui_sgr sb!
-                                cell 32 shr cur!
+                    # the run ends where the cells are the same for a while, or to the row's end
+                    i 1 + let to in
+                        begin
+                            bk to cells + fr to cells + cols to - _cells_same let same in
+                                same gap >= to same + cols >= or if break end
+                                same 1 + to+!
                             end
-                            sb cell 4294967295 band __tui_append_low sb!
+                        again
+                        # (from the start of a wide character; to the end of one)
+                        while i 0 > bk i cells + @ 4294967295 band 0 == and do -1 i+! end
+                        to cols < if
+                            bk to cells + @ 4294967295 band 0 == if 1 to+! end
                         end
-                        fr i cells + cell !
+                        runs if sb "\e[" strbuf_append i 1 + strbuf_append_int 71 strbuf_append_char
+                        else sb r i __tui_goto end sb!
+                        1 runs!
+                        while i to < do
+                            bk i cells + @
+                            let cell in
+                                cell 4294967295 band if
+                                    cell 32 shr cur != if
+                                        sb cell 32 shr __tui_sgr sb!
+                                        cell 32 shr cur!
+                                    end
+                                    bk i cells + dup to i - cur _cells_same_attr let p k in
+                                        sb p k __tui_append_cells sb!
+                                        fr i cells + p k cells memcpy 2drop
+                                        k i+!
+                                    end
+                                else
+                                    fr i cells + cell ! 1 i+!
+                                end
+                            end
+                        end
                     end
-                end
-                sb
+                again
+                sb cur
             end
         end
     end
@@ -1514,7 +1624,7 @@ word tui_render
         scr TuiScreen.out@ strbuf_reset
         "\e[?25l" strbuf_append
         scr TuiScreen.full@ if "\e[0m\e[2J" strbuf_append scr 0 TuiScreen.full! end
-        scr TuiScreen.rows@ for j in j scr -rot __tui_render_row end
+        -1 scr TuiScreen.rows@ for j in let sb cur in scr sb j cur __tui_render_row end end drop
         scr TuiScreen.cshape@ scr TuiScreen.shape_shown@ != if
             "\e[" strbuf_append scr TuiScreen.cshape@ strbuf_append_int " q" strbuf_append
             scr dup TuiScreen.cshape@ TuiScreen.shape_shown!
@@ -1534,18 +1644,67 @@ end
 #  Searching and wrapping text
 # ---------------------------------------------------------------------------
 
+# The first of the n bytes that is a or b; n when none is.
+[*, addr:ptr:rsi, n:int:rcx, a:int:rax | b:int:rdx] -> [* | i:int:rdi]
+:asm __tui_either {
+    xor edi, edi
+    movd xmm3, eax
+    movd xmm4, edx
+    punpcklbw xmm3, xmm3
+    punpcklbw xmm4, xmm4
+    pshuflw xmm3, xmm3, 0
+    pshuflw xmm4, xmm4, 0
+    punpcklqdq xmm3, xmm3
+    punpcklqdq xmm4, xmm4
+.more:
+    lea r8, [rdi + 16]
+    cmp r8, rcx
+    jg .one
+    movdqu xmm0, [rsi + rdi]
+    movdqa xmm1, xmm0
+    pcmpeqb xmm0, xmm3
+    pcmpeqb xmm1, xmm4
+    por xmm0, xmm1
+    pmovmskb r9d, xmm0
+    test r9d, r9d
+    jnz .found
+    mov rdi, r8
+    jmp .more
+.one:
+    cmp rdi, rcx
+    jge .done
+    movzx r8d, byte [rsi + rdi]
+    cmp r8b, al
+    je .done
+    cmp r8b, dl
+    je .done
+    inc rdi
+    jmp .one
+.found:
+    bsf r9d, r9d
+    add rdi, r9
+.done:
+}
+;
+
 # Where sub first occurs in the text at or after byte from, ignoring the
 # case of ASCII letters: its byte index, or -1.  An empty sub is found at
 # from.
 [*, addr:ptr, len:int, sub:ptr, sub_len:int | from:int] -> [* | index:int]
 word tui_find_ci
     let s n t tn from in
-        from 0 max
-        while dup n tn - <= do
-            dup s + tn t tn strcasecmp 0 == if ret end
-            1 +
+        from 0 max let i in
+            tn 0 <= if i n tn - <= if i else -1 end ret end
+            n tn - 1 + t u8@ dup dup 32 bor 97 - 26 u< if 32 bxor end let ends a b in
+                while i ends < do
+                    s i + ends i - a b __tui_either i+!
+                    i ends >= if break end
+                    s i + tn t tn strcasecmp 0 == if i ret end
+                    1 i+!
+                end
+            end
         end
-        drop -1
+        -1
     end
 end
 
@@ -1597,6 +1756,17 @@ word __tui_wrap_line
                 at -1 0
                 let avail p sp col in
                     while p le < do
+                        s p + le p - __tui_plain avail col - min let k in
+                            k if
+                                # (the last space among them, as below)
+                                p k + 1 - let q in
+                                    while q p >= and-if s q + u8@ 32 != end do -1 q+! end
+                                    q p >= q at > and q ls lead + > and if q sp! end
+                                end
+                                k p+! k col+!
+                                continue
+                            end
+                        end
                         s p + le p - utf8_decode drop
                         s p + le p - grapheme_len
                         let c size in

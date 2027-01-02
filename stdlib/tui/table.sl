@@ -344,21 +344,143 @@ word __tui_number_cmp
     end
 end
 
+# So many rows or fewer are sorted in place.
+const __TUI_TABLE_FEW 48
+
+# The n pairs of cells at pairs as __tui_table_by_key orders them, in place.
+[*, pairs:ptr | n:int] -> [*]
+word __tui_table_few_by_key
+    let p n in
+        1 n range i in
+            p i 16 * + dup @ over 8 + @ let at key row in
+                while at p > and-if key at 16 - @ u< end do
+                    at at 16 - @ ! at 8 + at 8 - @ ! -16 at+!
+                end
+                at key ! at 8 + row !
+            end
+        end
+    end
+end
+
+# The n pairs of cells (a key and a row) at pairs in the order of their keys, those of
+# one key as they were, a byte of the keys at a time: where they are then, pairs or
+# the room as large.
+[*, pairs:ptr, room:ptr | n:int] -> [* | pairs:ptr]
+word __tui_table_by_key
+    let p room n in
+        n __TUI_TABLE_FEW <= if p n __tui_table_few_by_key p ret end
+        16384 blk_alloc dup 16384 memzero let counts in
+            n for i in
+                p i 16 * + @ let key in
+                    8 for b in counts b 8 shl key b 8 * shr 255 band + cells + 1 +! end
+                end
+            end
+            n if
+                8 for b in
+                    counts b 2048 * + let count in
+                        # (nothing to do when they all have the same)
+                        count p @ b 8 * shr 255 band cells + @ n != if
+                            0 256 for i in count i cells + dup @ let c at had in at c ! c had + end end drop
+                            n for i in
+                                p i 16 * + dup @ swap 8 + @ let key row in
+                                    count key b 8 * shr 255 band cells + let at in
+                                        room at @ 16 * + dup key ! 8 + row !
+                                        at 1 +!
+                                    end
+                                end
+                            end
+                            p room p! room!
+                        end
+                    end
+                end
+            end
+            counts 16384 blk_free
+        end
+        p
+    end
+end
+
+# Sorts the rows at rows (n of them) by the keys keyed gives, as numbers without a sign.
+# same (or 0) orders those whose keys are the same.
+[*, rows:ptr, n:int, keyed:(row:int -> key:int) | same:(a:int b:int -> order:int)] -> [*]
+word __tui_table_sort_keys
+    let rows n keyed:Quot same:Quot in
+        n 32 * blk_alloc let pairs in
+            n for i in
+                rows i cells + @ let row in pairs i 16 * + dup row keyed qcall ! 8 + row ! end
+            end
+            pairs dup n 16 * + n __tui_table_by_key let p in
+                n for i in rows i cells + p i 16 * + 8 + @ ! end
+                same if
+                    0 let i in
+                        while i n < do
+                            i 1 + let to in
+                                while to n < and-if p to 16 * + @ p i 16 * + @ == end do 1 to+! end
+                                to i - 1 > if rows i cells + to i - same sort_by end
+                                to i!
+                            end
+                        end
+                    end
+                end
+            end
+            pairs n 32 * blk_free
+        end
+    end
+end
+
 # Sorts the rows shown by the column's numbers of t.values.
 [*, t:TuiTable | col:int] -> [*]
 word __tui_table_sort_values
     let t:TuiTable col in
-        t.count@ cells blk_alloc t.sort_dir@ let vals dir in
-            t.order@ da_len for i in
-                t.order@ i da_get let row in vals row row col t.values@ qcall cell! end
+        t.sort_dir@ 0 < if -1 else 0 end let down in
+            q( t col down | let row in row col t.values@ qcall 1 63 shl bxor down bxor end ) let keyed in
+                t.order@ da_data t.order@ da_len keyed 0 __tui_table_sort_keys
+                keyed qfree
             end
-            q( vals dir |
-                vals swap cell@ swap vals swap cell@ let b a in a b > a b < - dir * end
-            ) let cmp in
-                t.order@ cmp da_sort_by t.order!
-                cmp qfree
+        end
+    end
+end
+
+# A number for the one the text begins with (__tui_number), not less than that of a
+# smaller one.
+[* | s:str] -> [* | key:int]
+word __tui_number_key
+    __tui_number let sign whole:str part:str in
+        sign -2 == if 0 ret end
+        whole.len 15 > if 1000000000000000000 whole.len 1000000 min + sign * 1 63 shl bxor ret end
+        0 whole.len for i in 10 * whole.ptr i + u8@ + '0' - end
+        3 for i in 10 * i part.len < if part.ptr i + u8@ + '0' - end end
+        sign * 1 63 shl bxor
+    end
+end
+
+# The eight bytes from place at of a text, small letters for capitals, as a number
+# that is less for what strcasecmp puts first.
+[*, s:str | at:int] -> [* | key:int]
+word __tui_text_key
+    let s n at in
+        0 8 for i in
+            8 shl
+            at i + n < if s at i + + u8@ dup 'A' - 26 u< if 32 + end bor end
+        end
+    end
+end
+
+# How many bytes the n texts at places all start with, capitals or not.
+[*, texts:ptr, places:ptr, rows:ptr | n:int] -> [* | k:int]
+word __tui_common
+    let texts places rows n in
+        n 0 == if 0 ret end
+        places rows @ 16 * + dup @ texts + swap 8 + @ let first k in
+            1 n range i in
+                places rows i cells + @ 16 * + dup 8 + @ k min k! @ texts + let p in
+                    0 while dup k < and-if p over + u8@ first 2 pick + u8@ == end do 1 + end
+                    # (only a letter of the other case may go on)
+                    while dup k < and-if p over + 1 first 3 pick + 1 streq_ci end do 1 + end
+                    k!
+                end
             end
-            vals t.count@ cells blk_free
+            k
         end
     end
 end
@@ -382,8 +504,18 @@ word __tui_table_sort_texts
                         a @ data + a 8 + @  b @ data + b 8 + @
                         number if __tui_number_cmp else strcasecmp end dir *
                     end
-                ) let cmp in
-                    t.order@ cmp da_sort_by t.order!
+                )
+                dir 0 < if -1 else 0 end
+                number if 0 else data places t.order@ da_data t.order@ da_len __tui_common end
+                let cmp down common in
+                    number if
+                        q( places data down | 16 * places + dup @ data + swap 8 + @ __tui_number_key down bxor )
+                    else
+                        q( places data down common | 16 * places + dup @ data + swap 8 + @ common __tui_text_key down bxor )
+                    end let keyed in
+                        t.order@ da_data t.order@ da_len keyed cmp __tui_table_sort_keys
+                        keyed qfree
+                    end
                     cmp qfree
                 end
             end

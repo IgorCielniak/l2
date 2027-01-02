@@ -66,6 +66,7 @@ import ../hma.sl
 import ../unicode.sl
 import ../lang/short_circuit.sl
 import ../lang/is.sl
+import ./cells.sl
 
 const VT_BOLD 0x40000
 const VT_DIM 0x80000
@@ -421,66 +422,6 @@ const __VT_CHUNK 65536
 [* | p:ptr] -> [* | n:int]
 word __vt_packed_len let p in p u16@ p 4 + u8@ * p 2 + u16@ 6 * + 6 + end end
 
-# All of the n cells, one or-ed with the other.
-[*, cells_:ptr:rdi | n:int:rcx] -> [* | bits:int:rax]
-:asm __vt_or {
-    pxor xmm0, xmm0
-    sub rcx, 4
-    jl .rest
-.four:
-    movdqu xmm1, [rdi]
-    movdqu xmm2, [rdi + 16]
-    por xmm0, xmm1
-    por xmm0, xmm2
-    add rdi, 32
-    sub rcx, 4
-    jge .four
-.rest:
-    movdqa xmm1, xmm0
-    punpckhqdq xmm1, xmm1
-    por xmm0, xmm1
-    movq rax, xmm0
-    add rcx, 4
-    jz .done
-.one:
-    or rax, [rdi]
-    add rdi, 8
-    dec rcx
-    jnz .one
-.done:
-}
-;
-
-# How many of the n cells come before the first with another attribute.
-[*, cells_:ptr:rdi, n:int:rcx | attr:int:rdx] -> [* | k:int:rax]
-:asm __vt_same_attr {
-    xor eax, eax
-    movd xmm3, edx
-    pshufd xmm3, xmm3, 0
-.four:
-    lea r8, [rax + 4]
-    cmp r8, rcx
-    jg .one
-    movdqu xmm0, [rdi + rax * 8]
-    movdqu xmm1, [rdi + rax * 8 + 16]
-    shufps xmm0, xmm1, 0xdd     ; (the high halves)
-    pcmpeqd xmm0, xmm3
-    movmskps r9d, xmm0
-    cmp r9d, 15
-    jne .one
-    mov rax, r8
-    jmp .four
-.one:
-    cmp rax, rcx
-    jge .done
-    cmp [rdi + rax * 8 + 4], edx
-    jne .done
-    inc rax
-    jmp .one
-.done:
-}
-;
-
 # The low bytes of n cells' characters (all of them below 256).
 [*, to:ptr:rdi, cells_:ptr:rsi | n:int:rcx] -> [*]
 :asm __vt_low_bytes {
@@ -516,11 +457,11 @@ word __vt_packed_len let p in p u16@ p 4 + u8@ * p 2 + u16@ 6 * + 6 + end end
 word __vt_pack
     let to row n flags in
         # (what characters and how many attributes there are)
-        row n __vt_or 0 let chars runs in
+        row n _cells_or 0 let chars runs in
             chars 32 shr if
                 0 0 let i attr in
                     while i n < do
-                        row i cells + n i - attr __vt_same_attr i+!
+                        row i cells + n i - attr _cells_same_attr i+!
                         i n < if 1 runs+! row i cells + 4 + u32@ attr! end
                     end
                 end
@@ -539,7 +480,7 @@ word __vt_pack
                         0 let from in
                             while from n < do
                                 row from cells + 4 + u32@ let at in
-                                    row from cells + n from - at __vt_same_attr let k in
+                                    row from cells + n from - at _cells_same_attr let k in
                                         p k u16! p 2 + at u32! 6 p+!
                                         k from+!
                                     end
@@ -925,37 +866,6 @@ inline word __vt_row swap VT.lines@ swap cells + @ end
 [*, v:VT, r:int | c:int] -> [* | addr:ptr]
 word __vt_at let v:VT r c in v.lines@ r cells + @ 8 + c cells + end end
 
-# n cells set to one value.
-[*, p:ptr:rdi, n:int:rcx | cell:int:rax] -> [*]
-:asm __vt_cells! {
-    test rcx, rcx
-    jle .done
-    movq xmm0, rax
-    punpcklqdq xmm0, xmm0
-    test rcx, 1
-    jz .even
-    mov [rdi], rax
-    add rdi, 8
-.even:
-    shr rcx, 1
-    jz .done
-    test rcx, 1
-    jz .four
-    movdqu [rdi], xmm0
-    add rdi, 16
-.four:
-    shr rcx, 1
-    jz .done
-.loop:
-    movdqu [rdi], xmm0
-    movdqu [rdi + 16], xmm0
-    add rdi, 32
-    dec rcx
-    jnz .loop
-.done:
-}
-;
-
 # The printable ASCII bytes at from, n at most, as cells (attr is in a cell's
 # high half): how many there were before another byte.
 [*, to:ptr:rdi, from:ptr:rsi, n:int:rcx | attr:int:rdx] -> [* | n:int:rax]
@@ -1029,7 +939,7 @@ word __vt_grid_new
             rows for r in
                 g.slab@ r size * + let row in
                     g.lines@ r cells + row !
-                    row 8 + cols 32 __vt_cells!
+                    row 8 + cols 32 _cells!
                 end
             end
         end
@@ -1067,7 +977,7 @@ word __vt_fill
     let v:VT r c n in
         v r __vt_row let row in
             v row c __vt_split_at v row c n + __vt_split_at
-            row 8 + c cells + n v.blank@ __vt_cells!
+            row 8 + c cells + n v.blank@ _cells!
         end
     end
 end
@@ -1079,7 +989,7 @@ word __vt_clear_rows
         from to range r in
             v r __vt_row let row in
                 row 0 !
-                row 8 + v.cols@ v.blank@ __vt_cells!
+                row 8 + v.cols@ v.blank@ _cells!
             end
         end
     end
@@ -1348,102 +1258,6 @@ end
 [*, v:VT | r:int] -> [* | n:int]
 word __vt_trimmed let v:VT r in v r __vt_row v.cols@ __vt_shown end end
 
-# The characters of n cells as UTF-8 (4 bytes each at most; nothing for the right
-# half of a wide one), up to a cluster: the cells it took, and the end.
-[*, to:ptr:rdi, cells_:ptr:rsi | n:int:rcx] -> [*, k:int:rax | end:ptr:rdi]
-:asm __vt_utf8 {
-    xor eax, eax
-    mov edx, 0xffffff80
-    movd xmm5, edx
-    pshufd xmm5, xmm5, 0
-    pxor xmm6, xmm6
-.next:
-    lea r8, [rax + 8]
-    cmp r8, rcx
-    jg .one
-    movdqu xmm0, [rsi + rax * 8]
-    movdqu xmm1, [rsi + rax * 8 + 16]
-    shufps xmm0, xmm1, 0x88     ; (the low halves)
-    movdqu xmm1, [rsi + rax * 8 + 32]
-    movdqu xmm2, [rsi + rax * 8 + 48]
-    shufps xmm1, xmm2, 0x88
-    movdqa xmm2, xmm0
-    por xmm2, xmm1
-    pand xmm2, xmm5
-    pcmpeqd xmm2, xmm6
-    packssdw xmm0, xmm1
-    packuswb xmm0, xmm0
-    movdqa xmm1, xmm0
-    pcmpeqb xmm1, xmm6
-    pandn xmm1, xmm2            ; (all ASCII, and no 0)
-    pmovmskb edx, xmm1
-    cmp edx, 0xffff
-    jne .one
-    movq [rdi], xmm0
-    add rdi, 8
-    mov rax, r8
-    jmp .next
-.one:
-    cmp rax, rcx
-    jge .done
-    mov edx, [rsi + rax * 8]
-    cmp edx, 128
-    jae .more
-    mov [rdi], dl
-    cmp edx, 1
-    sbb rdi, -1                 ; (a 0 takes no byte)
-    inc rax
-    test al, 7
-    jnz .one
-    jmp .next
-.more:
-    test edx, edx
-    js .done
-    mov r9d, edx
-    and r9d, 63
-    or r9d, 128                 ; the last byte
-    cmp edx, 0x800
-    jae .three
-    shr edx, 6
-    or edx, 0xc0
-    mov [rdi], dl
-    mov [rdi + 1], r9b
-    add rdi, 2
-    inc rax
-    jmp .one
-.three:
-    mov r10d, edx
-    shr r10d, 6
-    and r10d, 63
-    or r10d, 128
-    cmp edx, 0x10000
-    jae .long
-    shr edx, 12
-    or edx, 0xe0
-    mov [rdi], dl
-    mov [rdi + 1], r10b
-    mov [rdi + 2], r9b
-    add rdi, 3
-    inc rax
-    jmp .one
-.long:
-    mov r11d, edx
-    shr r11d, 12
-    and r11d, 63
-    or r11d, 128
-    shr edx, 18
-    or edx, 0xf0
-    mov [rdi], dl
-    mov [rdi + 1], r11b
-    mov [rdi + 2], r10b
-    mov [rdi + 3], r9b
-    add rdi, 4
-    inc rax
-    jmp .one
-.done:
-}
-;
-
 # The row's first n cells' characters added.
 [*, sb:ptr, pool:VtPool, row:ptr | n:int] -> [* | sb:ptr]
 word __vt_cells_append
@@ -1452,7 +1266,7 @@ word __vt_cells_append
         while n 0 > do
             sb n 4 * strbuf_reserve sb!
             sb strbuf_data sb strbuf_len + let to in
-                to row n __vt_utf8 to - sb 8 + swap +! let k in
+                to row n _cells_utf8 to - sb 8 + swap +! let k in
                     k n < if sb pool row k cells + @ vt_append_char sb! 1 k+! end
                     k cells row+! k n-!
                 end
@@ -2085,7 +1899,7 @@ word __vt_ich
             v row v.c@ __vt_split_at v row v.cols@ n - __vt_split_at
             row 8 + v.c@ cells + let p in
                 p n cells + p v.cols@ v.c@ - n - 8 * memmove
-                p n v.blank@ __vt_cells!
+                p n v.blank@ _cells!
             end
         end
         0 v.pend!
@@ -2101,7 +1915,7 @@ word __vt_dch
             v row v.c@ __vt_split_at v row v.c@ n + __vt_split_at
             row 8 + v.c@ cells + let p in
                 p p n cells + v.cols@ v.c@ - n - 8 * memmove
-                p v.cols@ v.c@ - n - cells + n v.blank@ __vt_cells!
+                p v.cols@ v.c@ - n - cells + n v.blank@ _cells!
             end
             row row @ __VT_WRAPPED __VT_PAD bor bnot band !
         end
@@ -2766,7 +2580,7 @@ word __vt_osc_palette
                             else
                                 b bn vt_parse_color let rgb in
                                     rgb 0 >= if
-                                        v.palette@ not if 2048 alloc v.palette! v.palette@ 256 -1 __vt_cells! end
+                                        v.palette@ not if 2048 alloc v.palette! v.palette@ 256 -1 _cells! end
                                         v.palette@ i cells + rgb !
                                     end
                                 end
@@ -2785,7 +2599,7 @@ end
 word __vt_osc_reset_palette
     let v:VT s n in
         v.palette@ not if ret end
-        n 0 == if v.palette@ 256 -1 __vt_cells! ret end
+        n 0 == if v.palette@ 256 -1 _cells! ret end
         while n do
             s n ';' str_cut drop let a an rest rn in
                 a an parse_int let i ok in ok i 0 >= and i 256 < and if v.palette@ i cells + -1 ! end end
@@ -3056,7 +2870,7 @@ word __vt_esc_more
         end
         v.inter@ '#' == b '8' == and if
             0 v.top! v.rows@ 1 - v.bot!
-            v.rows@ for r in v r __vt_row let row in row 0 ! row 8 + v.cols@ 'E' __vt_cells! end end
+            v.rows@ for r in v r __vt_row let row in row 0 ! row 8 + v.cols@ 'E' _cells! end end
             v 0 0 __vt_goto
         end
     end
@@ -3223,7 +3037,7 @@ word __vt_flow_new
         f __VtFlow.size memzero
         cols f.cols! hist f.hist!
         cols cells 8 + alloc f.row!
-        f.row@ 8 + cols 32 __vt_cells!
+        f.row@ 8 + cols 32 _cells!
         hist not if 64 f.room! f.room@ cols cells 8 + * alloc f.rows! end
         3 for i in f i -1 __VtFlow.at_r![] end
         f
@@ -3258,7 +3072,7 @@ word __vt_flow_out
             end
         end
         f.row@ 0 !
-        f.row@ 8 + f.k@ 32 __vt_cells!
+        f.row@ 8 + f.k@ 32 _cells!
         1 f.n+! 0 f.k!
     end
 end

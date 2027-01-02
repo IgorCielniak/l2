@@ -89,7 +89,7 @@ word main
     200 let runs in
         runs for k in
             k 77 * 5 + seed!
-            k 7 % 0 == if k sumx! end
+
             30 rnd 1 + 90 rnd 1 + vt_new as VT let v:VT in
                 4 rnd match [0] => v 50 vt_history_limit [1] => v 1000 vt_history_limit [2] => v 1 vt_split_rows [_] => end
                 12 for

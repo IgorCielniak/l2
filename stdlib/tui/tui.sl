@@ -2225,6 +2225,7 @@ struct TuiView
     field hlattr
     field found                 # the row the last tui_view_find found, or -1
     field spans                 # a dyn_arr: line, offset, length, attribute of each span (tui_view_span)
+    field spans_mixed bool      # some are not in the order of their lines
 end
 
 # An empty view (free it with tui_view_free).
@@ -2260,6 +2261,7 @@ word tui_view_clear
     dup TuiView.text@ strbuf_reset drop
     dup TuiView.lines@ da_clear drop
     dup TuiView.rows@ da_clear drop
+    dup 0 TuiView.spans_mixed!
     dup TuiView.spans@ da_clear drop
     dup -1 TuiView.wrapw!
     dup 0 TuiView.top!
@@ -2299,6 +2301,9 @@ end
 [*, view:ptr, line:int, offset:int, len:int | attr:int] -> [*]
 word tui_view_span
     let v l o n a in
+        v TuiView.spans@ da_len let had in
+            had and-if v TuiView.spans@ had 4 - da_get l > end if v 1 TuiView.spans_mixed! end
+        end
         v TuiView.spans@ l da_push o da_push n da_push a da_push v swap TuiView.spans!
     end
 end
@@ -2306,7 +2311,22 @@ end
 # Removes the spans (the lines stay).
 [* | view:TuiView] -> [*]
 word tui_view_span_clear
+    dup 0 TuiView.spans_mixed!
     TuiView.spans@ da_clear drop
+end
+
+# How many of the n records of 4 cells come before the first whose first cell is line, or
+# more (they are in its order).
+[*, recs:ptr, n:int | line:int] -> [* | i:int]
+word __tui_first_of
+    0 let recs n line lo in
+        while lo n < do
+            lo n + 2 / let mid in
+                recs mid 32 * + @ line < if mid 1 + lo! else mid n! end
+            end
+        end
+        lo
+    end
 end
 
 # The spans of the line over a row drawn from col: the row's bytes, from
@@ -2315,10 +2335,14 @@ end
 word __tui_view_spans_row
     let v scr r c l f s n in
         v TuiView.spans@
-        let sp in
-            sp da_len 4 / for k in
+        v TuiView.spans_mixed@ let mixed in
+            dup mixed if drop 0 else dup da_data swap da_len 4 / l __tui_first_of end mixed
+        end
+        let sp first mixed in
+            first sp da_len 4 / range k in
                 k 4 *
                 let j in
+                    sp j da_get l > mixed not and if break end
                     sp j da_get l == if
                         sp j 1 + da_get f - 0 max
                         sp j 1 + da_get sp j 2 + da_get + f - n min
@@ -2488,10 +2512,7 @@ word tui_view_draw
         v tui_view_rows
         let n in
             v TuiView.goto@ dup 0 >= if
-                0 n for j in
-                    j 4 * v TuiView.rows@ swap da_get 2 pick < if 1 + end
-                end
-                nip v swap TuiView.top!
+                v TuiView.rows@ da_data n rot __tui_first_of v swap TuiView.top!
                 v -1 TuiView.goto!
             else
                 drop

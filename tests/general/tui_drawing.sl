@@ -82,7 +82,7 @@ word main
     1 tui_truecolor
     runs for k in
         k 91 * 7 + seed!
-        k 5 % 0 == if k sumx! end k 2 % simple!
+ k 2 % simple!
         20 rnd 1 + 70 rnd 1 + let rows cols in
         rows cols tui_screen_new rows cols vt_new as VT let scr v:VT in v "\e[?7l" vt_feed
             12 for
@@ -118,6 +118,11 @@ word main
             tui_view_new let w in
                 w s n 3 tui_view_add w "another LINE of it" 0 tui_view_add w s n 5 tui_view_add
                 w 1 2 5 16 tui_view_span
+                # (in the order of their lines, and not)
+                6 rnd for i in w i 1 + 9 rnd 9 rnd 3 rnd 1 + tui_view_span end
+                2 rnd if 4 rnd for w 8 rnd 9 rnd 9 rnd 3 rnd 1 + tui_view_span end end
+                4 rnd 0 == if w tui_view_span_clear w 2 1 4 2 tui_view_span end
+                3 rnd 0 == if w 6 rnd tui_view_goto end
                 w "li" 9 tui_view_highlight
                 24 60 tui_screen_new let sc in
                     w sc 0 0 24 50 rnd 5 + tui_view_draw w 1 tui_view_find mix w sc 2 1 20 50 rnd 5 + tui_view_draw
@@ -129,7 +134,6 @@ word main
             s n str_free
         end
     end
-    0 sumx!
     # tables
     runs 3 / for k in
         k 13 + seed!

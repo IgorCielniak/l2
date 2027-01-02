@@ -963,6 +963,42 @@ end
     end
 end
 
+test "linedit.sl: a signal that ends the program gives the terminal back first"
+    "import linedit.sl
+word main
+    SIGINT signal_ignore ignore
+    le_new let le in begin le \"> \" 2 le_read let a n in n 0 < if break end \"got \" write_buf a n puts end again le le_free end
+    0
+end
+" tui-prog
+    64 halloc let settings in
+        1 2 15 3 for let sig in
+            "./p" cmd_new "." scratch-path cmd_cwd let cmd in
+                8 40 vt_new let vt in
+                    cmd 8 40 pty_spawn 0 assert= let pid master:Fd in
+                        vt master "> " wait-for assert-true
+                        master "one\r" write_all ignore
+                        # (what the line editor reads, it does not leave to the terminal to show)
+                        vt master "got one" wait-for assert-true
+                        100 sleep_ms
+                        master 21505 settings syscall.ioctl 0 assert= settings 12 + u32@ 8 band 0 assert=
+                        pid sig kill 0 assert=
+                        # (the program's own handling of a signal stays)
+                        sig SIGINT == if 50 sleep_ms master "\x04" write_all ignore end
+                        master 5000 pty_read_all str_free
+                        pid wait_code sig SIGINT == if 0 else 128 sig + end assert=
+                        master 21505 settings syscall.ioctl 0 assert= settings 12 + u32@ 8 band 8 assert=
+                        master close ignore
+                    end
+                    vt vt_free
+                end
+                cmd cmd_free
+            end
+        end end
+        settings hfree
+    end
+end
+
 test "a SIGTSTP from outside gives the terminal back until it goes on"
     "word main
     tui_init not if 2 ret end tui_term_size tui_screen_new

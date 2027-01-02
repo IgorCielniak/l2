@@ -46,7 +46,8 @@ import lang/is.sl
 #   160 the line being written while the history is browsed
 #   184 the terminal's settings, 248 the raw ones
 #   320 the output being drawn
-const __LE_SIZE 352
+#   352 a signal's action (32 bytes)
+const __LE_SIZE 384
 
 # Room in the buffer for more bytes (and a 0 after them).
 [*, buf:ptr | more:int] -> [*]
@@ -567,11 +568,51 @@ word __le_list
     end
 end
 
+global __le_reading             # the editor that has the terminal in raw mode now (0: none)
+
+# SIGHUP, SIGINT, SIGQUIT or SIGTERM ends the program while it reads: first the terminal gets its
+# settings back.
+[* | sig:int] -> [*]
+word __le_ended
+    let sig in
+        0 0x5403 __le_reading @ 184 + syscall.ioctl drop
+        sig 0 __le_action
+        # (it is blocked here, and comes when it no longer is)
+        syscall.getpid sig syscall.kill drop
+        0 let none in 2 &none 0 8 syscall.rt_sigprocmask drop end
+    end
+end
+callback void __le_ended(int sig)
+
+# What the signal does from now on: the handler, or its default (0).
+[*, sig:int | handler:any] -> [*]
+word __le_action
+    __le_reading @ 352 + let sig handler act in
+        # (SA_RESTORER, which has to be there; the handler does not return.  All is blocked in it:
+        # SIGTTOU would stop it)
+        act handler ! act 8 + 0x4000000 ! act 16 + 0 ! act 24 + -1 !
+        sig act 0 8 syscall.rt_sigaction drop
+    end
+end
+
+# Those of the four signals whose handler is the first get the second: the program's own stay.
+[*, was:any | now:any] -> [*]
+word __le_actions
+    let was now in
+        15 3 2 1 4 for let sig in
+            sig 0 __le_reading @ 352 + 8 syscall.rt_sigaction drop
+            __le_reading @ 352 + @ was == if sig now __le_action end
+        end end
+    end
+end
+
 # The terminal in raw mode (its settings kept at 184).
 [* | le:ptr] -> [*]
 word __le_raw
     let le in
         0 0x5401 le 184 + syscall.ioctl drop
+        le __le_reading!
+        0 __le_ended.cb __le_actions
         le 248 + le 184 + 64 memmove
         le 248 +
         let t in
@@ -588,6 +629,8 @@ end
 [* | le:ptr] -> [*]
 word __le_cooked
     0 0x5403 rot 184 + syscall.ioctl drop
+    __le_ended.cb 0 __le_actions
+    0 __le_reading!
 end
 
 # A line read a byte at a time (n -1: none left).

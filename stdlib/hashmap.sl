@@ -392,21 +392,12 @@ word hm_clear
     over hm_flags __hm_bzero
 end
 
-# The first live slot from slot i on, or cap.
-[*, flags:ptr:rdi, i:int:rcx | cap:int:rdx] -> [* | i:int:rax]
+# The first live slot from slot i on, or -1.
+[*, hm:Map(k v):r8 | i:int:rcx] -> [* | i:int:rax]
 :asm _hm_scan {
-    ; the next few one by one, then sixteen at a time
-    lea rsi, [rcx + 3]
-    cmp rsi, rdx
-    cmova rsi, rdx
-.one:
-    cmp rcx, rsi
-    jge .many
-    cmp byte [rdi + rcx], 1
-    je .done
-    inc rcx
-    jmp .one
-.many:
+    ; sixteen at a time, the last few one by one
+    mov rdx, [r8 + 8]
+    mov rdi, [r8 + 32]
     lea rsi, [rdx - 16]
     mov eax, 0x01010101
     movd xmm1, eax
@@ -421,17 +412,18 @@ end
     test eax, eax
     jz .sixteen
     bsf eax, eax
-    lea rcx, [rcx + rax - 16]
+    lea rax, [rcx + rax - 16]
     jmp .done
 .rest:
+    mov rax, -1
+.one:
     cmp rcx, rdx
     jge .done
     cmp byte [rdi + rcx], 1
-    je .done
-    inc rcx
-    jmp .rest
+    lea rcx, [rcx + 1]
+    jne .one
+    lea rax, [rcx - 1]
 .done:
-    mov rax, rcx
 }
 ;
 
@@ -440,9 +432,8 @@ end
 # must not add any (that can rehash the map).
 [*, hm:Map(k v) | i:int] -> [*, key:k, value:v, i:int | more:bool] || [* | more:bool]
 word _hm_next
-    let hm i in
-        hm hm_flags i hm hm_cap _hm_scan i!
-        i hm hm_cap >= if 0 ret end
+    over swap _hm_scan let hm i in
+        i 0 < if 0 ret end
         hm hm_keys i 8 * + @
         hm hm_vals i 8 * + @
         i 1 + 1

@@ -91,9 +91,8 @@ word iset_clear dup as Map(a any) hm_clear drop end
 # body may remove members but must not add any.
 [*, set:Set(a) | i:int] -> [*, member:a, i:int | more:bool] || [* | more:bool]
 word _iset_next
-    swap as Map(a any) swap let s i in
-        s hm_flags i s hm_cap _hm_scan i!
-        i s hm_cap >= if 0 ret end
+    swap as Map(a any) dup rot _hm_scan let s i in
+        i 0 < if 0 ret end
         s hm_keys i 8 * + @ i 1 + 1
     end
 end

@@ -359,9 +359,11 @@ test "links up are followed while files are renamed"
     200 for i in "../up.txt\0" "steps/l" i int>str str_cat links_to end
     folder "moved" path_join folder "moved2" path_join let from:str to:str in
         from "\0" str_cat from! to "\0" str_cat to!
-        fork ignore let child in
+        getpid fork ignore let parent child in
             child 0 == if
-                begin from.ptr to.ptr syscall.rename drop to.ptr from.ptr syscall.rename drop again
+                # (no longer than the test itself, which may be stopped)
+                while getppid parent == do from.ptr to.ptr syscall.rename drop to.ptr from.ptr syscall.rename drop end
+                0 exit
             end
             0 let wrong in
                 200 for i in

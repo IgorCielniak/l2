@@ -81,7 +81,11 @@ const __H2_PADDED 8
 const __H2_WEIGHED 32
 
 struct Http2Stream
-    field next Http2Stream*
+    field next Http2Stream*     # the next one in its place of `streams`
+    field before Http2Stream*   # those next to it in the line of those that may send
+    field after Http2Stream*
+    field lined bool            # it stands there,
+    field called bool           # and may send a piece when its task runs
     field conn Http2Conn*
     field http HttpConn*        # the request's record
     field id i64
@@ -103,8 +107,11 @@ end
 
 struct Http2Conn
     field conn HttpConn*
-    field streams Http2Stream*
+    field streams i64 128       # the requests, each in the place its number gives it: lists
     field count i64
+    field first Http2Stream*    # the line: who waits for its turn and has a window, the one
+    field final Http2Stream*    # that sent longest ago first
+    field called i64            # of them may send
     field last i64              # the newest request's number
     field input ptr             # what was read: from `at` to `have`
     field at i64
@@ -251,7 +258,7 @@ word __h2_writer
             h __h2_wake
             h.going@ strbuf_str let text:str in
                 while text.len 0 > do
-                    text.len 16384 min let n in
+                    text.len h.conn@ HttpConn.listener@ HttpListener.transport@ if 16384 min end let n in
                         h.conn@ text.ptr n _http_conn_write not if
                             1 h.lost!
                             # (the reader finds out)
@@ -275,23 +282,66 @@ end
 [* | h:Http2Conn] -> [* | bool]
 word __h2_room? let h:Http2Conn in h.window@ 0 > h.out@ strbuf_len __H2_OUT < and end end
 
-# The request that waits longest to send and may; 0 without one.
-[* | h:Http2Conn] -> [* | s:Http2Stream|0]
-word __h2_next
-    0 as Http2Stream swap Http2Conn.streams@ let best:Http2Stream s:Http2Stream in
-        while s do
-            s.waiting@ s.window@ 0 > and and-if best 0 == or-if s.turn@ best.turn@ < end end if s best! end
-            s.next@ s!
+# Puts the request in the line, which goes by when each last sent; of those that have not sent
+# yet the newest is first.
+[* | s:Http2Stream] -> [*]
+word __h2_line_in
+    let s:Http2Stream in
+        s.conn@ let h:Http2Conn in
+            # (most have sent just now: from the end)
+            h.final@ let p:Http2Stream in
+                h.first@ and-if h.first@ s __h2_later? end if 0 as Http2Stream p! end
+                while p and-if p s __h2_later? end do p.before@ p! end
+                p s.before!
+                p if p.after@ s.after!  s p.after! else h.first@ s.after!  s h.first! end
+                s.after@ if s.after@ s Http2Stream.before! else s h.final! end
+            end
         end
-        best
+        1 s.lined!
     end
 end
 
-# Lets the next one send, if there is room.
+# Whether p's turn is after that of s.
+[*, p:Http2Stream | s:Http2Stream] -> [* | bool]
+word __h2_later?
+    let p:Http2Stream s:Http2Stream in p.turn@ s.turn@ > or-if p.turn@ s.turn@ == p.id@ s.id@ < and end end
+end
+
+[* | s:Http2Stream] -> [*]
+word __h2_line_out
+    let s:Http2Stream in
+        s.lined@ not if ret end
+        0 s.lined!
+        s.conn@ let h:Http2Conn in
+            s.called@ if 0 s.called! -1 h.called+! end
+            s.before@ if s.before@ s.after@ Http2Stream.after! else s.after@ h.first! end
+            s.after@ if s.after@ s.before@ Http2Stream.before! else s.before@ h.final! end
+        end
+    end
+end
+
+# The request's window is another one: it stands in the line, or not.
+[* | s:Http2Stream] -> [*]
+word __h2_line_look
+    let s:Http2Stream in
+        s.waiting@ s.window@ 0 > and let may in may s.lined@ == not if may if s __h2_line_in else s __h2_line_out end end end
+    end
+end
+
+# Lets the next ones send, a piece each, as many as there is room for: what they send goes out
+# together.
 [* | h:Http2Conn] -> [*]
 word __h2_wake
     let h:Http2Conn in
-        h __h2_room? if h __h2_next let s:Http2Stream in s if s.http@ HttpConn.task@ task_wake end end end
+        h.first@ h.window@ 0 > h.out@ strbuf_len h.called@ __H2_FRAME * + let s:Http2Stream open full in
+            while s open and full __H2_OUT < and do
+                s.called@ not if
+                    1 s.called!  1 h.called+!  __H2_FRAME full+!
+                    s.http@ HttpConn.task@ task_wake
+                end
+                s.after@ s!
+            end
+        end
     end
 end
 
@@ -299,15 +349,14 @@ end
 [* | s:Http2Stream] -> [* | ok:bool]
 word __h2_turn
     let s:Http2Stream in
-        s.conn@ let h:Http2Conn in
+        s.conn@ 0 let h:Http2Conn called in
             begin
                 s.gone@ h.lost@ or if 0 ret end
-                s.window@ 0 > h __h2_room? and if
-                    h __h2_next let o:Http2Stream in o 0 == or-if o.turn@ s.turn@ >= end if 1 ret end end
-                end
-                1 s.waiting!
+                s.window@ 0 > and-if called if h.window@ 0 > else h __h2_room? and-if h.first@ 0 == or-if h.first@ Http2Stream.turn@ s.turn@ >= end end end end if 1 ret end
+                1 s.waiting!  s __h2_line_look
                 task_park
-                0 s.waiting!
+                s.called@ called!
+                0 s.waiting!  s __h2_line_out
             again
         end
     end
@@ -512,6 +561,10 @@ word __h2_words
     end
 end
 
+# Where the list begins that has the request with that number.
+[*, h:Http2Conn | id:int] -> [* | place:ptr]
+word __h2_place let h:Http2Conn id in h.streams.addr id 1 shr 127 band 8 * + end end
+
 # The record of a request.
 [*, h:Http2Conn | id:int] -> [* | s:Http2Stream]
 word __h2_stream_new
@@ -524,7 +577,7 @@ word __h2_stream_new
         -1 s.length!
         h.conn@ __h2_request_words __h2_words _http_request_new s.http!
         s.http@ s HttpConn.carried!
-        h.streams@ s.next!  s h.streams!
+        h id __h2_place let place in place @ as Http2Stream s.next!  place s ! end
         h.count@ 1 + h.count!
         s
     end
@@ -543,7 +596,8 @@ word __h2_over
             end
             1 s.gone!
             s.input@ strbuf_len s.read@ - let n in n if h 0 as Http2Stream n __h2_credit end end
-            h.streams.addr while dup @ s != do @ Http2Stream.next.addr end s.next@ !
+            s __h2_line_out
+            h s.id@ __h2_place while dup @ s != do @ Http2Stream.next.addr end s.next@ !
             h.count@ 1 - h.count!
             s.input@ strbuf_free
             s.http@ _http_conn_free
@@ -568,10 +622,10 @@ end
 [*, h:Http2Conn | id:int] -> [* | s:Http2Stream|0]
 word __h2_find
     let h:Http2Conn id in
-        h.streams@ let s:Http2Stream in
-            while s do s.id@ id == if s ret end s.next@ s! end
+        h id __h2_place @ as Http2Stream let s:Http2Stream in
+            while s and-if s.id@ id != end do s.next@ s! end
+            s
         end
-        0 as Http2Stream
     end
 end
 
@@ -774,11 +828,16 @@ word __h2_on_settings
                     [2] => value 1 > if h __H2Error.protocol __h2_fail ret end
                     [4] =>
                         value __H2_WINDOW_MOST > if h __H2Error.flow __h2_fail ret end
-                        value h.first_window@ - h.streams@ let more s:Http2Stream in
-                            while s do
-                                s.window@ more + s.window!
-                                s.window@ __H2_WINDOW_MOST > if h __H2Error.flow __h2_fail ret end
-                                s.next@ s!
+                        value h.first_window@ - let more in
+                            h.count@ if 128 else 0 end for i in
+                                h.streams.addr i 8 * + @ as Http2Stream let s:Http2Stream in
+                                    while s do
+                                        s.window@ more + s.window!
+                                        s.window@ __H2_WINDOW_MOST > if h __H2Error.flow __h2_fail ret end
+                                        s __h2_line_look
+                                        s.next@ s!
+                                    end
+                                end
                             end
                         end
                         value h.first_window!
@@ -810,6 +869,7 @@ word __h2_on_window
                     more 0 == if h s __H2Error.protocol __h2_refuse ret end
                     s.window@ more + s.window!
                     s.window@ __H2_WINDOW_MOST > if h s __H2Error.flow __h2_refuse ret end
+                    s __h2_line_look
                 end
             end
         end
@@ -961,7 +1021,7 @@ word __http2
             end
             # (the requests' tasks end, and the writer when all is out)
             HttpPhase.closing c.phase!
-            h.streams@ let s:Http2Stream in while s do s __h2_drop s.next@ s! end end
+            128 for i in h.streams.addr i 8 * + @ as Http2Stream let s:Http2Stream in while s do s __h2_drop s.next@ s! end end end
             1 h.ending!
             h __h2_send_on
             c 1000 _http_allow

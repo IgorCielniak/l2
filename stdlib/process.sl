@@ -605,18 +605,102 @@ word _cmd_child
     64 + @ dup if
         1 SIGKILL 0 0 0 syscall.prctl drop                              # PR_SET_PDEATHSIG
         # (the program ended before that)
-        getppid != if 127 exit end
+        getppid != if _cmd_child_over end
     else drop end
 end
 
-# fork for a command; a tied one's cell keeps this process's pid for
-# _cmd_child.
-[* | cmd:ptr] -> [*, pid:Pid | err:Err]
-word _cmd_fork 64 + dup @ if getpid ! else drop end fork end
+# A child that runs the word at child with rec and never returns from it, in this
+# process's memory: this thread stands until the child has run another program or ended,
+# so nothing is copied, however much memory there is.  (Its stacks go on below what is in
+# use of this thread's; no handler of a signal runs in it: clone3 with CLONE_VM,
+# CLONE_VFORK and CLONE_CLEAR_SIGHAND.)
+[*, child:ptr:rdx | rec:ptr:rsi] -> [* | pid:int|Err:rax]
+:asm __clone_child {
+    sub rsp, 64                 ; struct clone_args
+    mov rax, 0x100004100
+    mov [rsp], rax
+    xor eax, eax
+    mov [rsp + 8], rax
+    mov [rsp + 16], rax
+    mov [rsp + 24], rax
+    mov qword [rsp + 32], 17    ; SIGCHLD
+    mov [rsp + 40], rax
+    mov [rsp + 48], rax
+    mov [rsp + 56], rax
+    mov r8, rsi
+    mov r9, rdx
+    mov rdi, rsp
+    mov esi, 64
+    mov eax, 435                ; clone3
+    syscall
+    test rax, rax
+    jnz .parent
+    sub rsp, 192
+    and rsp, -16
+    lea rax, [r12 - 136]        ; (its own stacks from here on, not pushes on this thread's)
+    mov [rax], r8
+    lea rcx, [r13 - 128]
+    mov r12, rax
+    mov r13, rcx
+    call r9
+    mov edi, 127
+    mov eax, 231                ; exit_group
+    syscall
+.parent:
+    add rsp, 64
+}
+;
+
+# The child of a command, not a program yet, ends (at once: what `exit` may do is its
+# parent's).
+[*] -> [*]
+word _cmd_child_over 127 syscall.exit_group drop end
+
+# Whether the memory is this program's (at compile time it is the compiler's).
+[*] -> [* | bool]
+word __own_memory? CT not end
+
+# A child for a command that runs the word at child with rec, which starts the program;
+# a tied command's cell keeps this process's pid for _cmd_child.
+[*, cmd:ptr, child:ptr(ptr -> ) | rec:ptr] -> [*, pid:Pid | err:Err]
+word _cmd_fork
+    let cmd child rec in
+        cmd 64 + @ if cmd 64 + getpid ! end
+        __own_memory? if
+            child rec __clone_child let pid in
+                # (kernels before 5.5 have no such call, and some containers)
+                pid is? [-38 | -22 | -1] not if pid as Pid checked ret end
+            end
+        end
+        fork ?ret
+        dup 0 == if rec child __cmd_child_run _cmd_child_over end
+        0
+    end
+end
+[*, rec:ptr | child:ptr(ptr -> )] -> [*]
+word __cmd_child_run call end
 
 # The command started by its own word (_cmd_start_by).
 [*, cmd:ptr, in_fd:Fd, out_fd:Fd, err_fd:Fd | start:ptr(ptr Fd Fd Fd -> Pid Err)] -> [*, pid:Pid | err:Err]
 word __cmd_start_with call end
+
+# _cmd_fork3's child: rec has the command, its path, arguments and environment and the
+# three descriptors.
+[* | rec:ptr] -> [*]
+word __cmd_child_start
+    let rec in
+        rec @ 56 + @ if 0 0 syscall.setpgid drop end
+        3 for i in
+            rec i 4 + cell@ dup 0 >= if i syscall.dup2 end drop
+        end
+        rec @ 32 + @ dup if
+            strbuf_data syscall.chdir 0 < if _cmd_child_over end
+        else drop end
+        rec @ _cmd_child
+        rec 8 + @ if rec 8 + @ rec 16 + @ rec 24 + @ execve ignore end
+        _cmd_child_over
+    end
+end
 
 # Starts the command: in the child, in_fd, out_fd and err_fd (when not -1)
 # become its stdin, stdout and stderr (the command's stdin text, when it
@@ -633,21 +717,12 @@ word _cmd_fork3
             rot dup 0 >= if close ignore else drop end
             ret
         end
-        cmd _cmd_path cmd _cmd_argv cmd _cmd_envp
-        let own_in path argv env in
-            cmd _cmd_fork let err in
-            dup 0 == if
-                cmd 56 + @ if 0 0 syscall.setpgid drop end
-                in_fd 0 >= if in_fd 0 syscall.dup2 drop end
-                out_fd 0 >= if out_fd 1 syscall.dup2 drop end
-                err_fd 0 >= if err_fd 2 syscall.dup2 drop end
-                cmd 32 + @ if
-                    cmd 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
-                end
-                cmd _cmd_child
-                path 0 != if path argv env execve ignore end
-                127 exit
-            end
+        cmd _cmd_path cmd _cmd_argv cmd _cmd_envp 56 halloc
+        let own_in path argv env rec in
+            rec cmd ! rec 8 + path ! rec 16 + argv ! rec 24 + env !
+            rec 32 + in_fd ! rec 40 + out_fd ! rec 48 + err_fd !
+            cmd &__cmd_child_start rec _cmd_fork let err in
+            rec hfree
             cmd 56 + @ over 0 > and if dup dup syscall.setpgid drop end
             own_in 0 >= if own_in close ignore end
             path hfree
@@ -739,8 +814,11 @@ word _cmd_read
                 dup -4 == if drop continue end
                 dup 0 < if as Err res! break end
                 0 == if break end
-                sb 4096 strbuf_reserve
-                dup strbuf_data over strbuf_len + fd swap 4096 syscall.read
+                # (as much as there is already, and a pipe has 64 KB)
+                sb strbuf_len 4096 max 65536 min let room in
+                sb room strbuf_reserve
+                dup strbuf_data over strbuf_len + fd swap room syscall.read
+                end
                 dup -4 == if 2drop continue end
                 dup 0 < if as Err res! drop break end
                 dup 0 == if 2drop break end

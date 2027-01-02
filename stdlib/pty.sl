@@ -71,6 +71,25 @@ word pty_size
     end
 end
 
+# pty_spawn's child: rec has the command, its path, arguments and environment and the slave.
+[* | rec:ptr] -> [*]
+word __pty_child
+    let rec in
+        rec @ rec 32 + @ as Fd let cmd s in
+            # a session of its own, the slave its terminal
+            syscall.setsid drop
+            s TIOCSCTTY 0 syscall.ioctl drop
+            s 0 syscall.dup2 drop s 1 syscall.dup2 drop s 2 syscall.dup2 drop
+            cmd 32 + @ if
+                cmd 32 + @ strbuf_data syscall.chdir 0 < if _cmd_child_over end
+            end
+            cmd _cmd_child
+            rec 8 + @ rec 16 + @ rec 24 + @ execve ignore
+            _cmd_child_over
+        end
+    end
+end
+
 # Starts the command (process.sl's cmd_new ...) on a new pseudo-terminal
 # of the size: its pid (wait for it with wait_code) and the master.  The
 # command's environment, working directory and time limit count; its stdin
@@ -90,24 +109,15 @@ word pty_spawn
                     m close ignore s close ignore
                     -2 fail-ret
                 end
-                cmd _cmd_fork let pid err in
-                pid 0 == if
-                    # a session of its own, the slave its terminal
-                    syscall.setsid drop
-                    s TIOCSCTTY 0 syscall.ioctl drop
-                    s 0 syscall.dup2 drop s 1 syscall.dup2 drop s 2 syscall.dup2 drop
-                    cmd 32 + @ if
-                        cmd 32 + @ strbuf_data syscall.chdir 0 < if 127 exit end
-                    end
-                    cmd _cmd_child
-                    path argv env execve ignore
-                    127 exit
-                end
+                40 halloc let rec in
+                rec cmd ! rec 8 + path ! rec 16 + argv ! rec 24 + env ! rec 32 + s !
+                cmd &__pty_child rec _cmd_fork let pid err in
+                rec hfree
                 path hfree argv hfree
                 env envp != if env hfree end
                 s close ignore
                 err if m close ignore err fail-ret end
-                pid m 0 end
+                pid m 0 end end
             end
         end
     end

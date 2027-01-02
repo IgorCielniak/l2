@@ -1250,6 +1250,10 @@ endif
 [*] -> [*]
 word _mc_enter 1 _mc_busy _mc_take _mc_owner tls __! end
 
+# The same when the lock comes free soon: whether it did (see _hma_hold).
+[*] -> [* | taken:bool]
+word _mc_enter_soon _mc_lock _lock_soon dup if 1 _mc_busy _mc_owner tls __! end end
+
 [*] -> [*]
 word _mc_leave _mc_owner 0 __! _mc_drop 0 _mc_busy end
 

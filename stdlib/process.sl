@@ -216,7 +216,7 @@ word getppid syscall.getppid end
 # called this one: the heap can be used in it, but a mutex another thread held stays
 # locked there.
 [*] -> [*, pid:Pid | err:Err]
-word fork _hma_hold syscall.fork _hma_release checked end
+word fork _hma_hold syscall.fork swap _hma_release checked end
 
 # Replaces the program (path: a C string; argv, envp: NULL-terminated
 # arrays of C strings); returns only on failure.

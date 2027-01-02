@@ -2261,10 +2261,10 @@ end
 word _tci_exit_process drop _tc_at_exit exit_process end
 
 # (The child of a fork has only the thread that called it: no lock of this file is another's then.)
-[* | place:any] -> [*]
-word _tci__hma_hold drop _hma_hold __lock _tls_lock end
-[* | place:any] -> [*]
-word _tci__hma_release drop __lock _tls_unlock _hma_release end
+[* | place:any] -> [* | held:int]
+word _tci__hma_hold drop _hma_hold _threads_on? and-if __lock _lock_soon end if 4 bor end end
+[*, held:int | place:any] -> [*]
+word _tci__hma_release drop dup 4 band if __lock _tls_unlock end _hma_release end
 
 # ---- A quotation
 

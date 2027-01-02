@@ -846,7 +846,8 @@ end
 word crash-save
     getpid
     let b i pid in
-        fork
+        # (not process.sl's fork, which waits for the heap's lock: this thread may hold it)
+        syscall.fork checked
         let child err in
             err 0 == child 0 > and if
                 child wait_code

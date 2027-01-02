@@ -832,21 +832,25 @@ end
 # one heap for every thread.
 global __hma_lock
 
-# The heap is this thread's alone until _hma_release: for fork, whose child has only the
-# thread that called it, and would wait forever for a lock another one held.
-[*] -> [*]
+# The heap is this thread's alone until _hma_release, which gets the locks that were taken: for
+# fork, whose child has only the thread that called it, and would wait forever for a lock another
+# one held.  One that this thread itself holds (fork in the handler of a signal that came in the
+# middle of an hfree) never comes free: it is given up on.
+[*] -> [* | held:int]
 word _hma_hold
+    0
 ifdef __L2_CHECK_MEMORY
-    _mc_on? if _mc_enter end
+    _mc_on? and-if _mc_enter_soon end if 1 bor end
 endif
-    __hma_lock _tls_lock
+    _threads_on? and-if __hma_lock _lock_soon end if 2 bor end
 end
-[*] -> [*]
+[* | held:int] -> [*]
 word _hma_release
-    __hma_lock _tls_unlock
+    dup 2 band if __hma_lock _tls_unlock end
 ifdef __L2_CHECK_MEMORY
-    _mc_on? if _mc_leave end
+    dup 1 band if _mc_leave end
 endif
+    drop
 end
 
 # (The entry points are a test and a jump: the locked calls are words of

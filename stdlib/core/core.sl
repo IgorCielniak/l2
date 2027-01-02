@@ -155,6 +155,36 @@ inline :asm _threads_on? { mov rax, [rel l2_tls_on] }
 }
 ;
 
+# Takes the lock in the (aligned) cell when it comes free within about a second: whether it did.
+# For what may run in a signal's handler too, where the thread that holds it may be this one.
+[* | cell:ptr:rdi] -> [* | taken:bool:rax]
+:asm _lock_soon {
+    mov r8d, 1000
+    mov r9, rdi
+.try:
+    mov ecx, 1
+    xor eax, eax
+    lock cmpxchg [r9], ecx
+    jz .taken
+    dec r8d
+    jz .not
+    push 1000000                ; a millisecond
+    push 0
+    mov rdi, rsp
+    xor esi, esi
+    mov eax, 35                 ; nanosleep
+    syscall
+    add rsp, 16
+    jmp .try
+.not:
+    xor eax, eax
+    jmp .done
+.taken:
+    mov eax, 1
+.done:
+}
+;
+
 # The running thread's block of state (see above).
 [*] -> [* | block:ptr:rax]
 :asm tls {

@@ -383,7 +383,14 @@ word __hf_open
             O_CLOEXEC O_NONBLOCK bor how.flags!  0 how.mode!
             # (RESOLVE_BENEATH and RESOLVE_NO_MAGICLINKS)
             10 how.resolve!
-            at buf how __HfHow.size syscall.openat2 checked
+            # (EAGAIN: something was renamed somewhere while a `..` was followed, so the
+            # kernel cannot say that it stays below the folder: asked again)
+            EAGAIN neg 0 let got tries in
+                while got EAGAIN neg == tries 1000 < and do
+                    at buf how __HfHow.size syscall.openat2 got! 1 tries+!
+                end
+                got checked
+            end
         end
     end
 end

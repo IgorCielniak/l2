@@ -351,6 +351,29 @@ test "an answer that is no text, or packed already, stays as it is"
     end
 end
 
+# (the kernel cannot say that a `..` stays below the folder while anything is renamed on the
+# machine: it is asked again.  Each link is a file of its own, as one that is known is not opened)
+test "links up are followed while files are renamed"
+    "moved" "x" put folder "steps" path_join mkdir 0 assert=
+    "up.txt" "up here" put
+    200 for i in "../up.txt\0" "steps/l" i int>str str_cat links_to end
+    folder "moved" path_join folder "moved2" path_join let from:str to:str in
+        from "\0" str_cat from! to "\0" str_cat to!
+        fork ignore let child in
+            child 0 == if
+                begin from.ptr to.ptr syscall.rename drop to.ptr from.ptr syscall.rename drop again
+            end
+            0 let wrong in
+                200 for i in
+                    "/steps/l" i int>str str_cat got let a:str in a.ptr 9 + 3 "200" streq not if 1 wrong+! end a str_free end
+                end
+                child SIGKILL kill ignore child wait_code ignore
+                wrong 0 assert=
+            end
+        end
+    end
+end
+
 test-each "who made the browser ask" ( "cross-site" 0 ) ( "same-site" 0 ) ( "same-origin" 1 ) ( "none" 1 )
     let from:str packed in
         "/page" "Accept-Encoding: gzip\r\nSec-Fetch-Site: " from str_cat "\r\n" str_cat got_with let a:str in

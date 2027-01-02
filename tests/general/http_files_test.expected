@@ -47,15 +47,16 @@ ok 45 - files/whether packed is wanted ("" 0)
 ok 46 - files/bytes of the program
 ok 47 - files/an answer the handler wrote
 ok 48 - files/an answer that is no text, or packed already, stays as it is
-ok 49 - files/who made the browser ask ("cross-site" 0)
-ok 50 - files/who made the browser ask ("same-site" 0)
-ok 51 - files/who made the browser ask ("same-origin" 1)
-ok 52 - files/who made the browser ask ("none" 1)
-ok 53 - files/types ("a.html" "text/html; charset=utf-8")
-ok 54 - files/types ("A.PNG" "image/png")
-ok 55 - files/types ("x/y.tar.gz" "application/gzip")
-ok 56 - files/types ("x.d/y" "application/octet-stream")
-ok 57 - files/types ("a.js" "text/javascript; charset=utf-8")
-ok 58 - files/types (".svg" "application/octet-stream")
-ok 59 - files/types ("" "application/octet-stream")
-1..59
+ok 49 - files/links up are followed while files are renamed
+ok 50 - files/who made the browser ask ("cross-site" 0)
+ok 51 - files/who made the browser ask ("same-site" 0)
+ok 52 - files/who made the browser ask ("same-origin" 1)
+ok 53 - files/who made the browser ask ("none" 1)
+ok 54 - files/types ("a.html" "text/html; charset=utf-8")
+ok 55 - files/types ("A.PNG" "image/png")
+ok 56 - files/types ("x/y.tar.gz" "application/gzip")
+ok 57 - files/types ("x.d/y" "application/octet-stream")
+ok 58 - files/types ("a.js" "text/javascript; charset=utf-8")
+ok 59 - files/types (".svg" "application/octet-stream")
+ok 60 - files/types ("" "application/octet-stream")
+1..60

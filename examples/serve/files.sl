@@ -82,7 +82,15 @@ word open_beneath
             flags how.flags!
             0 how.mode!
             RESOLVE_BENEATH RESOLVE_NO_MAGICLINKS bor how.resolve!
-            root name how OpenHow.size 4 SYS_openat2 syscall checked
+            # EAGAIN: something was renamed somewhere while a `..` was followed, and
+            # the kernel cannot say that it stays beneath the root. Ask again.
+            EAGAIN neg 0 let got tries in
+                while got EAGAIN neg == tries 1000 < and do
+                    root name how OpenHow.size 4 SYS_openat2 syscall got!
+                    1 tries+!
+                end
+                got checked
+            end
         end
     end
 end

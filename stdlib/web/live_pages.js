@@ -348,11 +348,32 @@
         const button = e.target.closest && e.target.closest("[data-copy]");
         const from = button && document.getElementById(button.dataset.copy);
         if (!from) return;
-        navigator.clipboard.writeText(FIELD.test(from.nodeName) ? from.value : from.textContent).then(() => {
+        const text = FIELD.test(from.nodeName) ? from.value : from.textContent;
+        // (over plain http a browser has no clipboard for a page, only the old way)
+        const copied = navigator.clipboard ? navigator.clipboard.writeText(text).then(() => true, () => copySelected(text)) : Promise.resolve(copySelected(text));
+        copied.then((done) => {
+            // (it is selected at least, for the keys that copy)
+            if (!done) return from.select ? from.select() : getSelection().selectAllChildren(from);
             button.setAttribute("data-copied", "");
             setTimeout(() => button.removeAttribute("data-copied"), 1500);
         });
     });
+
+    // The old way to copy: a field with the text is selected. Whether it is copied.
+    function copySelected(text) {
+        const field = document.createElement("textarea"), before = document.activeElement;
+        field.value = text;
+        field.readOnly = true;
+        field.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;white-space:pre";
+        document.body.append(field);
+        field.focus({ preventScroll: true });
+        field.select();
+        let done = false;
+        try { done = document.execCommand("copy"); } catch (e) { /* it is not */ }
+        field.remove();
+        if (before && before.focus) before.focus({ preventScroll: true });
+        return done;
+    }
 
     document.addEventListener("keydown", (e) => {
         if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;

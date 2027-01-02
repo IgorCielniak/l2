@@ -87,7 +87,7 @@ class Element extends Node {
     close() { this.removeAttribute("open"); this.dispatchEvent(event("close")); }
     focus() { world.document.activeElement = this; }
     blur() { world.document.activeElement = world.document.body; }
-    select() {}
+    select() { world.document.selected = this; }
     scrollIntoView() { world.scrolled = this.id; }
     click() {
         const e = event("click", { button: 0 });
@@ -107,6 +107,8 @@ const html = (n) => {
 
 class Document extends Node {
     constructor() { super(9, "#document"); this.readyState = "complete"; this.hidden = false; }
+    // (what is selected, as Ctrl C takes it)
+    execCommand(what) { b.copied = what === "copy" ? this.selected.value : ""; return true; }
     get documentElement() { return this.childNodes.find((n) => n.nodeName === "HTML"); }
     get head() { return this.querySelector("head"); }
     get body() { return this.querySelector("body"); }

@@ -257,6 +257,15 @@ test "keys and copying"
     " browse "q\nThings\ntrue\nto copy true true\nNew\n" assert-str=
 end
 
+# (over http://, but for this machine's own address, a browser gives a page no clipboard)
+test "copying where a page has no clipboard"
+    "/" "
+        b.world.navigator = {}; $('#q').focus();
+        $('#copy').click(); await b.rest(1);
+        say(b.copied, $('#copy').hasAttribute('data-copied'), b.doc.activeElement === $('#q'), $('textarea') === null);
+    " browse "to copy true true true\n" assert-str=
+end
+
 test "j and k go through a list, ? shows the keys"
     "/walk" "
         const at = () => b.doc.activeElement.textContent;

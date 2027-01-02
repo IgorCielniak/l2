@@ -600,7 +600,8 @@ word tb_open
             end
         end
         over 88 + p pn str_copy >r ! r> 2 pick 96 + swap !
-        over __tb_stat
+        # (one that was not read is another one as soon as it is there: tb_changed_on_disk?)
+        dup 0 == if over __tb_stat end
     end
 end
 

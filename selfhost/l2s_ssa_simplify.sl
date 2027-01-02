@@ -1258,6 +1258,33 @@ word ir_sext_of
     end end
 end
 
+# v is the same whatever one of its operands is: x and 0, x * 0, x or -1, a flag or 1.
+[*, b:IrBuilder, v:IrValue | to:ptr] -> [* | bool]
+word ir_absorbed
+    let b:IrBuilder v:IrValue to in 0 let c in
+        v.kind@ 5 >= and-if v.kind@ 7 <= end not if 0 ret end
+        2 for side in
+            b side if v.a@ else v.b@ end &c ir_is_const and-if side if v.b@ else v.a@ end 0 >= end if
+                v.kind@ 7 == if
+                    c -1 == or-if c 1 == and-if b side if v.b@ else v.a@ end ir_is_flag 0 != end end if to c ! 1 ret end
+                elif c 0 == if to 0 ! 1 ret end
+            end
+        end
+        0
+    end end
+end
+
+# v is (x or c), c a number that is not 0.
+[*, b:IrBuilder | v:int] -> [* | bool]
+word ir_never_zero
+    let b:IrBuilder n in 0 let c in
+        n 0 < if 0 ret end
+        b.values.data@ n IrValue.[] let v:IrValue in
+            v.kind@ 7 == and-if b v.a@ &c ir_is_const and-if c 0 != end or-if b v.b@ &c ir_is_const and-if c 0 != end end end
+        end
+    end end
+end
+
 # (A load of a string literal's bytes is the constant: literals are
 # read-only, ir_literal_load.)
 [* | b:IrBuilder] -> [*]
@@ -1446,6 +1473,13 @@ word ir_fold_known
                     b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
                     1 i+! continue
                 end
+                b v &r_ ir_absorbed if
+                    0 v.kind!
+                    b ir_changed
+                    r_ v.k!
+                    -1 dup v.c! dup v.b! v.a!
+                    1 i+! continue
+                end
                 b v.a@ &p ir_is_const not if 1 elif unary not if b v.b@ &q ir_is_const not else 0 end if
                     1 i+! continue
                 end
@@ -1463,6 +1497,11 @@ word ir_fold_known
             t.term@ 2 == and-if b t.cond@ &sh_3 ir_sext_of dup sx! 0 >= end and-if b sx 64 sh_3 - ir_fits_bits 0 != end if
                 b ir_changed
                 sx t.cond!
+            end
+            t.term@ 2 == and-if b t.cond@ ir_never_zero end if
+                # (the jump to the one way; the other's arguments go below)
+                b 1 ir_const t.cond!
+                b.blocks@ b.order.data@ oi 3 shl + @ IrBlock.[] t!
             end
             t.term@ 2 == and-if b t.cond@ 0 ir_is_const 0 != end if
                 b.values.data@ t.cond@ IrValue.[] IrValue.k@ k_3!

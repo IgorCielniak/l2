@@ -458,7 +458,8 @@ end
   and the code is `E2BIG neg`.
 - `process_start` `[* | own cmd:ptr] -> [* | own p:Process]` gives the program with its input and output in hand;
   it throws the error when it cannot be started. Always end with `process_end`, best in a `defer`:
-  a program that still runs then is asked to end (SIGTERM) and waited for.
+  a program that still runs then is asked to end (SIGTERM) and waited for, and killed after
+  5 seconds.
 - `process_write` `[*, p:Process | s:str] -> [* | ok:bool]`: 0 when it takes no more.
   `process_no_more` ends its input.
 - `process_read` `[*, p:Process, buf:ptr | n:int] -> [* | n:int]`: 0 at the end of its output.

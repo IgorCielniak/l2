@@ -90,3 +90,34 @@ test "one that is left is ended"
         monotonic_ns began - 1000000 / 3000 assert<
     end
 end
+
+test "one that reads no more takes nothing, and ends nobody"
+    task-group
+        "exec 0<&-; echo closed; exec sleep 20" sh process_start let p:Process in
+            p process_line assert-true "closed" assert-str=
+            2 for p "hello" process_write 0 assert= end
+            p process_end
+        end
+        # (in the middle of a text)
+        "0123456789abcdef" 20000 str_repeat let text:str in
+            "head -c 100000 | wc -c" sh process_start let p:Process in
+                p text process_write 0 assert=
+                p process_line assert-true trim "100000" assert-str=
+                p process_end
+            end
+            text str_free
+        end
+    end
+end
+
+test "one that does not end when asked is killed"
+    monotonic_ns let began in
+        task-group
+            "trap '' TERM; echo on; while :; do sleep 0.1; done" sh process_start let p:Process in
+                p process_line assert-true "on" assert-str=
+                p process_end
+            end
+        end
+        monotonic_ns began - 1000000 / 8000 assert<
+    end
+end

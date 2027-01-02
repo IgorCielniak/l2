@@ -13,7 +13,8 @@
 #   end
 #
 # The commands are process.sl's.  A process that is still running when process_end is called
-# (a task that was cancelled, a client that is gone) is asked to end, and waited for.
+# (a task that was cancelled, a client that is gone) is asked to end, and waited for; one that
+# has not ended 5 seconds later is killed.
 
 import stdlib.sl
 import errno.sl
@@ -61,9 +62,42 @@ word process_start
     end
 end
 
+# One write to a pipe, without the SIGPIPE that would end this program when nobody reads it.
+[*, fd:Fd, buf:ptr | len:int] -> [* | n:int]
+word __pipe_write
+    4096 0 let fd buf len pipe before in
+        0 &pipe &before 8 syscall.rt_sigprocmask drop
+        fd buf len syscall.write let n in
+            before pipe band 0 == if
+                n EPIPE neg == if
+                    16 blk_alloc let no_time in
+                        no_time 16 memzero
+                        &pipe 0 no_time 8 syscall.rt_sigtimedwait drop
+                        no_time 16 blk_free
+                    end
+                end
+                1 &pipe 0 8 syscall.rt_sigprocmask drop
+            end
+            n
+        end
+    end
+end
+
 # All of the text: 0 when the process takes no more.
 [*, p:Process | s:str] -> [* | ok:bool]
-word process_write let p:Process s:str in p.in_@ s async_write_all 0 == end end
+word process_write
+    0 let p:Process s:str done in
+        while done s.len < do
+            p.in_@ s.ptr done + s.len done - __pipe_write let n in
+                n EAGAIN neg == if p.in_@ await_writable continue end
+                n EINTR neg == if continue end
+                n 0 < if 0 ret end
+                n done+!
+            end
+        end
+        1
+    end
+end
 
 [* | p:Process] -> [*]
 word process_no_more let p:Process in p.in_@ as int 0 >= if p.in_@ close ignore -1 as Fd p.in_! end end end
@@ -112,7 +146,10 @@ word process_end
         p.code@ -1 == if p.pid@ SIGTERM kill ignore end
         p.out@ close ignore
         # (it may take a moment to clean up)
-        p process_wait drop
+        p.code@ -1 == if
+            try 5000 task-group-ms p process_wait drop end
+            catch drop p.pid@ SIGKILL kill ignore p process_wait drop end
+        end
         p.fd@ close ignore
         p.text@ if p.text@ strbuf_free p.room@ hfree end
         p hfree

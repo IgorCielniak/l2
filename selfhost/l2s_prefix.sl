@@ -69,6 +69,7 @@ inline word PI-IMPORTS 1024 end             # imports of the source noted
 global pi-off               # no images
 global pi-out               # the assembly goes to this descriptor, and l2s is done
                             # (0: not; see pi-check)
+global pi-again-placed       # l2s was started again for other places (pi-other-places)
 global pi-argn              # the bytes of the arguments' texts
 global pi-path              # the second place's image (a C string; 0: none is used)
 global pi-path1             # and the first one's
@@ -156,7 +157,8 @@ word pi-begin
             8 at+!
             # (what l2s was started again with, see pi-again)
             env @ dup if dup strlen "L2S_NO_IMAGE=" starts_with? end if
-                1 pi-off! env @ 13 + digits pi-out! 8 env+! -1 k+!
+                env @ 13 + u8@ 'a' == if 1 pi-again-placed! else 1 pi-off! env @ 13 + digits pi-out! end
+                8 env+! -1 k+!
             end
             env at k 1 + 8 * na 1 + 16 * + copy-bytes
         end
@@ -174,7 +176,7 @@ word digits
 end
 
 # This process made another l2s with the same arguments, one without images
-# (out: pi-out for it).
+# (out: pi-out for it; -1: one with them, see pi-other-places).
 [* | out:int] -> [*]
 word pi-run-self
     argv argc 1 + 8 * +
@@ -186,7 +188,7 @@ word pi-run-self
             mem 0 < if "out of memory" l2s-die end
             ct-tb-n @
             let s in
-                "L2S_NO_IMAGE=" tb-append out tb-dec 0 tb-byte
+                "L2S_NO_IMAGE=" tb-append out 0 < if "again" tb-append else out tb-dec end 0 tb-byte
                 ct-tb s + mem ct-tb-n @ s - copy-bytes
                 ct-tb-n s !
             end
@@ -205,6 +207,15 @@ end
 word pi-again
     pi-path @ if pi-path @ syscall.unlink drop pi-path1 @ syscall.unlink drop end
     0 pi-run-self "cannot start again" l2s-die
+end
+
+# A mapping the kernel chose the place of is where the image has one (the heap's are
+# large): l2s started again, once, for others.
+[*] -> [*]
+word pi-other-places
+    pi-again-placed @ if ret end
+    "started again: its places in memory are taken" pi-tell
+    -1 pi-run-self
 end
 
 # L2_PREFIX_IMAGE=check: the program is compiled from nothing too, by another
@@ -641,7 +652,7 @@ word pi-holds?
         h n 22 syscall.madvise drop h pi-whole? not if 0 ret end
         pi-dry @ if "-v (a compile without it goes on from an image)\0" drop pi-why! 0 ret end
         "its places in memory are taken\0" drop pi-why!
-        h pi-maps
+        h pi-maps dup not if pi-other-places end
     end
 end
 

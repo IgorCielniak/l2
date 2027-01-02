@@ -201,6 +201,19 @@ test "an edit of a file imported late goes on from before its import"
     used 1 assert=
 end
 
+test "the image's places in memory are taken"
+    # (without random places the heap is where the image's is)
+    start
+    0xffffffff syscall.personality let was in
+        was 0x40000 bor syscall.personality drop
+        middle-text "word anew 1 end\n" write-source
+        "" same-as-new
+        was syscall.personality drop
+    end
+    middle-text "word anew 2 end\n" write-source
+    "" same-as-new
+end
+
 test "imported files written again with the text they had"
     start
     3 for i in

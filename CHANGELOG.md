@@ -39,6 +39,14 @@ l2c's said `(l2c)`).
 - compress.sl: `gunzip` checks the header's CRC and refuses reserved flags; encoding.sl: LEB128 numbers of more than 64 bits are
   refused in the tenth byte too; strbuf.sl: `strbuf_append_fixed` with 20 decimals and more; str.sl: `edit_distance` never gives
   more than limit + 1.
+- sqlite: a journal or WAL file that cannot be read is an error and stays; it was taken for an empty one. The ACME client does not make a
+  new account when the old one's file cannot be read.
+- `file_write_atomic` keeps the file's permissions and owner; `copy_file` onto the same file leaves it alone; an error of close after
+  writing is told. The line editor's history is written whole or not at all.
+- Commands work in a program without stdin, stdout or stderr; `tcp_accept`, `sock_connect` and `unix_connect` go on after a signal.
+- `l2 fmt`, `merge`, `migrate`, `learn`, `editor`, `reduce` and the package commands write a file whole or not at all, and write over none they
+  cannot read.
+- `l2 db --fail` tells of a rename that failed and of a close that lost what was written.
 - New: `l2 prof --grow WORD FILE` tells how a word's time grows with its input (not at all, with its length, with the square,
   each one more twice as long ...): texts of many kinds and numbers, each time twice as large, made from the types in its effect.
 - New: `l2 compare FILE WORD -- PROGRAM` looks for an input for which a word does not do what another program does, and makes it

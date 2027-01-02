@@ -172,10 +172,17 @@ word __ac_quoted let s:str in s.len 2 * 16 + strbuf_new s json_emit_string strbu
 [*, dir:str | name:str] -> [* | path:str]
 word __ac_path path_join __ac_kept end
 
-# The file's text, "" when it is not there.
+# The file's text, "" when it is not there.  (One that is there and cannot be read is an
+# error: a new account or a new key would take the place of the old one.)
 [* | path:str] -> [* | text:str]
 word __ac_file
-    file_read if 2drop "" else __ac_kept end
+    let path:str in
+        path file_read let text:str err in
+            err 0 == if text __ac_kept ret end
+            err is? [-2 | -20] not if "cannot read " path __ac+ ": " __ac+ err err_msg __ac+ __ac_fail end
+            ""
+        end
+    end
 end
 
 # ---------------------------------------------------------------------------

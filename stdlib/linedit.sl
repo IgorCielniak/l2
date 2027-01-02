@@ -29,6 +29,7 @@
 import stdlib.sl
 import termios.sl
 import str.sl
+import fs.sl
 import lang/quot.sl
 import lang/short_circuit.sl
 import lang/is.sl
@@ -317,19 +318,12 @@ word le_history_save
                     1 i+!
                 end
             end
-            p 577 420 syscall.open
-            let fd in
-                fd 0 < if ret end
-                le 80 + @ 1000 - 0 max
-                let from in
-                    from le 80 + @ < if
-                        le 56 + @ from 8 * + @
-                        let off in
-                            fd le 32 + @ off + le 40 + @ off - syscall.write drop
-                        end
-                    end
+            # (whole or not at all: a full disk keeps the old one; where a link leads to it is written)
+            le 80 + @ 1000 - 0 max p pn realpath let from real:str err in
+                from le 80 + @ < if le 56 + @ from 8 * + @ else le 40 + @ end let off in
+                    err if p pn else real end le 32 + @ off + le 40 + @ off - file_write_atomic ignore
                 end
-                fd syscall.close drop
+                err not if real str_free end
             end
         end
     end

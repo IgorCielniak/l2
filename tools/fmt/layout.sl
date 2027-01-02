@@ -35,6 +35,7 @@ import dyn_arr.sl
 import fs.sl
 import diff.sl
 import ../shared/effects.sl
+import ../shared/whole.sl
 import lang/short_circuit.sl
 import lang/is.sl
 
@@ -1107,7 +1108,7 @@ word l2fmt_run
                             check_ if
                                 "would reformat " write_buf p pn puts
                             else
-                                p pn fa fn file_write if
+                                p pn fa fn write_whole if
                                     "l2fmt: cannot write " p pn str_cat eputs 1 ret
                                 end
                                 "formatted " write_buf p pn puts

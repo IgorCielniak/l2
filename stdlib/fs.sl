@@ -269,6 +269,9 @@ word mkdir 511 mkdir_mode end
 [*, addr:ptr | len:int] -> [* | err:Err]
 word mkdir_p
     1 let a n i in
+        # (most often only the last one is missing, or none)
+        a n mkdir dup 0 == if ret end
+        -17 == if a n is_dir? if 0 else -17 end as Err ret end
         while i n < do
             a i + u8@ 47 == if
                 a i mkdir dup -17 != if ?ret else drop end

@@ -235,12 +235,24 @@ word strbuf_append_hex
     end
 end
 
+# Appends n / 10^d, n unsigned, for a d over 19: 10^d is over any n, so all digits are
+# after the point.
+[*, sb:ptr, n:int | d:int] -> [* | sb:ptr]
+word __strbuf_small
+    let n d in
+        "0." strbuf_append dup strbuf_len d + 20 - '0' strbuf_pad_to 32 strbuf_reserve
+        dup strbuf_data over strbuf_len + n 10 20 uint>buf
+        over strbuf_data - over 8 + swap !
+    end
+end
+
 # Appends n / 10^decimals with that many digits after the point (n is a
 # count of 10^-decimals units: 12345 2 gives 123.45, -5 3 gives -0.005).
 [*, sb:ptr, n:int | decimals:int] -> [* | sb:ptr]
 word strbuf_append_fixed
     let sb n d in
         n 0 < if sb 45 strbuf_append_char drop end
+        d 19 > if sb n abs d __strbuf_small ret end
         1 d for 10 * end
         let p in
             sb n abs p u/ strbuf_append_uint drop
@@ -391,7 +403,8 @@ word strbuf_truncate
     over strbuf_len min 0 max over 8 + swap !
 end
 
-# Inserts the bytes at index pos (0 to the length; past it, at the end).
+# Inserts the bytes at index pos (0 to the length; past it, at the end).  They must not
+# lie in the buffer itself.
 [*, sb:ptr, pos:int, addr:ptr | len:int] -> [* | sb:ptr]
 word strbuf_insert
     let sb pos a n in

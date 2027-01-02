@@ -74,5 +74,9 @@ word main
 
     # never more than the limit and one
     " i" "ig " 1 edit_distance puti cr
+
+    # more digits than 64 bits have
+    64 strbuf_new 1 20 strbuf_append_fixed ' ' strbuf_append_char INT_MIN 25 strbuf_append_fixed ' ' strbuf_append_char INT_MAX 19 strbuf_append_fixed
+        let sb in sb strbuf_str puts sb strbuf_free end
     0
 end

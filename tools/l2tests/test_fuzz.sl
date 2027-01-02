@@ -43,6 +43,7 @@ import hma.sl
 import except.sl
 import lang/enum.sl
 import fs.sl
+import dyn_arr.sl
 import process.sl
 struct Point field x i32 field y i32 field name ptr field name_len i64 end
 enum Color red green blue end
@@ -177,6 +178,18 @@ word five dup 5 == if \"five\" throw_msg end end
 [* | n:int] -> [* | n:int]
 word cinque dup 5 == if \"cinque\" throw_msg end end
 
+[* | xs:List(int)] -> [* | int]
+word list_end let xs:List(int) in 0 xs da_len 1 + for i in xs da_data i 8 * + @ + end end end
+
+[* | xs:List(int)] -> [* | xs:List(int)]
+word in_order da_sort end
+
+[* | xs:List(int)] -> [* | xs:List(int)]
+word nearly let xs:List(int) in xs da_sort xs! xs da_len 2 > if xs 1 99 da_set_at end xs end end
+
+[* | l:List(str)] -> [* | c:int]
+word texts let l in 0 l strlist_len 1 + for i in l i strlist_get nip + end end end
+
 word main 0 end
 " write-scratch 2drop
     "keep.txt" "kept" write-scratch 2drop
@@ -190,7 +203,7 @@ test "a compiler that is not there is said"
 end
 
 test-each "finds a planted bug"
-    ( "port" "\n  called from port at bugs.sl:17\n" "\":8080\" port" )
+    ( "port" "\n  called from port at bugs.sl:18\n" "\":8080\" port" )
     ( "last_plus" "it reads 1 byte past the end of s" "\"aaaa\" edge_copy last_plus" )
     ( "fill" "it writes 1 byte past the end of buf" "\"aaaaaaaaa\" edge_copy fill" )
     ( "before" "before: writes just before the start of s\n" "\"aaaa\" before" )
@@ -207,6 +220,9 @@ test-each "finds a planted bug"
     ( "magic" "magic: segmentation fault" "\"GET / HTTP/1.1\" magic" )
     ( "real" "real: segmentation fault" "0x7ff8000000000000 real" )
     ( "real --seed 6409893" "real: segmentation fault" "0x7ff8000000000000 real" )
+    ( "list_end" "it reads 1 byte past the end of xs" "[ 0 ] arr>da list_end" )
+    ( "--same in_order nearly" "nearly: xs = [0, 99, 0]" "[ 0 0 0 ] arr>da nearly" )
+    ( "texts" "texts: bad index: 0, but the list has 0 elements\n" "strlist_new texts" )
     ( "bad_text" "bad_text: leaves a text that cannot be read\n" "\"aaaa\" bad_text" )
     bugs finds
 end
@@ -489,6 +505,9 @@ end
 [*] -> [*]
 word measured
     "grow.sl" "import stdlib.sl
+import dyn_arr.sl
+import arr.sl
+import float.sl
 import str.sl
 import except.sl
 [* | s:str] -> [* | n:int]
@@ -512,6 +531,14 @@ word said let a n in n for i in a i + 1 write_buf end end end
 word added f+ end
 [* | s:str] -> [* | c:int]
 word past let a n in a n + u8@ end end
+[* | xs:List(int)] -> [* | xs:List(int)]
+word ordered da_sort end
+[* | xs:List(int)] -> [* | bool]
+word twice? let xs:List(int) in xs da_len for i in i for k in xs i da_get xs k da_get == if 1 ret end end end 0 end end
+[* | xs:Arr(float)] -> [* | float]
+word summed let xs in 0.0 xs arr_len for i in xs i arr_get as float f+ end end end
+[* | l:List(str)] -> [* | n:int]
+word longest let l in 0 l strlist_len for i in l i strlist_get nip max end end end
 word main 0 end
 " write-scratch 2drop
 end
@@ -521,6 +548,9 @@ test-each "how a word's time grows"
     ( "runs" "runs: the square: twice the input takes four times as long" )
     ( "head" "head: the same for every size" )
     ( "calls" "calls: each one more takes 1." )
+    ( "twice?" "twice?: the square" )
+    ( "summed" "summed: linear, or n log n" )
+    ( "longest" "longest: linear, or n log n" )
     ( "pairs" "`a` grows: linear, or n log n\n`b` grows: linear, or n log n\npairs: the square" )
     let w wn says sn in
         measured "grow.sl" "--grow " w wn str_cat fuzz-file
@@ -554,6 +584,8 @@ end
 test-each "another program does the same"
     ( "spaces" "tr -cd ' ' | wc -c" )
     ( "said --bytes" "cat" )
+    ( "ordered --lines" "while read -r l; do echo $(printf '%s\n' $l | sort -n); done" )
+    ( "longest --lines" "awk '{ m = 0; for (i = 1; i <= NF; i++) if (length($i) > m) m = length($i); print m }'" )
     ( "divided --range a=0..100000 --lines" "awk '{ if ($2 == 0) print \"error\"; else { q = int($1 / $2); if ($1 % $2 < 0) q = q - 1; print q } }'" )
     ( "divided --range a=0..1000 --range b=0..50" "read a; read b; test $b != 0 && echo $((a / b))" )
     let o on c cn in

@@ -49,6 +49,7 @@ l2c's said `(l2c)`).
 - `l2 db --fail` tells of a rename that failed and of a close that lost what was written.
 - New: `l2 prof --grow WORD FILE` tells how a word's time grows with its input (not at all, with its length, with the square,
   each one more twice as long ...): texts of many kinds and numbers, each time twice as large, made from the types in its effect.
+- `l2 fuzz`, `l2 prof --grow` and `l2 compare` make lists too: `xs:List(int)`, `xs:Arr(float)`, `l:List(str)`.
 - New: `l2 compare FILE WORD -- PROGRAM` looks for an input for which a word does not do what another program does, and makes it
   small. The program gets the values on its standard input or in its arguments (`{NAME}`).
 - `last_index_of` with many places that begin like the text it looks for, and `glob_match?` with many `[` that nothing closes, take time

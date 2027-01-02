@@ -14,3 +14,5 @@ abc
 0
 "a \"q\" \\ \n"
 "\xff\0z"
+[ 6 7 ] arr>da [ ] strlist_new find
+xs = [6, 7], a = [], l = []

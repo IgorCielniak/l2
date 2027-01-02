@@ -66,6 +66,7 @@ The kinds in the effect say it:
 | `p:Point` (a struct) | a real one, each field filled by its own kind, structs inside it and structs it points to as well |
 | a variant | a record of one of its cases |
 | `fd:Fd` | the reading end of a pipe with some bytes in it |
+| `xs:List(int)`, `xs:Arr(int)`, also of `float`; `l:List(str)` | empty, long, in order, the same value again, mixed; a `List` can grow and be freed |
 | no kind | integers, with a note |
 
 An address and a length are one text when their names say so: `addr`/`len`,

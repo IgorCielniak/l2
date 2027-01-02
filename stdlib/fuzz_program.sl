@@ -74,6 +74,19 @@ word _fp_clean
         0 let args in
             f.vs@ vals_len for i in f.vs@ i vals_part ValPart.owner@ 0 < if 1 args+! end end
             f.vs@ vals_len for i in
+                # (a list is its elements with a blank between: none in them, and none empty)
+                f.vs@ i vals_part let t:ValPart in
+                    t.kind@ VAL_LIST == t.elem@ VAL_TEXT == and if
+                        f.vs@ c i vals_bytes_at let a n in
+                            n for k in
+                                a k + u8@ let b in
+                                    b 33 < b 126 > or if a k + b '\n' == if '\n' else '_' end u8! end
+                                end
+                                a k + u8@ '\n' == and-if k 0 == or-if a k + 1 - u8@ '\n' == end end if a k + 'a' u8! end
+                            end
+                        end
+                    end
+                end
                 f.vs@ i vals_part ValPart.kind@ VAL_TEXT == if
                     f.vs@ c i vals_bytes_at let a n in
                         _fp_bytes @ 0 == and-if a n utf8_valid? not end if n for k in a k + u8@ 127 > if a k + '?' u8! end end end
@@ -94,6 +107,24 @@ word _fp_named?
     0
 end
 
+# The elements of the list at x with a blank between.
+[*, sb:ptr, t:ValPart | x:ptr] -> [*]
+word _fp_list
+    let sb t:ValPart x in
+        x 0 == if ret end
+        x @ t.elem@ VAL_TEXT == if 2 / end t.head@ 32 == if x 16 + @ else x 8 + end let n p in
+            n for i in
+                i if sb ' ' strbuf_append_char drop end
+                sb t.elem@ match
+                    [VAL_TEXT] => p i 16 * + @ p i 16 * + 8 + @ strbuf_append
+                    [VAL_FLOAT] => p i 8 * + @ as float f>str_short strbuf_append
+                    [_] => p i 8 * + @ strbuf_append_int
+                end drop
+            end
+        end
+    end
+end
+
 # The values the word left, in sb.
 [*, f:Fuzz | sb:ptr] -> [*]
 word _fp_values
@@ -109,6 +140,7 @@ word _fp_values
                         t.kind@ match
                             [VAL_TEXT] => -8 p+! p @ 0 > if sb p 8 + @ p @ strbuf_append drop end
                             [VAL_FLOAT] => sb p @ as float f>str_short strbuf_append drop
+                            [VAL_LIST] => sb t p @ _fp_list
                             [_] => sb p @ strbuf_append_int drop
                         end
                     end
@@ -213,6 +245,17 @@ word _fp_value
             t.kind@ match
                 [VAL_TEXT] => sb f.vs@ c i vals_bytes_at strbuf_append drop
                 [VAL_FLOAT] => sb v as float f>str_short strbuf_append drop
+                [VAL_LIST] =>
+                    f.vs@ c i vals_bytes_at t.elem@ VAL_TEXT == if
+                        2dup _vals_lines for k in k if sb ' ' strbuf_append_char drop end _vals_line sb -rot strbuf_append drop end 2drop
+                    else
+                        8 / let a n in
+                            n for k in
+                                k if sb ' ' strbuf_append_char drop end
+                                sb a k 8 * + @ t.elem@ VAL_FLOAT == if as float f>str_short strbuf_append else strbuf_append_int end drop
+                            end
+                        end
+                    end
                 [_] => sb f.vs@ c i vals_value strbuf_append_int drop
             end
         end

@@ -20,6 +20,8 @@
 #   a struct   its address, each field filled by its own kind, structs in it
 #              and structs its fields point to (T*: or nil) too
 #   a variant  a record of one of its cases
+#   List(int), Arr(int)   also of floats, and List(str): empty, long, in order, the
+#              same value again; a List grows and is freed as one of da_new's
 #   Fd         the reading end of a pipe with some bytes in it
 #
 # An address and a length side by side (`addr:ptr, len:int`, `s_addr s_len`,
@@ -44,6 +46,8 @@ import ../float.sl
 import effect_items.sl
 import short_circuit.sl
 import is.sl
+import quot.sl
+import ../blk.sl
 
 const VAL_INT 1
 const VAL_FLOAT 2
@@ -54,6 +58,7 @@ const VAL_BYTES 6       # bytes in a struct
 const VAL_STRUCT 7
 const VAL_FD 8
 const VAL_ANY 9         # not known: only for what a word leaves
+const VAL_LIST 10       # a List or an Arr of numbers or texts
 
 struct Vals
     field parts List(ValPart) # a list of ValParts (dyn_arr.sl)
@@ -68,6 +73,16 @@ struct Vals
     field options ptr   # a list: value, name, name's length of each
     field words ptr     # texts to try: address and length of each
     field numbers ptr   # numbers to try
+    field more ptr      # what lists that grow get their memory from (__VlMore; 0: there are none)
+end
+
+# Memory for the lists the program makes longer: given out from `at` on, all of it
+# again at the next vals_build.
+struct __VlMore
+    field from ptr
+    field at ptr
+    field end_ ptr
+    field allocator ptr
 end
 
 struct ValPart
@@ -95,6 +110,8 @@ struct ValPart
     field type ptr      # a struct's type, the word of a text's length: Point.n
     field type_len i64
     field at ptr        # its address, once built (0: it is not there)
+    field elem i64      # a list's elements: VAL_INT, VAL_FLOAT or VAL_TEXT
+    field head i64      # the bytes before them: 32 of a List, 8 of an Arr
 end
 
 # ---------------------------------------------------------------------------
@@ -174,6 +191,19 @@ word vals_text VAL_TEXT __vl_add over Vals.max_text@ let vs:Vals t room in vs t 
 
 [*, vs:Vals | name:str] -> [* | vs:Vals]
 word vals_fd VAL_FD __vl_add over Vals.max_text@ let vs:Vals t room in vs t room __vl_pool vs end end
+
+# A List (head 32) or an Arr (head 8) of VAL_INTs, VAL_FLOATs or VAL_TEXTs.
+[*, vs:Vals, name:str, elem:int | head:int] -> [* | vs:Vals]
+word vals_list
+    let vs:Vals n nn elem head in
+        vs n nn VAL_LIST __vl_add let t:ValPart in
+            elem t.elem! head t.head!
+            vs t vs.max_text@ 8 / 8 * __vl_pool
+            # (numbers: how many, a text's its bytes)
+            elem VAL_TEXT != if t.room@ 8 / t.room! end
+        end
+    end
+end
 
 # Bytes in a struct, always size of them.
 [*, vs:Vals, name:str | size:int] -> [* | vs:Vals]
@@ -279,6 +309,9 @@ word vals_free
         vs vals_len for i in vs i vals_part hfree end
         vs.parts@ da_free vs.options@ da_free vs.words@ da_free vs.numbers@ da_free
         vs.memory@ if vs.memory@ vs.memory_size@ map_free end
+        vs.more@ dup if as __VlMore let m:__VlMore in
+            m.from@ m.end_@ m.from@ - map_free m.allocator@ allocator_free m hfree
+        end else drop end
         vs hfree
     end
 end
@@ -288,7 +321,8 @@ end
 # ---------------------------------------------------------------------------
 # A case is a cell for each part (a number's value, a float's bits, an
 # option's number, a text's length, a struct's case, or for one that may be
-# nil 0 and the case + 1), then the texts' bytes.
+# nil 0 and the case + 1, how many numbers a list has), then the texts' bytes
+# and the lists' numbers.  A list of texts is one text there, a line for each.
 
 [* | vs:Vals] -> [* | bytes:int]
 word vals_case_size dup vals_len 8 * swap Vals.pool@ + end
@@ -300,16 +334,41 @@ word vals_case vals_case_size dup halloc dup rot memzero end
 [*, c:ptr | i:int] -> [* | p:ptr]
 word _vals_cell 8 * + end
 
-# The bytes of part i, a text, in the case.
+# The bytes of part i, a text or a list's numbers, in the case.
 [*, vs:Vals, c:ptr | i:int] -> [* | s:str]
 word vals_bytes_at
     let vs:Vals c i in
-        c vs vals_len 8 * + vs i vals_part ValPart.pool@ + c i _vals_cell @
+        vs i vals_part let t:ValPart in
+            c vs vals_len 8 * + t.pool@ + c i _vals_cell @ t __vl_numbers? if 8 * end
+        end
+    end
+end
+
+# A list of numbers.
+[* | part:ValPart] -> [* | bool]
+word __vl_numbers? let t:ValPart in t.kind@ VAL_LIST == t.elem@ VAL_TEXT != and end end
+
+# How many texts the lines are (the last one may have no end).
+[* | s:str] -> [* | n:int]
+word _vals_lines
+    let a n in
+        0 n for i in a i + u8@ '\n' == + end
+        n 0 > and-if a n + 1 - u8@ '\n' != end if 1 + end
+    end
+end
+
+# The line at the start of s, and what is behind it.
+[* | s:str] -> [*, rest:str | line:str]
+word _vals_line
+    let a n in
+        a n '\n' index_of_byte dup 0 < if drop n end let k in
+            a k + 1 + n k - 1 - 0 max a k
+        end
     end
 end
 
 [* | part:ValPart] -> [* | bool]
-word __vl_textual? ValPart.kind@ is? [VAL_TEXT | VAL_BYTES | VAL_FD] end
+word __vl_textual? let t:ValPart in t.kind@ is? [VAL_TEXT | VAL_BYTES | VAL_FD | VAL_LIST] end end
 
 # The case FROM in the room of another one.
 [*, vs:Vals, to:ptr | from:ptr] -> [*]
@@ -498,6 +557,77 @@ word __vl_write
     end
 end
 
+# How many elements a new list has.
+[*, rng:ptr | room:int] -> [* | n:int]
+word __vl_count
+    let rng room in
+        rng 10 __vl_odds if 0 ret end
+        rng 1 rng 16 __vl_odds if room elif rng 6 __vl_odds if room 64 min else room 12 min end rng_range
+    end
+end
+
+# A new list of numbers at `to`: how many.  In order, the same one again, a few different
+# ones, any.
+[*, vs:Vals, rng:ptr, t:ValPart | to:ptr] -> [* | n:int]
+word __vl_write_numbers
+    let vs:Vals rng t:ValPart to in
+        rng t.room@ __vl_count let n in
+            rng 7 rng_below vs rng __vl_number rng -8 8 rng_range let way one x in
+                n for i in
+                    way match
+                        [0] => x rng 4 rng_below x+!
+                        [1] => x rng 4 rng_below x-!
+                        [2] => one
+                        [3 | 4] => rng n rng_below
+                        [5] => rng -20 20 rng_range
+                        [_] => vs rng __vl_number
+                    end
+                    t.elem@ VAL_FLOAT == if way 6 == if drop vs rng __vl_real else int>float end end
+                    to i 8 * + swap !
+                end
+            end
+            n
+        end
+    end
+end
+
+# A new list of texts at `to`, a line each: its bytes.
+[*, vs:Vals, rng:ptr, t:ValPart | to:ptr] -> [* | n:int]
+word __vl_write_lines
+    let vs:Vals rng t:ValPart to in
+        vs rng to t.room@ __vl_write rng 3 12 rng_range let n every in
+            n for i in rng every rng_below 0 == if to i + '\n' u8! end end
+            n
+        end
+    end
+end
+
+# The n numbers at a changed in one place: how many they are then.
+[*, vs:Vals, rng:ptr, t:ValPart, a:ptr | n:int] -> [* | n:int]
+word __vl_edit_numbers
+    let vs:Vals rng t:ValPart a n in
+        n 0 == if vs rng t a __vl_write_numbers ret end
+        rng n rng_below rng n rng_below let at other in
+            rng 7 rng_below match
+                [0] => a at 8 * + a other 8 * + cells_swap n
+                [1] => a at 8 * + a other 8 * + @ ! n
+                [2] => # one away
+                    a at 8 * + dup 8 + n at - 1 - 8 * memmove n 1 -
+                [3] => at
+                [4] => # one more
+                    n t.room@ >= if n ret end
+                    a at 8 * + dup 8 + swap n at - 8 * memmove n 1 +
+                [_] =>
+                    a at 8 * + dup @ let p v in
+                        p t.elem@ VAL_FLOAT == if vs rng __vl_real else v rng 3 rng_below match [0] => 1 + [1] => 1 - [_] => drop vs rng __vl_number end end !
+                    end
+                    n
+            end
+        end
+    end
+end
+wrapping
+
 # A new value for part i.
 [*, vs:Vals, c:ptr, rng:ptr | i:int] -> [*]
 word __vl_draw_part
@@ -511,6 +641,7 @@ word __vl_draw_part
                 [7] => p
                     rng t.cases@ 1 max rng_below
                     t.may_nil@ if rng 3 __vl_odds if drop 0 else 1 + end end !
+                [10] => p vs rng t vs cs i vals_bytes_at drop t __vl_numbers? if __vl_write_numbers else __vl_write_lines end !
                 [_] =>
                     t __vl_textual? if
                         t.kind@ VAL_BYTES == if
@@ -623,7 +754,9 @@ word vals_mutate
                 # (one that is used, when it is easily found)
                 4 for vs cs i vals_there? if break end rng vs vals_len rng_below i! end
                 vs i vals_part cs i _vals_cell let t:ValPart p in
-                    t.kind@ is? [VAL_TEXT | VAL_FD] if
+                    t __vl_numbers? if
+                        rng 32 __vl_odds if vs cs rng i __vl_draw_part else p vs rng t vs cs i vals_bytes_at 8 / __vl_edit_numbers ! end
+                    elif t.kind@ is? [VAL_TEXT | VAL_FD | VAL_LIST] if
                         rng 32 __vl_odds if
                             vs cs rng i __vl_draw_part
                         else
@@ -633,10 +766,12 @@ word vals_mutate
                                 vs other i vals_bytes_at
                                 rng 2 rng_below if
                                     2drop rng vs vals_len rng_below let k in
-                                        vs k vals_part __vl_textual? if vs cs k vals_bytes_at else vs other i vals_bytes_at end
+                                        vs k vals_part dup __vl_textual? swap __vl_numbers? not and if vs cs k vals_bytes_at else vs other i vals_bytes_at end
                                     end
                                 end
                                 let a n o on in p vs rng a n t.room@ o on __vl_edit ! end
+                                # (a list: one more line)
+                                t.kind@ VAL_LIST == p @ 0 > and if vs cs i vals_bytes_at rng swap rng_below + '\n' u8! end
                             end
                         end
                     elif t.kind@ VAL_BYTES == if
@@ -659,17 +794,73 @@ end
 const __VL_PAGE 4096
 const __VL_CANARY 0xa5a5a5a5a5a5a5a5
 
+const __VL_MORE 0x1000000
+
+# The memory for lists that grow (see __VlMore).
+[*] -> [* | own m:__VlMore]
+word __vl_more_new
+    __VlMore.size halloc as __VlMore let m:__VlMore in
+        __VL_MORE map_alloc m.from! m.from@ m.at! m.from@ __VL_MORE + m.end_!
+        q( m | m as __VlMore swap __vl_more_take ) q( 2drop ) q( m | m as __VlMore __vl_more_move ) allocator_new m.allocator!
+        m
+    end
+end
+
+[*, m:__VlMore | size:int] -> [* | p:ptr]
+word __vl_more_take
+    let m:__VlMore n in
+        n 15 + -16 band n!
+        m.end_@ m.at@ - n < if n map_alloc ret end
+        m.at@ n m.at+!
+    end
+end
+
+[*, p:ptr, old:int, new:int | m:__VlMore] -> [* | p:ptr]
+word __vl_more_move
+    let p old new m:__VlMore in
+        new old <= if p ret end
+        m new __vl_more_take let to in
+            to p old memcpy 2drop to
+        end
+    end
+end
+
+# The bytes a part has in the memory at most.
+[* | part:ValPart] -> [* | n:int]
+word __vl_most
+    let t:ValPart in
+        t.kind@ VAL_LIST == if
+            # (a text may be one for each byte: two cells each, and the texts before the list)
+            t.head@ t.room@ t.elem@ VAL_TEXT == if 17 * 32 + else 8 * end +
+        else t.room@ end
+    end
+end
+
+# The bytes part i has there in the case.
+[*, vs:Vals, c:ptr | i:int] -> [* | n:int]
+word vals_bytes_of
+    let vs:Vals c i in
+        vs i vals_part c i _vals_cell @ let t:ValPart v in
+            t.kind@ VAL_TEXT == if v ret end
+            t.kind@ VAL_LIST != if t.room@ ret end
+            # (an empty List has room for one cell, as da_new's)
+            t.head@ t __vl_numbers? if v 8 * else vs c i vals_bytes_at _vals_lines 16 * end t.head@ 32 == if 8 max end +
+        end
+    end
+end
+
 # The pages of the texts and structs: for each its room and a page no access
 # is allowed to.  They are shared with the processes forked from this one.
 [* | vs:Vals] -> [*]
 word _vals_map
     let vs:Vals in
+        vs vals_len for i in vs i vals_part ValPart.kind@ VAL_LIST == vs.more@ 0 == and if __vl_more_new vs.more! end end
         __VL_PAGE
         vs vals_len for i in
             vs i vals_part let t:ValPart in
-                t.kind@ is? [VAL_TEXT | VAL_STRUCT] if
+                t.kind@ is? [VAL_TEXT | VAL_STRUCT | VAL_LIST] if
                     # (the canary before it too)
-                    t.room@ 16 + __VL_PAGE 1 - + __VL_PAGE / __VL_PAGE * + dup as ptr t.slot!
+                    t __vl_most 16 + __VL_PAGE 1 - + __VL_PAGE / __VL_PAGE * + dup as ptr t.slot!
                     __VL_PAGE +
                 end
             end
@@ -739,9 +930,35 @@ word vals_place
         vs vals_len for i in
             vs i vals_part c i _vals_cell @ let t:ValPart v in
                 0 t.at!
-                t.kind@ is? [VAL_TEXT | VAL_STRUCT] and-if vs c i vals_there? end if
-                    t.kind@ VAL_TEXT == if t.slot@ v - t.at!
+                t.kind@ is? [VAL_TEXT | VAL_STRUCT | VAL_LIST] and-if vs c i vals_there? end if
+                    t.kind@ is? [VAL_TEXT | VAL_LIST] if t.slot@ vs c i vals_bytes_of - t.at!
                     elif t.may_nil@ v 0 == and not if t.slot@ t.room@ 7 + -8 band - t.at! end
+                end
+            end
+        end
+    end
+end
+
+# The list at the part's place: its head, and the numbers or the lines of s.
+[*, vs:Vals, t:ValPart | s:str] -> [*]
+word __vl_build_list
+    let vs:Vals t:ValPart a n in
+        t.at@ let x in
+            t __vl_numbers? if n 8 / else a n _vals_lines end let count in
+                # (a text is two cells)
+                count t.elem@ VAL_TEXT == if 2 * end let cells in
+                    x cells !
+                    t.head@ 32 == if
+                        x 8 + cells 1 max ! x 16 + x 32 + ! x 24 + vs.more@ as __VlMore __VlMore.allocator@ !
+                    end
+                end
+                t __vl_numbers? if n if x t.head@ + a n memcpy 2drop end ret end
+                # (the texts end before the list)
+                x 32 - n - -8 band x t.head@ + let to cell in
+                    n if to a n memcpy 2drop end
+                    to n count for
+                        _vals_line let b k in cell b ! cell 8 + k ! 16 cell+! end
+                    end 2drop
                 end
             end
         end
@@ -754,6 +971,7 @@ end
 word vals_build
     let vs:Vals c in
         vs c vals_place
+        vs.more@ dup if as __VlMore let m:__VlMore in m.from@ m.at! end else drop end
         vs.args@ vs vals_len
         let args n in
             n for i in
@@ -774,6 +992,10 @@ word vals_build
                                     t.cases@ if x v t.may_nil@ if 1 - end ! end
                                 end
                             [8] => vs c i vals_bytes_at __vl_pipe x! x t.at!
+                            [10] =>
+                                t.at@ x!
+                                x 16 - __VL_CANARY ! x 8 - __VL_CANARY !
+                                vs t vs c i vals_bytes_at __vl_build_list
                             [_] => vs c i vals_value x!
                         end
                         t.owner@ 0 < if
@@ -827,6 +1049,7 @@ word vals_changed?
     let vs:Vals c i in
         vs i vals_part ValPart.at@ let at in
             at 0 == if 0 ret end
+            vs i vals_part ValPart.kind@ VAL_LIST == if 0 ret end
             vs c i vals_bytes_at let a n in at a n memeq not end
         end
     end
@@ -849,7 +1072,7 @@ word vals_owner
         vs vals_len for i in
             vs i vals_part let t:ValPart in
                 t.slot@ t.at@ 0 != and if
-                    a t.slot@ __VL_PAGE + < a t.slot@ t.room@ 16 + __VL_PAGE 1 - + __VL_PAGE / __VL_PAGE * - >= and if i ret end
+                    a t.slot@ __VL_PAGE + < a t.slot@ t __vl_most 16 + __VL_PAGE 1 - + __VL_PAGE / __VL_PAGE * - >= and if i ret end
                 end
             end
         end
@@ -939,6 +1162,48 @@ word __vl_shrink_text
     end
 end
 
+# List i without parts of it, the large ones first, then with numbers nearer to 0.
+[*, s:__VlShrink | i:int] -> [* | better:bool]
+word __vl_shrink_numbers
+    let s:__VlShrink i in
+        s.vs@ s.cand@ i vals_bytes_at drop s.best@ i _vals_cell @ 0
+        let a k better in
+            while k 0 > do
+                0 let at in
+                    while at s.best@ i _vals_cell @ < do
+                        s.cand@ i _vals_cell let p in
+                            p @ at - k min let gone in
+                                a at 8 * + dup gone 8 * + p @ at - gone - 8 * memmove
+                                p dup @ gone - !
+                            end
+                        end
+                        s __vl_try if 1 better! else k at+! end
+                    end
+                end
+                k 1 > if k 2 / else 0 end k!
+            end
+            s.vs@ i vals_part ValPart.elem@ VAL_FLOAT == s.best@ i _vals_cell @ 64 min let real n in
+                n for j in
+                    # (0, 1, 2, then half of it)
+                    4 for w in
+                        a j 8 * + let p in
+                            p @ real if w match [0] => 0 [1] => 1.0 [2] => 2.0 [_] => dup as float ftrunc end
+                            else w match [0] => 0 [1] => 1 [2] => 2 [_] => dup 2 / end end
+                            let old new in
+                                new as int old as int == if break end
+                                real not and-if w 3 < old 0 >= and old w < and end if break end
+                                p new !
+                            end
+                        end
+                        s __vl_try if 1 better! break end
+                    end
+                end
+            end
+            better
+        end
+    end
+end
+
 [*, s:__VlShrink | i:int] -> [* | better:bool]
 word __vl_shrink_part
     let s:__VlShrink i in
@@ -946,7 +1211,8 @@ word __vl_shrink_part
         let t:ValPart v p in
             s.vs@ s.best@ i vals_there? not if 0 ret end
             t.kind@ VAL_INT == if s i 0 t.lo@ t.hi@ clamp __vl_shrink_int ret end
-            t.kind@ is? [VAL_TEXT | VAL_FD] if s i __vl_shrink_text ret end
+            t __vl_numbers? if s i __vl_shrink_numbers ret end
+            t.kind@ is? [VAL_TEXT | VAL_FD | VAL_LIST] if s i __vl_shrink_text ret end
             t.kind@ VAL_BYTES == if
                 s.vs@ s.best@ i vals_bytes_at 0 let a n better in
                     s.vs@ s.cand@ i vals_bytes_at memzero
@@ -999,7 +1265,7 @@ end
 word vals_memory?
     let vs:Vals in
         vs vals_len for i in
-            vs i vals_part ValPart.kind@ is? [VAL_TEXT | VAL_BYTES | VAL_STRUCT] if 1 ret end
+            vs i vals_part ValPart.kind@ is? [VAL_TEXT | VAL_BYTES | VAL_STRUCT | VAL_LIST] if 1 ret end
         end
         0
     end
@@ -1073,6 +1339,25 @@ word __vl_name
     end
 end
 
+# A list as source: `[ 3 1 2 ] arr>da`, `strlist_new "a" strlist_push`.
+[*, sb:ptr, t:ValPart | s:str] -> [* | sb:ptr]
+word __vl_list_text
+    let sb t:ValPart a n in
+        t __vl_numbers? if
+            sb "[" strbuf_append drop
+            n 8 / for i in
+                sb " " strbuf_append a i 8 * + @ t.elem@ VAL_FLOAT == if __vl_real_text else strbuf_append_int end drop
+            end
+            sb t.head@ 32 == if " ] arr>da" else " ]" end strbuf_append ret
+        end
+        sb "strlist_new" strbuf_append drop
+        a n 2dup _vals_lines for
+            _vals_line let b k in sb " " strbuf_append b k vals_quote " strlist_push" strbuf_append drop end
+        end 2drop
+        sb
+    end
+end
+
 # One value as source.
 [*, sb:ptr, vs:Vals, c:ptr | i:int] -> [* | sb:ptr]
 word __vl_value_text
@@ -1094,6 +1379,7 @@ word __vl_value_text
                     0 == if sb "0" strbuf_append drop end
                     sb
                 [8] => sb vs c i vals_bytes_at vals_quote " vals_pipe" strbuf_append
+                [10] => sb t vs c i vals_bytes_at __vl_list_text
                 [_] =>
                     sb vs c i vals_bytes_at vals_quote
                     t.edge@ if " edge_copy" strbuf_append ret end
@@ -1120,7 +1406,7 @@ end
 word __vl_zero?
     let vs:Vals c i in
         vs i vals_part ValPart.kind@ let k in
-            k is? [VAL_TEXT | VAL_FD] if 0 ret end
+            k is? [VAL_TEXT | VAL_FD | VAL_LIST] if 0 ret end
             k VAL_BYTES == if 0 vs c i vals_bytes_at let a n in n for j in a j + u8@ bor end end 0 == ret end
             k VAL_STRUCT == if vs c i __vl_shown? not ret end
             vs c i vals_value 0 ==
@@ -1210,6 +1496,27 @@ word vals_source
     end
 end
 
+# The list at x: `[3, 1, 2]`.
+[*, sb:ptr, t:ValPart | x:ptr] -> [* | sb:ptr]
+word __vl_show_list
+    let sb t:ValPart x in
+        x 0 == if sb "0" strbuf_append ret end
+        sb "[" strbuf_append drop
+        x @ t.elem@ VAL_TEXT == if 2 / end t.head@ 32 == if x 16 + @ else x 8 + end let n p in
+            n for i in
+                i if sb ", " strbuf_append drop end
+                i 10000 == if sb "..." strbuf_append drop break end
+                t.elem@ match
+                    [2] => sb p i 8 * + @ __vl_real_text
+                    [5] => sb p i 16 * + @ p i 16 * + 8 + @ vals_quote
+                    [_] => sb p i 8 * + @ strbuf_append_int
+                end drop
+            end
+        end
+        sb "]" strbuf_append
+    end
+end
+
 # The values the cells are, read from the memory they lead to:
 # `rest = "b", n = 3`.  An address in the memory of from's values (0: none)
 # is told by their name; another one is no more than "an address".
@@ -1253,6 +1560,7 @@ word vals_show
                                 elif n 0 < if sb "an address " strbuf_append n strbuf_append_int drop
                                 else sb x n vals_quote drop end
                             end
+                        [10] => sb t x __vl_show_list drop x t.at!
                         [7] =>
                             x 0 == if sb "0" else sb t.type@ t.type_len@ end strbuf_append drop
                             x t.at!
@@ -1334,6 +1642,36 @@ word __vl-put
 end
 compile-only
 
+# The elements and the head of a `List(int)`, an `Arr(float)`, a `List(str)` or a type over one
+# (two nils for another kind, or other elements).
+[* | kind:any] -> [*, elem:any | head:any]
+word _vals-list
+    let k in
+        begin
+            k nil? if nil nil ret end
+            k "List(" string-starts-with? k "Arr(" string-starts-with? or if break end
+            k "List" string-equal? k "Arr" string-equal? or if k "(int)" string-append k! break end
+            k ct-kind-info let i in
+                i nil? if nil nil ret end
+                i "form" _vals-get dup "pointer" string-equal? swap "distinct" string-equal? or not if nil nil ret end
+                i "base" _vals-get k!
+            end
+        again
+        k "List(" string-starts-with? if 32 else 8 end let head in
+            k head 32 == if 5 else 4 end k string-length 1 - string-slice let e in
+                e string-length 1 == if "VAL_INT" head ret end
+                e _vals-form let f in
+                    f "int" string-equal? if "VAL_INT" head ret end
+                    f "float" string-equal? if "VAL_FLOAT" head ret end
+                    f "text" string-equal? head 32 == and if "VAL_TEXT" head ret end
+                end
+                nil nil
+            end
+        end
+    end
+end
+compile-only
+
 # The members of an enum or a bits type.
 [*, ctx:any | type:any] -> [*]
 word __vl-options
@@ -1386,6 +1724,12 @@ word __vl-kind
                 end
                 ret
             end
+            kind _vals-list dup nil? not if
+                # (who knows what a list of structs holds: what a word leaves is an address then)
+                let elem head in
+                    c name elem " " string-append head int>string string-append " " string-append "vals_list" place __vl-put
+                end ret
+            end 2drop
             # (a type of the program's)
             kind let k in
                 begin
@@ -1641,11 +1985,17 @@ compile-only
 word values
     ct-parser-consume let tok in
         tok token-lexeme "(" string-equal? not if "values: ( expected: values ( n:int s:str )" ct-parser-error end
-        "[*" let text in
+        "[*" 0 let text depth in
             begin
                 ct-parser-eof? if "values: the list has no )" ct-parser-error end
                 ct-parser-consume token-lexeme let t in
-                    t ")" string-equal? if break end
+                    # (`xs:List(int)` is one item)
+                    t "(" string-equal? if 1 depth+! text "(" string-append text! continue end
+                    t ")" string-equal? if
+                        depth 0 == if break end
+                        -1 depth+! text ")" string-append text! continue
+                    end
+                    depth if text text "(" string-ends-with? if "" else " " end string-append t string-append text! continue end
                     t "," string-equal? not if text "," string-append t string-append text! end
                 end
             again

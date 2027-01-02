@@ -3,6 +3,8 @@
 import stdlib.sl
 import hma.sl
 import str.sl
+import dyn_arr.sl
+import arr.sl
 import strbuf.sl
 import rand.sl
 import lang/enum.sl
@@ -133,11 +135,54 @@ word ends
     "\\xff\\x00z" str_unescape drop 64 strbuf_new -rot vals_quote strbuf_str puts
 end
 
+# Lists: what is in them, their room to grow, and the smallest with a bug.
+[* | c:ptr] -> [* | bool]
+word big_pair?
+    shrunk @ as Vals let c vs:Vals in
+        vs c 0 vals_bytes_at 8 / let a n in
+            n 1 - 0 max for i in a i 8 * + @ 5 > a i 8 * + @ a i 1 + 8 * + @ < and if 1 ret end end
+            0
+        end
+    end
+end
+
+[*] -> [*]
+word lists
+    values ( xs:List(int) a:Arr(float) l:List(str) ) let vs:Vals in
+        vs shrunk!
+        vs vals_case vs vals_case 0 0 let c d none many in
+            300 for
+                vs c rng vals_draw vs d rng vals_draw
+                4 for vs c rng d vals_mutate end
+                vs c vals_push let xs:List(int) a l in
+                    xs da_len vs c 0 vals_bytes_at nip 8 / != if "another length" puts end
+                    xs da_len 0 == if 1 none+! else xs 0 da_get xs xs da_len 1 - da_get bxor drop end
+                    xs da_len 20 > if 1 many+! end
+                    a arr_len for i in a i arr_get drop end
+                    0 l strlist_len for i in l i strlist_get for k in dup k + u8@ rot + swap end drop end drop
+                    vs vals_damage -1 != if "damage without a word" puts end
+                    9 for i in xs i da_push xs! end
+                    xs xs da_len 1 - da_get 8 != if "it did not grow" puts end
+                    xs da_free
+                end
+            end
+            none 20 > many 5 > and if "short and long ones" puts end
+            begin vs c rng vals_draw c big_pair? if break end again
+            vs c &big_pair? vals_shrink drop
+            256 strbuf_new vs c "find" vals_source dup strbuf_str puts strbuf_reset
+            vs c vals_build vs vs.args@ 0 vals_show dup strbuf_str puts strbuf_free
+            c hfree d hfree
+        end
+        vs vals_free
+    end
+end
+
 word main
     rng 7 xs64_init drop
     all_of_them dup in_range vals_free
     smaller
     told
     ends
+    lists
     0
 end

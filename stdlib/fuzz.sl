@@ -548,8 +548,11 @@ word _fz_leaked
                 vs vals_len for i in
                     vs i vals_part let t:ValPart in
                         t.kind@ VAL_STRUCT == t.at@ 0 != and if sb t.at@ t.room@ 8 / 8 * strbuf_append drop end
+                        t.kind@ VAL_LIST == t.at@ 0 != and if sb t.at@ t.slot@ t.at@ - strbuf_append drop end
                     end
                 end
+                # (and what the lists have grown into)
+                vs.more@ dup if as __VlMore let m:__VlMore in sb m.from@ m.at@ m.from@ - m.end_@ m.from@ - min strbuf_append drop end else drop end
             end
             # (what it put into the program's globals)
             f.same@ if f.list@ let k in k _fs_count for i in sb k i _fs_note nip 8 strbuf_append_le drop end end end
@@ -1084,7 +1087,7 @@ word _fz_where
             f.vs@ sh.at@ vals_owner let i in
                 i 0 < if sb ret end
                 f.vs@ i vals_part let t:ValPart in
-                    t.kind@ VAL_TEXT == if f.found@ i _vals_cell @ else t.room@ end let n in
+                    f.vs@ f.found@ i vals_bytes_of let n in
                         sb sh.wrote@ if "\n  it writes " else "\n  it reads " end strbuf_append
                         sh.at@ t.at@ n + >= if
                             sh.at@ t.at@ n + - 1 + "byte" "bytes" _fz_count " past the end of " strbuf_append

@@ -395,7 +395,8 @@ repeated: the square: twice the input takes four times as long
 Each word is compared with all before it. (A set, `sset.sl`, knows at once whether a word was
 there.) Nobody had to make the input: the types in the word's effect say what it takes, as for
 [`l2 fuzz`](../reference/fuzz.md). Texts of many kinds are tried, those the word itself looks for
-among them, and the one with which the time grows the fastest is told, in the last lines. With
+among them, and the one with which the time grows the fastest is told, in the last lines. A list (`xs:List(int)`) gets more
+elements, in order, backwards, mixed, all the same. With
 several inputs it also says how the time grows with each of them alone. An integer counts as its own
 size.
 

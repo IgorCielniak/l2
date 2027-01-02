@@ -1,7 +1,8 @@
 # fuzz_grow - how a word's time grows with its input (`l2 prof --grow`)
 #
 # The inputs come from the word's effect, as for `l2 fuzz` (fuzz.sl, lang/values.sl):
-# texts of 16, 32, 64 ... bytes, and the same numbers for an integer.  What a text is made
+# texts of 16, 32, 64 ... bytes, lists of as many elements, and the same numbers for an
+# integer.  A list is tried in order, backwards, mixed, with one number only ...  What a text is made
 # of decides much (`((((` is hard for one word, a row of spaces for another), so each of many
 # patterns is tried, those among them that the word's own code has as texts, and the one
 # that grows the fastest is told.  Each row of sizes runs in a process of its own.
@@ -34,7 +35,15 @@ struct FgShape
     field unit ptr          # repeated to fill a text
     field unit_len i64
     field way i64           # one of the FG_ below
+    field order i64         # and the lists: one of the FL_
 end
+
+const FL_MIXED 0
+const FL_UP 1
+const FL_DOWN 2
+const FL_SAME 3
+const FL_PIPE 4             # up, then down again
+const FL_FEW 5              # ten different numbers
 
 const FG_REPEAT 0
 const FG_LAST 1             # as FG_REPEAT, the last byte another
@@ -52,7 +61,7 @@ global _fg_went            # rows with a size that did not throw
 [*, unit:str | way:int] -> [*]
 word _fg_shape
     FgShape.size halloc as FgShape let a n way s:FgShape in
-        a s.unit! n s.unit_len! way s.way!
+        a s.unit! n s.unit_len! way s.way! FL_MIXED s.order!
         _fg_shapes@ s da_push _fg_shapes!
     end
 end
@@ -62,8 +71,14 @@ end
 word _fg_make_shapes
     64 da_new _fg_shapes!
     let f:Fuzz in
-        0 let texts in
-            f.vs@ vals_len for i in f.vs@ i vals_part ValPart.kind@ VAL_TEXT == if 1 texts+! end end
+        0 0 let texts lists in
+            f.vs@ vals_len for i in
+                f.vs@ i vals_part ValPart.kind@ dup VAL_TEXT == if 1 texts+! end VAL_LIST == if 1 lists+! end
+            end
+            lists if
+                6 for i in "a" FG_REPEAT _fg_shape _fg_shapes@ i da_get let s:FgShape in i s.order! end end
+                texts 0 == if ret end
+            end
             texts 0 == if "" FG_REPEAT _fg_shape ret end
             "a ab 1 0 ( [ { < \" \\ , a, 1, / . - # = ; : a. <a> [1, {\"a\": \xff" " " split let us in
                 us strlist_len for i in us i strlist_get str_copy FG_REPEAT _fg_shape end
@@ -116,6 +131,36 @@ word _fg_fill
     end
 end
 
+# A list of n elements at `to`, in a case: what its cell there holds.
+[*, s:FgShape, t:ValPart, to:ptr | n:int] -> [* | cell:int]
+word _fg_fill_list
+    let s:FgShape t:ValPart to n in
+        n for i in
+            s.order@ match
+                [FL_UP] => i
+                [FL_DOWN] => n i -
+                [FL_SAME] => 7
+                [FL_PIPE] => i n i - min
+                [FL_FEW] => i 7 * 10 %
+                [_] => _fg_rng @ 10000000 rng_below
+            end let v in
+                to i 8 * + let p in
+                    t.elem@ match
+                        [VAL_TEXT] => 7 for k in p 6 + k - v 10 % '0' + u8! v 10 / v! end p 7 + '\n' u8!
+                        [VAL_FLOAT] => p v int>float !
+                        [_] => p v !
+                    end
+                end
+            end
+        end
+        n t.elem@ VAL_TEXT == if 8 * end
+    end
+end
+
+# The most elements a list can have.
+[* | part:ValPart] -> [* | n:int]
+word _fg_list_room let t:ValPart in t.room@ t.elem@ VAL_TEXT == if 8 / end end end
+
 # The case for size n: what grows is part which, or every text and integer (-1).
 [*, f:Fuzz, s:FgShape, which:int | n:int] -> [*]
 word _fg_make
@@ -130,6 +175,8 @@ word _fg_make
                             p m !
                             s vs c i vals_bytes_at texts _fg_fill
                             1 texts+!
+                        elif t.kind@ VAL_LIST == if
+                            p s t vs c i vals_bytes_at drop m t _fg_list_room min _fg_fill_list !
                         elif t.kind@ VAL_INT == if p m t.lo@ max t.hi@ min ! end
                     end
                 end
@@ -146,7 +193,7 @@ word _fg_most
             f.vs@ vals_len for i in
                 which 0 < which i == or if
                     f.vs@ i vals_part let t:ValPart in
-                        t.kind@ VAL_TEXT == if most t.room@ min most! elif t.kind@ VAL_INT == if most t.hi@ min most! end
+                        t.kind@ VAL_TEXT == if most t.room@ min most! elif t.kind@ VAL_LIST == if most t _fg_list_room min most! elif t.kind@ VAL_INT == if most t.hi@ min most! end
                     end
                 end
             end
@@ -413,6 +460,17 @@ word _fg_tell_input
                             sb strbuf_free
                         end
                     end
+                elif t.kind@ VAL_LIST == if
+                    t.name@ t.name_len@ "  %s: " printf
+                    f.vs@ _fg_case @ i vals_bytes_at drop let a in
+                        6 for k in
+                            t.elem@ VAL_TEXT == if a k 8 * + 7 write_buf else a k 8 * + @ t.elem@ VAL_FLOAT == if float>int end puti end " " write_buf
+                        end
+                    end
+                    s.order@ match
+                        [FL_UP] => "... (in order)" [FL_DOWN] => "... (backwards)" [FL_SAME] => "... (one value)"
+                        [FL_PIPE] => "... (up, then down)" [FL_FEW] => "... (ten values)" [_] => "... (mixed)"
+                    end puts
                 elif t.kind@ VAL_INT == which 0 >= and i which != and if
                     t.name@ t.name_len@ _fg_case @ i _vals_cell @ "  %s: %d\n" printf
                 end
@@ -493,7 +551,7 @@ end
 [* | part:ValPart] -> [* | bool]
 word _fg_grows?
     let t:ValPart in
-        t.kind@ VAL_TEXT == if 1 ret end
+        t.kind@ is? [VAL_TEXT | VAL_LIST] if 1 ret end
         t.kind@ VAL_INT == and-if t.hi@ 16 - t.lo@ > t.hi@ 16 > and end
     end
 end
@@ -523,7 +581,7 @@ word grow_main
         f _fg_make_shapes
         0 let grows in
             f.vs@ vals_len for i in f.vs@ i vals_part _fg_grows? if 1 grows+! end end
-            grows 0 == if "l2 prof: nothing that `" ewrite_buf f 0 _fz_name ewrite_buf "` takes has a size: --grow needs a text (`s:str`) or an integer\n" ewrite_buf 2 ret end
+            grows 0 == if "l2 prof: nothing that `" ewrite_buf f 0 _fz_name ewrite_buf "` takes has a size: --grow needs a text (`s:str`), a list (`xs:List(int)`) or an integer\n" ewrite_buf 2 ret end
             # (each alone when there are several, and all together)
             -1 -1.0 0 let worst heavy:float shape in
                 grows 1 > if

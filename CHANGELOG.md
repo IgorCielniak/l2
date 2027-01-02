@@ -28,6 +28,13 @@ l2c's said `(l2c)`).
   ring.sl are faster; sortedmap.sl is a B+ tree and three to six times as fast with a million keys.
 - Messages: `0x1G` is told how numbers are written, `5 x !` with no x how a local and a global are made, `6 SIZE !` that SIZE is
   a constant, a struct's `x int` that `field` is missing, `n:integer`, `:string` and the like which type is meant.
+  `Color.pink` is told which names Color has, and a loop `foreach x in` that leaves the element that x is its place.
+- `import ... as P`, private names: the text of an `:asm` word defines nothing. A comment such as `; from word 32 on` in one
+  gave the file's 32 the prefix too (`unknown word 'P.32'`).
+- web/: HTTP/2 with many requests at once costs the server half as much, answers in many small pieces a fifth; HTTP/3's small
+  requests cost about half, large answers 40 % less. The clients keep their time limits in a program with a timer's
+  signals, and no signal breaks a TLS request off. `multipart_text` takes memory for what comes: forms of small fields
+  are read about 11 times as fast. Live pages: a change costs a tenth for those who do not wait for it.
 - The compiler: files with many words that a macro or a compile-time word makes no longer take time by the square of their
   number: 3,000 `test`s compile in a third of the time, 4,000 words made by a macro in a fifteenth.
 - sqlite/select.sl: sorting takes about a third of the time and ORDER BY with LIMIT about a fifth; long IN lists are looked

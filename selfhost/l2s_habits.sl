@@ -1061,6 +1061,55 @@ word hab-help
     end
 end
 
+# A word an enum, bits or variant type has beside its members'.
+[*, a:ptr | n:int] -> [* | bool]
+word hab-enum-own?
+    match ["count" | "name" | "all" | "bit" | "size" | "free" | "tag"] => 1 [_] => 0 end
+end
+
+# A name of letters, digits and `_` only (no `NAME@`, no `NAME.size`).
+[*, a:ptr | n:int] -> [* | bool]
+word hab-plain?
+    let a n in
+        n for i in a i + u8@ dup is_alnum? swap '_' == or not if 0 ret end end
+        n 0 >
+    end
+end
+
+# TYPE.NAME of an enum, bits or variant type (lang/enum.sl) that has no such member:
+# those it has.
+[*, a:ptr | n:int] -> [* | told:bool]
+word hab-member
+    let a n in
+        a n '.' index_of_byte let dot in
+            dot 1 < dot n 2 - > or if 0 ret end
+            kd-init
+            a dot kd-find-last-exact dup 0 < if drop 0 ret end
+            kd-ent Kind.struct@ if 0 ret end
+            ct-tb-n @ let s in
+                a dot tb-append ".count" tb-append
+                s tb-take str-text find-name not if 0 ret end
+            end
+            ct-tb-n @ 0 let s k in
+                "'" tb-append a dot tb-append "' has no '" tb-append a dot + 1 + n dot - 1 - tb-append "': it has " tb-append
+                nwords @ for i in
+                    dict i Entry.[] let e:Entry in
+                        e.name_len@ dot 1 + > and-if e.name@ a dot 1 + memcmp 0 == end if
+                            e.name@ dot + 1 + e.name_len@ dot - 1 - let m mn in
+                                m mn hab-plain? and-if m mn hab-enum-own? not end if
+                                    k 12 == if ", ..." tb-append elif k 12 < if k if ", " tb-append end m mn tb-append end
+                                    1 k+!
+                                end
+                            end
+                        end
+                    end
+                end
+                s tb-take str-text k if help+ 1 else 2drop 0 end
+            end
+        end
+    end
+end
+
 # What is left to say of an unknown name that is like none: one that begins as a number,
 # and one that is read or written as a variable (`5 x !`).
 [*, a:ptr | n:int] -> [*]
@@ -1087,6 +1136,7 @@ end
 # The word an unknown name is near to, or what is left to say of it.
 [*, a:ptr | n:int] -> [*]
 word hab-near
+    2dup hab-member if 2drop ret end
     hp-n @ let a n helps in a n did-you-mean hp-n @ helps == if a n hab-last end end
 end
 

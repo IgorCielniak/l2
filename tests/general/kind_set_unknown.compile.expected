@@ -1,4 +1,4 @@
-warning[warning-kinds]: the effect of 'drop-it' names the type 'f64', which is not defined
+warning[warning-kinds]: the effect of 'drop-it' names the type 'f64', which is not defined; it is `float`
   --> kind_set_unknown.sl:5:1
     |
   5 | word drop-it drop end

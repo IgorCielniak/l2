@@ -970,6 +970,26 @@ word uneven-fits?
     end
 end
 
+# A loop that leaves cells and is written `foreach x in`, whose x is the place and not the
+# element: says so.
+[*, loop:LogOp | net:int] -> [*]
+word uneven-tb-foreach
+    let o:LogOp net in
+        net 0 <= o.file@ 0 == or if ret end
+        o.file@ File.path@ o.file@ File.path_len@ o.line@ source-line not if 2drop ret end
+        over + let a e in
+            a e a - "foreach " text-find let i in
+                i 0 < if ret end
+                a i + 8 + e hint-token let x xe in
+                    x xe over - "let" s= xe e hint-token over - "in" s= not or if ret end
+                    "; `foreach " tb-append x xe over - tb-append " in` names the place, `foreach let " tb-append
+                    x xe over - tb-append " in` the element" tb-append
+                end
+            end
+        end
+    end
+end
+
 # Loops whose body takes or leaves cells, of a number of rounds not known: a
 # problem when they leave cells and the word's effect says how many, when no
 # number of rounds takes what it says, or, without an effect, when a round takes
@@ -1027,6 +1047,7 @@ word uneven-check
                         else
                             ", which the word did not put there (a word that takes as many cells as a count says has `...` in its effect: [*, ... | int] -> [*])" tb-append
                         end
+                        o net uneven-tb-foreach
                         e s tb-take fx-problem
                         e fx-rec let r:FxRec in o.file@ r.file! o.line@ r.line! o.col@ r.col! end
                     end

@@ -2640,6 +2640,8 @@ word alias-names
                                 s2 t2 over - s t over - alias-struct? add-aname
                             end
                         end
+                        # (an :asm body defines nothing: `; from word 32 on`)
+                        s u8@ ':' == and-if s t over - ":asm" s= end if t e plain-asm-end dup p > if p! else drop end end
                     end
                     s t over - "extern" s= if
                         0 p 0
@@ -2950,6 +2952,7 @@ word ns-names-more
                                 end
                             end
                         end
+                        s u8@ ':' == and-if s t over - ":asm" s= end if t e plain-asm-end dup p > if p! else drop end end
                     end
                     s t over - "callback" s= if
                         # (the word's NAME.cb: renamed as a struct's words)

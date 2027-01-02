@@ -145,14 +145,14 @@ end
 [*, cmd:int, m:BpfMap, key:ptr, value:ptr | flags:int] -> [* | err:Err]
 word _bpf_item
     let cmd m key value flags in
-        32 alloc let attr in
+        32 halloc let attr in
             attr 32 memzero
             attr m BpfMap.fd@ !
             attr 8 + key !
             attr 16 + value !
             attr 24 + flags !
             cmd attr 32 __bpf_sys as Err
-            attr 32 free
+            attr hfree
         end
     end
 end
@@ -204,12 +204,8 @@ word bpf_ns monotonic_ns end
 # The processor this runs on.
 [*] -> [* | n:int]
 word bpf_cpu
-    8 alloc let at in
-        at 0 !
-        at 0 0 syscall.getcpu drop
-        at u32@
-        at 8 free
-    end
+    # (the kernel writes 4 bytes)
+    0 let cpu in &cpu 0 0 syscall.getcpu drop cpu end
 end
 
 # The process's number in the high 32 bits, the thread's in the low ones.

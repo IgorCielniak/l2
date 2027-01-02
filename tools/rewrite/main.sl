@@ -602,6 +602,10 @@ word main
                     16 da_new g_changes! 0 4096 br_new g_input!
                     files strlist_len for i in files i strlist_get search-file end
                     g_places @ 0 == o_in_n @ 0 > and if files check-in end
+                    # (a script sees it by the exit status)
+                    g_places @ 0 == g_status @ 0 == and and-if 2 as Fd isatty end if
+                        my-name files strlist_len dup 1 == if "" else "s" end "%sno place like that in %d file%s\n" sprintf let said:str in said ewrite_buf said str_free end
+                    end
                 end
             end
         end

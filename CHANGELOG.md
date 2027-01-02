@@ -43,6 +43,7 @@ l2c's said `(l2c)`).
   everything again. The language server keeps the workspace's symbols until a file changes. `l2 docs` starts a third
   faster, and `--path` no longer crashes on a file with an empty line above a definition. `l2 db` starts in half the time
   on large programs, `l2 db --diff` finds the words both have by a map. linedit.sl draws pasted text once.
+  `l2 find PATTERN` says at a terminal when no place in the files is like it.
 - The compiler: files with many words that a macro or a compile-time word makes no longer take time by the square of their
   number: 3,000 `test`s compile in a third of the time, 4,000 words made by a macro in a fifteenth.
 - sqlite/select.sl: sorting takes about a third of the time and ORDER BY with LIMIT about a fifth; long IN lists are looked

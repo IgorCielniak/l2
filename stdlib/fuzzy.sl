@@ -27,18 +27,31 @@ const __FZ_MOST 4096        # bytes of a text that are looked at
 struct Fuzzy
     field text ptr              # what was typed, in small letters
     field text_len int
-    field whole ptr             # a row: the best score with the first j letters found, the last one here
-    field best ptr              # and a row: with the last one here or before
+    field letters ptr           # of each byte where it is last in text, from 1, 0: nowhere (256 of 32 bits)
+    field rows ptr              # of each letter of text a __FZ_ROW
 end
+
+# A letter's row: [+0] the best score with the letters of its word up to it found and it
+# the last one found, [+8] where that was, [+16] the best such score so far, [+24] the
+# same letter's place before it in text, from 1, 0 for none.
+const __FZ_ROW 32
 
 # What was typed, made ready; free it with fuzzy_free.
 [*, query:ptr | query_len:int] -> [* | own f:Fuzzy]
 word fuzzy_new
-    let q qn in
+    str_copy to_lower! let q qn in
         Fuzzy.size halloc let f:Fuzzy in
-            qn 1 + halloc f.text! qn f.text_len!
-            qn for i in f.text@ i + q i + u8@ __fz_small u8! end
-            qn 1 + 8 * dup halloc f.whole! halloc f.best!
+            q f.text! qn f.text_len!
+            1024 halloc dup 1024 memzero f.letters!
+            qn 1 + __FZ_ROW * halloc f.rows!
+            qn for i in
+                f.letters@ q i + u8@ 4 * + let last in
+                    last u32@ f.rows@ i __FZ_ROW * + 24 + swap !
+                    last i 1 + u32!
+                end
+            end
+            # (a capital is its small letter)
+            26 for i in f.letters@ 'A' i + 4 * + dup 128 + u32@ u32! end
             f
         end
     end
@@ -47,7 +60,7 @@ must-use
 
 [* | own f:Fuzzy] -> [*]
 word fuzzy_free
-    let f:Fuzzy in f.text@ hfree f.whole@ hfree f.best@ hfree f hfree end
+    let f:Fuzzy in f.text@ hfree f.letters@ hfree f.rows@ hfree f hfree end
 end
 
 [* | byte:int] -> [* | byte:int]
@@ -70,46 +83,156 @@ end
 
 # Where the last part of a path begins.
 [*, text:ptr | text_len:int] -> [* | at:int]
-word __fz_name let a n in 0 n for i in a i + u8@ '/' == if drop i 1 + end end end end
+inline word __fz_name '/' last_index_of_byte 1 + end
 
-# The term's letters are in the text, in order.
-[*, text:ptr, text_len:int, term:ptr | term_len:int] -> [* | bool]
-word __fz_in?
-    0 0 let a n t tn i j in
-        while i n < j tn < and do
-            a i + u8@ __fz_small t j + u8@ == if 1 j+! end
-            1 i+!
-        end
-        j tn ==
-    end
-end
+# Where the term's first letter is, when all its letters are in the text in their order;
+# else -1.
+[*, text:ptr:rsi, text_len:int:rcx, term:ptr:rdi | term_len:int:rdx] -> [* | at:int:rax]
+:asm __fz_in? {
+    mov r10, rsi
+    add rcx, rsi
+    add rdx, rdi
+    mov rax, -1                    ; where the first one is
+.letter:
+    ; the letter in r8d, and as a capital in r9d
+    movzx r8d, byte [rdi]
+    mov r9d, r8d
+    lea r11d, [r8 - 97]
+    cmp r11d, 26
+    jae .look
+    sub r9d, 32
+.look:
+    cmp rsi, rcx
+    jae .none
+    movzx r11d, byte [rsi]
+    inc rsi
+    cmp r11d, r8d
+    je .found
+    cmp r11d, r9d
+    jne .look
+.found:
+    test rax, rax
+    jns .next
+    lea rax, [rsi - 1]
+    sub rax, r10
+.next:
+    inc rdi
+    cmp rdi, rdx
+    jb .letter
+    jmp .done
+.none:
+    mov rax, -1
+.done:
+}
+;
+
+# The best scores of the term (from and to: its place in what was typed) with its letters
+# found at i or after it, where its first one is: put in its rows.
+[*, f:ptr:rsi, text:ptr:rdi, i:int:rcx, text_len:int:rdx, name_at:int:r8, from:int:r9 | to:int:r10] -> [*]
+:asm __fz_scores {
+    push rbx
+    push rbp
+    mov r11, [rsi + 16]            ; the places of the letters
+    mov rsi, [rsi + 24]            ; the rows
+    push rdx
+    push r8
+    ; (r9 the term's first row, r10 the end of its last one)
+    shl r9, 5
+    shl r10, 5
+    add r9, rsi
+    add r10, rsi
+    mov rax, r9
+.clear:
+    mov qword [rax + 8], -2
+    mov qword [rax + 16], -1
+    add rax, 32
+    cmp rax, r10
+    jb .clear
+.byte:
+    cmp rcx, [rsp + 8]
+    jae .out
+    movzx eax, byte [rdi + rcx]
+    mov ebx, [r11 + rax*4]
+    inc rcx
+    test ebx, ebx
+    jz .byte
+    ; what a letter found here adds (r8): more at the start of a part of the name,
+    ; after a mark or as a capital after a small letter, and more in the last part
+    mov r8d, 30
+    cmp rcx, 1
+    je .part
+    movzx edx, byte [rdi + rcx - 2]
+    sub eax, 65
+    lea ebp, [rdx - 97]
+    cmp eax, 26
+    jae .marks
+    cmp ebp, 26
+    jb .part
+.marks:
+    cmp edx, '_'
+    je .part
+    cmp edx, '/'
+    ja .middle
+    mov rax, 0xe00100000000
+    bt rax, rdx
+    jc .part
+.middle:
+    mov r8d, 10
+.part:
+    lea rax, [r8 + 5]
+    cmp rcx, [rsp]
+    cmovg r8, rax
+    ; each place of the letter in the term, from the last one, so that the row before it is
+    ; still the one of the byte before
+.place:
+    shl rbx, 5
+    lea rbx, [rsi + rbx - 32]      ; its row
+    cmp rbx, r10
+    jae .before
+    xor eax, eax
+    cmp rbx, r9
+    jb .byte
+    je .score
+    mov rax, [rbx - 16]            ; the best one so far of the letter before it
+    lea rdx, [rcx - 2]
+    cmp rdx, [rbx - 24]
+    jne .any
+    ; (that one stands right before it)
+    mov rdx, [rbx - 32]
+    add rdx, 25
+    cmp rdx, rax
+    cmovg rax, rdx
+.any:
+    test rax, rax
+    js .before
+.score:
+    add rax, r8
+    mov [rbx], rax
+    lea rdx, [rcx - 1]
+    mov [rbx + 8], rdx
+    cmp rax, [rbx + 16]
+    jle .before
+    mov [rbx + 16], rax
+.before:
+    mov rbx, [rbx + 24]
+    test rbx, rbx
+    jnz .place
+    jmp .byte
+.out:
+    add rsp, 16
+    pop rbp
+    pop rbx
+}
+;
 
 # The best score of one term in the text, -1 when it is not there.
-[*, f:Fuzzy, text:ptr, text_len:int, name_at:int, term:ptr | term_len:int] -> [* | score:int]
+[*, f:Fuzzy, text:ptr, text_len:int, name_at:int, from:int | to:int] -> [* | score:int]
 word __fz_term
-    let f:Fuzzy a n name t tn in
-        a n t tn __fz_in? not if -1 ret end
-        f.whole@ f.best@ let whole best in
-            tn for j in whole j -1 cell! best j -1 cell! end
-            n for i in
-                a i + u8@ __fz_small let b in
-                    # (from the last letter, so that what stands before it is of the byte before)
-                    tn for k in
-                        tn 1 - k - let j in
-                            t j + u8@ b != if whole j -1 cell! continue end
-                            j 0 == if 0 else
-                                whole j 1 - cell@ dup 0 >= if 25 + end
-                                best j 1 - cell@ max
-                            end
-                            dup 0 < if drop whole j -1 cell! continue end
-                            a i name __fz_gain + let sum in
-                                whole j sum cell! best j best j cell@ sum max cell!
-                            end
-                        end
-                    end
-                end
-            end
-            best tn 1 - cell@
+    let f:Fuzzy a n name from to in
+        a n f.text@ from + to from - __fz_in? let at in
+            at 0 < if -1 ret end
+            f a at n name from to __fz_scores
+            f.rows@ to __FZ_ROW * + 16 - @
         end
     end
 end
@@ -134,7 +257,7 @@ word fuzzy_score
             begin
                 f at __fz_next let from to in
                     from to == if score ret end
-                    f a n name f.text@ from + to from - __fz_term
+                    f a n name from to __fz_term
                     dup 0 < if ret end
                     score + score! to at!
                 end
@@ -169,18 +292,27 @@ must-use
 [*, own marks:List(int), text:ptr, text_len:int, name_at:int, term:ptr | term_len:int] -> [* | own marks:List(int)]
 word __fz_trace
     let marks a n name t tn in
-        n 1 + tn * 8 * halloc let all in
-            # (all[i * tn + j]: letter j found at i)
+        # (all[i * tn + j]: letter j found at i; after them for each letter its best one yet)
+        n 1 + tn * cells halloc dup n tn * cells + let all bests in
+            tn for j in bests j -1 cell! end
             n for i in
-                tn for j in
-                    i tn * j + let here in
-                        all here -1 cell!
-                        a i + u8@ __fz_small t j + u8@ != if continue end
-                        j 0 == if 0 else
-                            i 0 == if -1 else all tn i j __fz_before drop end
+                all i tn * cells + let row in
+                    # (from the last letter: bests is still without this byte)
+                    tn for k in
+                        tn 1 - k - let j in
+                            row j -1 cell!
+                            a i + u8@ __fz_small t j + u8@ == if
+                                j 0 == if 0 else
+                                    bests j 1 - cell@
+                                    i if row j 1 - tn - cell@ dup 0 >= if 25 + end max end
+                                end
+                                dup 0 >= if
+                                    a i name __fz_gain +
+                                    row j 2 pick cell!
+                                    bests j cell@ max bests j rot cell!
+                                else drop end
+                            end
                         end
-                        dup 0 < if drop continue end
-                        a i name __fz_gain + all swap here swap cell!
                     end
                 end
             end
@@ -217,13 +349,17 @@ end
 word fuzzy_order
     fuzzy_new let texts f in
         texts strlist_len let count in
+            f 0 __fz_next == if
+                # (nothing was typed)
+                f fuzzy_free
+                count da_new let order in count for i in order i da_push order! end order end ret
+            end
             count da_new count da_new let keys order in
                 count for i in
                     texts i strlist_get let a n in
                         f a n fuzzy_score dup 0 >= if
-                            # (one number to sort by: the score turned round, the length, the place;
-                            # the place alone when nothing was typed)
-                            dup if 0x7fffff swap - 0 max 12 shl __FZ_MOST 1 - n min bor end
+                            # (one number to sort by: the score turned round, the length, the place)
+                            0x7fffff swap - 0 max 12 shl __FZ_MOST 1 - n min bor
                             28 shl i bor
                             keys swap da_push keys!
                         else drop end

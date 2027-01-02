@@ -39,6 +39,8 @@ struct __Huffman
     field first i64 32          # of each length: the first code,
     field from i64 32           # where its symbol is,
     field limit i64 32          # and the first code after them, as if it had 32 bits
+    field short u16 256         # by the next 8 bits: the symbol whose code they begin with, and
+                                # 256 times its bits; 0 when it has more than 8
 end
 
 global __huffman_made:__Huffman
@@ -53,6 +55,7 @@ word __huffman
             257 for c in
                 __HPACK_BITS drop c + u8@ 'A' - 5 + bits == if
                     c code h.codes![]  c bits h.bits![]  n c h.symbols![]
+                    bits 8 <= if 1 8 bits - shl for k in code 8 bits - shl k + bits 256 * c + h.short![] end end
                     1 code+!  1 n+!
                 end
             end
@@ -73,56 +76,66 @@ word __huffman_len
     end
 end
 
-[*, sb:ptr | text:str] -> [* | sb:ptr]
+# The text in the code at the end of the buffer; coded: how many bytes that makes.
+[*, sb:ptr, text:str | coded:int] -> [* | sb:ptr]
 word __huffman_put
-    __huffman 0 0 let sb text:str h:__Huffman have n in
-        text.len for i in
-            text.ptr i + u8@ let c in
-                c h.bits@[] let bits in
-                    have bits shl c h.codes@[] bor have!
-                    bits n+!
+    __huffman 0 0 let sb text:str coded h:__Huffman have n in
+        # (four bytes at a time are written, the last ones too)
+        sb coded 8 + strbuf_reserve strbuf_str + let to in
+            text.len for i in
+                text.ptr i + u8@ let c in
+                    c h.bits@[] let bits in have bits shl c h.codes@[] bor have!  bits n+! end
                 end
+                n 32 >= if -32 n+!  to have n shr 0xffffffff band be32!  4 to+! end
             end
-            while n 8 >= do
-                -8 n+!
-                sb have n shr 255 band strbuf_append_char sb!
-            end
-            have 1 n shl 1 - band have!
+            # (the rest of the last byte is ones, as the end's code begins)
+            n if to have 32 n - shl 1 32 n - shl 1 - bor 0xffffffff band be32! end
         end
-        # (the rest of the last byte is ones, as the end's code begins)
-        n if sb have 8 n - shl 255 n shr bor strbuf_append_char sb! end
+        sb 8 + coded +!
         sb
     end
 end
+wrapping
 
 # The text that the bytes stand for, at the end of the buffer; 0 when they are none.
 [*, sb:ptr | text:str] -> [*, sb:ptr | ok:bool]
 word __huffman_get
-    __huffman 0 0 0 let sb text:str h:__Huffman have n i in
-        begin
-            while n 30 < i text.len < and do
-                have 8 shl text.ptr i + u8@ bor have!
-                8 n+! 1 i+!
-            end
-            n 5 < if break end
-            # (what is not there is taken as ones: the end's code, which fits nothing)
-            n 32 >= if have n 32 - shr else have 32 n - shl 1 32 n - shl 1 - bor end 0xffffffff band let next in
-                5 let bits in
-                    while next bits h.limit@[] >= and-if bits 30 < end do 1 bits+! end
-                    bits n > if break end
-                    next 32 bits - shr bits h.first@[] - bits h.from@[] + h.symbols@[] let c in
-                        c __HPACK_END == if sb 0 ret end
-                        sb c strbuf_append_char sb!
+    __huffman 0 0 let sb text:str h:__Huffman have n in
+        # (no code has less than 5 bits)
+        sb text.len 2 * strbuf_reserve strbuf_str + text.ptr text.ptr text.len + let to p e in
+            begin
+                # (`have` holds n bits not used yet, and used ones above them)
+                while n 30 < p e < and do have 8 shl p u8@ bor have!  8 n+!  1 p+! end
+                while n 8 >= do
+                    have n 8 - shr 255 band h.short@[] let x in
+                        x 0 == if break end
+                        to x u8!  1 to+!
+                        x 8 shr neg n+!
                     end
-                    bits neg n+!
-                    have 1 n shl 1 - band have!
                 end
-            end
-        again
+                n 30 < p e < and if continue end
+                n 5 < if break end
+                # (one with more bits, or what is left; what is not there is taken as ones: the
+                # end's code, which fits nothing)
+                n 32 >= if have n 32 - shr else have 32 n - shl 1 32 n - shl 1 - bor end 0xffffffff band let next in
+                    5 let bits in
+                        while next bits h.limit@[] >= and-if bits 30 < end do 1 bits+! end
+                        bits n > if break end
+                        next 32 bits - shr bits h.first@[] - bits h.from@[] + h.symbols@[] let c in
+                            c __HPACK_END == if sb 0 ret end
+                            to c u8!  1 to+!
+                        end
+                        bits neg n+!
+                    end
+                end
+            again
+            sb 8 + to sb strbuf_data - !
+        end
         # (less than a byte is left, and all of it ones)
-        sb n 8 < have 1 n shl 1 - == and
+        1 n shl 1 - let rest in sb n 8 < have rest band rest == and end
     end
 end
+wrapping
 
 # ---------------------------------------------------------------------------
 #  The tables
@@ -199,21 +212,68 @@ end
 
 global __hpack_known_made
 
+# Where the headers of a name are looked for, of 64 places.
+[* | name:str] -> [* | i:int]
+inline word __hpack_place
+    let name:str in name.len if name.ptr name.len + 1 - u8@ 24 * name.len + 63 band else 0 end end
+end
+
+# The n headers that a text has a line each of, and behind them 64 bytes, for each place the
+# number (from 1) of the first one that is there, and for each of them the number of the next (0:
+# none).
+[*, lines:str | n:int] -> [* | all:ptr]
+word __hpack_known_read
+    dup HpackField.size * 65 + over + halloc let lines:str n all in
+        n for k in
+            lines '\n' cut_char lines! ' ' cut_char
+            all k HpackField.size * + as HpackField let f:HpackField in f.value! f.name! end
+        end
+        all n HpackField.size * + let first in
+            first 65 n + memzero
+            # (from the last to the first, so that they come in order)
+            n for i in
+                n i - let k in
+                    all k 1 - HpackField.size * + as HpackField HpackField.name@ __hpack_place first + let at in
+                        first 64 + k + at u8@ u8!
+                        at k u8!
+                    end
+                end
+            end
+        end
+        all
+    end
+end
+
 # The i-th (from 0) of n headers that a text has a line each of; `made` is a global where
 # they are kept once they are made.  qpack.sl has others.
 [*, i:int, lines:str, n:int | made:ptr] -> [* | f:HpackField]
 word _hpack_known
     let i lines:str n made in
-        made @ 0 == if
-            HpackField.size n * halloc let all in
-                n for k in
-                    lines '\n' cut_char lines! ' ' cut_char
-                    all k HpackField.size * + as HpackField let f:HpackField in f.value! f.name! end
+        made @ 0 == if made lines n __hpack_known_read ! end
+        made @ i HpackField.size * + as HpackField
+    end
+end
+
+# The number (from 1) of the header among them and 1, or of the first with its name and 0; 0 and
+# 0 without any.
+[*, name:str, value:str, lines:str, n:int | made:ptr] -> [*, i:int | whole:bool]
+word _hpack_known_find
+    0 let name:str value:str lines:str n made same in
+        made @ 0 == if made lines n __hpack_known_read ! end
+        made @ dup n HpackField.size * + let all first in
+            first name __hpack_place + u8@ let i in
+                while i do
+                    all i 1 - HpackField.size * + as HpackField let f:HpackField in
+                        f.name@ name streq if
+                            f.value@ value streq if i 1 ret end
+                            same 0 == if i same! end
+                        end
+                    end
+                    first 64 + i + u8@ i!
                 end
-                made all !
             end
         end
-        made @ i HpackField.size * + as HpackField
+        same 0
     end
 end
 
@@ -496,29 +556,8 @@ end
 [*, sb:ptr, first:int, bits:int | text:str] -> [* | sb:ptr]
 word _hpack_put_text
     2dup __huffman_len let sb first bits text:str coded in
-        coded text.len < if sb first 1 bits shl bor bits coded _hpack_put_number text __huffman_put
+        coded text.len < if sb first 1 bits shl bor bits coded _hpack_put_number text coded __huffman_put
         else sb first bits text.len _hpack_put_number text strbuf_append end
-    end
-end
-
-global __hpack_lengths          # for each length of a name the first of the 61 with it, and
-                                # behind these 64 bytes for each of them the next one (0: none)
-
-[*] -> [* | p:ptr]
-word __hpack_lengths_made
-    64 __HPACK_KNOWN_N + 1 + halloc let p in
-        p 64 __HPACK_KNOWN_N + 1 + memzero
-        # (from the last to the first, so that they come in order)
-        __HPACK_KNOWN_N for i in
-            __HPACK_KNOWN_N i - let k in
-                k 1 - __hpack_known HpackField.name@ nip p + let first in
-                    p 64 + k + first u8@ u8!
-                    first k u8!
-                end
-            end
-        end
-        p __hpack_lengths!
-        p
     end
 end
 
@@ -526,18 +565,8 @@ end
 # 0 and 0 without any.
 [*, t:HpackTable, name:str | value:str] -> [*, i:int | whole:bool]
 word __hpack_find
-    __hpack_lengths @ dup not if drop __hpack_lengths_made end 0 let t:HpackTable name:str value:str lengths same in
-        name.len 64 u< if lengths name.len + u8@ else 0 end let i in
-            while i do
-                i 1 - __hpack_known let f:HpackField in
-                    f.name@ name streq if
-                        f.value@ value streq if i 1 ret end
-                        same 0 == if i same! end
-                    end
-                end
-                lengths 64 + i + u8@ i!
-            end
-        end
+    0 let t:HpackTable name:str value:str same in
+        name value __HPACK_KNOWN __HPACK_KNOWN_N __hpack_known_made _hpack_known_find if 1 ret end same!
         t.count@ for i in
             t i __hpack_entry let f:HpackField in
                 f.name@ nip name.len == and-if f.name@ name streq end if

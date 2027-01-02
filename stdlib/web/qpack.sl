@@ -180,19 +180,7 @@ end
 # The number of the header among those everyone knows and 1, of one with its name
 # and 0, or -1 and 0.
 [*, name:str | value:str] -> [*, i:int | whole:bool]
-word __qpack_find
-    -1 let name:str value:str same in
-        __QPACK_KNOWN_N for i in
-            i __qpack_known let f:HpackField in
-                f.name@ name streq if
-                    f.value@ value streq if i 1 ret end
-                    same 0 < if i same! end
-                end
-            end
-        end
-        same 0
-    end
-end
+word __qpack_find __QPACK_KNOWN __QPACK_KNOWN_N __qpack_known_made _hpack_known_find swap 1 - swap end
 
 # Begins a head.
 [* | sb:ptr] -> [* | sb:ptr]

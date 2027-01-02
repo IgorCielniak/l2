@@ -222,11 +222,9 @@ word _web_begin
     end
 end
 
-# Whether the part at i is that text.
-[*, p:WebPath, i:int | text:str] -> [* | bool]
-word _web_part?
-    let p:WebPath i text:str in i p.starts@[] i p.lens@[] text streq end
-end
+# That part, as it was sent.
+[*, p:WebPath | i:int] -> [* | s:str]
+inline word _web_text let p:WebPath i in i p.starts@[] i p.lens@[] end end
 
 [*, p:WebPath | i:int] -> [* | bool]
 word _web_any? let p:WebPath i in i p.lens@[] 0 > end end
@@ -531,41 +529,99 @@ word __wb-words
 end
 compile-only
 
-# The code that looks whether the request is the route's, and calls its word.
+# The code that calls the route's word, when the request's method is the route's too.
 [*, out:any | r:any] -> [*]
-word __wb-code
+word __wb-call
     let out r in
         r "parts" __wb-get r "handler" __wb-get let parts h in
-            parts list-length let n in
-                out h nil "_web_p WebPath.n@ " n int>string n 0 > and-if parts list-last "kind" __wb-get 3 == end if " >=" else " ==" end __wb-join __wb-words
-                n for i in
-                    parts i list-get let p in
-                        p "kind" __wb-get let kind in
-                            kind 3 < if
-                                out h nil "and-if _web_p " i int>string __wb-join __wb-words
-                                kind 0 == if
-                                    out h nil "\"" p "text" __wb-get "\"" __wb-join token-with-lexeme list-append drop
-                                    out h "_web_part? end" __wb-words
-                                else out h kind 1 == if "_web_int? end" else "_web_any? end" end __wb-words end
-                            end
-                        end
+            out h nil "_web_p " r "bit" __wb-get int>string " _web_method? if _web_x" __wb-join __wb-words
+            parts list-length for i in
+                parts i list-get "kind" __wb-get let kind in
+                    kind 0 > if
+                        out h nil "_web_p " i int>string kind 1 == if " _web_int" elif kind 2 == if " _web_str" else " _web_rest" end
+                        parts i list-get "type" __wb-get let type in
+                            type "int" string-equal? type "str" string-equal? or if "" else " as " type string-append end
+                        end __wb-join __wb-words
                     end
                 end
-                out h nil "and-if _web_p " r "bit" __wb-get int>string " _web_method? end if _web_x" __wb-join __wb-words
-                n for i in
-                    parts i list-get "kind" __wb-get let kind in
-                        kind 0 > if
-                            out h nil "_web_p " i int>string kind 1 == if " _web_int" elif kind 2 == if " _web_str" else " _web_rest" end
-                            parts i list-get "type" __wb-get let type in
-                                type "int" string-equal? type "str" string-equal? or if "" else " as " type string-append end
-                            end __wb-join __wb-words
-                        end
-                    end
-                end
-                out h list-append drop
-                out h "ret end" __wb-words
+            end
+            out h list-append drop
+            out h "ret end" __wb-words
+        end
+    end
+end
+compile-only
+
+# The routes whose part i is of the kind.
+[*, routes:any, i:int | kind:int] -> [* | routes:any]
+word __wb-of-kind
+    list-new let routes i kind some in
+        routes list-length for k in
+            routes k list-get "parts" __wb-get let parts in
+                i parts list-length < and-if parts i list-get "kind" __wb-get kind == end if some routes k list-get list-append drop end
             end
         end
+        some
+    end
+end
+compile-only
+
+# The routes whose part i is that text, or is not.
+[*, routes:any, i:int, text:any | is?:bool] -> [* | routes:any]
+word __wb-of-text
+    list-new let routes i text is some in
+        routes list-length for k in
+            routes k list-get "parts" __wb-get i list-get "text" __wb-get text string-equal? is == if some routes k list-get list-append drop end
+        end
+        some
+    end
+end
+compile-only
+
+# The code that looks which of the routes the request is for; they have their first i parts in
+# common, and those fit.  A part is looked at once for all routes that go on with it, so that one
+# of hundreds is found soon.
+[*, out:any, routes:any | i:int] -> [*]
+word __wb-code
+    over 0 list-get "handler" __wb-get over int>string list-new let out routes i h at longer in
+        # those that end here
+        routes list-length for k in
+            routes k list-get let r in r "parts" __wb-get list-length i > if longer r list-append drop end end
+        end
+        longer list-length routes list-length < if
+            out h nil "_web_p WebPath.n@ " at " == if" __wb-join __wb-words
+            routes list-length for k in
+                routes k list-get let r in r "parts" __wb-get list-length i == if out r __wb-call end end
+            end
+            out h "end" __wb-words
+        end
+        longer list-empty? if ret end
+        out h nil "_web_p WebPath.n@ " at " > if" __wb-join __wb-words
+        # texts before numbers, these before a text's value, and that before all the rest
+        longer i 0 __wb-of-kind let texts in
+            texts list-empty? not if
+                out h nil "_web_p " at " _web_text match" __wb-join __wb-words
+                while texts list-empty? not do
+                    texts 0 list-get "parts" __wb-get i list-get "text" __wb-get let text in
+                        out h nil "[ \"" text "\" ] =>" __wb-join __wb-words
+                        out texts i text 1 __wb-of-text i 1 + __wb-code
+                        texts i text 0 __wb-of-text texts!
+                    end
+                end
+                out h "[ _ ] => end" __wb-words
+            end
+        end
+        1 3 range kind in
+            longer i kind __wb-of-kind let some in
+                some list-empty? not if
+                    out h nil "_web_p " at kind 1 == if " _web_int? if" else " _web_any? if" end __wb-join __wb-words
+                    out some i 1 + __wb-code
+                    out h "end" __wb-words
+                end
+            end
+        end
+        longer i 3 __wb-of-kind let some in some list-length for k in out some k list-get __wb-call end end
+        out h "end" __wb-words
     end
 end
 compile-only
@@ -798,7 +854,7 @@ word routes
             toks __wb-lines list-new list-new let lines all out in
                 lines list-length for i in all lines i list-get __wb-route __wb-add end
                 out name nil "word " name token-lexeme " let _web_x:HttpExchange in _web_x _web_begin let _web_p:WebPath in" __wb-join __wb-words
-                all list-length for i in out all i list-get __wb-code end
+                all list-empty? not if out all 0 __wb-code end
                 out name "_web_p _web_none end end end" __wb-words
                 name token-lexeme "[* | x:HttpExchange] -> [*]" ct-def-set-kinds drop
                 out ct-parser-inject

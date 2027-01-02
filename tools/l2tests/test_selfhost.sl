@@ -282,14 +282,18 @@ word compile-file
     end
 end
 
-# Runs the compiler on the text (stdin), its assembly on stdout (l2s
-# asked for it: it builds the program by default).
+# Runs the compiler on the text, its assembly on stdout: l2s has it in a file
+# (and is asked for the assembly: it builds the program by default), l2s_min on
+# stdin.
 [*, compiler:ptr, compiler_len:int, text:ptr, text_len:int | by_path:int] -> [*]
 word compile-text
     let c cn t tn bp in
         scratch c cn cmd-in
-        bp if "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg end
-        t tn cmd_stdin 300000 cmd_timeout run
+        bp if
+            "--no-effects" cmd_arg "--emit-asm" cmd_arg "-o" cmd_arg "-" cmd_arg
+            "text.sl" t tn write-scratch cmd_arg
+        else t tn cmd_stdin end
+        300000 cmd_timeout run
     end
 end
 
@@ -4010,10 +4014,10 @@ test "the compile-time helper without nasm, ld or cc"
 end
 
 @timeout 300000
-test "stdin"
+test "the assembly on standard output"
     need-l2s
     s1 ":asm nop { } ;\nword main nop 3 end\n" 1 compile-text ran-ok
-    out "stdin" link
+    out "text" link
     let p pn in root p pn cmd-in run end
     code 3 assert=
 end

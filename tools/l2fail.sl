@@ -22,6 +22,7 @@ import dyn_arr.sl
 import fs.sl
 import process.sl
 import errno.sl
+import fmt.sl
 import time.sl
 import lang/is.sl
 import elf.sl
@@ -51,6 +52,12 @@ const WAIT_ALL 0x40000000
 const SHORT 0                   # beside the errors: half of it is done
 const STACK_LOOK 4096           # cells of the native stack looked at for return addresses
 const TAIL_LINES 15
+const CLOSE 3
+const WRITTEN_FDS 1024
+const LOST_OPEN 1               # the file it was to write to
+const LOST_NAME 2               # what it was to give a new name
+const LOST_WRITTEN 3            # what was written to the file it closes
+const EARLY 8                   # a call this much before its number may be it
 
 # A system call of the run in which none fails.
 struct Call
@@ -60,7 +67,7 @@ struct Call
     field fd int                # its first argument
     field size int              # its third
     field path str              # what it opens
-    field writing int           # an open: 1 when it is to write there
+    field lost int              # what nobody has when it fails (LOST_...; 0: nothing that is sure)
     field place str             # the word and line of the program that made it
     field first Call*           # the first call of its site (it itself for that one),
     field last int              # which has the number of the last one here
@@ -87,13 +94,15 @@ sized_global g_info 88
 sized_global g_cell 8
 sized_global g_sigs 8           # SIGCHLD, blocked
 sized_global g_none 8
+sized_global g_written 1024     # for each descriptor: 1 when a file has what the disk may not
 
 # The run
-global g_fail                   # the call that fails (0: none)
+global g_fail:Call              # the call that fails (0: none)
 global g_how                    # its error, or SHORT
 global g_state                  # 0 before it, 1 in it, 2 done and followed, 3 done
 global g_tid:Pid                # the thread that made it
 global g_nth
+global g_same                   # it writes the same in each run (one that writes the time does not)
 global g_size                   # SHORT: what it was asked for
 global g_wfd                    # a write that was not all done: to where,
 global g_wrest                  # and what is still to be written
@@ -127,7 +136,7 @@ word died-at! g_at_len! g_at! end
 word failing
     match
         [0] => "read" "EIO EINTR short"
-        [17] => "pread64" "EIO short"
+        [17] => "pread64" "EIO EINTR short"
         [45] => "recvfrom" "ECONNRESET EINTR short"
         [1] => "write" "ENOSPC EINTR short"
         [18] => "pwrite64" "ENOSPC short"
@@ -166,6 +175,9 @@ word failing
         [79] => "getcwd" "ENOENT"
         [80] => "chdir" "ENOENT"
         [82] => "rename" "EACCES"
+        [264] => "renameat" "EACCES"
+        [316] => "renameat2" "EACCES"
+        [CLOSE] => "close" "EIO ENOSPC"
         [83] => "mkdir" "EACCES"
         [84] => "rmdir" "EACCES"
         [87] => "unlink" "EACCES"
@@ -175,6 +187,13 @@ word failing
         [291] => "epoll_create1" "EMFILE"
         [290] => "eventfd2" "EMFILE"
         [319] => "memfd_create" "EMFILE"
+        [40] => "sendfile" "EIO"
+        [53] => "socketpair" "EMFILE"
+        [233] => "epoll_ctl" "ENOMEM"
+        [283] => "timerfd_create" "EMFILE"
+        [289] => "signalfd4" "EMFILE"
+        [294] => "inotify_init1" "EMFILE"
+        [434] => "pidfd_open" "EMFILE"
         [_] => "" ""
     end
 end
@@ -192,7 +211,7 @@ word writes? is? [1 | 18 | 44] end
 word path-arg
     match
         [2 | 4 | 6 | 76 | 80 | 82 | 83 | 84 | 87 | 89] => 1
-        [257 | 262] => 2
+        [257 | 262 | 264 | 316] => 2
         [_] => 0
     end
 end
@@ -405,7 +424,8 @@ word note
                 [1] => R_RDI reg text-at
                 [_] => R_RSI reg text-at
             end c.path!
-            nr match [2] => R_RSI reg [257] => R_RDX reg [_] => 0 end 3 band 0 != c.writing!
+            nr match [2] => R_RSI reg [257] => R_RDX reg [_] => 0 end 3 band 0 != c.lost!
+            nr is? [82 | 264 | 316] if LOST_NAME c.lost! elif nr CLOSE == if LOST_WRITTEN c.lost! end
             c site-of dup 0 == if
                 drop c g_sites@ c da_push g_sites!
                 place-now c.place!
@@ -417,14 +437,15 @@ word note
     end
 end
 
-# The call the thread is about to make fails.
-[*, tid:Pid | nr:int] -> [*]
+# The call the thread is about to make fails (its registers are read).
+[* | tid:Pid] -> [*]
 word fail-it
-    let tid nr in
-        tid regs-get
+    let tid in
         1 g_state! tid g_tid!
-        nr writes? if R_RDI reg g_wfd! R_RSI reg g_wrest! 1 g_lost! end
-        g_how @ SHORT == if R_RDX reg g_size! g_regs R_RDX + g_size @ 2 / ! else g_regs R_ORIG_RAX + -1 ! end
+        g_fail@ Call.nr@ writes? if R_RDI reg g_wfd! R_RSI reg g_wrest! 1 g_lost! end
+        g_how @ SHORT == if R_RDX reg g_size! g_regs R_RDX + g_size @ 2 / !
+        elif g_fail@ Call.nr@ CLOSE == if # (it is closed all the same)
+        else g_regs R_ORIG_RAX + -1 ! end
         tid regs-set
     end
 end
@@ -444,6 +465,34 @@ word failed-it
     g_lost @ if 2 else 3 end g_state!
 end
 
+# What the call the thread is about to make does to its descriptor: a write, or an fsync,
+# after which there is nothing more to lose.
+[* | nr:int] -> [*]
+word note-writes
+    g_info 32 + @ let nr fd in
+        fd 0 < fd WRITTEN_FDS >= or if ret end
+        nr is? [1 | 18 | 20 | 40 | 77] if g_written fd + 1 u8! end
+        nr is? [74 | 75] if g_written fd + 0 u8! end
+    end
+end
+
+# Whether the descriptor about to be closed is of a file that was written to, and can still
+# lose it.
+[* | fd:int] -> [* | bool]
+word written?
+    let fd in
+        fd 3 < fd WRITTEN_FDS >= or if 0 ret end
+        g_written fd + dup u8@ swap 0 u8! not if 0 ret end
+        # (no pipe, and no file without a name)
+        g_pid@ as int fd "/proc/%d/fd/%d" sprintf let link:str in
+            link realpath link str_free let path:str err in
+                err if 0 ret end
+                path is_file? path "/proc/" starts_with? not and path str_free
+            end
+        end
+    end
+end
+
 # A system call's start or end.
 [* | tid:Pid] -> [*]
 word at-call
@@ -453,10 +502,15 @@ word at-call
             g_state @ 1 == tid g_tid@ == and if failed-it end ret
         end
         g_info 24 + @ let nr in
+            nr note-writes
             nr call-errors nip 0 == if ret end
+            nr CLOSE == and-if g_info 32 + @ written? not end if ret end
             g_nth 1 +!
-            g_fail @ 0 == if tid nr note ret end
-            g_nth @ g_fail @ == if tid nr fail-it ret end
+            g_fail@ 0 == if tid nr note ret end
+            g_state @ 0 == and-if nr g_fail@ Call.nr@ == g_nth @ EARLY + g_fail@ Call.n@ >= and end if
+                tid regs-get
+                site-now g_fail@ Call.site@ == if tid fail-it end ret
+            end
             # (the rest of the write is written?)
             g_state @ 2 == nr writes? and and-if g_info 32 + @ g_wfd @ == end if
                 g_info 40 + @ g_wrest @ == if 0 g_lost! end
@@ -466,11 +520,13 @@ word at-call
     end
 end
 
-# The program from start to end, with call n failing so (0: none does); 0 when it
-# could not be started.
-[*, n:int | how:int] -> [* | ok:bool]
+# The program from start to end, with that call failing so (0: none does); 0 when it
+# could not be started.  (One that waits for others makes some calls more or less in each
+# run: so it is the next call at that place, from a little before its number.)
+[*, call:Call|0 | how:int] -> [* | ok:bool]
 word run
     g_how! g_fail!
+    g_written WRITTEN_FDS memzero
     0 g_state! 0 g_nth! 0 g_lost! 0 g_hung! 0 g_status! 0 g_tid!
     "" died-at!
     start not if 0 ret end
@@ -501,9 +557,9 @@ end
 
 # Why the last run is told, a new text; "" when it did well: it said that it could
 # not go on, or did what it does else.
-[*, want:str, same:bool | writing:bool] -> [* | own why:str]
+[*, want:str, same:bool | lost:int] -> [* | own why:str]
 word verdict
-    let want:str same writing in
+    let want:str same lost in
         g_hung @ if "does not end, in " g_at @ g_at_len @ str_cat ret end
         g_status @ wifsignaled if g_status @ wtermsig else
             g_status @ wexitstatus dup 128 > g_at_len @ 0 > and if 128 - else drop 0 end
@@ -514,12 +570,14 @@ word verdict
             end
         end
         g_status @ wexitstatus if "" str_copy ret end
-        g_lost @ if "exit code 0, but what was not written is lost" str_copy ret end
         g_out@ text-of let out:str in
             g_err@ text-of let err:str in
                 err trim nip if ""
+                elif g_lost @ if "exit code 0, but what was not written is lost"
                 elif same and-if out want streq not end if "exit code 0 and no word about it, but it writes something else"
-                elif writing if "exit code 0 and no word about it, but the file was not opened"
+                elif lost LOST_OPEN == if "exit code 0 and no word about it, but the file was not opened"
+                elif lost LOST_NAME == if "exit code 0 and no word about it, but it has not got its new name"
+                elif lost LOST_WRITTEN == if "exit code 0 and no word about it, but what was written may be lost"
                 else "" end str_copy
                 out str_free err str_free
             end
@@ -558,12 +616,41 @@ word say-call
     end
 end
 
+# The run in which nothing fails once more, its calls not noted for good.
+[*] -> [*]
+word run-again
+    g_calls@ g_sites@ 16 da_new g_calls! 16 da_new g_sites! 0 0 run drop
+    g_calls@ da_free g_sites@ da_free g_sites! g_calls!
+end
+
+# Whether it still writes that when nothing fails, three times more.
+[* | want:str] -> [* | bool]
+word plain-again
+    let want:str in
+        3 for
+            run-again
+            g_out@ text-of let out:str in out want streq out str_free end
+            not if 0 ret end
+        end
+        1
+    end
+end
+
 # The run with that failure, told when it is to be; whether it was.
 [*, call:Call, how:int, want:str, same:bool | always:bool] -> [* | found:bool]
 word try-it
     let c:Call how want:str same always in
-        c.n@ how run not if 0 ret end
-        want same c.writing@ verdict let why:str in
+        c how run not if 0 ret end
+        # (what an earlier run left may have spared it the call: then nothing failed)
+        g_state @ 0 == if
+            always if c.n@ puti ":" write_buf how how-name write_buf "  the program did not make that call this time" puts end
+            0 ret
+        end
+        want same c.lost@ verdict let why:str in
+            # (only what it writes is another: does it write the same each time at all?)
+            why.len same and and-if want 0 c.lost@ verdict dup -rot str_free 0 == always not and end if
+                want plain-again not if why str_free 0 g_same! 0 ret end
+            end
             why.len always or if
                 c.n@ puti ":" write_buf how how-name write_buf "  " write_buf c how say-call cr
                 "    " write_buf
@@ -659,10 +746,9 @@ word main
                     g_calls@ only 1 - da_get how want 1 1 try-it as int ret
                 end
                 status if "l2 db --fail: the program does not end with exit code 0 when nothing fails" eputs 2 ret end
-                # (a program that writes the time never writes the same)
-                g_calls@ g_sites@ 16 da_new g_calls! 16 da_new g_sites! 0 0 run drop g_sites! g_calls!
+                run-again
                 g_out@ text-of want streq
-                0 0 let same tried bad in
+                g_same! 0 0 let tried bad in
                     g_calls@ da_len for i in
                         g_calls@ i da_get let c in
                             c tried? if
@@ -671,7 +757,7 @@ word main
                                         l j strlist_get how-of let h in
                                             c h useful? if
                                                 1 tried+!
-                                                c h want same 0 try-it if 1 bad+! end
+                                                c h want g_same @ 0 try-it if 1 bad+! end
                                             end
                                         end
                                     end

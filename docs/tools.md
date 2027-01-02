@@ -1087,7 +1087,9 @@ A file that is not there, a full disk, no memory left: what a program does then 
 makes are counted; then it runs again and again, each time with one of them not done but failing
 (`ENOENT`, `ENOSPC`, `ENOMEM`, `EINTR`, ...), or done by half, as a read from a pipe or a write to a
 full disk may be. Told are the runs that crash, that do not end, and that end with exit code 0 as if
-nothing had been:
+nothing had been. A file that was to be written and could not be opened, one that has not got its new
+name, and one whose `close` failed, so that what was written may be lost (unless the program had
+asked with `fsync`), are told when the program says no word about it:
 
 ```
 $ l2 db --fail save.sl

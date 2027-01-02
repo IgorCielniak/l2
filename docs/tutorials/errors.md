@@ -1167,14 +1167,19 @@ l2 db --fail list.sl < /dev/null
     exit code 0, but what was not written is lost
 2:short  write on fd 3 does only half, in main (list.sl:8)
     exit code 0, but what was not written is lost
+3:EIO  close fails with EIO, in main (list.sl:9)
+    exit code 0 and no word about it, but what was written may be lost
+3:ENOSPC  close fails with ENOSPC, in main (list.sl:9)
+    exit code 0 and no word about it, but what was written may be lost
 
-4 system calls that can fail, 9 failures tried, 3 not handled
+5 system calls that can fail, 11 failures tried, 5 not handled
 (one again, with what it writes: l2 db --fail N:ERROR ...)
 ```
 
 A file that cannot be opened is handled, a full disk is not: `ignore` was the wrong word there.
 The program says `saved` and the bread is forgotten. `write_all` goes on after half a write, and
-its error says whether all went out:
+its error says whether all went out. Some file systems (one over the network, one with quotas) find
+out only when the file is closed, so after a write the error of `close` counts too:
 
 ```l2
 import stdlib.sl
@@ -1184,8 +1189,8 @@ import fs.sl
 word save
   O_WRONLY O_CREAT bor O_TRUNC bor 420 open_file ?ret
   let fd in
-    defer fd close ignore end
-    fd "bread\n" write_all
+    fd "bread\n" write_all fd close
+    let written closed in written if written else closed end end
   end
 end
 

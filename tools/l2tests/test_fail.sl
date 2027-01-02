@@ -60,7 +60,7 @@ word main
     \"lost.txt\" drop 577 420 syscall.open as Fd let fd in
         fd 0 < if \"no file\" eputs 2 ret end
         fd \"twelve bytes\" once
-        fd close ignore
+        fd close if \"not closed\" eputs 2 ret end
     end
     \"good.txt\" \"all of it\" file_write if \"not saved\" eputs 3 ret end
     0
@@ -100,6 +100,51 @@ end
     "db --fail 1:EMFILE good.sl good.sl" l2-here
     code 0 assert=
     out "ends well (exit code 1)\n  its stderr:\n    cannot read good.sl\n" assert-contains
+end
+
+test "a new name that is not given, and a close that loses what was written"
+    "name.sl" "word main
+    \"name.txt\" \"text\" file_write if 1 ret end
+    \"name.txt\" \"named.txt\" rename ignore
+    0
+end
+" program
+    "db --fail name.sl" l2-here
+    code 1 assert=
+    out "  rename of \"name.txt\" fails with EACCES, in main (name.sl:6)\n    exit code 0 and no word about it, but it has not got its new name\n" assert-contains
+    out " 1 not handled\n" assert-contains
+    # (the file system tells only then that it has no room; who asked with fsync knows before)
+    "close.sl" "word main
+    \"close.txt\" drop 577 420 syscall.open as Fd let fd in
+        fd 0 < if 1 ret end
+        fd \"text\" write_all if 1 ret end
+        1 argc < if fd syscall.fsync if 1 ret end end
+        fd close ignore
+    end
+    0
+end
+" program
+    "db --fail close.sl" l2-here
+    code 1 assert=
+    out "  close fails with EIO, in main (close.sl:9)\n    exit code 0 and no word about it, but what was written may be lost\n" assert-contains
+    out "  close fails with ENOSPC, in main (close.sl:9)\n" assert-contains
+    out " 2 not handled\n" assert-contains
+    "db --fail close.sl sync" l2-here
+    code 0 assert=
+    out " 0 not handled\n" assert-contains
+end
+
+test "a call that only the first run makes"
+    "once.sl" "word main
+    \"once.txt\" exists? not if \"once.txt\" \"text\" file_write ignore end
+    0
+end
+" program
+    "db --fail once.sl" l2-here
+    code 0 assert=
+    out " 0 not handled\n" assert-contains
+    "db --fail 2:EACCES once.sl" l2-here
+    code 2 assert=
 end
 
 test "what cannot be tried"

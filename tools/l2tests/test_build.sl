@@ -903,7 +903,7 @@ word fresh-w
     no-cores
     "rm -rf '" "w" scratch-path str_cat "'" str_cat sh-ok
     "w" mkdir-scratch 2drop
-    "w/a.sl" "import stdlib.sl\nimport fs.sl\nword main argc puti cr argc 1 > if 1 arg puts end 0 fd_read_all ignore write_buf\n#ifdef BIG\n7\n#else\n3\n#endif\nend\n"
+    "w/a.sl" "import stdlib.sl\nimport fs.sl\nword main argc puti cr argc 1 > if 1 arg puts end 0 fd_read_all ignore write_buf\nifdef BIG\n7\nelsedef\n3\nendif\nend\n"
     write-scratch 2drop
     "w/bad.sl" "import stdlib.sl\nword main nosuchword 0 end\n" write-scratch 2drop
     "w/warn.sl" "import stdlib.sl\nword main 1 while 1 do end 0 end\n" write-scratch 2drop

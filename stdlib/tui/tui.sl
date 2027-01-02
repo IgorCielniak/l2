@@ -840,7 +840,8 @@ word tui_read_key
     dup 0 > if dup 1000000 * monotonic_ns + else 0 end let t until in
         begin
             _tui_incomplete? if
-                30 __tui_poll 0 > if _tui_read_more 0 > if continue end end
+                # (a signal says nothing of whether the rest comes)
+                30 __tui_poll dup 0 > if drop _tui_read_more dup 0 > swap -4 == or else -4 == end if continue end
             end
             __tui_qn @ 0 > if
                 tui_next_key dup TUI_KEY_NONE != if ret end drop

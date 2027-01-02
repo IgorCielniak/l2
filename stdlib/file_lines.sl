@@ -663,6 +663,7 @@ word __fl_read
         let at n got_ in
             while got_ n < do
                 f.fd@ f.buf@ got_ + n got_ - at got_ + syscall.pread64
+                dup -4 == if drop continue end
                 dup 0 <= if
                     drop 1 f.cut! f.buf@ got_ + n got_ - memzero n got_!
                 else got_+! end

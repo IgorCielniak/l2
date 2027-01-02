@@ -329,10 +329,38 @@ end
     test r9, r9
     jne .putu_loop
 .putu_done:
-    mov rax, 1          ; syscall: write
-    mov rdi, 1          ; fd: stdout
     mov rdx, rcx        ; length
+.puagain:
+    test rdx, rdx          ; nothing left (or a length of 0 or less)
+    jle .puend
+    mov rax, 1             ; syscall: write
+    mov rdi, 1
     syscall
+    cmp rax, -4            ; EINTR: again
+    je .puagain
+    cmp rax, -11           ; EAGAIN: wait until writable, then again
+    je .puwait
+    test rax, rax          ; an error, or nothing written: stop
+    jle .puend
+    add rsi, rax
+    sub rdx, rax
+    jmp .puagain
+.puwait:
+    push rsi
+    push rdx
+    sub rsp, 16
+    mov rax, 17179869185
+    mov [rsp], rax
+    mov rax, 7             ; syscall: poll
+    mov rdi, rsp
+    mov esi, 1
+    mov rdx, -1
+    syscall
+    add rsp, 16
+    pop rdx
+    pop rsi
+    jmp .puagain
+.puend:
     add rsp, 32
 }
 ;

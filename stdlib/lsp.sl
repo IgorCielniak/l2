@@ -188,7 +188,7 @@ word __lsp_fill
         end
         sb 65536 strbuf_reserve __lsp_in!
         __lsp_in @ sb!
-        0 sb strbuf_data sb strbuf_len + 65536 syscall.read
+        -4 while dup -4 == do drop 0 sb strbuf_data sb strbuf_len + 65536 syscall.read end
         dup 0 <= if drop 0 ret end
         dup sb 8 + sb strbuf_len rot + !
     end

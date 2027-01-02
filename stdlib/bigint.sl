@@ -547,6 +547,8 @@ end
 
 # Below this many limbs in the shorter one, a product is made limb by limb.
 const __BIG_HALVES 40
+# From this many on by a transform (up to 12 million: then a coefficient there could be P or more).
+const __BIG_FAR 400
 
 # Adds the product of the la limbs at a and the lb limbs at b (la >= lb) to
 # the limbs at r: la + lb + 1 of them, all 0 before (the last one 0 after
@@ -560,8 +562,447 @@ word __big_mul_limbs
             end
             ret
         end
+        lb __BIG_FAR >= lb 12000000 < and if r a la b lb __big_mul_far ret end
         la 1 + 2 / lb >= if r a la b lb __big_mul_parts ret end
         r a la b lb __big_mul_halves
+    end
+end
+
+# ---- Products of long numbers, by a transform
+#
+# Two limbs are three digits of base 10^6, the coefficients of a polynomial, and the product
+# is one of polynomials modulo x^N - 1 and the prime P = 2^64 - 2^32 + 1, which is more than
+# any coefficient of it.  N is L 2^k with L from 5 to 8: x^2h - w^2 is x^h - w times x^h + w, so
+# k times over a polynomial becomes its two remainders, until each part has L coefficients;
+# parts are multiplied one by one, and the way is gone back.
+#
+# In the words below r8 or [rsp] is a factor below P.  A product below 2^128 is taken modulo P so:
+# 2^64 is 2^32 - 1 and 2^96 is -1; the carry of a subtraction or an addition is made up by
+# 2^32 - 1, which sbb makes of it.
+
+# The n numbers at dst: those at src times x (all below P).
+[*, dst:ptr:rdi, src:ptr:rsi, n:int:rcx | x:int:r8] -> [*]
+:asm __big_far_scale {
+.next:
+    mov rax, [rsi]
+    mul r8
+    mov r10, rdx
+    shr r10, 32
+    sub rax, r10
+    sbb r10d, r10d
+    sub rax, r10
+    mov edx, edx
+    inc rdx
+    mov r10, rdx
+    shl r10, 32
+    sub rdx, r10
+    sub rax, rdx
+    sbb r10d, r10d
+    sub rax, r10
+    mov [rdi], rax
+    add rsi, 8
+    add rdi, 8
+    dec rcx
+    jnz .next
+}
+;
+
+# The factors for 2^k parts at w, 2^(k - 1) of them: w[0] is 1, and w[2i] and w[2i + 1] are
+# the roots of w[i] and -w[i].  (roots: room for 33 cells)
+[*, w:ptr, k:int | roots:ptr] -> [*]
+word __big_far_factors
+    let w k roots in
+        # (roots[i]: -1 is its 2^(i - 1)th power)
+        roots 256 + 1753635133440165772 !
+        30 for i in roots 31 i - cells + let at in at at 8 + 1 at 8 + @ __big_far_scale end end
+        w 1 !
+        k 1 - for i in w 1 i shl cells + w 1 i shl roots i 2 + cells + @ __big_far_scale end
+    end
+end
+
+# The parts at x, of 2 half coefficients each, from number i on, taken apart into two each.
+[*, x:ptr:rdi, half:int:rsi, parts:int:r9, i:int:rcx | w:ptr:rdx] -> [*]
+:asm __big_far_split {
+    push rbx
+    lea rbx, [rdx + rcx*8]
+    shl rsi, 3
+.part:
+    mov r8, [rbx]
+    add rbx, 8
+    lea rcx, [rdi + rsi]
+.next:
+    mov rax, [rdi + rsi]
+    mul r8
+    mov r10, rdx
+    shr r10, 32
+    sub rax, r10
+    sbb r10d, r10d
+    sub rax, r10
+    mov edx, edx
+    inc rdx
+    mov r10, rdx
+    shl r10, 32
+    sub rdx, r10
+    sub rax, rdx
+    sbb r10d, r10d
+    sub rax, r10
+    mov r11, [rdi]
+    mov rdx, r11
+    sub rdx, rax
+    sbb r10d, r10d
+    sub rdx, r10
+    mov [rdi + rsi], rdx
+    add r11, rax
+    sbb r10d, r10d
+    add r11, r10
+    mov [rdi], r11
+    add rdi, 8
+    cmp rdi, rcx
+    jb .next
+    add rdi, rsi
+    dec r9
+    jnz .part
+    pop rbx
+}
+;
+
+# __big_far_split gone back, each coefficient twice what it was.
+[*, x:ptr:rdi, half:int:rsi, parts:int:r9, i:int:r8 | w:ptr:rdx] -> [*]
+:asm __big_far_join {
+    push rbx
+    push rbp
+    mov rbx, rdx
+    mov rbp, r8
+    shl rsi, 3
+.part:
+    ; 1 / w[i] is -w[j], the bits of j below its highest one the other way round
+    mov r8, -1
+    shl r8, 32                     ; (P - 1)
+    test rbp, rbp
+    jz .go
+    bsr rcx, rbp
+    mov eax, 1
+    shl rax, cl
+    dec rax
+    xor rax, rbp
+    mov r8, [rbx + rax*8]
+.go:
+    inc rbp
+    lea rcx, [rdi + rsi]
+.next:
+    mov rax, [rdi + rsi]
+    mov r11, [rdi]
+    mov rdx, 0xffffffff00000001
+    sub rdx, rax
+    sub rax, r11
+    sbb r10d, r10d
+    sub rax, r10
+    sub r11, rdx
+    sbb r10d, r10d
+    sub r11, r10
+    mov [rdi], r11
+    mul r8
+    mov r10, rdx
+    shr r10, 32
+    sub rax, r10
+    sbb r10d, r10d
+    sub rax, r10
+    mov edx, edx
+    inc rdx
+    mov r10, rdx
+    shl r10, 32
+    sub rdx, r10
+    sub rax, rdx
+    sbb r10d, r10d
+    sub rax, r10
+    mov [rdi + rsi], rax
+    add rdi, 8
+    cmp rdi, rcx
+    jb .next
+    add rdi, rsi
+    dec r9
+    jnz .part
+    pop rbp
+    pop rbx
+}
+;
+
+# The parts of len coefficients at x, modulo x^len - c and then x^len + c for each c at w:
+# count such pairs, each part times the one at y and 1 / scale.
+[*, x:ptr:rdi, y:ptr:rsi, len:int:rcx, w:ptr:r10, count:int:r11 | scale:int:r9] -> [*]
+:asm __big_far_parts {
+    ; [rsp] x^len's c times the scale, [rsp + 8] .. : y's part times that, [rsp + 8 + 8 len] ..:
+    ; y's part times the scale, [rsp + 128] ..: the product, [rsp + 192] what is kept
+    push rbx
+    push r14
+    push r15
+    sub rsp, 216
+    mov [rsp + 192], r9
+    mov [rsp + 208], r10
+    add r11, r11
+    mov [rsp + 200], r11           ; the parts left
+.part:
+    mov r8, [rsp + 192]
+    mov rbx, [rsp + 208]
+    mov rax, [rbx]
+    mul r8
+    mov r10, rdx
+    shr r10, 32
+    sub rax, r10
+    sbb r10d, r10d
+    sub rax, r10
+    mov edx, edx
+    inc rdx
+    mov r10, rdx
+    shl r10, 32
+    sub rdx, r10
+    sub rax, rdx
+    sbb r10d, r10d
+    sub rax, r10
+    test byte [rsp + 200], 1
+    jz .c
+    add qword [rsp + 208], 8       ; the second of the pair: -c
+    mov rdx, 0xffffffff00000001
+    sub rdx, rax
+    mov rax, rdx
+.c:
+    mov r9, rax
+    lea r14, [rsp + rcx*8]
+    xor ebx, ebx
+.factor:
+    mov rax, [rsi + rbx*8]
+    mov r8, [rsp + 192]
+    mul r8
+    mov r10, rdx
+    shr r10, 32
+    sub rax, r10
+    sbb r10d, r10d
+    sub rax, r10
+    mov edx, edx
+    inc rdx
+    mov r10, rdx
+    shl r10, 32
+    sub rdx, r10
+    sub rax, rdx
+    sbb r10d, r10d
+    sub rax, r10
+    mov [r14 + rbx*8], rax
+    mov rax, [rsi + rbx*8]
+    mov r8, r9
+    mul r8
+    mov r10, rdx
+    shr r10, 32
+    sub rax, r10
+    sbb r10d, r10d
+    sub rax, r10
+    mov edx, edx
+    inc rdx
+    mov r10, rdx
+    shl r10, 32
+    sub rdx, r10
+    sub rax, rdx
+    sbb r10d, r10d
+    sub rax, r10
+    mov [rsp + rbx*8], rax
+    inc rbx
+    cmp rbx, rcx
+    jb .factor
+    ; number rbx of the product: x's i times the factor at len + rbx - i
+    xor ebx, ebx
+.sum:
+    lea r15, [r14 + rbx*8]
+    xor r8d, r8d
+    xor r9d, r9d
+    xor r10d, r10d
+    xor r11d, r11d
+.product:
+    mov rax, [rdi + r11*8]
+    mul qword [r15]
+    add r8, rax
+    adc r9, rdx
+    adc r10, 0
+    sub r15, 8
+    inc r11
+    cmp r11, rcx
+    jb .product
+    ; 2^128 is -2^32: what is above 2^96 is taken away
+    mov eax, r9d
+    shrd r9, r10, 32
+    sub r8, r9
+    sbb r10d, r10d
+    sub r8, r10
+    lea rdx, [rax + 1]
+    mov r10, rdx
+    shl r10, 32
+    sub rdx, r10
+    sub r8, rdx
+    sbb r10d, r10d
+    sub r8, r10
+    mov [rsp + rbx*8 + 128], r8
+    inc rbx
+    cmp rbx, rcx
+    jb .sum
+    xor ebx, ebx
+.put:
+    mov rax, [rsp + rbx*8 + 128]
+    mov [rdi + rbx*8], rax
+    inc rbx
+    cmp rbx, rcx
+    jb .put
+    lea rdi, [rdi + rcx*8]
+    lea rsi, [rsi + rcx*8]
+    dec qword [rsp + 200]
+    jnz .part
+    add rsp, 216
+    pop r15
+    pop r14
+    pop rbx
+}
+;
+
+# The n limbs at a as digits of base 10^6 at x, three for two limbs.
+[*, x:ptr:rdi, a:ptr:rsi | n:int:rcx] -> [*]
+:asm __big_far_digits {
+    mov r9d, 1125899907            ; (/ 10^6: times this >> 50)
+    mov r10d, 274877907            ; (/ 1000: times this >> 38)
+.next:
+    mov rax, [rsi]
+    xor edx, edx
+    dec rcx
+    jz .two
+    mov rdx, [rsi + 8]
+.two:
+    mov r8, rax
+    imul r8, r9
+    shr r8, 50
+    imul r11, r8, 1000000
+    sub rax, r11
+    mov [rdi], rax
+    mov rax, rdx
+    imul rax, r10
+    shr rax, 38
+    mov [rdi + 16], rax
+    imul rax, rax, 1000
+    sub rdx, rax
+    imul rdx, rdx, 1000
+    add rdx, r8
+    mov [rdi + 8], rdx
+    add rsi, 16
+    add rdi, 24
+    dec rcx
+    jg .next
+}
+;
+
+# The limbs at r, 2 pairs of them: the value of the coefficients at x, three for each pair.
+[*, r:ptr:rdi, x:ptr:rsi | pairs:int:rcx] -> [*]
+:asm __big_far_limbs {
+    mov r8, 0x8637bd05af6c69b6     ; (/ 10^6: >> 6, times this >> 77)
+    xor r9d, r9d                   ; the carry
+.next:
+    xor r11d, r11d
+.digit:
+    add r9, [rsi + r11]
+    mov rax, r9
+    shr rax, 6
+    mul r8
+    shr rdx, 13
+    imul rax, rdx, 1000000
+    sub r9, rax
+    mov [rsi + r11], r9
+    mov r9, rdx
+    add r11d, 8
+    cmp r11d, 24
+    jb .digit
+    mov rax, [rsi + 8]
+    imul rdx, rax, 274877907       ; (/ 1000)
+    shr rdx, 38
+    imul r10, rdx, 1000
+    sub rax, r10
+    imul rax, rax, 1000000
+    add rax, [rsi]
+    mov [rdi], rax
+    imul rax, [rsi + 16], 1000
+    add rax, rdx
+    mov [rdi + 8], rax
+    add rsi, 24
+    add rdi, 16
+    dec rcx
+    jnz .next
+}
+;
+
+# The la limbs at a as the n coefficients at x.
+[*, x:ptr, a:ptr, la:int | n:int] -> [*]
+word __big_far_read
+    let x a la n in
+        x a la __big_far_digits
+        la 1 + 2 / 3 * let used in x used cells + n used - cells memzero end
+    end
+end
+
+# The n coefficients at x, part i, taken apart down to parts of len.
+[*, x:ptr, n:int, i:int, w:ptr | len:int] -> [*]
+word __big_far_down
+    let x n i w len in
+        n 2 / 1 let half parts in
+            # (long ones one half after the other, so that each stays in the cache)
+            n 16384 > if
+                x half 1 i w __big_far_split
+                x half i 2 * w len __big_far_down
+                x half cells + half i 2 * 1 + w len __big_far_down ret
+            end
+            while half len >= do
+                x half parts i parts * w __big_far_split
+                half 2 / half! parts 2 * parts!
+            end
+        end
+    end
+end
+
+# __big_far_down gone back.
+[*, x:ptr, n:int, i:int, w:ptr | len:int] -> [*]
+word __big_far_up
+    let x n i w len in
+        n 16384 > if
+            n 2 / let half in
+                x half i 2 * w len __big_far_up
+                x half cells + half i 2 * 1 + w len __big_far_up
+                x half 1 i w __big_far_join
+            end
+            ret
+        end
+        len n len 2 * / let half parts in
+            while parts 0 > do
+                x half parts i parts * w __big_far_join
+                half 2 * half! parts 2 / parts!
+            end
+        end
+    end
+end
+
+# __big_mul_limbs for long ones.
+[*, r:ptr, a:ptr, la:int, b:ptr | lb:int] -> [*]
+word __big_mul_far
+    2 pick over + 1 + 2 / 1 let r a la b lb pairs k in
+        while 8 k shl pairs 3 * < do 1 k+! end
+        pairs 3 * 1 k shl 1 - + k shr dup k shl
+        a b == la lb == and let len n square in
+            n square if 1 else 2 end * 1 k 1 - shl + cells halloc let x in
+                square if x else x n cells + end let y in
+                    y n cells + let w in
+                        w k x __big_far_factors
+                        x a la n __big_far_read x n 0 w len __big_far_down
+                        square not if y b lb n __big_far_read y n 0 w len __big_far_down end
+                        # (2^k's inverse is -2^(96 - k))
+                        x y len w 1 k 1 - shl 1 4294967296 - 1 64 k - shl - 1 32 k - shl + __big_far_parts
+                        x n 0 w len __big_far_up
+                        r x pairs __big_far_limbs
+                    end
+                end
+                x hfree
+            end
+        end
     end
 end
 

@@ -215,6 +215,24 @@ word t 1 let r in try 5 r! 3 throw catch drop r 1 == if 7 r! end end r end end" 
 word t 1 let waiting in defer on-failure waiting if 5 puti end end 3 puti 0 waiting! end end" silent
 end
 
+test "a small block of alloc's made and freed in each round"
+    "suspicious" "[*] -> [*]
+word t 3 for 32 alloc let b in b 1 ! b 32 free end end end
+[*] -> [*]
+word u 0 let n in while n 3 < do 8 alloc dup n ! 8 free 1 n+! end end end"
+    told "3:17 `alloc` and `free` ask the system for a page each time, here in each round of a loop: for a small block `halloc` and `hfree` (`import hma.sl`) take a hundredth of the time
+5:36 `alloc` and `free` ask the system for a page each time, here in each round of a loop: for a small block `halloc` and `hfree` (`import hma.sl`) take a hundredth of the time, and for one cell a local does: `0 let x in ... &x`
+" assert-str=
+    "[*] -> [*]
+word once 64 alloc dup 1 ! 64 free end
+[*] -> [*]
+word large 3 for 1000000 alloc dup 1 ! 1000000 free end end
+[*] -> [*]
+word after 3 for 1 drop end 64 alloc dup 1 ! 64 free end" silent
+    "suspicious=all" "[*] -> [*]
+word once 64 alloc dup 1 ! 64 free end" told "for a page each time: for a small block" assert-contains
+end
+
 test "a loop that cannot end"
     "suspicious" "[* | n:int] -> [* | n:int]
 word t 0 let n i in while i n < do i puti end i end end"

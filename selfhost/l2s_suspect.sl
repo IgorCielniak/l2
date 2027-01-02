@@ -1518,6 +1518,58 @@ word uneven-main
     end
 end
 
+# The last op of the loop that the op at i is in (-1: in none).
+[* | i:int] -> [* | j:int]
+word su-loop-end
+    0 let i open in
+        su-n @ i 1 + - for k in
+            i 1 + k + su-ops@ over LogOp.[] LogOp.kind@ let j kind in
+                kind match
+                    [7] => 1 open+!
+                    [8] => open 0 == if j ret end -1 open+!
+                    [4 | 5] => su-tgt @ j 8 * + @ let t in t 0 > t 1 - i <= and if j ret end end
+                    [_] =>
+                end
+            end
+        end
+        -1
+    end
+end
+
+# The op is a call of a word of the standard library with this name.
+[*, i:int, addr:ptr | n:int] -> [* | bool]
+word su-std-call?
+    let i a n in
+        su-ops@ i LogOp.[] a n kw-named? and-if su-ents @ i 8 * + @ dup if lw-rec Def.file@ own-file? not end end
+    end
+end
+
+# `N alloc` of a small N that is freed again in the same round of a loop: each pair is two
+# system calls and a page made and cleared. (With =all: anywhere.)
+[*] -> [*]
+word su-check-alloc
+    su-n @ 1 - 0 max for k in
+        k 1 + let i in
+            su-seen @ i + u8@ and-if i "alloc" su-std-call? end and-if su-ops@ k LogOp.[] let o:LogOp in o.kind@ 1 == o.a@ 0 > and o.a@ 65536 <= and end end if
+                i su-loop-end dup 0 < if lint-on @ 2048 band if drop su-n @ end end let last in
+                    last i - 1 - 0 max for j in
+                        i 1 + j + "free" su-std-call? if
+                            i su-pc!
+                            su-begin
+                            "`alloc` and `free` ask the system for a page each time" tb-append
+                            last su-n @ != if ", here in each round of a loop" tb-append end
+                            ": for a small block `halloc` and `hfree` (`import hma.sl`) take a hundredth of the time" tb-append
+                            su-ops@ k LogOp.[] LogOp.a@ 8 == if ", and for one cell a local does: `0 let x in ... &x`" tb-append end
+                            su-op su-tell-at
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 # The definition kd-walk was given.
 [*] -> [*]
 word su-walk
@@ -1587,6 +1639,7 @@ word su-go
             live if su-check-left end
         end
         su-check-locals
+        su-check-alloc
     end
 end
 

@@ -625,11 +625,20 @@ end
 #  The targets
 # ---------------------------------------------------------------------------
 
+global g-stdlib:List(str)        # the stdlib's files, 0 before they were asked for
+
+# The stdlib's files are inputs of the last target (looked for once).
+[* | t:ptr] -> [* | t:ptr]
+word stdlib-inputs
+    g-stdlib@ not if "stdlib/**/*.sl" build-glob g-stdlib! end
+    g-stdlib@ strlist_len for i in g-stdlib@ i strlist_get target-input end
+end
+
 # The last target is made by l2s: again when l2s, or the stdlib, changed.
 [* | t:ptr] -> [* | t:ptr]
 word by-l2s
     "L2S" build-option nip nip if compiler target-input else "l2s" target-dep end
-    "stdlib/**/*.sl" build-glob target-inputs
+    stdlib-inputs
 end
 
 # The string list with the file, if there is one, and what it imports from

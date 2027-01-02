@@ -69,13 +69,57 @@ word bitset_contains?
 end
 
 # How many numbers are in the set.
-[* | bs:ptr] -> [* | n:int]
-word bitset_count
-    0 swap dup __bitset_cells for j in
-        j over swap 1 + cell@ popcount rot + swap
-    end
-    drop
-end
+[* | bs:ptr:rdi] -> [* | n:int:rax]
+:asm bitset_count {
+    ; two cells at a time: the bits of each two, four and eight added up side by
+    ; side, then those of the eight bytes (xmm5)
+    mov rcx, [rdi]
+    add rcx, 63
+    shr rcx, 6
+    pxor xmm5, xmm5
+    pxor xmm6, xmm6
+    mov eax, 0x55555555
+    movd xmm2, eax
+    pshufd xmm2, xmm2, 0
+    mov eax, 0x33333333
+    movd xmm3, eax
+    pshufd xmm3, xmm3, 0
+    mov eax, 0x0f0f0f0f
+    movd xmm4, eax
+    pshufd xmm4, xmm4, 0
+.two:
+    add rdi, 16
+    sub rcx, 2
+    jl .rest
+    movdqu xmm0, [rdi - 8]
+.add:
+    movdqa xmm1, xmm0
+    psrlq xmm1, 1
+    pand xmm1, xmm2
+    psubb xmm0, xmm1
+    movdqa xmm1, xmm0
+    psrlq xmm1, 2
+    pand xmm0, xmm3
+    pand xmm1, xmm3
+    paddb xmm0, xmm1
+    movdqa xmm1, xmm0
+    psrlq xmm1, 4
+    paddb xmm0, xmm1
+    pand xmm0, xmm4
+    psadbw xmm0, xmm6
+    paddq xmm5, xmm0
+    jmp .two
+.rest:
+    cmp rcx, -1
+    jne .done
+    movq xmm0, [rdi - 8]           ; (the last cell of an odd number)
+    jmp .add
+.done:
+    pshufd xmm0, xmm5, 0xee
+    paddq xmm0, xmm5
+    movq rax, xmm0
+}
+;
 
 # Removes every number.
 [* | bs:ptr] -> [* | bs:ptr]
@@ -84,53 +128,122 @@ word bitset_clear_all
 end
 
 # The smallest number in the set at or above from, or -1.
-[*, bs:ptr | from:int] -> [* | i:int]
-word bitset_next
-    0 max
-    let bs i in
-        begin
-            i bs @ >= if -1 ret end
-            bs i __bitset_at swap @ swap neg band
-            # (the bits of the cell from bit i % 64 on)
-            dup if
-                ctz i -64 band + ret
-            end
-            drop
-            i -64 band 64 + i!
-        again
-    end
-end
+[*, bs:ptr:rdi | from:int:rsi] -> [* | i:int:rax]
+:asm bitset_next {
+    xor eax, eax
+    test rsi, rsi
+    cmovs rsi, rax
+    mov rdx, [rdi]
+    cmp rsi, rdx
+    jge .none
+    ; the bits of its cell from it on, then the cells after it
+    mov rcx, rsi
+    shr rcx, 6
+    lea rdi, [rdi + rcx*8 + 8]
+    mov rax, [rdi]
+    mov rcx, rsi
+    shr rax, cl
+    test rax, rax
+    jnz .found
+    and rsi, -64
+.next:
+    add rsi, 64
+    cmp rsi, rdx
+    jge .none
+    add rdi, 8
+    mov rax, [rdi]
+    test rax, rax
+    jz .next
+.found:
+    bsf rax, rax
+    add rax, rsi
+    jmp .done
+.none:
+    mov rax, -1
+.done:
+}
+;
 
-# Combines b into a cell by cell with the quotation op
-# (over the cells both have).
-[*, a:ptr, b:ptr | op:(x:int y:int -> z:int)] -> [* | a:ptr]
-word __bitset_op
-    let a b op in
-        a __bitset_cells b __bitset_cells min for j in
-            j 1 + dup a swap cell@ over b swap cell@ op qcall
-            a -rot cell!
-        end
-        a
-    end
-end
+# How many cells both have.
+[*, a:ptr | b:ptr] -> [* | n:int]
+word __bitset_shared __bitset_cells swap __bitset_cells min end
 
-[*, int | y:int] -> [* | z:int]
-word __bitset_or bor end
+# The first n cells of a, each with the bits of b's too: two at a time, from the last on.
+[*, a:ptr:rdi, b:ptr:rsi | n:int:rcx] -> [* | a:ptr:rdi]
+:asm __bitset_or {
+    jmp .check
+.two:
+    movdqu xmm0, [rdi + rcx*8 + 8]
+    movdqu xmm1, [rsi + rcx*8 + 8]
+    por xmm0, xmm1
+    movdqu [rdi + rcx*8 + 8], xmm0
+.check:
+    sub rcx, 2
+    jge .two
+    cmp rcx, -1
+    jne .done
+    movq xmm0, [rdi + 8]           ; (the first cell of an odd number)
+    movq xmm1, [rsi + 8]
+    por xmm0, xmm1
+    movq [rdi + 8], xmm0
+.done:
+}
+;
 
-[*, int | y:int] -> [* | z:int]
-word __bitset_and band end
+# As __bitset_or, each cell with the bits it has with b's.
+[*, a:ptr:rdi, b:ptr:rsi | n:int:rcx] -> [* | a:ptr:rdi]
+:asm __bitset_and {
+    jmp .check
+.two:
+    movdqu xmm0, [rdi + rcx*8 + 8]
+    movdqu xmm1, [rsi + rcx*8 + 8]
+    pand xmm0, xmm1
+    movdqu [rdi + rcx*8 + 8], xmm0
+.check:
+    sub rcx, 2
+    jge .two
+    cmp rcx, -1
+    jne .done
+    movq xmm0, [rdi + 8]           ; (the first cell of an odd number)
+    movq xmm1, [rsi + 8]
+    pand xmm0, xmm1
+    movq [rdi + 8], xmm0
+.done:
+}
+;
 
-[*, int | y:int] -> [* | z:int]
-word __bitset_andnot bnot band end
+# As __bitset_or, each cell without the bits of b's.
+[*, a:ptr:rdi, b:ptr:rsi | n:int:rcx] -> [* | a:ptr:rdi]
+:asm __bitset_andnot {
+    jmp .check
+.two:
+    movdqu xmm0, [rdi + rcx*8 + 8]
+    movdqu xmm1, [rsi + rcx*8 + 8]
+    pandn xmm1, xmm0
+    movdqa xmm0, xmm1
+    movdqu [rdi + rcx*8 + 8], xmm0
+.check:
+    sub rcx, 2
+    jge .two
+    cmp rcx, -1
+    jne .done
+    movq xmm0, [rdi + 8]           ; (the first cell of an odd number)
+    movq xmm1, [rsi + 8]
+    pandn xmm1, xmm0
+    movdqa xmm0, xmm1
+    movq [rdi + 8], xmm0
+.done:
+}
+;
 
 # Adds every number of b to a.
 [*, a:ptr | b:ptr] -> [* | a:ptr]
-word bitset_union q( __bitset_or ) __bitset_op end
+word bitset_union 2dup __bitset_shared __bitset_or end
 
 # Keeps in a only the numbers b has too.
 [*, a:ptr | b:ptr] -> [* | a:ptr]
-word bitset_intersect q( __bitset_and ) __bitset_op end
+word bitset_intersect 2dup __bitset_shared __bitset_and end
 
 # Removes from a every number of b.
 [*, a:ptr | b:ptr] -> [* | a:ptr]
-word bitset_subtract q( __bitset_andnot ) __bitset_op end
+word bitset_subtract 2dup __bitset_shared __bitset_andnot end

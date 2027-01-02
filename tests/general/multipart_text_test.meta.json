@@ -1,0 +1,9 @@
+{
+  "description": "web/multipart.sl: a form's parts as texts of many lengths, and ones longer than allowed",
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 4"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  }
+}

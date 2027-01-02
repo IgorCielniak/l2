@@ -1,0 +1,13 @@
+TAP version 13
+ok 1 - multipart/texts of every length around where its memory grows (0)
+ok 2 - multipart/texts of every length around where its memory grows (1)
+ok 3 - multipart/texts of every length around where its memory grows (255)
+ok 4 - multipart/texts of every length around where its memory grows (256)
+ok 5 - multipart/texts of every length around where its memory grows (257)
+ok 6 - multipart/texts of every length around where its memory grows (1023)
+ok 7 - multipart/texts of every length around where its memory grows (1024)
+ok 8 - multipart/texts of every length around where its memory grows (1025)
+ok 9 - multipart/texts of every length around where its memory grows (4096)
+ok 10 - multipart/texts of every length around where its memory grows (5000)
+ok 11 - multipart/texts of every length around where its memory grows (70000)
+1..11

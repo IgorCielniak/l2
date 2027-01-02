@@ -226,16 +226,23 @@ end
 [*, m:Multipart | most:int] -> [* | s:str]
 word multipart_text
     let m:Multipart most in
-        arena_current most 2 + arena_alloc 0 let to n in
-            begin
-                m to n + most 1 + n - multipart_read let k in
-                    k 0 == if break end
-                    k n+!
-                    n most > if 413 http_refuse end
-                end
-            again
-            to n + 0 u8!
-            to n
+        # (memory for what comes, not for the most that may)
+        arena_current most 1 + 256 min 0 let memory room n in
+            memory room 1 + arena_alloc let to in
+                begin
+                    m to n + room n - multipart_read let k in
+                        k 0 == if break end
+                        k n+!
+                        n most > if 413 http_refuse end
+                    end
+                    n room == if
+                        most 1 + room 4 * min room!
+                        memory room 1 + arena_alloc to n memcpy drop to!
+                    end
+                again
+                to n + 0 u8!
+                to n
+            end
         end
     end
 end

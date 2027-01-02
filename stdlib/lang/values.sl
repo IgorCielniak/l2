@@ -1659,7 +1659,7 @@ word _vals-list
         again
         k "List(" string-starts-with? if 32 else 8 end let head in
             k head 32 == if 5 else 4 end k string-length 1 - string-slice let e in
-                e string-length 1 == if "VAL_INT" head ret end
+                e string-length 1 == e "any" string-equal? or if "VAL_INT" head ret end
                 e _vals-form let f in
                     f "int" string-equal? if "VAL_INT" head ret end
                     f "float" string-equal? if "VAL_FLOAT" head ret end

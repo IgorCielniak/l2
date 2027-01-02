@@ -2276,13 +2276,36 @@ end
 [* | op:LogOp] -> [*, a:ptr | n:int]
 word kw-before-op
     let o:LogOp in
+        o kw-name-before-op let a n in
+            n 0 == or-if a n find-name end if 0 0 ret end
+            a n
+        end
+    end
+end
+
+# The name before it, a word's or not (0 0: none stands there).
+[* | op:LogOp] -> [*, a:ptr | n:int]
+word kw-name-before-op
+    let o:LogOp in
         o.n@ 1 == and-if o.a@ u8@ '!' == end and-if o.a@ addr-file end not if 0 0 ret end
         o.a@ 0 let e n in
             while e 1 - u8@ ' ' == do -1 e+! end
             while e n - 1 - u8@ 33 >= do 1 n+! end
-            n 0 == or-if e n - u8@ 32 bor 'a' - 26 u< not end or-if e n - n find-name end if 0 0 ret end
+            n 0 == or-if e n - u8@ 32 bor 'a' - 26 u< not end if 0 0 ret end
             e n - n
         end
+    end
+end
+
+# The constant before it (0 0: none).
+[* | op:LogOp] -> [*, a:ptr | n:int]
+word kw-const-before-op
+    kw-name-before-op let a n in
+        n 0 == if 0 0 ret end
+        a n find-name dup if lw-rec end let d:Def in
+            d and-if d.intext@ end and-if d.at@ 6 "const " s= end not if 0 0 ret end
+        end
+        a n
     end
 end
 
@@ -2326,7 +2349,12 @@ word kw-tb-message
                     o kw-tb-op " takes an address, but gets " tb-append x kw-tb-kind
                     o kw-before-op let la ln in
                         ln if "; the local is set by `" tb-append la ln tb-append "!`" tb-append
-                        elif x kc-part-id K-INT == if " (`as ptr` when it is one)" tb-append end
+                        else
+                            o kw-const-before-op let ca cn in
+                                cn if ": '" tb-append ca cn tb-append "' is a constant; a value that changes is a `global` (lang/gvars.sl)" tb-append
+                                elif x kc-part-id K-INT == if " (`as ptr` when it is one)" tb-append end
+                            end
+                        end
                     end
                 [10] => o kw-tb-op " takes a number, but gets " tb-append x kw-tb-kind
                 [16] => w kq-tb-cells

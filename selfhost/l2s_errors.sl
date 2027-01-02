@@ -953,7 +953,7 @@ word ref-unknown-text
         ct-tb-n @ let s in
             "[emission-unknown-word] unknown word '" tb-append e.name@ e.name_len@ tb-append "'" tb-append
             e.name@ e.name_len@ sw-help
-            e.name@ e.name_len@ e.line@ e.col@ hab-help not and-if e.name@ e.name_len@ e.by@ effect-name-help not end if e.name@ e.name_len@ did-you-mean end
+            e.name@ e.name_len@ e.line@ e.col@ hab-help not and-if e.name@ e.name_len@ e.by@ effect-name-help not end if e.name@ e.name_len@ hab-near end
             s tb-take str-text
         end
     end

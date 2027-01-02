@@ -26,6 +26,8 @@ l2c's said `(l2c)`).
   fast and writes only what changed in a row; tables of 100,000 rows are sorted in about 11 ms.
 - `sort`, `sort8`, `bsearch`, bitset.sl, the string maps and sets, a hash map's `foreach`, lru.sl, `gcd`, `isqrt`, mt.sl and
   ring.sl are faster; sortedmap.sl is a B+ tree and three to six times as fast with a million keys.
+- Messages: `0x1G` is told how numbers are written, `5 x !` with no x how a local and a global are made, `6 SIZE !` that SIZE is
+  a constant, a struct's `x int` that `field` is missing, `n:integer`, `:string` and the like which type is meant.
 - The compiler: files with many words that a macro or a compile-time word makes no longer take time by the square of their
   number: 3,000 `test`s compile in a third of the time, 4,000 words made by a macro in a fifteenth.
 - sqlite/select.sl: sorting takes about a third of the time and ORDER BY with LIMIT about a fifth; long IN lists are looked

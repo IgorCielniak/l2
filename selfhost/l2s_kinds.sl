@@ -455,7 +455,11 @@ word kd-tb-near
     # (the names of before)
     2dup match
         ["flag"] => 2drop "; it is `bool`" tb-append ret
-        ["byte"] => 2drop "; it is `int`" tb-append ret
+        ["byte" | "integer" | "Int" | "long" | "i64" | "u64" | "number"] => 2drop "; it is `int`" tb-append ret
+        ["boolean" | "Bool"] => 2drop "; it is `bool`" tb-append ret
+        ["string" | "String" | "text"] => 2drop "; it is `str`, two cells: the address and the length" tb-append ret
+        ["double" | "Float" | "f64"] => 2drop "; it is `float`" tb-append ret
+        ["pointer" | "addr"] => 2drop "; it is `ptr`" tb-append ret
         ["WordAddr"] => 2drop "; it is `ptr`, or `ptr(int -> int)` with what the word does" tb-append ret
         [_] =>
     end

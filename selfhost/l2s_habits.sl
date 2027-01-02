@@ -1061,6 +1061,35 @@ word hab-help
     end
 end
 
+# What is left to say of an unknown name that is like none: one that begins as a number,
+# and one that is read or written as a variable (`5 x !`).
+[*, a:ptr | n:int] -> [*]
+word hab-last
+    let a n in
+        n 1 > and-if a u8@ is_digit? end if
+            "a number is written `10`, `0xff`, `0b101` or `0o17`, a float `1.5`; a name begins with no digit" help+ ret
+        end
+        a addr-file let f:File in
+            f 0 == or-if a u8@ dup is_alpha? swap '_' == or not end if ret end
+            a n + f.end@ hint-token over - let op:str in
+                op "!" s= op "+!" s= or op "@" s= or not if ret end
+                ct-tb-n @ let s in
+                    "there is no variable '" tb-append a n tb-append "': a local gets its name by a `let` (`5 let " tb-append a n tb-append
+                    " in ... end`, set by `6 " tb-append a n tb-append "!`), a global is written `global " tb-append a n tb-append
+                    "` (lang/gvars.sl)" tb-append
+                    s tb-take str-text help+
+                end
+            end
+        end
+    end
+end
+
+# The word an unknown name is near to, or what is left to say of it.
+[*, a:ptr | n:int] -> [*]
+word hab-near
+    hp-n @ let a n helps in a n did-you-mean hp-n @ helps == if a n hab-last end end
+end
+
 # ---- An import that is not found
 
 global in-name              # the file's name looked for (its `.sl` added when it has none)

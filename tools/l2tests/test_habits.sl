@@ -650,3 +650,20 @@ test "a word that takes the place of the library's is told once, where it stands
     "import stdlib.sl\nprivate\n[*, a:int, b:int | c:int] -> [* | n:int]\nword strlen + + end\nend\nword main 1 2 3 strlen puti 0 end\n" check
     out+err "takes the place" contains? assert-false
 end
+
+test-each "what newcomers write is told how it is written here"
+    ( "struct P\n    x int\n    y int\nend\nword main 0 end" "a field is written `field NAME TYPE`" )
+    ( "const SIZE 5\nword main 6 SIZE ! 0 end" "'SIZE' is a constant; a value that changes is a `global`" )
+    ( "word main 5 1 ! 0 end" "takes an address, but gets an int (`as ptr` when it is one)" )
+    ( "word main 0x1G puti 0 end" "a name begins with no digit" )
+    ( "word main 5 qqz ! 0 end" "there is no variable 'qqz': a local gets its name by a `let`" )
+    ( "word main 1 qqz +! 0 end" "there is no variable 'qqz'" )
+    ( "[* | n:integer] -> [* | int]\nword f 1 + end\nword main 1 f puti 0 end" "'integer' is no type; it is `int`" )
+    ( "[* | n:boolean] -> [* | int]\nword f 1 + end\nword main 1 f puti 0 end" "'boolean' is no type; it is `bool`" )
+    ( "[* | n:string] -> [* | int]\nword f 1 + end\nword main 1 f puti 0 end" "'string' is no type; it is `str`" )
+    let code:str said:str in
+        "from.sl" "import stdlib.sl\n" code str_cat "\n" str_cat write-scratch 2drop
+        scratch l2s-in "from.sl --no-cache --no-artifact" args run
+        err said assert-contains
+    end
+end

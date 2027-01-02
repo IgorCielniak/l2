@@ -1488,7 +1488,7 @@ end
 word ref-help
     file @ let a n f line col was in
         file f !
-        a n line col hab-help not if a n did-you-mean end
+        a n line col hab-help not if a n hab-near end
         file was !
     end
 end

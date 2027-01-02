@@ -526,6 +526,7 @@ L2_IR_REGS|a testing switch of -O3: programs may be slower|
 L2_IR_JT_MIN|a testing switch of -O3|
 L2_IR_NO_REGISTER_CALLS|a testing switch of -O3: programs may be slower|
 L2_LOOP_WORDS|a testing switch of -O3|
+L2_JUMPS|a testing switch of the assembler: programs are built slower|
 L2_ASM_PROBE|a testing switch: the compiler only assembles that file|unset
 L2_BUILD_MEMORY|the memory in MB that a build script's compilers may take|number
 L2_ASYNC_SEED|the order in which async tests run their tasks|

@@ -44,28 +44,40 @@ end
 
 # The decoder's state (cells): [0] the input, [8] its length, [16] the
 # next byte, [24] bits read but not used, [32] how many, [40] the output
-# (a strbuf), [48] nonzero after an error; then the literal/length code
-# (counts at 64, symbols at 192), the distance code (counts at 2496,
-# symbols at 2624), code lengths (2864) and offsets (5424).  Then two
-# tables of 1024 numbers of 16 bits, the literal/length code's (5560) and the
-# distance code's (7608): for the next 10 bits the symbol they start with
-# times 16, plus its length, or 0 when it is longer (or none).  Last [9656],
-# how many bytes the output may have, and [9664] another such state that keeps the
-# fixed codes, the same in all data (its first cell says whether they are made yet),
-# or 0: they are made for each block.
-
-const __INF_SIZE 9672
-const __INF_MOST 9656
-const __INF_FIXED 9664
+# (a strbuf), [48] nonzero after an error, [56] how many bytes the output may have,
+# [64] another such state that keeps the fixed codes, the same in all data (its
+# first cell says whether they are made yet), or 0: they are made for each block.
+# From 72 on what __inf_fast takes and leaves.  Then for the literal/length code and for
+# the distance code: how many codes there are of each length (16 cells), the symbols by
+# their codes (16 bits each), and a table of 1024 numbers of 32 bits: for the next 10 bits
+# of the input the code they start with, 0 when it is longer (or none).  Bits 0 to 7 are
+# its length, 8 to 13 how many bits stand after it, 16 to 30 the length or the distance
+# without these; bit 31 says that it is a literal (from bit 16 on), bit 15 that it is
+# the block's end, bit 14 that it stands for nothing.  Last the code lengths (a byte each).
+const __INF_MOST 56
+const __INF_FIXED 64
+const __INF_FAST 72
+const __INF_LCOUNT 160
+const __INF_LSYM 288
+const __INF_LTAB 864
+const __INF_DCOUNT 4960
+const __INF_DSYM 5088
+const __INF_DTAB 5152
+const __INF_LENS 9248
+const __INF_SIZE 9888           # (320 lengths, and the offsets of __inf_build: 16 cells, and room)
+const __INF_OFFS 9600
 const __ANY_SIZE 0x3fffffffffffffff
-const __INF_LTAB 5560
-const __INF_DTAB 7608
-const __INF_LCOUNT 64
-const __INF_LSYM 192
-const __INF_DCOUNT 2496
-const __INF_DSYM 2624
-const __INF_LENS 2864
-const __INF_OFFS 5424
+
+# An empty state for the data, its output to have at most so many bytes.
+[*, addr:ptr, len:int | most:int] -> [* | s:ptr]
+word __inf_new
+    __INF_SIZE halloc let a n most s in
+        s 72 memzero
+        s a ! s 8 + n ! s __INF_MOST + most !
+        n 3 * 64 + __cz_new s 40 + swap !
+        s
+    end
+end
 
 # The input's next byte put above the bits waiting.
 [* | s:ptr] -> [*]
@@ -92,75 +104,85 @@ word __inf_bits
     end
 end
 
+# What the table has for a symbol of the literal/length code (kind 0), of the distance
+# code (1) or of that of the code lengths (2), without the code's length.
+[*, kind:int | symbol:int] -> [* | entry:int]
+word __inf_entry
+    0 let kind sym k in
+        kind 2 == if sym 16 shl ret end
+        kind if
+            sym 29 > if 0x4000 ret end
+            sym 4 < if sym 1 + 16 shl ret end
+            sym 2 - 1 shr k!
+            sym 1 band 2 + k shl 1 + 16 shl k 8 shl bor ret
+        end
+        sym 256 < if sym 16 shl 0x80000000 bor ret end
+        sym 256 == if 0x8000 ret end
+        -257 sym+!
+        sym 28 > if 0x4000 ret end
+        sym 8 < if sym 3 + 16 shl ret end
+        sym 28 == if 258 16 shl ret end
+        sym 4 - 2 shr k!
+        sym 3 band 4 + k shl 3 + 16 shl k 8 shl bor
+    end
+end
+
 # Builds a canonical Huffman code from n code lengths: 0 for a complete
 # code, more than 0 for an incomplete one, less for an over-subscribed one.
-[*, s:ptr, counts:ptr, syms:ptr, lens:ptr | n:int] -> [* | left:int]
+# The table has the codes of at most `most` bits (their number is 1 << most).
+[*, s:ptr, counts:ptr, lens:ptr, n:int, kind:int, table:ptr | most:int] -> [* | left:int]
 word __inf_build
-    let s counts syms lens n in
+    6 pick __INF_OFFS + let s counts lens n kind table most offs in
         counts 128 memzero
-        n for j in j lens swap cells + @ cells counts + 1 +! end
+        n for j in counts lens j + u8@ 8 * + 1 +! end
+        table 4 most shl memzero
         counts @ n == if 0 ret end
-        1
-        1 16 range j in
-            j swap 1 shl swap cells counts + @ -
-            dup 0 < if ret end
-        end
-        s __INF_OFFS +
-        let left offs in
-            offs 8 + 0 !
-            1 15 range j in
-                j dup cells offs + @ over cells counts + @ +
-                swap 1 + cells offs + swap !
-            end
-            n for j in
-                j dup cells lens + @
-                dup if
-                    cells offs +
-                    dup @ swap 1 +!
-                    cells syms + swap !
-                else 2drop end
-            end
-            left
-        end
-    end
-end
-
-# The low n bits of x in the opposite order.
-[*, x:int | n:int] -> [* | y:int]
-word __inf_turned
-    0 let x n y in
-        while n 0 > do
-            y 2 * x 1 band bor y!
-            x 1 shr x!
-            -1 n+!
-        end
-        y
-    end
-end
-
-# Fills the table of 1024 for a code: by the next ten bits of the input
-# symbol * 16 + length, 0 for a code longer than ten bits.
-[*, counts:ptr, syms:ptr | table:ptr] -> [*]
-word __inf_table
-    dup 2048 memzero
-    0 1 0 0 0 let counts syms table code len count at step in
-        while len 10 <= do
-            code 2 * code!
-            counts len 8 * + @ count!
-            while count 0 > do
-                # the code's bits turned round, as the input has the first
-                # one lowest; whatever follows them
-                code len __inf_turned at!
-                1 len shl step!
-                while at 1024 < do
-                    table at 2 * + syms @ 16 * len + u16!
-                    step at+!
+        1 0 let left at in
+            1 16 range j in
+                offs j 8 * + at !
+                counts j 8 * + @ let c in
+                    left 2 * c - left!
+                    c at+!
                 end
-                8 syms+!
-                1 code+!
-                -1 count+!
+                left 0 < if left ret end
             end
-            1 len+!
+            counts 128 + let syms in
+                n for j in
+                    lens j + u8@ let l in
+                        l if offs l 8 * + let o in syms o @ 2 * + j u16! o 1 +! end end
+                    end
+                end
+                # (the codes in their order, each with its bits turned round, as the input has the
+                # first one lowest; the table is as large as the codes so far are long, and
+                # a longer one begins with what is there, twice)
+                0 1 1 0 let code len size count in
+                    size 2 * size!
+                    counts 8 + @ count!
+                    begin
+                        while count 0 == do
+                            1 len+!
+                            len most > if left ret end
+                            table size 4 * + table size 4 * memcpy 2drop
+                            size 2 * size!
+                            counts len 8 * + @ count!
+                        end
+                        table code 4 * + kind syms u16@ __inf_entry len bor u32!
+                        2 syms+!
+                        -1 count+!
+                        code size 1 - bxor let rest_ in
+                            # (the last one there can be: the table twice as large, until it is full)
+                            rest_ 0 == if
+                                while size 1 most shl < do
+                                    table size 4 * + table size 4 * memcpy 2drop
+                                    size 2 * size!
+                                end
+                                left ret
+                            end
+                            1 rest_ ilog2 shl let bit in code bit 1 - band bit bor code! end
+                        end
+                    again
+                end
+            end
         end
     end
 end
@@ -176,7 +198,7 @@ word __inf_long
             bits 1 shr bits!
             counts len 8 * + @ count!
             code first - count < if
-                counts 128 + index code + first - 8 * + @ len ret
+                counts 128 + index code + first - 2 * + u16@ len ret
             end
             count index+!
             first count + 2 * first!
@@ -187,19 +209,186 @@ word __inf_long
     end
 end
 
-# The next symbol of a code; -1 for a code that is not in it (or input that
-# ran out).
-[*, s:ptr | counts:ptr] -> [* | symbol:int]
-word __inf_decode
-    let s counts in
-        while s 32 + @ 15 < and-if s 16 + @ s 8 + @ < end do
-            s __inf_more
-        end
-        counts s 24 + @ s 32 + @ __inf_long
-        s 32 + over neg +!
-        s 24 + dup @ rot shr !
-    end
-end
+# Decodes literals and matches as long as both the input and the room for the output are
+# ample and the codes are in the tables.  At r, and left there: [0] the input's place,
+# [8] the output's, [16] the bits read, [24] how many; only read are [32] and [40] the last
+# places where the input and the output are ample (8 bytes, 300 bytes), [48] and [56] the
+# two tables, [64] the start of the output.
+[* | r:ptr:rdi] -> [*]
+:asm __inf_fast {
+    push rbx
+    push rbp
+    push r14
+    push r15
+    push rdi
+    mov rsi, [rdi]          ; the input
+    mov rbx, [rdi + 16]     ; the bits
+    mov r8, [rdi + 24]      ; how many
+    mov r9, [rdi + 48]      ; the tables
+    mov r10, [rdi + 56]
+    mov r14, [rdi + 32]
+    mov r15, [rdi + 40]
+    mov r11, [rdi + 64]
+    mov rdi, [rdi + 8]      ; the output
+.next:
+    cmp rsi, r14
+    ja .end
+    cmp rdi, r15
+    ja .end
+    mov rax, [rsi]          ; (from 56 bits on, those after them already there too)
+    mov ecx, r8d
+    shl rax, cl
+    or rbx, rax
+    mov eax, 63
+    sub eax, ecx
+    shr eax, 3
+    add rsi, rax
+    or r8d, 56
+    mov eax, ebx
+    and eax, 1023
+    mov eax, [r9 + rax*4]
+    test eax, eax
+    jns .match
+.literal:                  ; up to three of them, of 10 bits at most
+    mov ecx, eax
+    shr rbx, cl
+    movzx ecx, al
+    sub r8d, ecx
+    shr eax, 16
+    mov [rdi], al
+    inc rdi
+    mov eax, ebx
+    and eax, 1023
+    mov eax, [r9 + rax*4]
+    test eax, eax
+    jns .more
+    mov ecx, eax
+    shr rbx, cl
+    movzx ecx, al
+    sub r8d, ecx
+    shr eax, 16
+    mov [rdi], al
+    inc rdi
+    mov eax, ebx
+    and eax, 1023
+    mov eax, [r9 + rax*4]
+    test eax, eax
+    jns .more
+    mov ecx, eax
+    shr rbx, cl
+    movzx ecx, al
+    sub r8d, ecx
+    shr eax, 16
+    mov [rdi], al
+    inc rdi
+    jmp .next
+.more:                     ; (its code is known: only bits for the rest of the match)
+    cmp rsi, r14
+    ja .end
+    mov rdx, [rsi]
+    mov ecx, r8d
+    shl rdx, cl
+    or rbx, rdx
+    mov edx, 63
+    sub edx, ecx
+    shr edx, 3
+    add rsi, rdx
+    or r8d, 56
+.match:
+    test eax, 0xc000
+    jnz .end
+    test eax, eax
+    jz .end
+    push rbx
+    push r8
+    mov ecx, eax
+    shr rbx, cl
+    movzx edx, al           ; the code's length
+    sub r8d, edx
+    movzx ecx, ah
+    sub r8d, ecx
+    mov edx, 1              ; the bits after it
+    shl edx, cl
+    dec edx
+    and edx, ebx
+    shr rbx, cl
+    shr eax, 16
+    lea ebp, [rax + rdx]    ; the length
+    mov eax, ebx
+    and eax, 1023
+    mov eax, [r10 + rax*4]
+    test eax, 0xc000
+    jnz .back
+    test eax, eax
+    jz .back
+    mov ecx, eax
+    shr rbx, cl
+    movzx edx, al
+    sub r8d, edx
+    movzx ecx, ah
+    sub r8d, ecx
+    mov edx, 1
+    shl edx, cl
+    dec edx
+    and edx, ebx
+    shr rbx, cl
+    shr eax, 16
+    add edx, eax            ; the distance
+    mov rax, rdi
+    sub rax, r11
+    cmp rdx, rax
+    ja .back
+    add rsp, 16
+    mov rax, rdi
+    sub rax, rdx            ; where it is copied from
+    add rbp, rdi            ; where it ends
+    cmp edx, 16
+    jb .near
+.far:
+    movdqu xmm0, [rax]
+    movdqu [rdi], xmm0
+    add rax, 16
+    add rdi, 16
+    cmp rdi, rbp
+    jb .far
+    mov rdi, rbp
+    jmp .next
+.near:                     ; (what is there twice, as often as it has to be to copy 8)
+    cmp edx, 8
+    jae .eight
+    mov rcx, [rax]
+    mov [rdi], rcx
+    add rdi, rdx
+    add edx, edx
+    cmp rdi, rbp
+    jb .near
+    mov rdi, rbp
+    jmp .next
+.eight:
+    mov rcx, [rax]
+    mov [rdi], rcx
+    add rax, 8
+    add rdi, 8
+    cmp rdi, rbp
+    jb .eight
+    mov rdi, rbp
+    jmp .next
+.back:
+    pop r8
+    pop rbx
+.end:
+    mov rax, rdi
+    pop rdi
+    mov [rdi], rsi
+    mov [rdi + 8], rax
+    mov [rdi + 16], rbx
+    mov [rdi + 24], r8
+    pop r15
+    pop r14
+    pop rbp
+    pop rbx
+}
+;
 
 # Decodes a block's symbols with the codes in h (s, or a state that only keeps codes):
 # 1 at its end, 0 for an error, 2 when the output needs more room (at least 300 bytes).
@@ -208,98 +397,74 @@ end
 # and end, out the output's, limit the last one a symbol may start at.)
 [*, s:ptr | h:ptr] -> [* | r:int]
 word __inf_run
-    swap dup 24 + @ over 32 + @
+    over dup 24 + @ over 32 + @
     2 pick @ 3 pick 16 + @ +
     3 pick @ 4 pick 8 + @ +
     4 pick 40 + @ dup @ over 8 + @ + swap dup @ swap 16 + @ + 300 -
     0 0 0 0 0
-    let h s bits n p end_ out limit sym k len from r in
-        begin
-            out limit > if 2 r! break end
-            n 48 < if
-                # (a symbol with its distance takes 48 bits)
-                p 8 + end_ <= if
-                    p @ n shl bits bor bits!
-                    63 n - 3 shr k!
-                    k p+!
-                    k 8 * n+!
-                else
-                    while n 48 < p end_ < and do
-                        p u8@ n shl bits bor bits!
-                        1 p+!
-                        8 n+!
-                    end
+    let s h s2 bits n p end_ out limit e k len from r in
+        s __INF_FAST + let f in
+            f 32 + end_ 8 - ! f 40 + limit ! f 48 + h __INF_LTAB + ! f 56 + h __INF_DTAB + !
+            f 64 + s 40 + @ @ !
+            begin
+                out limit > if 2 r! break end
+                p end_ 8 - <= if
+                    f p ! f 8 + out ! f 16 + bits ! f 24 + n !
+                    f __inf_fast
+                    f @ p! f 8 + @ out! f 16 + @ bits! f 24 + @ n!
+                    out limit > if 2 r! break end
                 end
-            end
-            # a literal or a length
-            h 5560 + bits 1023 band 2 * + u16@ sym!
-            sym 15 band k!
-            sym 4 shr sym!
-            k 0 == if
-                h 64 + bits n __inf_long k! sym!
-                k 0 == if break end
-            end
-            n k - n!
-            n 0 < if break end
-            bits k shr bits!
-            sym 256 < if
-                out sym u8!
-                1 out+!
-                continue
-            end
-            sym 256 == if 1 r! break end
-            -257 sym+!
-            sym 28 > if break end
-            sym 8 < if
-                sym 3 + len!
-            elif sym 28 == if
-                258 len!
-            else
-                sym 4 - 2 shr k!
-                sym 3 band 4 + k shl 3 + bits 1 k shl 1 - band + len!
+                # one symbol with all the care it needs (with its distance it takes 48 bits)
+                while n 48 < p end_ < and do
+                    bits 1 n shl 1 - band p u8@ n shl bor bits!
+                    1 p+!
+                    8 n+!
+                end
+                h __INF_LTAB + bits 1023 band 4 * + u32@ e!
+                e 0 == if
+                    h __INF_LCOUNT + bits n __inf_long k! e!
+                    k 0 == if break end
+                    0 e __inf_entry k bor e!
+                end
+                e 255 band k!
+                n k - n!
+                n 0 < if break end
+                bits k shr bits!
+                e 0x80000000 band if
+                    out e 16 shr 255 band u8!
+                    1 out+!
+                    continue
+                end
+                e 0xc000 band if e 0x8000 band if 1 r! end break end
+                e 8 shr 63 band k!
+                e 16 shr bits 1 k shl 1 - band + len!
                 n k - n!
                 bits k shr bits!
-            end
-            # its distance
-            h 7608 + bits 1023 band 2 * + u16@ sym!
-            sym 15 band k!
-            sym 4 shr sym!
-            k 0 == if
-                h 2496 + bits n 0 max __inf_long k! sym!
-                k 0 == if break end
-            end
-            n k - n!
-            bits k shr bits!
-            sym 29 > if break end
-            sym 4 < if
-                1 sym+!
-            else
-                sym 2 - 1 shr k!
-                sym 1 band 2 + k shl 1 + bits 1 k shl 1 - band + sym!
+                # its distance
+                h __INF_DTAB + bits 1023 band 4 * + u32@ e!
+                e 0 == if
+                    h __INF_DCOUNT + bits n 0 max __inf_long k! e!
+                    k 0 == if break end
+                    1 e __inf_entry k bor e!
+                end
+                e 255 band k!
                 n k - n!
                 bits k shr bits!
-            end
-            out sym - from!
-            n 0 < from s 40 + @ @ < or if break end
-            out len+!
-            sym 8 >= if
-                # 8 bytes at a time (up to 7 too many: there is room)
-                begin
-                    out from @ !
-                    8 from+!
-                    8 out+!
-                    out len >= if break end
-                again
-                len out!
-            else
+                e 0xc000 band if break end
+                e 8 shr 63 band k!
+                e 16 shr bits 1 k shl 1 - band + n k - n!
+                bits k shr bits!
+                out swap - from!
+                n 0 < from s 40 + @ @ < or if break end
+                out len + len!
                 begin
                     out from u8@ u8!
                     1 from+!
                     1 out+!
                     out len >= if break end
                 again
-            end
-        again
+            again
+        end
         # the whole bytes not used go back
         n 0 max n!
         s 16 + p n 3 shr - s @ - !
@@ -311,15 +476,6 @@ word __inf_run
     end
 end
 wrapping
-
-# The two tables for the codes built in h.
-[* | h:ptr] -> [*]
-word __inf_tables
-    let h in
-        h __INF_LCOUNT + h __INF_LSYM + h __INF_LTAB + __inf_table
-        h __INF_DCOUNT + h __INF_DSYM + h __INF_DTAB + __inf_table
-    end
-end
 
 # Decodes a block's symbols up to its end, with the codes and tables in h.
 [*, s:ptr | h:ptr] -> [* | ok:bool]
@@ -339,20 +495,13 @@ end
 [*, s:ptr | h:ptr] -> [*]
 word __inf_make_fixed
     let s h in
-        s __INF_LENS +
-        let lens in
-            288 for j in
-                j dup 144 < if 8
-                elif dup 256 < if 9
-                elif dup 280 < if 7
-                else 8 end
-                swap cells lens + swap !
-            end
-            s h __INF_LCOUNT + h __INF_LSYM + lens 288 __inf_build drop
-            30 for j in j cells lens + 5 ! end
-            s h __INF_DCOUNT + h __INF_DSYM + lens 30 __inf_build drop
+        s __INF_LENS + let lens in
+            lens 144 8 memset_bytes lens 144 + 112 9 memset_bytes
+            lens 256 + 24 7 memset_bytes lens 280 + 8 8 memset_bytes
+            s h __INF_LCOUNT + lens 288 0 h __INF_LTAB + 10 __inf_build drop
+            lens 30 5 memset_bytes
+            s h __INF_DCOUNT + lens 30 1 h __INF_DTAB + 10 __inf_build drop
         end
-        h __inf_tables
     end
 end
 
@@ -386,6 +535,45 @@ word __inf_check
     end
 end
 
+# The code lengths of a block's two codes, n in all, read with the code of the code
+# lengths (a table of 7 bits at __INF_LTAB): 0 when they are malformed.
+[*, s:ptr, lens:ptr | n:int] -> [* | ok:bool]
+word __inf_lengths
+    2 pick 24 + @ 3 pick 32 + @ 4 pick dup @ swap 16 + @ + 5 pick dup @ swap 8 + @ + 0 0 0
+    let s lens n bits k p end_ i sym len in
+        begin
+            # (a symbol with the bits after it takes 14)
+            while k 14 < p end_ < and do
+                p u8@ k shl bits bor bits!
+                1 p+! 8 k+!
+            end
+            s __INF_LTAB + bits 127 band 4 * + u32@ sym!
+            sym 255 band len!
+            len 0 == len k > or if 0 ret end
+            bits len shr bits! k len - k!
+            sym 16 shr sym!
+            sym 16 < if
+                lens i + sym u8!
+                1 i+!
+            else
+                sym 16 == if 2 elif sym 17 == if 3 else 7 end len!
+                len k > if 0 ret end
+                bits 1 len shl 1 - band sym 18 == if 11 else 3 end +
+                bits len shr bits! k len - k!
+                let rep in
+                    i rep + n > if 0 ret end
+                    sym 16 == if i 0 == if 0 ret end lens i + 1 - u8@ else 0 end sym!
+                    lens i + rep sym memset_bytes
+                    rep i+!
+                end
+            end
+            i n >= if break end
+        again
+        s 24 + bits ! s 32 + k ! s 16 + p s @ - !
+        1
+    end
+end
+
 # A block with codes of its own.
 [* | s:ptr] -> [* | ok:bool]
 word __inf_dynamic
@@ -394,41 +582,16 @@ word __inf_dynamic
         s __INF_LENS +
         let nlen ndist ncode lens in
             nlen 286 > ndist 30 > or if 0 ret end
-            19 for j in
-                j dup ncode < if s 3 __inf_bits else 0 end
-                swap __inf_order cells lens + swap !
-            end
-            s s __INF_LCOUNT + s __INF_LSYM + lens 19 __inf_build if 0 ret end
-            0
-            let index in
-                while index nlen ndist + < do
-                    s 48 + @ if 0 ret end
-                    s s __INF_LCOUNT + __inf_decode
-                    dup 0 < if drop 0 ret end
-                    dup 16 < if
-                        index cells lens + swap ! 1 index+!
-                    else
-                        dup 16 == if
-                            drop index 0 == if 0 ret end
-                            index 1 - cells lens + @ s 2 __inf_bits 3 +
-                        elif 17 == if
-                            0 s 3 __inf_bits 3 +
-                        else
-                            0 s 7 __inf_bits 11 +
-                        end
-                        let len rep in
-                            index rep + nlen ndist + > if 0 ret end
-                            rep for lens index cells + len ! 1 index+! end
-                        end
-                    end
-                end
-            end
-            lens 256 cells + @ 0 == if 0 ret end
-            s s __INF_LCOUNT + s __INF_LSYM + lens nlen __inf_build
+            lens 19 0 memset_bytes
+            ncode for j in s 3 __inf_bits lens j __inf_order + swap u8! end
+            s 48 + @ if 0 ret end
+            s s __INF_LCOUNT + lens 19 2 s __INF_LTAB + 7 __inf_build if 0 ret end
+            s lens nlen ndist + __inf_lengths not if 0 ret end
+            lens 256 + u8@ 0 == if 0 ret end
+            s s __INF_LCOUNT + lens nlen 0 s __INF_LTAB + 10 __inf_build
             s __INF_LCOUNT + nlen __inf_check not if 0 ret end
-            s s __INF_DCOUNT + s __INF_DSYM + lens nlen cells + ndist __inf_build
+            s s __INF_DCOUNT + lens nlen + ndist 1 s __INF_DTAB + 10 __inf_build
             s __INF_DCOUNT + ndist __inf_check not if 0 ret end
-            s __inf_tables
             s s __inf_codes
         end
     end
@@ -462,10 +625,8 @@ end
 [*, addr:ptr, len:int | most:int] -> [*, out_addr:ptr, out_len:int, used:int | ok:bool]
 word __inflate
     let a n most in
-        __INF_SIZE halloc dup __INF_SIZE memzero
+        a n most __inf_new
         let s in
-            s a ! s 8 + n ! s __INF_MOST + most !
-            n 3 * 64 + __cz_new s 40 + swap !
             begin
                 s 1 __inf_bits s 2 __inf_bits
                 let last type in
@@ -491,9 +652,7 @@ end
 # malformed, -1: it stands for more than most bytes.
 [*, addr:ptr, len:int | most:int] -> [*, own addr:ptr, len:int | ok:int]
 word _inflate_message
-    __INF_SIZE halloc dup __INF_SIZE memzero let a n most s in
-        s a ! s 8 + n ! s __INF_MOST + most !
-        n 3 * 64 + __cz_new s 40 + swap !
+    3dup __inf_new let a n most s in
         begin
             s 1 __inf_bits s 2 __inf_bits
             let last type in
@@ -547,13 +706,13 @@ end
 
 # A decoder of zlib data that is used again and again: where many small pieces are read, most
 # of the time would go into making one.  _unzlib_free frees it.
-const __UNZ_BUF 19344           # (two states, then the output as a strbuf has it)
+const __UNZ_BUF 19776           # (two states, then the output as a strbuf has it)
 const _UNZLIB_ROOM 608          # so many bytes more than the data the output has to have room for
 
 [*] -> [* | own d:ptr]
 word _unzlib_new
     __UNZ_BUF 32 + halloc let d in
-        d __UNZ_BUF 32 + memzero
+        d 72 memzero d __INF_SIZE + 72 memzero d __UNZ_BUF + 32 memzero
         d __INF_FIXED + d __INF_SIZE + !
         d 40 + d __UNZ_BUF + !
         d

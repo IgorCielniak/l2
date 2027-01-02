@@ -78,7 +78,7 @@ test-each "a wipe before the memory goes stays"
             a an "    jmp " w wn str_cat "secret_wipe\n" str_cat count +
             a an "    jmp  " w wn str_cat "secret_wipe\n" str_cat count + 3 assert=
             a an w wn "secret_wipe" str_cat body "    rep stosb\n" assert-contains
-            a an w wn "secret_eq_3f" str_cat body jumps "jne jle jnz " assert-str=
+            a an w wn "secret_eq_3f" str_cat body jumps "jne jl jge jle jnz " assert-str=
         end
     end
 end

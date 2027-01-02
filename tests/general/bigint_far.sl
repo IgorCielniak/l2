@@ -46,8 +46,8 @@ word main
     36 for i in
         i 30 < if 20000 else 200000 end let most in
             most rnd 3600 + number i 3 band if most rnd 3600 + number else dup big_copy end let a b in
-                a b big_mul dup big_copy told
-                a big_add dup b big_divmod told told big_free
+                a b big_mul dup a big_add swap told
+                dup b big_divmod told told big_free
                 a a big_mul told cr
                 a big_free b big_free
             end

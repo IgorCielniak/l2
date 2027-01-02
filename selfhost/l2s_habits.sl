@@ -337,7 +337,7 @@ word hab-word
             ["="] => "`==` compares two values; a local or a global is set with its name and a `!`: `5 n!`" "=="
             ["==="] => "" "=="
             ["<>"] => "" "!="
-            ["/="] => "" "!="
+            ["/="] => "`!=` asks whether two values differ; a local or a global is divided by `n 2 / n!`" "!="
             ["=/="] => "" "!="
             ["~="] => "" "!="
             ["!=="] => "" "!="
@@ -361,7 +361,11 @@ word hab-word
             ["=>"] => "`=>` stands after a clause's pattern in a `match`: `[1] => CODE`" ""
             ["execute"] => "" "call"
             ["div"] => "" "/"
-            ["+=" | "-="] => "a local or a global is added to by its name and `+!`: `1 n+!`" ""
+            ["+="] => "a local or a global is added to by its name and `+!`: `1 n+!`" ""
+            ["-="] => "a local or a global is taken from by its name and `-!`: `1 n-!`" ""
+            ["--"] => "a comment goes from `#` to the end of its line; a local or a global goes down by one with `1 n-!`" "#"
+            ["++"] => "a local or a global goes up by one with `1 n+!`" ""
+            ["*=" | "%=" | "|=" | "&=" | "^=" | "<<=" | ">>="] => "a local or a global is read, changed and set again: `n 2 * n!`" ""
             ["concat" | "strcat" | "str_concat"] => "`str_cat` joins two texts (`import str.sl`)" "str_cat"
             ["len" | "length" | "size"] => "a text has its length on top (`\"abc\" nip`); `arr_len` is a list's, `da_len` a growing one's, `strlen` that of a text which ends with a 0" ""
             ["read_file" | "readfile" | "file_get_contents"] => "`\"a.txt\" file_read` gives the text and an error (`import fs.sl`)" "file_read"
@@ -406,7 +410,6 @@ word hab-word
                 a hab-stack-comment? if "what a word takes and leaves stands above it: `[* | n:int] -> [* | int]`" else "a comment goes from `#` to the end of its line" end ""
             ["//"] => "a comment goes from `#` to the end of its line" "#"
             ["\\"] => "a comment goes from `#` to the end of its line" "#"
-            ["--"] => "a comment goes from `#` to the end of its line" "#"
             ["/*"] => "a comment goes from `#` to the end of its line" ""
             [_] => a n hab-ends
         end
@@ -1078,7 +1081,9 @@ word hab-help
         line and-if a n hab-parameter end if "what a word takes is on the stack: its effect stands on the line above, `[*, a:int | b:int] -> [* | int]`, and `let a b in ... end` names it" help+ 1 ret end
         a n "." s= if line col hab-dot if 1 ret end end
         a n "&" s= if line col hab-and? if "" "and" line col 2 hab-tell ret end end
-        a n hab-base dup if a swap find-name end let e in
+        a n "-!" s= if "`+!` adds to the cell at an address: `ADDR n neg +!` takes from it; a local or a global is taken from by its name, `1 n-!`" "" line col 2 hab-tell ret end
+        # (`+!` of something else is no access of a `+`)
+        a u8@ dup is_alpha? swap '_' == or if a n hab-base else 0 end dup if a swap find-name end let e in
             e if a n e line col hab-word-access if 1 ret end end
         end
         a n hab-word line col a n cp-count hab-tell if 1 ret end

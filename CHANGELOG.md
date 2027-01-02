@@ -60,6 +60,7 @@ l2c's said `(l2c)`).
 - `l2 mux`: a server out of descriptors does not spin; `new-session`, `new-window`, `split-window` and `respawn-pane` say
   when the program cannot be started (exit 1). `--alone` gives the terminal back when a signal or a fault ends it.
 - `l2 dbview`: a table that could not be read for an error of the system is "unread", not "damaged".
+- Unknown `-!`, `-=`, `++`, `--`, `*=` and the like are answered with what is written here (`1 n-!`, `ADDR n neg +!`).
 - bigint.sl: products of very long numbers by a transform: a million digits times a million in 42 ms instead of 577,
   quotients 4 times faster; 1,000 to 100,000 digits 1.2 to 4.5 times faster.
 - decimal.sl: long decimals are aligned, rounded and divided 8 to 19 times faster.

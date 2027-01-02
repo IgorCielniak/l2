@@ -209,37 +209,47 @@ end
 [*, edits:ptr, pa:ptr, pb:ptr, lo:int, rn:int | rm:int] -> [* | edits:ptr]
 word __diff_lcs
     dup 63 + 64 / over 3 pick + cells blk_alloc let edits pa pb lo rn rm w ids in
-        pa rn pb rm ids __diff_numbers 1 + cells dup rm cells + w 16 * +
+        pa rn pb rm ids __diff_numbers 1 + cells dup rm 2 * cells + w 24 * +
         rn w * cells
         # (last: of each number the last place in b, from 1; before: of each place
-        # the one before it with the same number)
+        # the one before it with the same number; kept: the places of the lines that are in
+        # more than w of them, w words each, which last has the address of then, below 0)
         over blk_alloc0 over blk_alloc0
         let before room size last out in
             last before + before!
-            before rm cells + dup w cells + let m v in
+            before rm cells + dup w cells + dup w cells + let m v kept in
                 v w cells 255 memset_bytes
                 rm for j in
                     last ids rn j + cell@ cells + let at in before j cells + at @ ! at j 1 + ! end
                 end
-                0 rn for k in
-                    rn 1 - k - let i in
-                        last ids i cell@ cell@ let j in
+                0 m let was mask in
+                    rn for k in
+                        rn 1 - k - dup ids swap cell@ cells last + dup @ let i at j in
                             j if
                                 # (the places of the row's line; those of the row before, when
                                 # it was the same)
-                                dup j != if
-                                    m w cells memzero
-                                    j while dup do
-                                        rm over - let bit_ in m bit_ 6 shr cells + 1 bit_ 63 band shl over @ bor ! end
-                                        before swap 1 - cell@
-                                    end drop
-                                    drop j
+                                j was != if
+                                    j was!
+                                    j 0 < if 0 j - mask! else
+                                        m mask!
+                                        m w cells memzero
+                                        0 while j do
+                                            rm j - let bit_ in m bit_ 6 shr cells + 1 bit_ 63 band shl over @ bor ! end
+                                            before j 1 - cell@ j!
+                                            1 +
+                                        end
+                                        w > if
+                                            kept m w cells memcpy 2drop
+                                            at 0 kept - !
+                                            w cells kept+!
+                                        end
+                                    end
                                 end
-                                v m out i w * cells + w __diff_row
+                                v mask out i w * cells + w __diff_row
                             end
                         end
                     end
-                end drop
+                end
                 0 0 let i j in
                     while i rn < j rm < and do
                         ids i cell@ ids rn j + cell@ == if

@@ -26,7 +26,7 @@ import lang/quot.sl
 type Lru(v) ptr
 
 struct __LruEntry
-    field key ptr
+    field key ptr               # (the bytes after the entry)
     field key_len int
     field value any
     field size int
@@ -91,7 +91,7 @@ word __lru_drop
         c.map@ e.key@ e.key_len@ smap_remove 2drop
         c.used@ e.size@ - c.used!
         e.value@ let value in
-            e.key@ hfree e hfree
+            e hfree
             value c.gone@ qcall
         end
     end
@@ -106,8 +106,8 @@ word lru_put
         c.map@ key kn smap_find if c swap __lru_drop else drop end
         size c.limit@ > if value c.gone@ qcall all ret end
         while c.used@ size + c.limit@ > do c c.oldest@ __lru_drop end
-        __LruEntry.size halloc let e:__LruEntry in
-            kn 1 max halloc key kn memcpy drop e.key! kn e.key_len!
+        __LruEntry.size kn + halloc let e:__LruEntry in
+            e __LruEntry.size + key kn memcpy drop e.key! kn e.key_len!
             value e.value! size e.size!
             c e __lru_first
             c.map@ e.key@ kn e smap_set drop

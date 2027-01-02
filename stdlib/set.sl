@@ -14,7 +14,7 @@
 #   sset_free
 #
 # The integer set is a hashmap.sl map whose values are unused.  The string
-# set keeps its own copy of each member (NUL-terminated, from hma.sl), so
+# set keeps its own copy of each member (NUL-terminated, keystore.sl), so
 # the caller's buffer can be reused or freed after sset_add; the copy's
 # address stays the same while the member is in the set.  Strings are
 # hashed and compared by length and bytes.
@@ -28,17 +28,20 @@
 # there).  Slots move when the set grows: use a slot only until the next
 # sset_insert or sset_add.
 #
-# String set layout (32 bytes, hma.sl):
+# String set layout (72 bytes, hma.sl):
 #   [set + 0]   number of members
 #   [set + 8]   capacity: number of slots, a power of two
-#   [set + 16]  slots address
+#   [set + 16]  slots address (a blk.sl block)
 #   [set + 24]  slots in use: members and deleted slots
+#   [set + 32]  the copies of the members (keystore.sl)
 # Slot (32 bytes): hash, copy address, length, value.  Copy address 0 marks
 # an empty slot, 1 a deleted one.
 
 import stdlib.sl
 import hashmap.sl
 import hma.sl
+import blk.sl
+import keystore.sl
 import lang/foreach.sl
 import lang/short_circuit.sl
 
@@ -89,13 +92,9 @@ word iset_clear dup as Map(a any) hm_clear drop end
 [*, set:Set(a) | i:int] -> [*, member:a, i:int | more:bool] || [* | more:bool]
 word _iset_next
     swap as Map(a any) swap let s i in
-        s hm_cap s hm_flags let cap flags in
-            while i cap < do
-                flags i + u8@ 1 == if s hm_keys i 8 * + @ i 1 + 1 ret end
-                1 i+!
-            end
-        end
-        0
+        s hm_flags i s hm_cap _hm_scan i!
+        i s hm_cap >= if 0 ret end
+        s hm_keys i 8 * + @ i 1 + 1
     end
 end
 
@@ -130,9 +129,7 @@ word sset_slot_str dup 8 + @ swap 16 + @ end
 
 # cap empty slots.
 [* | cap:int] -> [* | addr:ptr]
-word __sset_alloc_slots
-    32 * dup halloc dup rot memzero
-end
+word __sset_alloc_slots 32 * _blk_alloc_table end
 
 # An empty set; the capacity is a power of two, at least 8.
 [* | cap_hint:int] -> [* | own set:Set(str)]
@@ -140,8 +137,9 @@ word sset_new
     8 max
     1 while 2dup swap < do 2 * end nip
     let cap in
-        32 halloc
+        72 halloc
         dup 0 !
+        dup 32 + _KS_SIZE memzero
         dup 8 + cap !
         dup 16 + cap __sset_alloc_slots !
         dup 24 + 0 !
@@ -200,7 +198,7 @@ word __sset_resize
             s 16 + new !
             s 8 + cap !
             s 24 + s @ !
-            old hfree
+            old oldcap 32 * blk_free
         end
     end
 end
@@ -233,9 +231,7 @@ word sset_insert
         else
             dup 8 + @ 0 == if s 24 + dup @ 1 + ! end
             dup r> !
-            dup 8 + n 1 + halloc
-            dup p n memcpy + 0 u8!
-            !
+            dup 8 + s 32 + p n _ks_add !
             dup 16 + n !
             dup 24 + 0 !
             s dup @ 1 + !
@@ -269,7 +265,7 @@ word sset_remove
     dup 0 == if
         drop 0
     else
-        dup 8 + @ hfree
+        over 32 + over sset_slot_str _ks_drop
         8 + 1 !
         dup dup @ 1 - !
         1
@@ -288,13 +284,18 @@ end
 # Frees the set's copies of its members; the slots still point to them.
 [* | set:Set(str)] -> [*]
 word __sset_free_copies
-    dup @ swap dup __sset_slots swap 8 + @ 32 * over +
-    let slot end_ in
-        for
-            slot end_ __sset_next slot!
-            slot 8 + @ hfree
-            32 slot+!
+    dup 32 + swap dup __sset_slots swap 8 + @ 32 * over +
+    let ks slot end_ in
+        # (each long one: a block of its own)
+        ks 32 + @ for
+            begin
+                slot end_ __sset_next slot!
+                32 slot+!
+                slot 16 - @ _ks_own_block? if break end
+            again
+            slot 24 - @ hfree
         end
+        ks _ks_free
     end
 end
 
@@ -311,7 +312,7 @@ end
 [* | own set:Set(str)] -> [*]
 word sset_free
     dup __sset_free_copies
-    dup __sset_slots hfree
+    dup __sset_slots over 8 + @ 32 * blk_free
     hfree
 end
 

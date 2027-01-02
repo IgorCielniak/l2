@@ -15,7 +15,7 @@
 # the address smap_new gave stays valid.  Entries are visited in no
 # particular order.
 #
-# Layout (48 bytes):
+# Layout (48 bytes, 88 with copies of the keys):
 #   [sm +  0]  the number of entries
 #   [sm +  8]  the number of slots (a power of 2)
 #   [sm + 16]  the slots: 32 bytes each, the key's hash (0 for an empty
@@ -25,10 +25,12 @@
 #   [sm + 32]  1 when the map owns copies of its keys
 #   [sm + 40]  1 when its memory is alloc's (made in an arena-scope that
 #              takes alloc), 0 when it is blk.sl's
+#   [sm + 48]  the copies of its keys (keystore.sl)
 
 import stdlib.sl
 import hma.sl
 import blk.sl
+import keystore.sl
 import lang/quot.sl
 import lang/short_circuit.sl
 import lang/maptype.sl
@@ -48,7 +50,11 @@ word smap_empty? @ 0 == end
 
 # cap empty slots.
 [*, cap:int | alloc:bool] -> [* | slots:ptr]
-word __smap_slots swap 32 * swap if alloc else blk_alloc0 end end
+word __smap_slots swap 32 * swap if alloc else _blk_alloc_table end end
+
+# The bytes of a map's record.
+[* | owned:bool] -> [* | bytes:int]
+inline word __smap_bytes if 88 else 48 end end
 
 # A new map of at least cap slots.
 [*, cap:int | owned:bool] -> [* | sm:Map(str v)]
@@ -56,7 +62,8 @@ word __smap_new
     swap 8 max 1 while 2dup > do 2 * end nip
     tls 32 + @ dup if 16 + @ 0 != end
     let owned cap scope in
-        scope if 48 alloc else 48 halloc end
+        owned __smap_bytes scope if alloc else halloc end
+        owned if dup 48 + _KS_SIZE memzero end
         dup 0 !
         dup 8 + cap !
         dup 16 + cap scope __smap_slots !
@@ -151,11 +158,7 @@ word smap_set
             else
                 dup @ 1 == if sm 24 + -1 +! end
                 dup h !
-                sm 32 + @ if
-                    n 1 max halloc dup a n memcpy 2drop
-                else
-                    a
-                end
+                sm 32 + @ if sm 48 + a n _ks_add else a end
                 over 8 + swap !
                 dup 16 + n !
                 24 + v !
@@ -182,7 +185,7 @@ word smap_contains? smap_find nip end
 word smap_remove
     2 pick -rot 2dup __smap_hash __smap_find
     if
-        over 32 + @ if dup 8 + @ hfree end
+        over 32 + @ if over 48 + over 8 + @ 2 pick 16 + @ _ks_drop end
         1 !
         dup -1 +!
         dup 24 + 1 +!
@@ -225,13 +228,18 @@ end
 [* | sm:Map(str v)] -> [*]
 word __smap_free_keys
     dup 32 + @ 0 == if drop ret end
-    dup @ swap dup 16 + @ swap 8 + @ 32 * over +
-    let slot end_ in
-        for
-            slot end_ __smap_next slot!
-            slot 8 + @ hfree
-            32 slot+!
+    dup 48 + swap dup 16 + @ swap 8 + @ 32 * over +
+    let ks slot end_ in
+        # (each long one: a block of its own)
+        ks 32 + @ for
+            begin
+                slot end_ __smap_next slot!
+                32 slot+!
+                slot 16 - @ _ks_own_block? if break end
+            again
+            slot 24 - @ hfree
         end
+        ks _ks_free
     end
 end
 
@@ -247,5 +255,5 @@ end
 [* | own sm:Map(str any)] -> [*]
 word smap_free
     dup __smap_free_keys
-    dup 16 + @ over 8 + @ 32 * 2 pick 40 + @ if free 48 free else blk_free hfree end
+    dup 16 + @ over 8 + @ 32 * 2 pick 40 + @ if free dup 32 + @ __smap_bytes free else blk_free hfree end
 end

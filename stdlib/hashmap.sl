@@ -54,9 +54,16 @@ word hm_flags 32 + @ end
 
 # ── Constructor / Destructor ──────────────────────────────────
 
-# The arrays of cap slots, zeroed.
+# The arrays of cap slots, the flags zeroed.
 [*, cap:int | A:ptr] -> [* | keys:ptr]
-word __hm_arrays swap 17 * a_alloc0 end
+word __hm_arrays
+    over 17 * let cap a bytes in
+        # (a mapping is zeroed as it is)
+        a not bytes blk_big? and if bytes _blk_alloc_table ret end
+        a bytes a_alloc
+        dup cap 16 * + cap memzero
+    end
+end
 
 # Puts the capacity and the arrays at keys (from __hm_arrays) in hm.
 [*, hm:Map(k v), keys:ptr | cap:int] -> [* | hm:Map(k v)]
@@ -93,7 +100,7 @@ word hm_new
     dup 8 < if drop 8 end
     1 while 2dup swap < do 2 * end nip
     56 halloc dup 56 memzero
-    over 17 * blk_alloc0 rot __hm_set_arrays
+    over 0 __hm_arrays rot __hm_set_arrays
 end
 must-use
 
@@ -260,52 +267,34 @@ word __hm_resize
     end
 end noinline
 
-# Doubles the capacity.
-[* | hm:Map(k v)] -> [* | hm:Map(k v)]
-word __hm_rehash
-    dup hm_cap 2 * __hm_resize
-end
-
 # ── Public API ────────────────────────────────────────────────
+
+# The map with room for one more key: twice the slots, or as many when most of
+# what fills it are tombstones (the live entries under half: a rebuild at the same
+# size of a map fuller than that would come again within a few inserts).
+[* | hm:Map(k v)] -> [* | hm:Map(k v)]
+word __hm_make_room
+    dup hm_cap over hm_len 2 * over >= if 2 * end __hm_resize
+end noinline
 
 # Insert or update a key-value pair. Returns hm: the same address, as the header
 # stays where it is when the map grows.
 [*, hm:Map(k v), key:k | val:v] -> [* | hm:Map(k v)]
 word hm_set
-    >r >r   # r0 = val, r1 = key, stack: [* | hm]
-    # Return stack: [... | val | key] (key on top, 0 rpick=key, 1 rpick=val)
-
-    # Check load: count * 10 >= capacity * 7 → rehash; with the
-    # tombstones → rebuild at the same size when they are most of it
-    # (the live entries under half), else double (a rebuild at the same
-    # size of a map this full would come again within a few inserts)
-    dup hm_len 10 * over hm_cap 7 * >= if
-        __hm_rehash
-    elif dup hm_len over 40 + @ + 10 * over hm_cap 7 * >= if
-        dup hm_len 2 * over hm_cap >= if __hm_rehash else dup hm_cap __hm_resize end
+    let hm key val in
+        # (the entries and the tombstones at 70% of the slots)
+        hm hm_len hm 40 + @ + 10 * hm hm_cap 7 * >= if hm __hm_make_room drop end
+        hm key __hm_probe let slot found in
+            hm hm_vals slot 8 * + val !
+            found not if
+                hm hm_keys slot 8 * + key !
+                hm hm_flags slot + dup u8@ if hm 40 + -1 +! end    # (a tombstone taken)
+                1 u8!
+                hm 1 +!
+            end
+        end
+        hm
     end
-
-    # Probe for key (r@ = key, top of return stack)
-    dup r@ __hm_probe  # stack: [*, hm | slot, found]
-
-    swap >r  # push slot; R: [val, key, slot]
-    # Now: 0 rpick=slot, 1 rpick=key, 2 rpick=val
-
-    # Store key at keys[slot]
-    over hm_keys r@ 8 * + 1 rpick !
-    # Store val at vals[slot]
-    over hm_vals r@ 8 * + 2 rpick !
-    # Set flag = 1 (a tombstone taken: one fewer)
-    over hm_flags r> +
-    dup u8@ 2 == if 2 pick 40 + dup @ 1 - ! end
-    1 u8!
-
-    # If found=0 (new entry), increment count
-    0 == if
-        dup @ 1 + over swap !
-    end
-
-    rdrop rdrop  # drop key, val
 end
 
 # The key's value and 1, or 0 0 when the map lacks the key.
@@ -403,23 +392,60 @@ word hm_clear
     over hm_flags __hm_bzero
 end
 
+# The first live slot from slot i on, or cap.
+[*, flags:ptr:rdi, i:int:rcx | cap:int:rdx] -> [* | i:int:rax]
+:asm _hm_scan {
+    ; the next few one by one, then sixteen at a time
+    lea rsi, [rcx + 3]
+    cmp rsi, rdx
+    cmova rsi, rdx
+.one:
+    cmp rcx, rsi
+    jge .many
+    cmp byte [rdi + rcx], 1
+    je .done
+    inc rcx
+    jmp .one
+.many:
+    lea rsi, [rdx - 16]
+    mov eax, 0x01010101
+    movd xmm1, eax
+    pshufd xmm1, xmm1, 0
+.sixteen:
+    cmp rcx, rsi
+    jg .rest
+    movdqu xmm0, [rdi + rcx]
+    pcmpeqb xmm0, xmm1
+    pmovmskb eax, xmm0
+    add rcx, 16
+    test eax, eax
+    jz .sixteen
+    bsf eax, eax
+    lea rcx, [rcx + rax - 16]
+    jmp .done
+.rest:
+    cmp rcx, rdx
+    jge .done
+    cmp byte [rdi + rcx], 1
+    je .done
+    inc rcx
+    jmp .rest
+.done:
+    mov rax, rcx
+}
+;
+
 # The next live entry from slot i on and the slot after it, for
 # `hm foreach let key value in ... end end`: in no order.  The body may remove entries but
 # must not add any (that can rehash the map).
 [*, hm:Map(k v) | i:int] -> [*, key:k, value:v, i:int | more:bool] || [* | more:bool]
 word _hm_next
     let hm i in
-        hm hm_cap hm hm_flags let cap flags in
-            while i cap < do
-                flags i + u8@ 1 == if
-                    hm hm_keys i 8 * + @
-                    hm hm_vals i 8 * + @
-                    i 1 + 1 ret
-                end
-                1 i+!
-            end
-        end
-        0
+        hm hm_flags i hm hm_cap _hm_scan i!
+        i hm hm_cap >= if 0 ret end
+        hm hm_keys i 8 * + @
+        hm hm_vals i 8 * + @
+        i 1 + 1
     end
 end
 

@@ -1004,6 +1004,8 @@ test-each "the rows of a further table, or of a SELECT inside, are found by all 
     ( "SELECT x.*, y.name FROM (SELECT at AS w, u FROM (SELECT * FROM e WHERE k = 2) WHERE ?at < 300) x JOIN u y ON y.id = x.u" 400 )
     ( "SELECT u.id, x.w FROM u LEFT JOIN (SELECT at AS w, u FROM e WHERE k = 2) x ON ?x.u = u.id AND x.w < 1500" 2200 )
     ( "SELECT id FROM u WHERE id NOT IN (SELECT u FROM e WHERE ?u > 9) AND id NOT IN (SELECT b FROM f WHERE b < 5 LIMIT 3 OFFSET 99)" 200 )
+    ( "SELECT count(*), sum(c) FROM h WHERE ?a = 7 OR ?b = 7" 60 )
+    ( "SELECT a, b, c FROM h WHERE ?a = 7 OR ?b IN (7, 9) OR (?b = 11 AND c > 3000) ORDER BY a DESC, b" 120 )
     ( "SELECT count(*) FROM u LEFT JOIN f ON f.b = u.id WHERE u.id IN (SELECT e.u FROM f JOIN e ON ?e.id = f.a WHERE ?f.b = u.g)" 5000 )
     let sql:str most in
         "led.db" scratch-path let path:str in
@@ -1017,6 +1019,9 @@ test-each "the rows of a further table, or of a SELECT inside, are found by all 
                         db "CREATE INDEX e_uk ON e(u, k DESC)" sq_define drop
                         db "CREATE UNIQUE INDEX e_at ON e(at)" sq_define drop
                         db "CREATE TABLE f(a INT, b INT, PRIMARY KEY(a, b)) WITHOUT ROWID" sq_define drop
+                        db "CREATE TABLE h(a INT, b INT, c INT, PRIMARY KEY(a DESC, b)) WITHOUT ROWID" sq_define drop
+                        db "CREATE INDEX h_b ON h(b)" sq_define drop
+                        6000 for i in i 300 % i 300 / i 7 * + 300 % let a b in db "h" sq-insert a:int b:int c:int in a b i end drop end end
                         200 for i in i int>str let s:str in db "u" sq-insert name:str g:int in s i 7 % end drop end end
                         9000 for i in i 7919 * 9001 % i 7907 * 211 % i 5 % let at u k in db "e" sq-insert u:int k:int at:int note:str in u k at "some words that make the row longer" end drop end end
                         200 for i in 8 for k in i i k 25 * + 1 + 200 % let a b in db "f" sq-insert a:int b:int in a b end drop end end end

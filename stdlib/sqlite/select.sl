@@ -301,6 +301,7 @@ struct SqSelectLoop
     field back i64              # 1: it goes from the last row to the first
     field each List(SqSelectRow)     # the values to look for, one after the other (x IN (...)), or 0
     field each_at i64
+    field wide i64              # so many values in each: a whole key of a table WITHOUT ROWID; 0: one
     field trying i64            # 1: the rows of one of them are begun
     field low i64               # the limits of a scan's rowids
     field high i64
@@ -4624,8 +4625,8 @@ word __sqs_sides_of
                     rows da_len least!
                     rows foreach let row:SqSelectRow in row __sqs_cells as SqValue let v:SqValue in v.kind@ SqKind.int != if -1 least! end end end end
                 else
-                    t sq_index_count for k in
-                        t k sq_index_at let ix:SqIndex in
+                    t sq_index_count t.key@ 0 != + for k in
+                        k t sq_index_count < if t k sq_index_at else t.key@ end let ix:SqIndex in
                             ix __sqs_sound? and-if ix 0 sq_key_at let key:SqKey in key.column@ side.col@ == key.collation@ as int by == and end end if
                                 q t ix rows total 8 / 1000 max __sqs_each_rows let found in
                                     least 0 < found least < or if found least! ix best! end
@@ -4679,17 +4680,81 @@ word __sqs_side_rows
     end
 end
 
+# The same of a table WITHOUT ROWID: the values of its key.
+[*, q:SqSelect, t:SqTable | sides:List(SqSelectSide)] -> [* | rows:List(SqSelectRow)]
+word __sqs_side_keys
+    64 da_new as List(SqSelectRow) 2 pick SqTable.key@ dup SqIndex.count@ let q:SqSelect t:SqTable sides:List(SqSelectSide) rows:List(SqSelectRow) pk:SqIndex n in
+        q.arena@ n SqValue.size * arena_zalloc let cells in
+            sides foreach let one:SqSelectSide in
+                sq_values_new one.index@ t.key@ == if q.db@ t.name@ sq_rows else q.db@ one.index@ SqIndex.name@ sq_rows_by end let key:SqValues c:SqRows in
+                    defer key sq_values_free c sq_rows_free end
+                    one.rows@ foreach let row:SqSelectRow in
+                        key sq_values_clear
+                        key row __sqs_cells as SqValue _sq_add_value
+                        c sq_rewind key sq_only drop
+                        while c sq_next do
+                            n for i in c pk i sq_key_at SqKey.column@ cells i __sqs_cell _sq_get_to end
+                            rows q q.arena@ cells n __sqs_keep da_push rows!
+                        end
+                    end end
+                end
+            end end
+        end
+        q.arena@ n SqSelectTerm.size * arena_zalloc let terms in
+            n for i in
+                terms i SqSelectTerm.size * + as SqSelectTerm let w:SqSelectTerm in
+                    pk i sq_key_at let k:SqKey in i w.cell! k.collation@ as int w.how! k.desc@ w.desc! end
+                end
+            end
+            rows terms n __sqs_sort let s:SqSelectSort in
+                q s SQ_SELECT_ALL __sqs_sort_step drop
+                s __sqs_sort_free
+            end
+        end
+        0 let m in
+            rows foreach let row:SqSelectRow in
+                0 let apart in
+                    m if
+                        rows m 1 - da_get let last:SqSelectRow in
+                            n for i in row __sqs_cells i __sqs_cell last __sqs_cells i __sqs_cell SqCollation.binary _sq_order if 1 apart! break end end
+                        end
+                    else 1 apart! end
+                    apart if rows m row da_set_at 1 m+! end
+                end
+            end end
+            rows m da_truncate
+        end
+    end
+end
+
 # The same as __sqs_by_each for a condition of several columns (x = 1 OR y = 2): each side is
-# looked for in an index of its own, and the rows of all are read by their rowids.
+# looked for in an index of its own, and the rows of all are read by their rowids (or their keys).
 [*, q:SqSelect, l:SqSelectLoop, t:SqTable, n:SqSelectNode, total:int | cost:int] -> [* | bool]
 word __sqs_by_either
     let q:SqSelect l:SqSelectLoop t:SqTable n:SqSelectNode total cost in
-        t.key@ if 0 ret end
+        t.key@ and-if t.key@ __sqs_sound? not end if 0 ret end
         q l t n 4 da_new as List(SqSelectSide) total __sqs_sides_of let sides:List(SqSelectSide) found in
             defer sides foreach SqSelectSide.rows@ da_free end sides da_free end
             found 0 < or-if found 27000 * q.orders@ if found 500 * + end total / cost >= end if 0 ret end
+            SQ_SELECT_NONE l.as!
+            t.key@ if
+                SqSelectWay.index l.way!  t.key@ l.index!
+                q t sides __sqs_side_keys l.each!
+                q SqSelectOp.value "" __sqs_named l.key!
+                t.key@ SqIndex.count@ l.wide!
+                0 as SqSelectKey let before:SqSelectKey in
+                    l.wide@ 1 - for
+                        q.arena@ SqSelectKey.size arena_zalloc as SqSelectKey let k:SqSelectKey in
+                            q SqSelectOp.value "" __sqs_named dup k.key! k.cond!
+                            before if k before.next! else k l.more! end
+                            k before!
+                        end
+                    end
+                end
+                1 ret
+            end
             SqSelectWay.rowid l.way!  0 as SqIndex l.index!
-            q t sides __sqs_side_rows l.each!  SQ_SELECT_NONE l.as!
+            q t sides __sqs_side_rows l.each!
             q SqSelectOp.value "" __sqs_named l.key!
             # (the condition stays: a side may be one half of an `and`)
             1
@@ -5587,7 +5652,7 @@ word __sqs_look_up_ints
         l.walk@ sq_rewind let c:SqRows in
             0 l.more@ l.key@ l.as@ let i k:SqSelectKey n:SqSelectNode as_ in
                 while n do
-                    n.op@ SqSelectOp.value != if
+                    n.op@ SqSelectOp.value != l.wide@ or if
                         q n __sqs_v let v:SqValue in
                             v.kind@ SqKind.null == if -1 ret end
                             v.kind@ SqKind.int == as_ SqAffinity.text as int != and and-if c i v.v@ _sq_only_int_at end not if 0 ret end
@@ -5707,7 +5772,10 @@ end
 word __sqs_next_each
     dup SqSelectLoop.each@ let q:SqSelect l:SqSelectLoop each:List(SqSelectRow) in
         while l.each_at@ each da_len < do
-            each l.each_at@ da_get __sqs_cells as SqValue l.key@ __sqs_value!
+            each l.each_at@ da_get __sqs_cells let cells in
+                cells as SqValue l.key@ __sqs_value!
+                l.wide@ 1 > if l.more@ let k:SqSelectKey in l.wide@ 1 - for i in cells i 1 + __sqs_cell k.key@ __sqs_value! k.next@ k! end end end
+            end
             1 l.each_at+!
             1 l.trying!  q l __sqs_begin_loop  q l __sqs_next  0 l.trying!
             if 1 ret end

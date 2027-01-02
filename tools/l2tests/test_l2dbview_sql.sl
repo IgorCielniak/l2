@@ -146,6 +146,7 @@ test-each "queries, without sqlite3"
     ( "SELECT id FROM book ORDER BY id DESC LIMIT 1 OFFSET 1" "2\n" )
     ( "SELECT tag, count(*) n FROM tag GROUP BY tag HAVING n > 1" "sf|2\n" )
     ( "SELECT CASE WHEN price > 15 THEN 'dear' WHEN price IS NULL THEN '?' ELSE 'cheap' END FROM book" "cheap\ndear\n?\n" )
+    ( "SELECT length('zażółć gęślą jaźń, 20 €'), length(CAST(x'61808061C5BCBFBF6162636465666768C5' AS TEXT)), length(CAST(x'8061626364656667686970' AS TEXT))" "23|14|11\n" )
     ( "SELECT upper(substr(title, 1, 3)) || '.', length(title), round(price / 3, 2) FROM book WHERE id BETWEEN 1 AND 2" "SOL.|7|4.17\nFLI.|7|6.67\n" )
     ( "SELECT 7 / 2, 7 / 2.0, 7 % 4, 1 / 0, '3' + 4, 5 & 3, 1 << 4, -7 / 2, NOT 3, NULL OR 1" "3|3.5|3|NULL|7|1|16|-3|0|1\n" )
     ( "SELECT 9223372036854775807 + 1, 0.1 + 0.2, 1e100, CAST('12abc' AS INTEGER)" "9.22337203685478e+18|0.3|1.0e+100|12\n" )

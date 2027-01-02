@@ -1812,6 +1812,33 @@ end
 
 [* | s:str] -> [* | n:int]
 word __sqs_letters
+    1 0 0x8080808080808080 let s:str i n high in
+        s.len 0 == if 0 ret end
+        # (a letter is a byte that goes on with none, unless one goes on where nothing began: these are
+        # counted one by one)
+        s.ptr u8@ 0xc0 band 0x80 == if s __sqs_letters_each ret end
+        1 n!
+        while i 8 + s.len <= do
+            s.ptr i + @ let w in
+                w high band if
+                    w w 1 shl bnot band high band let on in
+                        on s.ptr i + 1 - @ bnot band if s __sqs_letters_each ret end
+                        on 7 shr 0x0101010101010101 * 56 shr n-!
+                    end
+                end
+            end
+            8 i+! 8 n+!
+        end
+        while i s.len < do
+            s.ptr i + u8@ 0xc0 band 0x80 == if s.ptr i + 1 - u8@ 128 < if s __sqs_letters_each ret end else 1 n+! end
+            1 i+!
+        end
+        n
+    end
+end
+
+[* | s:str] -> [* | n:int]
+word __sqs_letters_each
     0 0 let s:str i n in
         while i s.len < do s.ptr i + s.len i - __sqs_letter i+! 1 n+! end
         n

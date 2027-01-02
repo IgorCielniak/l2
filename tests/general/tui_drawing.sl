@@ -19,6 +19,7 @@ global wrong
 global simple    # 1: only characters all terminals have the same width for
 [* | n:int] -> [* | r:int]
 word rnd seed @ 6364136223846793005 * 1442695040888963407 + dup seed! 33 shr 0x7fffffff band swap % end
+wrapping
 [* | x:int] -> [*]
 word mix sumx @ bxor 1099511628211 * dup 29 shr bxor sumx! end
 wrapping

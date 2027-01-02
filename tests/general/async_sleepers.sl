@@ -13,6 +13,7 @@ global early
 global ends
 [* | n:int] -> [* | r:int]
 word rnd seed @ 6364136223846793005 * 1442695040888963407 + dup seed! 33 shr 0x7fffffff band swap % end
+wrapping
 
 # Sleeps so long; counted, and whether it was for less.
 [* | ms:int] -> [*]

@@ -461,15 +461,16 @@ end
 ;
 
 # In-place ascending sort of byte elements (unsigned) at `addr`: how often each byte value is there is
-# counted, and they are written in order (up to 48 elements: insertion sort).
+# counted, and they are written in order (up to 16 elements: insertion sort; elements in order already
+# are seen at once).
 [*, addr:ptr:rdi | len:int:rcx] -> [*]
 :asm sort8 {
     cmp rcx, 2
     jl .done
     lea rsi, [rdi + rcx]
-    cmp rcx, 48
-    ja .count
     lea rdx, [rdi + 1]
+    cmp rcx, 16
+    ja .rises
 .insert:
     movzx eax, byte [rdx]
     mov r8, rdx
@@ -487,15 +488,89 @@ end
     cmp rdx, rsi
     jb .insert
     jmp .done
+.rises:
+    movzx eax, byte [rdx - 1]
+    cmp al, [rdx]
+    ja .unsorted
+    inc rdx
+    cmp rdx, rsi
+    jb .rises
+    jmp .done
+.unsorted:
+    mov r8, rdi
+    mov r10, 0x0101010101010101
+    cmp rcx, 256
+    jae .count
+    ; counts of a byte each, and room for the sorted ones: they are written there eight
+    ; at a time, so past their end too
+    sub rsp, 528
+    pxor xmm1, xmm1
+    mov eax, 240
+.clear:
+    movdqu [rsp + rax], xmm1
+    sub eax, 16
+    jns .clear
+.tally_few:
+    movzx eax, byte [r8]
+    inc byte [rsp + rax]
+    inc r8
+    cmp r8, rsi
+    jb .tally_few
+    lea r8, [rsp + 256]
+    xor r11d, r11d          ; the first of sixteen values
+.sixteen:
+    movdqu xmm0, [rsp + r11]
+    pcmpeqb xmm0, xmm1
+    pmovmskb edx, xmm0
+    xor edx, 0xffff         ; those that are there
+    jz .next
+.there:
+    bsf eax, edx
+    lea r9d, [rdx - 1]
+    and edx, r9d
+    add eax, r11d
+    movzx ecx, byte [rsp + rax]
+    imul rax, r10
+.eight:
+    mov [r8], rax
+    cmp ecx, 8
+    ja .more
+    add r8, rcx
+    test edx, edx
+    jnz .there
+.next:
+    add r11d, 16
+    cmp r11d, 256
+    jb .sixteen
+    ; back to where they were, the last sixteen first
+    lea r8, [rsp + 256]
+    mov rcx, rsi
+    sub rcx, rdi
+    movdqu xmm0, [r8 + rcx - 16]
+    movdqu [rsi - 16], xmm0
+.back:
+    sub rcx, 16
+    jle .few_done
+    movdqu xmm0, [r8]
+    movdqu [rdi], xmm0
+    add r8, 16
+    add rdi, 16
+    jmp .back
+.more:
+    add r8, 8
+    sub ecx, 8
+    jmp .eight
+.few_done:
+    add rsp, 528
+    jmp .done
 .count:
     sub rsp, 2048           ; a count for each value
-    mov r8, rdi
-    mov r9, rcx
     xor eax, eax
+    mov r9, rdi
     mov rdi, rsp
     mov ecx, 256
     rep stosq
-    mov rdi, r8
+    mov rdi, r9
 .tally:
     movzx eax, byte [r8]
     inc qword [rsp + rax*8]
@@ -505,7 +580,27 @@ end
     xor eax, eax            ; the value
 .value:
     mov rcx, [rsp + rax*8]
+    test rcx, rcx
+    jz .written
+    ; a short run eight at a time, when what that writes too much is still in the array
+    lea r9, [rdi + 72]
+    cmp r9, rsi
+    ja .run
+    cmp rcx, 64
+    ja .run
+    mov r9, rax
+    imul r9, r10
+    lea rdx, [rdi + rcx]
+.short:
+    mov [rdi], r9
+    add rdi, 8
+    cmp rdi, rdx
+    jb .short
+    mov rdi, rdx
+    jmp .written
+.run:
     rep stosb
+.written:
     inc eax
     cmp eax, 256
     jb .value

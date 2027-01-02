@@ -70,7 +70,9 @@ word main
             A @ @ 111 != A @ n 1 + cells + @ 222 != or if "OUT" puts end
             A @ 8 + n cells fnv1a64 bxor
             A @ 8 + n t 7 band - 0 max gen2
+            t 5 % 4 == if A @ 8 + n 200 min 3 memset_bytes end      # (long runs of one value)
             A @ 8 + t 7 band + n sort8
+            A @ 8 + t 7 band + n sort8                      # (in order already)
             A @ 8 + n 8 + fnv1a64 bxor
         end
     end

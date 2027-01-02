@@ -1619,6 +1619,10 @@ word ir_sink_read
     end
 end
 
+# The value is one a register holds: it is there, and no constant.
+[*, b:IrBuilder | v:int] -> [* | bool]
+word ir_sink_reg? let b:IrBuilder v in v 0 >= and-if b.values.data@ v IrValue.[] IrValue.kind@ 0 != end end end
+
 # A value only one side of a branch reads is made there, and not on the way both go.  It
 # changes nothing and cannot fail; a load goes to the block right behind, past no write.
 # (From the last block to the first, and so in each: a value's readers are where they
@@ -1653,7 +1657,9 @@ word ir_sink_cold
                 bi to!
                 t.term@ 2 == and-if at v 3 shl + @ dup 0 >= swap bi != and end and-if x.vec@ 0 == end and-if x.kind@ 0 != end if
                     x.kind@ 17 == x.kind@ 18 == or let load in
-                        x ir_speculable or-if load and-if writes 0 == end end if
+                        x ir_speculable or-if load and-if writes 0 == end end
+                        # (two registers kept for it in place of one: as it was)
+                        and-if b x.a@ ir_sink_reg? b x.b@ ir_sink_reg? + b x.c@ ir_sink_reg? + 2 < end if
                             # (each block on the way has one way in: no loop's start)
                             at v 3 shl + @ c!
                             while c bi != do

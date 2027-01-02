@@ -75,6 +75,13 @@ word main
     "(?i)[x-z]b?[0-1]" try-it
     "a?b?c?1" try-it
     "(?:x|(?=a)|1)b" try-it
+    # a loop first, and what can come after it
+    "[a-z]+[0-9]" try-it
+    "([a-c]+)([0-9]+)x?" try-it
+    "\\s+$" try-it
+    "(?m)[ x]+$" try-it
+    "[a-b]{2,}?[b1]" try-it
+    "(?:[a-c]+)(?:1|_|$)" try-it
     # a text every match has
     "\\w+_\\w+" try-it
     "(?i)ab" try-it

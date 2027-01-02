@@ -1562,7 +1562,10 @@ end
 #   [t + 256]  256 bytes: bit i says that the byte can be number i
 #   [t + 512]  how many bytes of a match are known (8 at most)
 #   [t + 520]  how many the first table is for
-#   [t + 528]  which word is quickest: 0 __re_scan, 1 __re_scan_far, 2 __re_scan_near
+#   [t + 528]  which word is quickest: 0 __re_scan, 1 __re_scan_far, 2 __re_scan_near,
+#              3 __re_scan_loop, for which only these two are: at [t + 536] the table of
+#              the loop a match begins with, and [t + 520] is 1 when the loop can be all
+#              there is before the text's end
 #   [t + 544]  for __re_scan_near: the bytes the first can be, from the one to that
 #              many after it, and another such pair, each 16 times
 const __RE_SCAN_SIZE 608
@@ -1639,6 +1642,61 @@ const __RE_SCAN_SIZE 608
     mov rcx, r10
 .end:
     pop rbx
+}
+;
+
+# The same, for a match that begins with a loop that takes a byte at least: where one
+# of its bytes has a byte after it that what follows can go on at, and back to the
+# first of the loop's bytes there.
+[*, text:ptr:rsi, n:int:rdx, tables:ptr:rdi | pos:int:rcx] -> [* | pos:int:rcx]
+:asm __re_scan_loop {
+    mov r8, [rdi + 536]
+    lea r10, [rcx + 1]
+    cmp rcx, rdx
+    jge .none
+    movzx eax, byte [rsi + rcx]
+    movzx eax, byte [r8 + rax]
+.loop:
+    cmp r10, rdx
+    jge .last
+    movzx r11d, byte [rsi + r10]
+    movzx r11d, byte [r8 + r11]
+    inc r10
+    add eax, eax            ; (bit 0 of this one, bit 1 of the next)
+    and eax, r11d
+    test al, 2
+    jnz .found
+    cmp r10, rdx
+    jge .lastb
+    movzx eax, byte [rsi + r10]
+    movzx eax, byte [r8 + rax]
+    inc r10
+    add r11d, r11d
+    and r11d, eax
+    test r11b, 2
+    jz .loop
+.found:
+    sub r10, 2
+.back:
+    dec r10
+    cmp r10, rcx
+    jl .first
+    movzx eax, byte [rsi + r10]
+    test byte [r8 + rax], 1
+    jnz .back
+.first:
+    lea rcx, [r10 + 1]
+    jmp .end
+.lastb:
+    mov eax, r11d
+.last:
+    and eax, [rdi + 520]
+    jz .none
+    dec r10
+    jmp .back
+.none:
+    lea rcx, [rdx + 1]
+.end:
 }
 ;
 
@@ -2525,6 +2583,58 @@ word __rx_ranges
     end
 end
 
+# The tables for __re_scan_loop, when that is quicker than what looks at each of the loop's
+# runs (best: what a byte takes that word, total: how common all bytes are together).
+[*, re:ptr, g:__RxGo, total:int | best:int] -> [* | made:bool]
+word __rx_note_pairs
+    0 0 0 0 let re g:__RxGo total best takes after pc end_ in
+        re 288 + @ if 0 ret end
+        while re @ pc 24 * + u32@ __RE_SAVE == do 1 pc+! end
+        # (a byte of its own before the loop: one is taken)
+        re @ pc 24 * + __re_one? not if 0 ret end
+        pc let first in
+            while re @ pc 24 * + __re_one? do 1 pc+! end
+            re @ pc 24 * + dup 4 + u32@ 1 band let loop_ flag in
+                loop_ u32@ __RE_RUN == flag and re 280 + @ or not if 0 ret end
+                loop_ 8 + @ loop_ u32@ __RE_RUN == if
+                    re 264 __rx_block 8 + let run tab in
+                        256 for c in tab c + run c + u8@ 0 != u8! end
+                        re 8 + @ let np in
+                            g.work@ np memzero
+                            g.work@ np + 7 + -8 band let base in
+                                base g.top! tab g.table! 2 g.bit! 0 g.next!
+                                g loop_ 16 + @ __rx_go_to
+                                g base __rx_reach end_!
+                            end
+                        end
+                        tab
+                    end
+                else flag end_! end
+                let tab in
+                    pc first - for k in
+                        256 for c in re @ first k + 24 * + c __re_takes? 0 != tab c + u8@ 1 band != if 0 ret end end
+                    end
+                    256 for c in
+                        c __rx_common let w in
+                            tab c + u8@ dup 1 band if w takes+! end 2 band if w after+! end
+                        end
+                    end
+                    takes 1000 * total / takes! after 1000 * total / after!
+                    # (some 80 cycles for a place to be tried)
+                    after 600 > if 0 ret end
+                    2000 80 takes * after * 1000 / + best 80 takes * 1000 takes - * 1000 / + >= if 0 ret end
+                    re __RE_SCAN_SIZE 8 + __rx_block 8 + let how in
+                        how __RE_SCAN_SIZE memzero
+                        how 520 + end_ ! how 528 + 3 ! how 536 + tab !
+                        re 264 + how !
+                    end
+                end
+            end
+        end
+        1
+    end
+end
+
 # The tables of __re_scan, by up to 8 of a match's first bytes, and which of the
 # words is quickest (in about a thousandth of a cycle for a byte of a text).
 [*, re:ptr | g:__RxGo] -> [*]
@@ -2572,7 +2682,9 @@ word __rx_note_scan
                     elif re 280 + @ re 288 + @ or if 1001
                     elif know 1 == how 2 != and if 0
                     else 200 end
-                    every > take and if
+                    every > take and let worth in
+                        re g total worth if best else 500 end __rx_note_pairs if 0 else worth end
+                    end if
                         re __RE_SCAN_SIZE 8 + __rx_block 8 + let tab in
                             tab 512 memzero
                             how 2 == and-if sets tab 544 + __rx_ranges not end if take 1 == how! end
@@ -2746,7 +2858,7 @@ word __rx_scan_skip
         tables 0 == if p ret end
         __rx_t @ __rx_n @ tables p
         tables 528 + @ let how in
-            how 2 == if __re_scan_near elif how if __re_scan_far else __re_scan end
+            how 2 == if __re_scan_near elif how 3 == if __re_scan_loop elif how if __re_scan_far else __re_scan end
         end
     end
 end

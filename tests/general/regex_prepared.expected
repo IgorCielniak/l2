@@ -6,6 +6,12 @@ ab|bc|x1: 0 wrong
 (?i)[x-z]b?[0-1]: 0 wrong
 a?b?c?1: 0 wrong
 (?:x|(?=a)|1)b: 0 wrong
+[a-z]+[0-9]: 0 wrong
+([a-c]+)([0-9]+)x?: 0 wrong
+\s+$: 0 wrong
+(?m)[ x]+$: 0 wrong
+[a-b]{2,}?[b1]: 0 wrong
+(?:[a-c]+)(?:1|_|$): 0 wrong
 \w+_\w+: 0 wrong
 (?i)ab: 0 wrong
 (?i)x_?a: 0 wrong

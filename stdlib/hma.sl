@@ -28,6 +28,10 @@ endif
 # loop allocating and freeing everything each round does, makes no system
 # calls for it.  Released, it is only marked free.
 #
+# The default heap's mapped regions are of a multiple of 2 MiB, a huge page; for
+# all but the first the kernel is asked for huge pages, as filling fresh memory
+# takes most of its time in the page faults (a heap a little over 1 MiB stays small).
+#
 # A mapped region emptied while the heap lives (by hfree or hrealloc) is
 # kept, not unmapped: the spare, which the heap's next growth takes when it
 # is large enough (a loop allocating and freeing a large block maps it
@@ -560,6 +564,8 @@ word __h_region_add
         drop 1048576 _hma_static
         1 __h_static_used!
     else
+        # (the default heap's are of whole huge pages)
+        __h_grow_size@ 1048576 >= if 2097151 + -2097152 band end
         _h_spare@ dup 0 != and-if dup _h_region_size@ 2 pick >= end if
             nip dup _h_region_size@ swap 0 __h_spare!
         else
@@ -570,6 +576,13 @@ elsedef
             dup try_alloc
 endif
             dup 0 == if 2drop ret end
+            # in a heap that has a mapped region before it the kernel is asked for huge
+            # pages (a page at a time is most of what filling fresh memory takes)
+            over 2097151 band 0 == if
+                _h_regions@ dup if _h_region_next@ end 0 != 2 pick 4194304 >= or if
+                    2dup swap 14 syscall.madvise drop     # MADV_HUGEPAGE
+                end
+            end
         end
     end
     let size base in

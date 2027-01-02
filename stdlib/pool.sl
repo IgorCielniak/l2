@@ -4,20 +4,21 @@
 #   dup pool_alloc                  # an object (its contents are undefined)
 #   ...
 #   over swap pool_release          # gives it back for the next pool_alloc
-#   pool_free                       # unmaps every object at once
+#   pool_free                       # gives every object's memory back at once
 #
 # pool_alloc and pool_release take O(1) time: a released object goes on a
 # free list (its first cell links the list) and is handed out again
-# first.  New objects are carved from chunks, mmap'ed as needed and
-# unmapped only by pool_free: the first holds about 32 objects (at least
-# 4096 bytes), each later one is twice the size of the one before, up to
-# 1 MiB (so a pool of n objects maps O(log n) chunks, not n / 32).
+# first.  New objects are carved from chunks (blk.sl's blocks; alloc's in an
+# arena-scope that takes alloc), made as needed and freed only by pool_free:
+# the first holds about 32 objects (at least 4096 bytes), each later one is twice
+# the size of the one before, up to 4 MiB (so a pool of n objects has O(log n)
+# chunks, not n / 32).
 # Objects are 8-byte aligned; their size is rounded up to a multiple of 8
 # (at least 8).
 #
 # The pool's header lives in its first chunk.  Chunk layout:
 #   [chunk + 0]   the previous chunk (0 for the first)
-#   [chunk + 8]   chunk size in bytes
+#   [chunk + 8]   chunk size in bytes, + 1 for one of blk.sl
 # Pool header (at first chunk + 16):
 #   [pool + 0]   free list: the first released object, or 0
 #   [pool + 8]   object size
@@ -31,16 +32,27 @@
 import stdlib.sl
 import blk.sl
 
+# The largest chunk made for a pool of small objects.
+const __POOL_BIG 4194304
+
+# A chunk of size bytes: blk.sl's, or alloc's in an arena-scope that takes it.
+[*, size:int | prev:ptr] -> [* | chunk:ptr]
+word __pool_chunk
+    tls 32 + @ dup if 16 + @ 0 != end let size prev scope in
+        scope if size alloc else size blk_alloc end
+        dup prev !
+        dup 8 + size scope not + !
+    end
+end
+
 # A new pool of objects of object_size bytes (rounded up to a multiple of
-# 8, at least 8), its first chunk mapped; free it with pool_free.
+# 8, at least 8), its first chunk made; free it with pool_free.
 [* | object_size:int] -> [* | own pool:ptr]
 word pool_new
     8 max 7 + -8 band
     dup 32 * 72 + 4096 max 4095 + -4096 band
     let osz cs in
-        cs alloc
-        dup 0 !
-        dup 8 + cs !
+        cs 0 __pool_chunk
         dup 16 + 0 !
         dup 24 + osz !
         dup 32 + over !
@@ -62,17 +74,15 @@ word pool_len 40 + @ end
 word pool_object_size 8 + @ end
 
 # Starts a new chunk to carve objects from; the one after it is twice as
-# large (up to 1 MiB, or this one's size when that is larger).
+# large (up to 4 MiB, or this one's size when that is larger).
 [* | pool:ptr] -> [*]
 word __pool_grow
     let p in
-        p 48 + @ alloc
-        dup p 16 + @ !
-        dup 8 + p 48 + @ !
+        p 48 + @ p 16 + @ __pool_chunk
         p 16 + over !
         p 24 + over 16 + !
         p 32 + swap p 48 + @ + !
-        p 48 + @ dup 1048576 < if 2 * 1048576 min p 48 + swap ! else drop end
+        p 48 + @ dup __POOL_BIG < if 2 * __POOL_BIG min p 48 + swap ! else drop end
     end
 end
 
@@ -105,12 +115,12 @@ word pool_release
     end
 end
 
-# Unmaps the pool and all its objects.
+# Frees the pool and all its objects.
 [* | pool:ptr] -> [*]
 word pool_free
     16 + @
     while dup 0 != do
-        dup @ swap dup 8 + @ free
+        dup @ swap dup 8 + @ dup 1 band if 1 - blk_free else free end
     end
     drop
 end

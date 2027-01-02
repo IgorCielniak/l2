@@ -16,7 +16,7 @@
 # arena_alloc only moves a pointer, so it is much cheaper than halloc, and
 # nothing is freed one by one: arena_reset and arena_free drop every
 # allocation at once.  When a chunk is full the arena maps a new one, twice
-# as large as the last up to 1 MiB (an allocation larger than that gets a
+# as large as the last up to 4 MiB (an allocation larger than that gets a
 # chunk of its own); the chunks are mmap'ed and unmapped by reset and free,
 # except that the program keeps one of up to 1 MiB for the next arena, so
 # that arenas made and freed over and over cost no system call.  Memory from
@@ -113,6 +113,9 @@ word __arena_chunk
             dup if dup 8 + @ 2 pick >= if nip ret end dup 8 + @ free else drop end
         end
         dup try_alloc dup 0 == if 2drop 0 ret end
+        # (of an arena this large the kernel is asked for huge pages: a page at a time is most
+        # of the time it takes to fill it)
+        over 2097152 >= if dup 2 pick 14 syscall.madvise drop end    # MADV_HUGEPAGE
         tuck 8 + swap !
     end
 end
@@ -171,7 +174,7 @@ word __arena_grow
         a @ 8 + @ 1 band
         dup if 15 else 4095 end
         # (twice the last one's, so that there are few)
-        a @ __arena_chunk_size 2 * 1048576 min a 24 + @ max
+        a @ __arena_chunk_size 2 * 4194304 min a 24 + @ max
         n 16 + max + over if -16 else -4096 end band
         let h cs in
             h cs __arena_chunk

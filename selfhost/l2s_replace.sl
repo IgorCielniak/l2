@@ -59,7 +59,7 @@ compile-only
 compile-time __rp-define
 
 # The program's word left as many values as l2s's.
-[*, entry:Entry, depth:int | outs:int] -> [*]
+[*, entry:Entry, depth:Value | outs:int] -> [*]
 word rpl-check
     let e:Entry depth outs in
         ct-sp@ depth outs Value.size * + == if ret end

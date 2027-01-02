@@ -911,10 +911,12 @@ word fresh-w
     "w/crash.sl" "import stdlib.sl\nword main 0 @ end\n" write-scratch 2drop
 end
 
-# What is in w but the build cache, with checksums.
+# What is in w but the build cache, with checksums (of what an output was linked from, without
+# the line of when it was made).
 [*] -> [*, addr:ptr | len:int]
 word w-files
-    "cd '" "w" scratch-path str_cat "' && find . -name .l2cache -prune -o -type f -print | sort | xargs -d '\\n' sha256sum" str_cat
+    "cd '" "w" scratch-path str_cat "' && find . -name .l2cache -prune -o -type f -print | sort | while read -r f; do " str_cat
+    "case $f in *.link_src) sed '/^is=/d' \"$f\";; *) cat \"$f\";; esac | sha256sum | sed \"s|-\\$|$f|\"; done" str_cat
     "sh" cmd_new "-c" cmd_arg -rot cmd_arg run
     code 0 assert= out str_copy
 end

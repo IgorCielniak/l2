@@ -17,6 +17,17 @@ l2c's said `(l2c)`).
 - `regex.sl`: a loop over one byte or set that nothing after it can start with (`[a-z]+[0-9]`, `\d*$`) gives no byte back, and a search goes on after its bytes: such a search takes about an eighth of the time, and a long text is gone through once.
 - `unicode.sl`: `str_width` takes about a fifth of the time for text beyond ASCII, and the lookups of a code point are faster (an index of the tables).
 - `bigint.sl`: products take about a third of the time, `big_divmod` half.
+- Floats are written and read in about 0.1 us whatever their exponent (`%.17g` of a far one took 5 us); every digit is
+  still the right one.
+- JSON parses about twice as fast, TOML 1.5 times; removing all keys of a large object is no longer quadratic.
+- Long big-integer divisions are 2 to 13 times faster, powers about twice.
+- Times, UUIDs, short decimals, CSV files and buffered numbers are written or read faster.
+- Pages, request heads, addresses and Markdown are read 16 bytes at a time: `html_text` up to 7 times as fast, a
+  request's head twice, most Markdown 1.5 to 3 times.
+- `routes` finds one of hundreds of addresses about 10 to 19 times as fast.
+- HTTP/2 and HTTP/3 headers are packed and read faster (QPACK writing 5 times); pages with many components take 28 %
+  less time.
+- `json_get` from several threads in one parsed document no longer misses a key that is there.
 - A program's word that replaces one of the library and does something else to the stack is told once, where it
   stands, with the library's words that go wrong with it; before, each of those was told.
 - `-W suspicious` tells of a word, macro or global named as a number or text is written (`global 5`): nothing can use it.

@@ -70,6 +70,7 @@ import float.sl
 import arr.sl
 import lang/short_circuit.sl
 import lang/is.sl
+import lang/gvars.sl
 
 const JSON_NULL 0
 const JSON_BOOL 1
@@ -213,7 +214,20 @@ end
 # than 8 members since it has none; at the fourth it is made, and kept up to date as members are
 # added) is a table of one qword for its size (a power
 # of 2) and then that many slots, each 0 or a member's number + 1, linear probing.  The table is
-# from the object's arena, or the heap.
+# from the object's arena, or the heap.  Threads may look for keys in the same object, or in two of
+# one arena: one thread makes an index at a time, and it is seen when it is full.
+
+# 1 while a thread makes an index.
+global __json_making
+
+# When the cell holds the first value, stores the second there and leaves 1; else 0.
+[*, cell:ptr:rdi, was:int:rax | new:int:rcx] -> [* | done:bool:rax]
+:asm __json_cas {
+    lock cmpxchg [rdi], rcx
+    sete al
+    movzx eax, al
+}
+;
 
 # Zeroed memory for an object's index.
 [*, o:ptr | bytes:int] -> [* | addr:ptr]
@@ -244,23 +258,21 @@ word __json_ix_put
     end
 end
 
-# The first member of the object with the key through its index, or 0.
-[*, o:ptr, addr:ptr | len:int] -> [* | item:ptr]
+# The first member of the object with the key through the table, or 0.
+[*, o:ptr, addr:ptr, len:int | table:ptr] -> [* | item:ptr]
 word __json_ix_get
-    let o p k in
-        o 40 + @ let tb in
-            p k _bytes_hash tb @ 1 - band
-            begin
-                dup 8 * tb + 8 + @
-                dup 0 == if 2drop 0 ret end
-                1 - 24 * o 8 + @ +
-                dup 8 + @ k == if
-                    dup @ p k memeq if nip ret end
-                end
-                drop
-                1 + tb @ 1 - band
-            again
-        end
+    let o p k tb in
+        p k _bytes_hash tb @ 1 - band
+        begin
+            dup 8 * tb + 8 + @
+            dup 0 == if 2drop 0 ret end
+            1 - 24 * o 8 + @ +
+            dup 8 + @ k == if
+                dup @ p k memeq if nip ret end
+            end
+            drop
+            1 + tb @ 1 - band
+        again
     end
 end
 
@@ -271,15 +283,14 @@ word __json_ix_build
         o 16 + @ 2 * 16 max 16
         while 2dup > do 2 * end nip
         let cap in
-            o cap 1 + 8 * __json_ialloc
-            dup cap !
-            o 40 + swap !
-            o 16 + @ for i in
-                o 8 + @ i 24 * + let it in
-                    o it @ it 8 + @ __json_ix_get 0 == if
-                        o 40 + @ o i __json_ix_put
+            o cap 1 + 8 * __json_ialloc let tb in
+                tb cap !
+                o 16 + @ for i in
+                    o 8 + @ i 24 * + let it in
+                        o it @ it 8 + @ tb __json_ix_get 0 == if tb o i __json_ix_put end
                     end
                 end
+                o 40 + tb !
             end
         end
     end
@@ -291,9 +302,16 @@ word __json_find
     let n p k in
         n json_type JSON_OBJECT != if 0 ret end
         n 16 + @ 8 > if
-            n 40 + @ 3 == if n __json_ix_build end
-            n 40 + @ 3 > if n p k __json_ix_get ret end
-            n 40 + 1 +!
+            n 40 + @ let tb in
+                tb 3 > if n p k tb __json_ix_get ret end
+                tb 3 < if
+                    n 40 + tb dup 1 + __json_cas drop
+                elif __json_making 0 1 __json_cas if
+                    n 40 + @ 3 == if n __json_ix_build end
+                    __json_making 0 !
+                    n p k n 40 + @ __json_ix_get ret
+                end
+            end
         end
         n 8 + @ dup n 16 + @ 24 * + let it e in
             while it e < do

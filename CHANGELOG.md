@@ -49,6 +49,18 @@ l2c's said `(l2c)`).
 - `l2 db --fail` tells of a rename that failed and of a close that lost what was written.
 - New: `l2 prof --grow WORD FILE` tells how a word's time grows with its input (not at all, with its length, with the square,
   each one more twice as long ...): texts of many kinds and numbers, each time twice as large, made from the types in its effect.
+- Fixed: lev wrote over a file it could not read (no permission, no descriptor left, a disk's error) with what was typed
+  into the empty window; `:w` refuses now, `:w!` writes. It says when its clipboard file cannot be written, and what a
+  language server changes in files that are not open is written whole or not at all.
+- dns.sl: a query that gets lost is sent again, up to three nameservers of resolv.conf are asked, one where nobody
+  listens is told at once (ECONNREFUSED), and `dns_resolve_tcp` has its time limit for the connection too.
+- Fixed: a scheduler of async.sl went round without a stop when poll() did not take all its descriptors.
+- `http_run_workers` gives 1 and says so when it cannot wait for signals.
+- Fixed: `l2 fmt -`, `l2 merge -p` and `l2 db --diff` took an input that broke off or a full disk for success. A source
+  written over in place gets its old text back when that fails.
+- `l2 top --record` says why the last minute was not written, with exit code 1.
+- examples/snake.sl gives the terminal back when a signal ends it.
+- Fixed: `l2s X.sl -o OUT` said "up to date" when another file had been put in OUT's place.
 - `http_get`, `http_fetch`, `https_ask`: an answer that breaks off is an error (-ECONNRESET, -EAGAIN when it stops coming)
   and no longer a shorter body; a whole answer is not waited behind when the server keeps the connection open; connecting
   has the time limit too (-ETIMEDOUT); an answer that only announces the real one (100, 103) is passed over.

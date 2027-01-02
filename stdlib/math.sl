@@ -109,14 +109,33 @@ wrapping
     mov rdx, rcx
     neg rdx
     cmovns rcx, rdx        ; |b|
-.loop:
+    test rax, rax
+    jz .other
     test rcx, rcx
     jz .done
-    xor edx, edx
-    div rcx
+    ; the twos both have set apart; then, both odd, the less of the two and their
+    ; difference without its twos, until there is none
+    mov rdx, rcx
+    mov r10, rax
+    or r10, rcx
+    bsf rcx, rax
+    shr rax, cl
+.loop:
+    bsf rcx, rdx
+    shr rdx, cl
+    mov r9, rax
+    sub r9, rdx
+    mov r8, rdx
+    sub r8, rax
+    cmovb rax, rdx
+    cmovb r8, r9
+    mov rdx, r8
+    jnz .loop
+    bsf rcx, r10
+    shl rax, cl
+    jmp .done
+.other:
     mov rax, rcx
-    mov rcx, rdx
-    jmp .loop
 .done:
 }
 ;
@@ -138,25 +157,39 @@ wrapping
 # The integer square root of unsigned n: the largest r with r*r <= n.
 [* | n:int:r8] -> [* | root:int:rsi]
 :asm isqrt {
-    xor esi, esi
-    test r8, r8
-    jz .done               ; isqrt 0 is 0
-    bsr rcx, r8
-    shr ecx, 1
-    inc ecx
-    mov esi, 1
-    shl rsi, cl            ; a first guess above the root: 2^(floor(log2 n)/2 + 1)
-.loop:
+    ; the root of n as a float (of a large n: of half of it, doubled), then put right
+    ; by 1 when it was rounded
     mov rax, r8
-    xor edx, edx
-    div rsi
-    add rax, rsi
-    shr rax, 1             ; Newton: (x + n/x) / 2
-    cmp rax, rsi
-    jae .found             ; stops falling at the root
-    mov rsi, rax
-    jmp .loop
-.found:
+    test rax, rax
+    js .large
+    cvtsi2sd xmm0, rax
+    jmp .root
+.large:
+    shr rax, 1
+    mov rdx, r8
+    and edx, 1
+    or rax, rdx
+    cvtsi2sd xmm0, rax
+    addsd xmm0, xmm0
+.root:
+    sqrtsd xmm0, xmm0
+    cvttsd2si rsi, xmm0
+    mov eax, 0xffffffff
+    cmp rsi, rax
+    cmova rsi, rax
+    mov rax, rsi
+    imul rax, rax
+    cmp rax, r8
+    jbe .not_over
+    dec rsi
+    jmp .done
+.not_over:
+    ; (the next root's square is 2 root + 1 more)
+    sub r8, rax
+    lea rax, [rsi + rsi]
+    cmp r8, rax
+    jbe .done
+    inc rsi
 .done:
 }
 ;

@@ -83,19 +83,41 @@ must-use
 word mt_free hfree end
 
 # The next 624 words of state.
-[* | mt:ptr] -> [*]
-word __mt_twist
-    let mt in
-        624 for i in
-            mt i __mt_word u32@ 2147483648 band
-            mt i 1 + 624 % __mt_word u32@ 2147483647 band bor
-            dup 1 shr swap 1 band if 2567483615 bxor end
-            mt i 397 + 624 % __mt_word u32@ bxor
-            mt i __mt_word swap u32!
-        end
-        mt 2496 + 0 !
-    end
-end
+[* | mt:ptr:rdi] -> [*]
+:asm __mt_twist {
+    ; rsi the word, rcx the one after it, rdx the one 397 on (each from the first
+    ; again after the last)
+    xor esi, esi
+    mov edx, 397
+    mov r8d, [rdi]
+.next:
+    lea ecx, [rsi + 1]
+    xor eax, eax
+    cmp ecx, 624
+    cmove ecx, eax
+    and r8d, 0x80000000
+    mov r9d, [rdi + rcx*4]
+    mov r10d, r9d
+    and r10d, 0x7fffffff
+    or r8d, r10d
+    mov r10d, r8d
+    shr r8d, 1
+    and r10d, 1
+    neg r10d
+    and r10d, 0x9908b0df
+    xor r8d, r10d
+    xor r8d, [rdi + rdx*4]
+    mov [rdi + rsi*4], r8d
+    mov r8d, r9d
+    inc edx
+    cmp edx, 624
+    cmove edx, eax
+    inc esi
+    cmp esi, 624
+    jb .next
+    mov qword [rdi + 2496], 0
+}
+;
 
 # The next 32 random bits (genrand_uint32).
 [* | mt:ptr] -> [* | n:int]
@@ -126,15 +148,21 @@ word mt_getrandbits
     end
 end
 
+# How many bits n has (n > 0), as n.bit_length().
+[* | n:int:rax] -> [* | bits:int:rax]
+:asm __mt_bits {
+    bsr rax, rax
+    inc rax
+}
+;
+
 # A number from 0 to n - 1 (n > 0), as random's _randbelow: k-bit numbers
 # drawn until one is below n.
 [*, mt:ptr | n:int] -> [* | r:int]
 word mt_randbelow
     let mt n in
         n 1 < if 0 ret end
-        # k: the bits of n (n.bit_length())
-        0 n while dup do 1 shr swap 1 + swap end drop
-        let k in
+        n __mt_bits let k in
             begin mt k mt_getrandbits dup n u< if ret end drop again
         end
     end

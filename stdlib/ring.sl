@@ -20,6 +20,7 @@ struct Ring
     field cap i64
     field pushed i64            # how many were pushed, all in all
     field allocator ptr         # where its memory comes from (0: blk.sl's)
+    field place i64             # where the next one goes: pushed % cap
 end                             # (2 * cap cells follow)
 
 # As ring_new, its memory from the allocator A (blk.sl; 0 is ring_new's own).
@@ -28,7 +29,7 @@ word ring_new_in
     let cap a in
         cap 1 max cap!
         a cap 16 * Ring.size + a_alloc as Ring let r:Ring in
-            cap r.cap!  0 r.pushed!  a r.allocator!
+            cap r.cap!  0 r.pushed!  a r.allocator!  0 r.place!
             r
         end
     end
@@ -53,14 +54,17 @@ word ring_len let r:Ring in r.pushed@ r.cap@ min end end
 
 # Forgets them all.
 [* | r:Ring] -> [* | r:Ring]
-word ring_reset let r:Ring in 0 r.pushed! r end end
+word ring_reset let r:Ring in 0 r.pushed! 0 r.place! r end end
 
 # Adds a cell; a full ring forgets its oldest.
 [*, r:Ring | any] -> [* | r:Ring]
 word ring_add
     let r:Ring x in
-        r Ring.size + r.pushed@ r.cap@ % let vals i in
-            vals i x cell!  vals i r.cap@ + x cell!
+        r Ring.size + r.place@ r.cap@ let vals i cap in
+            vals i x cell!  vals i cap + x cell!
+            1 i+!
+            i cap == if 0 i! end
+            i r.place!
         end
         1 r.pushed+!
         r
@@ -73,7 +77,7 @@ end
 word ring_last
     let r:Ring n in
         n 0 max r ring_len min n!
-        r Ring.size + r.pushed@ r.cap@ % r.cap@ + n - cells + n
+        r Ring.size + r.place@ r.cap@ + n - cells + n
     end
 end
 

@@ -3651,7 +3651,7 @@ word compile-token
     tok @ u8@ '&' == tok-len @ 1 > and if 12 tok @ 1 + tok-len @ 1 - lg-op word-pointer ret end
     type-word if ret end
     tok @ u8@ '&' == tok-len @ 1 == and if
-        "" "band" tok-line @ tok-column 1 hab-tell drop
+        "the address of a local is `&x`, written together; the bitwise and is `band`" "band" tok-line @ tok-column 1 hab-tell drop
         ct-tb-n @
         let s in
             "[parser-word-pointer-invalid] missing word name after '&' at " tb-append
@@ -4092,8 +4092,9 @@ word compile-bss-list
                         tok @ tok-len @ tb-append "'" tb-append
                         count 0 == tok-len @ 1 > and and-if tok @ tok-len @ + 1 - u8@ ':' == end if
                             " (`T{ x: 1 }` fills a struct: the name before this '{' is not one's here)" tb-append
-                        elif count 0 == and-if tok @ u8@ 32 bor 'a' - 26 u< end if
-                            " (code stands between words: `word main ... end`, `x 0 == if ... end`)" tb-append
+                        elif tok @ u8@ 32 bor 'a' - 26 u< if
+                            count 0 == if " (code stands between words: `word main ... end`, `x 0 == if ... end`)"
+                            else " (braces hold a list of numbers, and no code)" end tb-append
                         end
                         s tb-take str-text fail
                     end

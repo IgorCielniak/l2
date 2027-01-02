@@ -1,4 +1,4 @@
-error[parser-bss-list-invalid]: only int/char literals are allowed in '{}' lists; got 'two'
+error[parser-bss-list-invalid]: only int/char literals are allowed in '{}' lists; got 'two' (braces hold a list of numbers, and no code)
   --> compile_error_handler_fails.sl:10:5
      |
   10 |     { 1 two }

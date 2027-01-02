@@ -1677,6 +1677,18 @@ word su-text
     end
 end
 
+# `a[0]`, where a list is begun right behind a name: that is meant as an element.
+[* | op:LogOp] -> [*]
+word su-check-index
+    let o:LogOp in
+        o nr-token let a n in
+            n 1 == and-if a u8@ '[' == end and-if o.col@ 1 > end and-if a 1 - u8@ dup is_alnum? swap '_' == or end not if ret end
+            su-begin "this `[` begins a new list: an element is `a 0 arr_get`, a growing list's `a 0 da_get`, a byte `a 0 + u8@`" tb-append
+            o su-tell-at
+        end
+    end
+end
+
 # The op at hand; whether the one after it is reached from here.
 [*, pc:int | d:int] -> [* | live:bool]
 word su-step
@@ -1698,6 +1710,7 @@ word su-step
                     su-tgt @ pc 8 * + @ dup if nd su-jump else drop end 1
                 [8] => 1
                 [9] => 0
+                [13] => o su-check-index su-nin @ neg d nd max su-forget 1
                 [_] => su-nin @ neg d nd max su-forget 1
             end
         end

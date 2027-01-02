@@ -381,6 +381,10 @@ word hab-word
             ["negate"] => "" "neg"
             ["invert"] => "" "bnot"
             ["xor"] => "" "bxor"
+            ["not=" | "ne"] => "" "!="
+            ["char" | "[char]"] => "a character's number is written `'a'`" ""
+            ["/mod" | "divmod"] => "`2dup / -rot %` leaves the quotient, and what is left over on top" ""
+            ["?"] => "`COND if A else B end` leaves one of two values" ""
             ["lshift"] => "" "shl"
             ["rshift"] => "" "shr"
             ["return"] => "" "ret"
@@ -404,7 +408,7 @@ word hab-word
             ["raise"] => "`-1 \"what is wrong\" err_new throw` ends the word with an error" ""
             ["import"] => "an import stands outside the words: at the start of the file" ""
             ["recurse"] => "a word calls itself by its name" ""
-            [";"] => "a word ends with `end`" ""
+            [";"] => "nothing stands between words but a blank; a definition ends with `end`" ""
             [","] => "values stand beside each other with a blank between them: `[ 1 2 3 ]`" ""
             ["("] =>
                 a hab-stack-comment? if "what a word takes and leaves stands above it: `[* | n:int] -> [* | int]`" else "a comment goes from `#` to the end of its line" end ""
@@ -497,6 +501,8 @@ word hab-form
             ["variable"] => hab-global "global"
             ["var"] => hab-global "global"
             ["constant"] => "a constant is written `const NAME VALUE`" ""
+            ["create" | "buffer:" | "allot"] => "room for bytes is `sized_global NAME BYTES`, for one value `global NAME` (`import lang/gvars.sl`)" ""
+            ["="] => "a constant is written `const N 5`; a global is 0 at first, and is set in a word: `5 n!`" ""
             ["print" | "println" | "echo" | "if" | "while" | "return"] => "what a program does stands in a word, and it starts in `main`: `word main ... end`" ""
             ["include"] => "" "import"
             ["require"] => "" "import"
@@ -1055,6 +1061,48 @@ word hab-ended-tell
     end
 end
 
+[*, a:ptr | n:int] -> [* | bool]
+word hab-hex?
+    let a n in
+        n for i in a i + u8@ dup is_digit? swap 32 bor 'a' - 6 u< or not if 0 ret end end
+        n 0 >
+    end
+end
+
+# `s.length` where s is a name here.
+[*, a:ptr | n:int] -> [* | told:bool]
+word hab-length
+    let a n in
+        a n '.' index_of_byte let dot in
+            dot 1 < if 0 ret end
+            a dot + 1 + n dot - 1 - match ["length" | "size" | "count" | "length()" | "len()"] => [_] => 0 ret end
+            a dot find-name if 0 ret end
+            ct-tb-n @ let s in
+                "`" tb-append a dot tb-append ".len` is a text's length, `" tb-append a dot tb-append " arr_len` a list's, `" tb-append
+                a dot tb-append " da_len` a growing one's" tb-append
+                s tb-take str-text help+
+            end
+        end
+        1
+    end
+end
+
+# A name that was defined with a `:` or the like at its end: `const N: 5`.
+[*, a:ptr | n:int] -> [* | told:bool]
+word hab-glued
+    let a n in
+        ct-tb-n @ let s in
+            a n tb-append ':' tb-byte
+            s tb-take str-text let w:str in
+                w find-name 0 == if 0 ret end
+                "the name is defined as '" tb-append w tb-append "': a name goes up to the next blank, so nothing may stand at its end" tb-append
+                s tb-take str-text help+
+            end
+        end
+        1
+    end
+end
+
 # The help for an unknown word at that place of the file (line 0: run by
 # compile-time code), if it is one of those here.
 [*, a:ptr, n:int, line:int | col:int] -> [* | told:bool]
@@ -1079,6 +1127,11 @@ word hab-help
         end
         line col n hab-set? if "a value gets a name by a `let`, and stands before it: `5 let x in ... end`; `6 x!` changes it" "" line col n hab-tell ret end
         line and-if a n hab-parameter end if "what a word takes is on the stack: its effect stands on the line above, `[*, a:int | b:int] -> [* | int]`, and `let a b in ... end` names it" help+ 1 ret end
+        n 1 > and-if a u8@ '$' == end and-if a 1 + n 1 - hab-hex? end if
+            ct-tb-n @ let s in "0x" tb-append a 1 + n 1 - tb-append s tb-take str-text "" 2swap line col n hab-tell ret end
+        end
+        a n hab-length if 1 ret end
+        a n hab-glued if 1 ret end
         a n "." s= if line col hab-dot if 1 ret end end
         a n "&" s= if line col hab-and? if "" "and" line col 2 hab-tell ret end end
         a n "-!" s= if "`+!` adds to the cell at an address: `ADDR n neg +!` takes from it; a local or a global is taken from by its name, `1 n-!`" "" line col 2 hab-tell ret end

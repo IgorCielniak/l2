@@ -421,16 +421,15 @@ end
 word join
     0 max
     let sl sep m in
-        sl strlist_len sl as List(any) da_data let n cells_ in
-            # (the whole length first: one allocation)
+        # (the whole length first: one allocation)
+        sl strlist_len let n in
             n 1 - 0 max m *
-            cells_ n for dup 8 + @ 0 max rot + swap 16 + end drop
+            n for i in sl i strlist_get nip 0 max + end
             dup 1 + halloc dup let to in
-                cells_ n for i in
-                    i if to sep m memcpy + to! end
-                    dup @ over 8 + @ 0 max to -rot memcpy + to!
-                    16 +
-                end drop
+                n for i in
+                    i if to sep m memcpy drop m + to! end
+                    sl i strlist_get 0 max let a k in to a k memcpy 2drop k to+! end
+                end
                 to 0 u8!
             end
             swap

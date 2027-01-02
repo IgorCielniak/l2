@@ -23,7 +23,7 @@
 #
 # Listing layout (24 bytes):
 #   [dl +  0]  number of entries
-#   [dl +  8]  names (a strbuf, NUL-separated)
+#   [dl +  8]  names (a strbuf: each with a NUL and its type after it)
 #   [dl + 16]  entries (a strbuf of 24-byte records: name offset, name
 #              length, file type as getdents64 reports it)
 
@@ -336,14 +336,31 @@ end
 [*, path_addr:ptr | path_len:int] -> [*, own addr:ptr, len:int | err:Err]
 word file_read
     O_RDONLY O_CLOEXEC bor 0 open_file ?ret
-    # the size is only a hint: files in /proc report 0
     dup _fs_stat_buf syscall.fstat drop
-    _fs_stat_buf 48 + @ 0 max 1 + strbuf_new
-    let fd sb in
-        sb fd strbuf_read_fd nip
-        fd close ignore
-        let err in err if sb strbuf_free err fail-ret end end
-        sb strbuf_detach 0
+    _fs_stat_buf 48 + @ 0 max 0 0 as ptr let fd size got to in
+        # the size is only a hint: files in /proc report 0
+        size if
+            size 1 + halloc to!
+            to 0 == if "file_read: out of memory" die end
+            begin
+                fd to got + size 1 + got - syscall.read
+                dup -4 == if drop continue end
+                dup 0 <= if break end
+                got + got!
+                got size > if 0 break end
+            again
+            as Err let err in
+                err if to hfree fd close ignore err fail-ret end
+            end
+            got size <= if fd close ignore to got + 0 u8! to got 0 ret end
+        end
+        # (the rest of a file that has more)
+        got 2 * 1 + strbuf_new to if to got strbuf_append to hfree end
+        fd strbuf_read_fd let sb err in
+            fd close ignore
+            err if sb strbuf_free err fail-ret end
+            sb strbuf_detach 0
+        end
     end
 end
 
@@ -447,54 +464,44 @@ word dl_free
     hfree
 end
 
-# Exchanges two 24-byte entries.
-[*, a:ptr | b:ptr] -> [*]
-word __dl_swap
-    let a b in
-        3 for
-            a r@ 1 - 8 * + @
-            b r@ 1 - 8 * + @
-            a r@ 1 - 8 * + swap !
-            b r@ 1 - 8 * + swap !
-        end
-    end
-end
-
-# 1 when entry i's name sorts before entry j's.
-[*, dl:ptr, i:int | j:int] -> [* | bool]
-word __dl_less?
-    let dl i j in
-        dl i dl_name dl j dl_name strcmp 0 <
-    end
-end
-
-# Sorts the entries by name (Shell sort).
-[* | dl:ptr] -> [*]
-word __dl_sort
-    dup dl_len 2 / 0 0
-    let dl gap i j in
-        while gap 0 > do
-            gap i!
-            while i dl dl_len < do
-                i j!
-                while j gap >= and-if dl j dup gap - __dl_less? end do
-                    dl j __dl_entry dl j gap - __dl_entry __dl_swap
-                    j gap - j!
+# The names of n bytes of getdents64's records put in the names, each with a NUL and its
+# type after it; how many.  (length at +16, type at +18, name at +19)
+[*, names:ptr, buf:ptr | n:int] -> [* | count:int]
+word __dl_take
+    2 pick over strbuf_reserve drop
+    0 3 pick dup strbuf_data swap strbuf_len + let names rec size count out in
+        rec size + let end_ in
+            while rec end_ < do
+                rec 19 + dup strlen let na nl in
+                    na nl is? ["." | ".."] not if
+                        out na nl memcpy + 0 u8!
+                        out nl + 1 + rec 18 + u8@ u8!
+                        nl 2 + out+! 1 count+!
+                    end
                 end
-                1 i+!
+                rec 16 + u16@ rec+!
             end
-            gap 2 / gap!
         end
+        names 8 + out names strbuf_data - !
+        count
     end
 end
 
-# Appends a cell to a strbuf.
-[*, sb:ptr | any] -> [* | sb:ptr]
-word __dl_put
-    let sb x in
-        sb 8 strbuf_reserve
-        dup strbuf_data over strbuf_len + x !
-        dup 8 + over strbuf_len 8 + !
+# The entries of a listing, in the order of their names.
+[*, names:ptr | count:int] -> [* | entries:ptr]
+word __dl_entries
+    dup 24 * 1 max strbuf_new strlist_new let names n entries sl in
+        names strbuf_data n for dup dup strlen let na nl in sl na nl strlist_push sl! nl 2 + + end end drop
+        sl strlist_sort sl!
+        entries strbuf_data n for i in
+            sl i strlist_get let na nl in
+                dup na names strbuf_data - ! dup 8 + nl ! dup 16 + na nl + 1 + u8@ !
+            end
+            24 +
+        end drop
+        entries 8 + n 24 * !
+        sl strlist_free
+        entries
     end
 end
 
@@ -503,46 +510,21 @@ end
 [*, addr:ptr | len:int] -> [*, own dl:ptr|0 | err:Err]
 word listdir
     O_RDONLY O_CLOEXEC bor 65536 bor 0 open_file ?ret
-    32768 blk_alloc
-    24 halloc
-    let fd buf dl in
-        dl 0 !
-        dl 8 + 256 strbuf_new !
-        dl 16 + 256 strbuf_new !
+    32768 blk_alloc 256 strbuf_new 0
+    let fd buf names count in
         begin
             fd buf 32768 syscall.getdents64
             dup -4 == if drop continue end
-            dup 0 < if
-                fd close ignore
-                buf 32768 blk_free
-                dl dl_free
-                fail-ret
-            end
-            dup 0 == if drop break end
-            # walk the records: length at +16, type at +18, name at +19
-            0
-            while 2dup > do
-                buf over +
-                let rec in
-                    rec 19 + dup strlen
-                    let na nl in
-                        na nl is? ["." | ".."] not if
-                            dl 16 + @
-                            dl 8 + @ strbuf_len __dl_put
-                            nl __dl_put
-                            rec 18 + u8@ __dl_put drop
-                            dl 8 + @ na nl strbuf_append 0 strbuf_append_char drop
-                            dl dup @ 1 + !
-                        end
-                    end
-                    rec 16 + @ 65535 band +
-                end
-            end
-            2drop
+            dup 0 <= if break end
+            names buf rot __dl_take count+!
         again
         fd close ignore
         buf 32768 blk_free
-        dl dup __dl_sort 0
+        dup 0 < if names strbuf_free fail-ret end drop
+        24 halloc let dl in
+            dl count ! dl 8 + names ! dl 16 + names count __dl_entries !
+            dl 0
+        end
     end
 end
 
@@ -573,37 +555,39 @@ end
 # starts with; "" and "." are ".".
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word path_normalize
-    let a n in
-        n 1 + strbuf_new strlist_new
-        a n is_absolute?
-        let sb parts abs in
-            a n 47 split_char
-            let all in
-                all strlist_len for j in
-                    j all swap strlist_get
-                    2dup "" streq >r 2dup "." streq r> or if
-                        2drop
-                    elif 2dup ".." streq if
-                        parts strlist_len 0 > and-if
-                            parts dup strlist_len 1 - strlist_get ".." streq not
-                        end
-                        if
-                            2drop parts as List(any) da_pop drop da_pop drop drop
-                        else
-                            abs if 2drop else parts -rot strlist_push parts! end
-                        end
-                    else
-                        parts -rot strlist_push parts!
+    # (w: the end of what is written; no ".." takes away what is before low)
+    dup 2 + halloc 0 0 0 let p n out part before c in
+        p n is_absolute? if out 47 u8! end
+        p n + out p n is_absolute? + dup dup let end_ root low w in
+            while p end_ < do
+                p u8@ c!
+                1 p+!
+                c 47 == if continue end
+                w before!
+                w root > if w 47 u8! 1 w+! end
+                w part!
+                begin
+                    w c u8! 1 w+!
+                    p end_ >= if break end
+                    p u8@ c!
+                    1 p+!
+                    c 47 == if break end
+                again
+                part u8@ 46 == if
+                    w part - 1 == if before w!
+                    elif w part - 2 == and-if part 1 + u8@ 46 == end if
+                        before low > if
+                            # (the name before it goes, and its slash)
+                            before w!
+                            begin -1 w+! w low <= or-if w u8@ 47 == end if break end again
+                        elif root out > if before w!
+                        else w low! end
                     end
                 end
-                all strlist_free
             end
-            abs if sb 47 strbuf_append_char drop end
-            parts "/" join
-            let ja jn in sb ja jn strbuf_append drop ja jn str_free end
-            sb strbuf_len 0 == if sb 46 strbuf_append_char drop end
-            parts strlist_free
-            sb strbuf_detach
+            w out == if out 46 u8! 1 w+! end
+            w 0 u8!
+            out w out -
         end
     end
 end
@@ -747,21 +731,22 @@ word copy_file
     end
 end
 
-# Removes the file, or the directory and everything in it (symbolic links
-# themselves, not what they point to).  The first error met is handed on
-# after removing what it could; that nothing is there is none.
+# rm_tree of a path that is a directory.
 [*, addr:ptr | len:int] -> [* | err:Err]
-word rm_tree
+word __rm_dir
     let a n in
-        a n is_symlink? a n is_dir? not or if
-            a n unlink dup -2 == if drop 0 end ret
-        end
         a n listdir ?ret
         0 as Err
         let dl res in
             dl dl_len for j in
-                j dl swap dl_name a n 2swap path_join
-                2dup rm_tree res 0 == if res! else drop end
+                a n dl j dl_name path_join
+                # (what it is stands in the listing)
+                2dup dl j dl_type match
+                    [DT_DIR] => __rm_dir
+                    [DT_UNKNOWN] => rm_tree
+                    [_] => unlink dup -2 == if drop 0 end
+                end
+                res 0 == if res! else drop end
                 str_free
             end
             dl dl_free
@@ -769,6 +754,15 @@ word rm_tree
             res
         end
     end
+end
+
+# Removes the file, or the directory and everything in it (symbolic links
+# themselves, not what they point to).  The first error met is handed on
+# after removing what it could; that nothing is there is none.
+[*, addr:ptr | len:int] -> [* | err:Err]
+word rm_tree
+    2dup is_symlink? not and-if 2dup is_dir? end if __rm_dir ret end
+    unlink dup -2 == if drop 0 end
 end
 
 # Calls the quotation fn for every

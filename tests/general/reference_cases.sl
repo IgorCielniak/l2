@@ -4,7 +4,10 @@ import bitset.sl
 import math.sl
 import mt.sl
 import ini.sl
+import compress.sl
+import hash.sl
 import str.sl
+import strbuf.sl
 
 # its numbers, and how many
 [*, name:str | bs:ptr] -> [*]
@@ -18,6 +21,18 @@ end
 
 [*, a:int | b:int] -> [*]
 word rounded let a b in a b div_ceil puti space a b div_round puti cr end end
+
+# a gzip member (of "hi") with these flags and what they put after the header's ten bytes
+[*, flags:int | more:str] -> [*]
+word unzipped
+    let flags more:str in
+        64 strbuf_new 0x1f strbuf_append_char 0x8b strbuf_append_char 8 strbuf_append_char flags strbuf_append_char
+        6 strbuf_append_zeros more strbuf_append
+        "hi" deflate let d dn in d dn strbuf_append d dn str_free end
+        "hi" crc32 4 strbuf_append_le 2 4 strbuf_append_le
+        let sb in sb strbuf_str gunzip let a n ok in ok puti space ok if a n puts a n str_free else cr end end sb strbuf_free end
+    end
+end
 
 word main
     # a set and a smaller one: the numbers past the smaller go; and a larger one: none past the set's own
@@ -50,5 +65,11 @@ word main
         i "a" "k" ini_get drop puts i "b" "k" ini_get drop puts
         i ini_free
     end
+
+    # gzip's header: its own check, right and wrong, and a flag nobody knows
+    0 "" unzipped
+    2 "\xff\xff" unzipped
+    "\x1f\x8b\x08\x02\0\0\0\0\0\0" crc32 let c in 16 strbuf_new c 2 strbuf_append_le let sb in 2 sb strbuf_str unzipped sb strbuf_free end end
+    32 "" unzipped
     0
 end

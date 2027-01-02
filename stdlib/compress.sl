@@ -792,6 +792,8 @@ word __gz_member
     let a n most in
         n 18 < if 0 0 0 0 ret end
         a u8@ 31 != a 1 + u8@ 139 != or a 2 + u8@ 8 != or if 0 0 0 0 ret end
+        # (a flag that RFC 1952 keeps for later: how long the header is cannot be known)
+        a 3 + u8@ 31 > if 0 0 0 0 ret end
         a 3 + u8@ 10
         let flg i in
             flg 4 band if
@@ -806,7 +808,12 @@ word __gz_member
                 i n > if 0 0 0 0 ret end
                 a i + n i - 0 index_of_byte dup 0 < if drop 0 0 0 0 ret end 1 + i+!
             end
-            flg 2 band if 2 i+! end
+            flg 2 band if
+                # the header's own check: the low half of its CRC-32
+                i 2 + n > if 0 0 0 0 ret end
+                a i crc32 65535 band a i + u16@ != if 0 0 0 0 ret end
+                2 i+!
+            end
             i n > if 0 0 0 0 ret end
             a i + n i - most __inflate not if 2drop drop 0 0 0 0 ret end
             let oa on used in

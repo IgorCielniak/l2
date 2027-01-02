@@ -102,6 +102,10 @@ end
 
 word a argc 6 + end     # 7
 
+# Short once the words after `break` are gone: its caller gets a copy.
+word short-then-break begin 3 + break 5 * 7 - 9 bxor again end
+word uses-short short-then-break 2 * end noinline
+
 word main
     a classify puti cr
     a neg classify puti cr
@@ -124,5 +128,6 @@ word main
     a 200 + count-in-range puti cr
     a 3 both-positive puti cr
     a -3 both-positive puti cr
+    a uses-short puti cr
     0
 end

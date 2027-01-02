@@ -87,7 +87,7 @@ end
 
 # The assembly without the numbers of its labels.
 [*, name:ptr | name_len:int] -> [*, text:ptr | text_len:int]
-word unnumbered read-scratch let s:str in "L_[0-9]+|_inl[0-9]+" 0 regex_compile s "L" regex_replace end end
+word unnumbered read-scratch let s:str in "L_[0-9]+|_inl[0-9]+(_[0-9]+)?|_ir[0-9]+" 0 regex_compile s "L" regex_replace end end
 
 test-each "a field costs what the same access written out does"
     ( "-O1" ) ( "" ) ( "-O2" ) ( "-O3" )

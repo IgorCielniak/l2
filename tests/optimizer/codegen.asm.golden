@@ -225,6 +225,17 @@ L_if_end_5:
     mov [r12 + 16], rax
     add r12, 16
     ret
+w_uses_2dshort:
+L_begin_182__inl42_0:
+    mov rax, [r12]
+    add rax, 3
+    mov [r12], rax
+
+L_again_end_183__inl42_0:
+    mov rax, [r12]
+    shl rax, 1
+    mov [r12], rax
+    ret
 w_main:
     ; extern sys_argc (defined by the runtime)
     mov rax, [rel sys_argc]
@@ -467,6 +478,17 @@ w_main:
     mov qword [r12 - 8], -3
     sub r12, 8
     call w_both_2dpositive
+    call w_puti
+    mov qword [r12 - 8], 10
+    sub r12, 8
+    call w_putc
+    ; extern sys_argc (defined by the runtime)
+    mov rax, [rel sys_argc]
+    sub r12, 8
+
+    add rax, 6
+    mov [r12], rax
+    call w_uses_2dshort
     call w_puti
     mov qword [r12 - 8], 10
     sub r12, 8

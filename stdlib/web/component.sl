@@ -150,6 +150,7 @@ end
 
 global __live_acts:List(LiveAct)  # those that are being answered
 global __live_key                 # __LIVE_KEY_BYTES, 0: not made yet
+global __live_key_lock            # (core.sl's _tls_lock)
 
 # ---- The key -------------------------------------------------------------------
 
@@ -205,11 +206,16 @@ word live_key! __live_key_of end
 [*] -> [* | key:ptr]
 word __live_the_key
     __live_key @ 0 == if
-        __live_seed let seed in
-            seed if seed 16 __live_key_of
-            # (every process has its own then)
-            else 16 halloc let p in p 16 secret_bytes p 16 __live_key_of p hfree end end
+        # (one thread makes it: another that comes now waits, and finds it)
+        __live_key_lock _tls_lock
+        __live_key @ 0 == if
+            __live_seed let seed in
+                seed if seed 16 __live_key_of
+                # (every process has its own then)
+                else 16 halloc let p in p 16 secret_bytes p 16 __live_key_of p hfree end end
+            end
         end
+        __live_key_lock _tls_unlock
     end
     __live_key @
 end

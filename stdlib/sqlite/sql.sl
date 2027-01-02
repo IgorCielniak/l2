@@ -319,6 +319,8 @@ struct SqIndex
     field partial i64           # it has a WHERE: not all rows are in it
     field computed i64          # it is on an expression
     field problem str
+    field apart i64 4           # (about how many rows have the same value in its first 1, 2, 3, 4 columns,
+    field apart_for i64         # and for how many questions that is still good enough)
     field stale i64
     field named SqIndex*        # (the next whose name has the same number)
 end

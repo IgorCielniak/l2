@@ -2448,6 +2448,33 @@ word sq_next
     end
 end
 
+# To a row somewhere in the middle, limits aside; 0: there is none.
+[* | c:SqRows] -> [* | bool]
+word _sq_middle
+    let c:SqRows in
+        c __sq_texts_drop
+        c _sq_start
+        while c _sq_top SqPage.kind@ 8 < do
+            c _sq_top SqPage.cells@ 2 / let i in
+                c.depth@ i c.at![]
+                c c c _sq_top i _sq_child _sq_down
+            end
+        end
+        c.depth@ c _sq_top SqPage.cells@ 2 / c.at![]
+        c _sq_settle if c _sq_here 1 c.state! 1 else 2 c.state! 0 end
+    end
+end
+
+# The walk goes over all rows again: it has no limits.
+[* | c:SqRows] -> [*]
+word _sq_unlimited
+    let c:SqRows in
+        c 1 1 __sq_limits_drop
+        0x8000000000000000 c.low!  0x7fffffffffffffff c.high!  0 c.none!
+        c sq_rewind drop
+    end
+end
+
 # Goes n rows on, as sq_next n times does, but without a look at those it
 # goes over: how many it went, fewer when the walk ended.
 [*, c:SqRows | n:int] -> [* | gone:int]

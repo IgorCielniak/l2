@@ -966,7 +966,65 @@ test-each "x IN (...), x = 1 OR x = 2, and x = 1 OR y = 2 look their rows up by 
                 sql "?" "" replace let plain:str in
                     f.db@ plain sq_select let q:SqSelect in
                         q DBV_ALL sq_select_step drop
-                        q.seen@ most <= assert-true
+                        q.seen@ most > if q.seen@ most assert= end
+                        q sq_select_free
+                    end
+                    f plain 0 answer sorted-lines f sql "?" "+" replace 0 answer sorted-lines assert-str=
+                    f plain -1 answer f plain 0 answer assert-str=
+                end
+                f dbv_close
+            end
+        end
+    end
+end
+
+# (a + in the place of the ? keeps the condition from the indexes, or ORDER BY from their order; most: no
+# more rows than these are read)
+test-each "the rows of a further table, or of a SELECT inside, are found by all columns of an index, and by ends of a range; a LIMIT stops early"
+    ( "SELECT count(*), sum(e.at) FROM u JOIN e ON ?e.u = u.id AND ?e.k = 2 WHERE u.g = 3" 500 )
+    ( "SELECT count(*), sum(e.at) FROM u LEFT JOIN e ON ?e.k = 2 AND ?e.u = u.id WHERE u.g = 3" 500 )
+    ( "SELECT count(*), sum(e.at) FROM u JOIN e ON ?e.u = u.id AND ?e.k >= 2 AND ?e.k < 4 WHERE u.g = 3" 950 )
+    ( "SELECT count(*), sum(e.at) FROM u JOIN e ON ?e.at BETWEEN u.id * 10 AND u.id * 10 + 5 WHERE u.g = 3" 700 )
+    ( "SELECT count(*), sum(e.at) FROM u JOIN e ON ?e.id > u.id * 90 AND ?e.id <= u.id * 90 + 5.5 WHERE u.g = 3" 700 )
+    ( "SELECT count(*), sum(e.at) FROM u LEFT JOIN e ON ?e.id > CAST(u.name AS INT) AND ?e.id < 9 WHERE u.g = 3" 9000 )
+    ( "SELECT count(*), sum(g.a) FROM f JOIN f g ON ?g.a = f.b AND ?g.b = f.a" 3200 )
+    ( "SELECT count(*), max(e.at) FROM e WHERE ?e.k = 3 AND ?e.u = 17" 12 )
+    ( "SELECT e.at, u.name FROM e JOIN u ON u.id = e.u ORDER BY ?e.at DESC LIMIT 5" 30 )
+    ( "SELECT e.at, u.name FROM u JOIN e ON u.id = e.u ORDER BY ?e.at LIMIT 5 OFFSET 3" 30 )
+    ( "SELECT u.id, u.name FROM u LEFT JOIN e ON e.u = u.id AND e.k = 1 WHERE u.g > 3 ORDER BY ?u.id DESC LIMIT 1" 60 )
+    ( "SELECT e.at, u.name FROM e JOIN u ON u.id = e.u WHERE u.id = 8 ORDER BY ?e.at DESC LIMIT 5" 60 )
+    ( "SELECT at FROM e WHERE k <> 2 ORDER BY ?at DESC LIMIT 5" 400 )
+    ( "SELECT at FROM e WHERE at % 1000 = 77 ORDER BY ?at DESC LIMIT 5" 9000 )
+    ( "SELECT u.id, (SELECT at FROM e WHERE ?e.u = u.id ORDER BY ?e.id DESC LIMIT 1), (SELECT max(k) FROM e WHERE ?e.u = u.id) FROM u" 200 )
+    ( "SELECT u.id FROM u WHERE EXISTS (SELECT * FROM e WHERE ?e.u = u.id AND ?e.k = 4 AND at > 4000)" 200 )
+    ( "SELECT u.id FROM u WHERE NOT EXISTS (SELECT * FROM f WHERE ?f.b = u.id AND ?f.a = u.g) AND u.id < 90" 200 )
+    ( "SELECT u.id, (SELECT count(*) FROM e WHERE ?e.at < u.id AND e.k = 1) FROM u" 200 )
+    ( "SELECT u.id FROM u WHERE u.id IN (SELECT e.u FROM f JOIN e ON ?e.id = f.a WHERE ?f.b = u.g)" 200 )
+    ( "SELECT count(*) FROM u LEFT JOIN f ON f.b = u.id WHERE u.id IN (SELECT e.u FROM f JOIN e ON ?e.id = f.a WHERE ?f.b = u.g)" 5000 )
+    let sql:str most in
+        "led.db" scratch-path let path:str in
+            path exists? not if
+                path sq_create let db:Sqlite in
+                    db sq_no_sync
+                    db sq-transaction
+                        db "CREATE TABLE u(id INTEGER PRIMARY KEY, name TEXT, g INT)" sq_define drop
+                        db "CREATE TABLE e(id INTEGER PRIMARY KEY, u INT, k INT, at INT, note TEXT)" sq_define drop
+                        db "CREATE INDEX e_k ON e(k)" sq_define drop
+                        db "CREATE INDEX e_uk ON e(u, k DESC)" sq_define drop
+                        db "CREATE UNIQUE INDEX e_at ON e(at)" sq_define drop
+                        db "CREATE TABLE f(a INT, b INT, PRIMARY KEY(a, b)) WITHOUT ROWID" sq_define drop
+                        200 for i in i int>str let s:str in db "u" sq-insert name:str g:int in s i 7 % end drop end end
+                        9000 for i in i 7919 * 9001 % i 7907 * 211 % i 5 % let at u k in db "e" sq-insert u:int k:int at:int note:str in u k at "some words that make the row longer" end drop end end
+                        200 for i in 8 for k in i i k 25 * + 1 + 200 % let a b in db "f" sq-insert a:int b:int in a b end drop end end end
+                    end
+                    db sq_close
+                end
+            end
+            path dbv_open let f:DbvFile in
+                sql "?" "" replace let plain:str in
+                    f.db@ plain sq_select let q:SqSelect in
+                        q DBV_ALL sq_select_step drop
+                        q.seen@ most > if q.seen@ most assert= end
                         q sq_select_free
                     end
                     f plain 0 answer sorted-lines f sql "?" "+" replace 0 answer sorted-lines assert-str=

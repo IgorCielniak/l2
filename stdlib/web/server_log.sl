@@ -46,6 +46,7 @@ import ../time.sl
 import ../hma.sl
 import ../lang/short_circuit.sl
 import server.sl
+import spans.sl
 
 struct HttpLog
     field path str
@@ -132,17 +133,16 @@ end
 word __hl_sent
     let sb s:str in
         s.len 0 == if sb '-' strbuf_append_char ret end
-        0 let done in
-            s.len 2000 min for i in
-                s.ptr i + u8@ let c in
-                    c 32 < c 126 > or c '"' == or c '\\' == or if
-                        sb s.ptr done + i done - strbuf_append "\\x" strbuf_append c 16 / hex_char strbuf_append_char c 15 band hex_char strbuf_append_char sb!
-                        i 1 + done!
-                    end
-                end
+        s.len 2000 min s.len!
+        begin
+            # (the bytes from a blank to ~, but not " and \)
+            s 0xfffffffb00000000 0x7fffffffefffffff _span let n in
+                sb s.ptr n strbuf_append drop
+                n s.len == if sb ret end
+                sb "\\x" strbuf_append s.ptr n + u8@ let c in c 16 / hex_char strbuf_append_char c 15 band hex_char strbuf_append_char end drop
+                s.ptr n + 1 + s.len n - 1 - s!
             end
-            sb s.ptr done + s.len 2000 min done - strbuf_append
-        end
+        again
     end
 end
 

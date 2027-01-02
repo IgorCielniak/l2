@@ -320,37 +320,99 @@ end
 #  Case on strings
 # ---------------------------------------------------------------------------
 
-# A new string of each code point mapped by fn.
-[*, addr:ptr, len:int | fn:(cp:int -> cp:int)] -> [*, addr:ptr | len:int]
+# Writes the bytes of src up to the first that is not ASCII at dst, the letters of one
+# case (first: its 'A' or 'a') in the other; how many they are.
+[*, dst:ptr:rdi, src:ptr:rsi, len:int:rcx | first:int:rdx] -> [* | n:int:rax]
+:asm __uc_ascii {
+    xor eax, eax
+    sub rcx, 16
+    jl .few
+    movd xmm2, edx
+    punpcklbw xmm2, xmm2
+    punpcklwd xmm2, xmm2
+    pshufd xmm2, xmm2, 0           ; the first letter
+    mov r8d, 0x19191919
+    movd xmm3, r8d
+    pshufd xmm3, xmm3, 0           ; 25
+    mov r8d, 0x20202020
+    movd xmm4, r8d
+    pshufd xmm4, xmm4, 0
+.block:
+    movdqu xmm0, [rsi + rax]
+    pmovmskb r8d, xmm0
+    test r8d, r8d
+    jnz .few
+    movdqa xmm1, xmm0
+    psubb xmm1, xmm2
+    movdqa xmm5, xmm1
+    pminub xmm1, xmm3
+    pcmpeqb xmm1, xmm5             ; 25 or less: a letter
+    pand xmm1, xmm4
+    pxor xmm0, xmm1
+    movdqu [rdi + rax], xmm0
+    add rax, 16
+    cmp rax, rcx
+    jle .block
+.few:
+    add rcx, 16
+.byte:
+    cmp rax, rcx
+    jge .done
+    movzx r8d, byte [rsi + rax]
+    test r8b, r8b
+    js .done
+    mov r9d, r8d
+    sub r9d, edx
+    mov r10d, r8d
+    xor r10d, 32
+    cmp r9d, 26
+    cmovb r8d, r10d
+    mov [rdi + rax], r8b
+    inc rax
+    jmp .byte
+.done:
+}
+;
+
+# A new string of each code point mapped by fn, which makes the ASCII letters of one
+# case (first: its 'A' or 'a') those of the other.
+[*, addr:ptr, len:int, first:int | fn:(cp:int -> cp:int)] -> [*, addr:ptr | len:int]
 word __utf8_map
-    over 8 + strbuf_new
-    let s n f sb in
-        while n 0 > do
-            s u8@ 128 < if
-                s u8@ f qcall
-                1 s+! -1 n+!
-            else
-                s n utf8_next -rot n! s! f qcall
+    let s n first f in
+        # (a byte that is not UTF-8 becomes three)
+        n 0 max 3 * 1 + halloc dup let out to in
+            while n 0 > do
+                to s n first __uc_ascii dup to+! dup s+! n swap - n!
+                while n 0 > and-if s u8@ 127 > end do
+                    s n utf8_decode let cp k in
+                        k s+! n k - n!
+                        to cp f qcall utf8_encode to+!
+                    end
+                end
             end
-            sb swap dup 128 < if strbuf_append_char else strbuf_append_utf8 end drop
+            to 0 u8!
+            to out - let size in
+                # (what is left over goes back, where it is much)
+                size 256 > if out size 1 + hrealloc out! end
+                out size
+            end
         end
-        sb strbuf_detach
     end
 end
 
 # A copy of the string in upper case (simple mappings; free it with
 # str_free).
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
-word utf8_upper q( uc_upper ) __utf8_map end
+word utf8_upper 'a' q( uc_upper ) __utf8_map end
 
 # A copy of the string in lower case (simple mappings; free it with
 # str_free).
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
-word utf8_lower q( uc_lower ) __utf8_map end
+word utf8_lower 'A' q( uc_lower ) __utf8_map end
 
 # A copy of the string case folded (free it with str_free).
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
-word utf8_fold q( uc_fold ) __utf8_map end
+word utf8_fold 'A' q( uc_fold ) __utf8_map end
 
 # 1 when the strings are equal after simple case folding.
 [*, a:ptr, alen:int, b:ptr | blen:int] -> [* | bool]

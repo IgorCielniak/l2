@@ -11,6 +11,19 @@
 
 import stdlib.sl
 import strbuf.sl
+import hma.sl
+import blk.sl
+
+# The string written at a (a block of halloc's with room for a byte more) up to
+# end.  What a large block has over is given back.
+[*, own a:ptr | end:ptr] -> [*, own addr:ptr | len:int]
+word __enc_made
+    dup 0 u8!
+    over - let a n in
+        n blk_big? if a n 1 + hrealloc a! end
+        a n
+    end
+end
 
 # Writes the len bytes at src as 2*len lowercase hexadecimal digits at dst
 # and leaves that string.
@@ -195,26 +208,14 @@ import strbuf.sl
 # The bytes as lowercase hexadecimal digits, a new string.
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word to_hex
-    dup 2 * 1 + strbuf_new
-    let a n sb in
-        a n sb strbuf_data hex_encode nip
-        sb 8 + swap !
-        sb strbuf_detach
-    end
+    dup 2 * 1 + 1 max halloc let to in to hex_encode over + __enc_made end
 end
 
 # The bytes the hexadecimal digits stand for, a new string (to be freed when
 # ok is 0 too: it has the bytes before the fault).
 [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word from_hex
-    dup 2 / 1 + strbuf_new
-    let a n sb in
-        a n sb strbuf_data hex_decode
-        let k ok in
-            drop sb 8 + k !
-            sb strbuf_detach ok
-        end
-    end
+    dup 2 / 1 + 1 max halloc hex_decode let ok in over + __enc_made ok end
 end
 
 # Writes the len bytes at src in base64 at dst, with the URL alphabet and
@@ -389,12 +390,8 @@ end
 [*, addr:ptr, len:int | url:int] -> [*, addr:ptr | len:int]
 word __b64_encode
     let a n url in
-        n 2 + 3 / 4 * 1 + strbuf_new
-        let sb in
-            sb strbuf_data a n url __b64_put
-            sb 8 + swap sb strbuf_data - !
-            sb strbuf_detach
-        end
+        n 2 + 3 / 4 * 1 + 1 max halloc
+        dup a n url __b64_put __enc_made
     end
 end
 
@@ -601,14 +598,11 @@ word base64url_encode 1 __b64_encode end
 [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word base64_decode
     let a n in
-        n 3 * 4 / 8 + strbuf_new
-        let sb in
-            sb strbuf_data a n __b64_get
-            let end_ ok in
-                n 3 >= and-if a n + 3 - u8@ '=' == end if 0 ok! end
-                sb 8 + end_ sb strbuf_data - !
-                sb strbuf_detach ok
-            end
+        n 3 * 4 / 8 + 1 max halloc
+        dup a n __b64_get
+        let ok in
+            n 3 >= and-if a n + 3 - u8@ '=' == end if 0 ok! end
+            __enc_made ok
         end
     end
 end
@@ -661,52 +655,229 @@ end
 }
 ;
 
+# Writes the bytes in base32 at dst; the address after them.
+[*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [* | end:ptr:rax]
+:asm __b32_put {
+    test rcx, rcx
+    jle .done
+.five:
+    ; five bytes (zeros for those past the end): 40 bits in rax
+    cmp rcx, 5
+    jl .last
+    mov eax, [rsi]
+    bswap eax
+    shl rax, 8
+    movzx edx, byte [rsi + 4]
+    or rax, rdx
+.have:
+    ; 5 of them in the low bits of each byte: halves of 20, of 10, of 5
+    mov rdx, rax
+    and eax, 0xfffff
+    shr rdx, 20
+    shl rdx, 32
+    or rax, rdx
+    mov r8, 0x000003ff000003ff
+    mov rdx, rax
+    and rax, r8
+    shr rdx, 10
+    and rdx, r8
+    shl rdx, 16
+    or rax, rdx
+    mov r8, 0x001f001f001f001f
+    mov rdx, rax
+    and rax, r8
+    shr rdx, 5
+    and rdx, r8
+    shl rdx, 8
+    or rax, rdx
+    ; their letters: 65 more, and from 26 on 41 less
+    mov rdx, 0x6666666666666666
+    add rdx, rax
+    shr rdx, 7
+    mov r8, 0x0101010101010101
+    and rdx, r8
+    imul rdx, rdx, 41
+    mov r8, 0x4141414141414141
+    add rax, r8
+    sub rax, rdx
+    bswap rax
+    mov [rdi], rax
+    add rsi, 5
+    add rdi, 8
+    sub rcx, 5
+    jg .five
+    jz .done
+    ; 1 to 4 bytes were none: 1, 3, 4 or 6 letters of nothing
+    neg rcx
+    lea rax, [rcx + rcx*2]
+    shr rax, 1
+    neg rax
+.pads:
+    mov byte [rdi + rax], '='
+    inc rax
+    jnz .pads
+    jmp .done
+.last:
+    xor eax, eax
+    xor edx, edx
+.byte:
+    shl rax, 8
+    cmp rdx, rcx
+    jge .none
+    movzx r8d, byte [rsi + rdx]
+    or rax, r8
+.none:
+    inc edx
+    cmp edx, 5
+    jb .byte
+    jmp .have
+.done:
+    mov rax, rdi
+}
+;
+
 # The bytes in base32 (RFC 4648): A to Z and 2 to 7, 5 bits each, with = up
 # to a multiple of 8 characters, a new string.
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word base32_encode
     let a n in
-        n 4 + 5 / 8 * 1 + strbuf_new 0 0 let sb bits have in
-            n for i in
-                bits 8 shl a i + u8@ bor bits! 8 have+!
-                while have 5 >= do
-                    -5 have+!
-                    sb bits have shr 31 band __base32_letter strbuf_append_char drop
-                    bits 1 have shl 1 - band bits!
-                end
-            end
-            have if sb bits 5 have - shl __base32_letter strbuf_append_char drop end
-            while sb strbuf_len 7 band do sb '=' strbuf_append_char drop end
-            sb strbuf_detach
-        end
+        n 4 + 5 / 8 * 1 + 1 max halloc
+        dup a n __b32_put __enc_made
     end
 end
 
-[* | v:int] -> [* | c:int]
-word __base32_letter dup 26 < if 'A' + else 24 + end end
+# Writes the bytes the base32 text stands for at dst; the address after them, and
+# ok as base32_decode's.
+[*, dst:ptr:rdi, src:ptr:rsi | len:int:rcx] -> [*, end:ptr:rdi | ok:bool:rax]
+:asm __b32_get {
+    ; r8d the bits read, r9d how many are not written yet
+    add rcx, rsi                   ; the end of the text
+    xor r8d, r8d
+    xor r9d, r9d
+    mov eax, 0x20202020
+    movd xmm4, eax
+    pshufd xmm4, xmm4, 0
+    mov eax, 0x61616161
+    movd xmm5, eax
+    pshufd xmm5, xmm5, 0
+    mov eax, 0x19191919
+    movd xmm6, eax
+    pshufd xmm6, xmm6, 0
+    mov eax, 0x32323232
+    movd xmm7, eax
+    pshufd xmm7, xmm7, 0
+    mov eax, 0x05050505
+    movd xmm8, eax
+    pshufd xmm8, xmm8, 0
+    mov eax, 0x1a1a1a1a
+    movd xmm9, eax
+    pshufd xmm9, xmm9, 0
+.next:
+    test r9d, r9d
+    jnz .one
+.eight:
+    ; eight letters at once, when all of them are
+    lea rax, [rsi + 8]
+    cmp rax, rcx
+    ja .one
+    movq xmm0, [rsi]
+    movdqa xmm1, xmm0
+    por xmm0, xmm4
+    psubb xmm0, xmm5               ; as a letter
+    psubb xmm1, xmm7               ; as a digit
+    movdqa xmm2, xmm0
+    pminub xmm2, xmm6
+    pcmpeqb xmm2, xmm0             ; 25 or less: a letter
+    movdqa xmm3, xmm1
+    pminub xmm3, xmm8
+    pcmpeqb xmm3, xmm1             ; 5 or less: a digit
+    paddb xmm1, xmm9
+    pand xmm0, xmm2
+    pand xmm1, xmm3
+    por xmm2, xmm3
+    por xmm0, xmm1
+    pmovmskb eax, xmm2
+    cmp al, 255
+    jne .one
+    ; 5 bits of each byte, put together: pairs of 5, of 10, of 20
+    movq rax, xmm0
+    bswap rax
+    mov r10, 0x001f001f001f001f
+    mov rdx, rax
+    and rax, r10
+    shr rdx, 8
+    and rdx, r10
+    shl rdx, 5
+    or rax, rdx
+    mov r10, 0x000003ff000003ff
+    mov rdx, rax
+    and rax, r10
+    shr rdx, 16
+    and rdx, r10
+    shl rdx, 10
+    or rax, rdx
+    mov rdx, rax
+    shr rdx, 32
+    shl rdx, 20
+    mov eax, eax
+    or rax, rdx
+    mov [rdi + 4], al
+    shr rax, 8
+    bswap eax
+    mov [rdi], eax
+    add rsi, 8
+    add rdi, 5
+    jmp .eight
+.one:
+    cmp rsi, rcx
+    jae .end
+    movzx eax, byte [rsi]
+    inc rsi
+    cmp eax, ' '
+    je .one
+    cmp eax, '='
+    je .one
+    lea edx, [rax - 24]
+    sub eax, 50
+    cmp eax, 6
+    jb .value
+    lea edx, [rax + 50]
+    or edx, 32
+    sub edx, 97
+    cmp edx, 26
+    jae .bad
+.value:
+    shl r8d, 5
+    or r8d, edx
+    add r9d, 5
+    cmp r9d, 8
+    jb .one
+    sub r9d, 8
+    mov r10, rcx
+    mov ecx, r9d
+    mov eax, r8d
+    shr eax, cl
+    mov rcx, r10
+    mov [rdi], al
+    inc rdi
+    jmp .next
+.end:
+    mov eax, 1
+    jmp .done
+.bad:
+    xor eax, eax
+.done:
+}
+;
 
 # The bytes of a text in base32, a new string: small letters are read too, and
 # blanks and = are passed over, as people type keys.
 [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word base32_decode
     let a n in
-        n 5 * 8 / 1 + strbuf_new 0 0 let sb bits have in
-            n for i in
-                a i + u8@ let c in
-                    c ' ' == c '=' == or if continue end
-                    c 32 bor 'a' >= c 32 bor 'z' <= and if c 32 bor 'a' -
-                    elif c '2' >= c '7' <= and if c 24 -
-                    else sb strbuf_detach 0 ret end
-                    bits 5 shl bor bits! 5 have+!
-                end
-                have 8 >= if
-                    -8 have+!
-                    sb bits have shr strbuf_append_char drop
-                    bits 1 have shl 1 - band bits!
-                end
-            end
-            sb strbuf_detach 1
-        end
+        n 5 * 8 / 1 + 1 max halloc
+        dup a n __b32_get
+        let ok in __enc_made ok end
     end
 end
 
@@ -715,12 +886,8 @@ end
 [*, addr:ptr | len:int] -> [*, own addr:ptr | len:int]
 word url_encode
     let a n in
-        n 3 * 1 + strbuf_new
-        let sb in
-            sb strbuf_data a n __url_put
-            sb 8 + swap sb strbuf_data - !
-            sb strbuf_detach
-        end
+        n 3 * 1 + 1 max halloc
+        dup a n __url_put __enc_made
     end
 end
 
@@ -784,14 +951,9 @@ end
 [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word url_decode
     let a n in
-        n 1 + strbuf_new
-        let sb in
-            sb strbuf_data a n __url_get
-            let end_ ok in
-                sb 8 + end_ sb strbuf_data - !
-                sb strbuf_detach ok
-            end
-        end
+        n 1 + 1 max halloc
+        dup a n __url_get
+        let ok in __enc_made ok end
     end
 end
 

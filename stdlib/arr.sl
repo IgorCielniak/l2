@@ -129,382 +129,387 @@ word arr_free
     dup @ 1 + 8 * free
 end
 
-# In-place ascending sort of qword elements (signed) at `addr`: quicksort (the median of three as
-# pivot, the smaller part first so the native stack stays O(log n)), with insertion sort for parts of up
-# to 16 elements and heapsort for parts past 2 log2 n levels (O(n log n) worst case).
-[*, addr:ptr:rbx | len:int:rcx] -> [*]
+# In-place ascending sort of qword elements (signed) at `addr`.  Cells in order but for the last few, or
+# in the reverse order, are seen at once.  Else quicksort with no jump that depends on what is compared (the
+# median of three as pivot, the smaller part first so the native stack stays O(log n)), with merges for
+# parts of up to 32 elements and heapsort for parts past 2 log2 n levels (O(n log n) worst case).
+[*, addr:ptr:rdi | len:int:rcx] -> [*]
 :asm sort {
     cmp rcx, 2
     jl .done
-    xor r11, r11            ; parts saved on the native stack
-    xor r14, r14            ; the depth of the part
-    bsr r15, rcx
-    add r15, r15            ; the depth limit: 2 log2 n
-    xor r8, r8              ; lo
-    lea r9, [rcx - 1]       ; hi
-.part:
-    mov rax, r9
-    sub rax, r8
-    cmp rax, 16
-    jl .small
-    cmp r14, r15            ; too deep: heapsort this part
-    jg .heap
-    mov rax, [rbx + r8*8]   ; the pivot: the median of the first, middle and last
-    lea rdx, [r8 + r9]
-    shr rdx, 1
-    mov rdx, [rbx + rdx*8]
-    mov r10, [rbx + r9*8]
-    cmp rax, rdx
-    jle .m1
-    xchg rax, rdx
-.m1:
-    cmp rdx, r10
-    jle .m2
-    xchg rdx, r10
-.m2:
-    cmp rax, rdx
-    jle .m3
-    xchg rax, rdx
-.m3:
-    mov r10, rdx
-    mov rsi, r8             ; i
-    mov rdi, r9             ; j
-.scan_i:
-    mov rax, [rbx + rsi*8]
-    cmp rax, r10
-    jge .scan_j
-    inc rsi
-    jmp .scan_i
-.scan_j:
-    mov rax, [rbx + rdi*8]
-    cmp rax, r10
-    jle .check
-    dec rdi
-    jmp .scan_j
-.check:
-    cmp rsi, rdi
-    jg .split
-    mov rax, [rbx + rsi*8]
-    mov rdx, [rbx + rdi*8]
-    mov [rbx + rsi*8], rdx
-    mov [rbx + rdi*8], rax
-    inc rsi
-    dec rdi
-    cmp rsi, rdi
-    jle .scan_i
-.split:
-    ; [lo, j] and [i, hi] are left: save the larger, go on with the smaller
-    mov rax, rdi
-    sub rax, r8
-    mov rdx, r9
-    sub rdx, rsi
-    cmp rax, rdx
-    jl .left_smaller
-    inc r14
-    push r8
-    push rdi
-    push r14
-    inc r11
-    mov r8, rsi
-    jmp .part
-.left_smaller:
-    inc r14
-    push rsi
-    push r9
-    push r14
-    inc r11
-    mov r9, rdi
-    jmp .part
-.small:
-    lea rsi, [r8 + 1]       ; insertion sort of [lo, hi]
-.ins_outer:
-    cmp rsi, r9
-    jg .next
-    mov r10, [rbx + rsi*8]
-    mov rdi, rsi
+    lea rsi, [rdi + rcx*8]  ; rdi the part's first cell, rsi its end
+    lea rdx, [rdi + 8]
+    mov rax, [rdi]
+    cmp [rdx], rax
+    jl .falls
+.rises:                     ; the cells in order from the first on
+    mov rax, [rdx]
+    add rdx, 8
+    cmp rdx, rsi
+    je .done
+    cmp [rdx], rax
+    jge .rises
+    jmp .rest
+.falls:
+    mov rax, [rdx]
+    add rdx, 8
+    cmp rdx, rsi
+    je .reverse
+    cmp [rdx], rax
+    jl .falls
+    lea rdx, [rdi + 8]
+.rest:
+    mov rax, rsi
+    sub rax, rdx
+    cmp rax, 64
+    ja .parts
+.insert:                    ; the few from rdx on, each put where it belongs before it
+    mov rax, [rdx]
+    mov r8, rdx
 .ins_inner:
-    cmp rdi, r8
+    mov r9, [r8 - 8]
+    cmp r9, rax
     jle .ins_place
-    mov rax, [rbx + rdi*8 - 8]
-    cmp rax, r10
-    jle .ins_place
-    mov [rbx + rdi*8], rax
-    dec rdi
-    jmp .ins_inner
+    mov [r8], r9
+    sub r8, 8
+    cmp r8, rdi
+    jne .ins_inner
 .ins_place:
-    mov [rbx + rdi*8], r10
-    inc rsi
-    jmp .ins_outer
-.next:
-    test r11, r11
-    jz .done
-    pop r14
-    pop r9
-    pop r8
-    dec r11
+    mov [r8], rax
+    add rdx, 8
+    cmp rdx, rsi
+    jne .insert
+    jmp .done
+.reverse:
+    sub rsi, 8
+.rev_next:
+    mov rax, [rdi]
+    mov rdx, [rsi]
+    mov [rdi], rdx
+    mov [rsi], rax
+    add rdi, 8
+    sub rsi, 8
+    cmp rdi, rsi
+    jb .rev_next
+    jmp .done
+
+.parts:
+    push rbp
+    sub rsp, 560            ; room for 64 cells, and six to save
+    mov rbp, rsp
+    bsr rbx, rcx
+    add rbx, rbx            ; the levels left: 2 log2 n
+.part:
+    mov rax, rsi
+    sub rax, rdi
+    cmp rax, 256
+    jbe .small
+    dec rbx
+    js .heap                ; too deep: heapsort this part
+    ; the pivot r8: the median of the first, middle and last
+    shr rax, 4
+    mov r8, [rdi]
+    mov r9, [rdi + rax*8]
+    mov r10, [rsi - 8]
+    mov r11, r8
+    cmp r9, r8
+    cmovl r8, r9            ; the lesser of two
+    cmovl r9, r11           ; the other
+    cmp r10, r9
+    cmovl r9, r10
+    cmp r9, r8
+    cmovg r8, r9
+    ; every cell changes places with the one at rdx, which steps on when the
+    ; cell was less than the pivot
+    mov rdx, rdi
+    mov rcx, rdi
+.less:
+    mov r9, [rcx]
+    mov r10, [rdx]
+    mov [rcx], r10
+    mov [rdx], r9
+    xor eax, eax
+    cmp r9, r8
+    setl al
+    lea rdx, [rdx + rax*8]
+    add rcx, 8
+    cmp rcx, rsi
+    jb .less
+    cmp rdx, rdi
+    jne .split
+    ; none is less: those that are the pivot first, where they belong
+    mov rcx, rdi
+.same:
+    mov r9, [rcx]
+    mov r10, [rdx]
+    mov [rcx], r10
+    mov [rdx], r9
+    xor eax, eax
+    cmp r9, r8
+    setle al
+    lea rdx, [rdx + rax*8]
+    add rcx, 8
+    cmp rcx, rsi
+    jb .same
+    mov rdi, rdx
     jmp .part
+.split:
+    ; save the larger of [rdi, rdx) and [rdx, rsi), go on with the smaller
+    lea rax, [rdi + rsi]
+    sub rax, rdx
+    cmp rax, rdx
+    jb .right_smaller
+    push rsi
+    push rdx
+    push rbx
+    mov rsi, rdx
+    jmp .part
+.right_smaller:
+    push rdx
+    push rdi
+    push rbx
+    mov rdi, rdx
+    jmp .part
+
+.small:
+    ; the cells, then the largest number up to 8, 16 or 32 of them, in the
+    ; room; each four in order, then merged
+    cmp rax, 8
+    jbe .next
+    mov [rbp + 512], rbx
+    mov ecx, 64
+    mov edx, 128
+    cmp rax, 64
+    cmova ecx, edx
+    add edx, edx
+    cmp rax, 128
+    cmova ecx, edx          ; rcx their bytes
+    mov rdx, 0x7fffffffffffffff
+    lea r8, [rbp + rax]
+    lea r9, [rbp + rcx]
+.fill:
+    sub r9, 8
+    mov [r9], rdx
+    cmp r9, r8
+    ja .fill
+    lea r8, [rdi + rax]
+    lea r9, [rbp + rax]
+    neg rax
+.take:
+    mov rdx, [r8 + rax]
+    mov [r9 + rax], rdx
+    add rax, 8
+    jnz .take
+    mov r10, rbp
+    add rcx, rbp
+.four:
+    mov rax, [r10]
+    mov rbx, [r10 + 8]
+    mov rdx, [r10 + 16]
+    mov r8, [r10 + 24]
+    mov r9, rax
+    cmp rbx, rax
+    cmovl rax, rbx
+    cmovl rbx, r9
+    mov r9, rdx
+    cmp r8, rdx
+    cmovl rdx, r8
+    cmovl r8, r9
+    mov r9, rax
+    cmp rdx, rax
+    cmovl rax, rdx
+    cmovl rdx, r9
+    mov r9, rbx
+    cmp r8, rbx
+    cmovl rbx, r8
+    cmovl r8, r9
+    mov r9, rbx
+    cmp rdx, rbx
+    cmovl rbx, rdx
+    cmovl rdx, r9
+    mov [r10], rax
+    mov [r10 + 8], rbx
+    mov [r10 + 16], rdx
+    mov [r10 + 24], r8
+    add r10, 32
+    cmp r10, rcx
+    jb .four
+    ; merges from one half of the room to the other: of each two runs of rbx
+    ; bytes the least to the front and the greatest to the back, until these meet
+    mov [rbp + 520], rdi
+    mov [rbp + 528], rsi
+    sub rcx, rbp
+    mov [rbp + 536], rcx
+    lea r15, [rbp + 256]    ; the front's place
+    mov rdx, -256           ; from there to what is read
+    mov ebx, 32
+.round:
+    mov [rbp + 544], rdx
+    add rcx, r15
+    mov [rbp + 552], rcx
+.pair:
+    mov r14, [rbp + 544]
+    add r14, r15            ; the runs' first cells
+    lea rsi, [r14 + rbx]
+    lea r8, [rsi - 8]       ; and last ones
+    lea r9, [r8 + rbx]
+    lea rdi, [r15 + rbx*2 - 8]
+.both:
+    mov rax, [r14]
+    mov rdx, [rsi]
+    xor ecx, ecx
+    cmp rdx, rax
+    cmovl rax, rdx
+    setl cl
+    mov [r15], rax
+    add r15, 8
+    lea rsi, [rsi + rcx*8]
+    xor ecx, 1
+    lea r14, [r14 + rcx*8]
+    mov r10, [r8]
+    mov r11, [r9]
+    xor ecx, ecx
+    cmp r11, r10
+    cmovl r11, r10
+    setge cl
+    mov [rdi], r11
+    sub rdi, 8
+    lea r8, [r8 + rcx*8 - 8]
+    neg rcx
+    lea r9, [r9 + rcx*8]
+    cmp r15, rdi
+    jb .both
+    add r15, rbx
+    cmp r15, [rbp + 552]
+    jb .pair
+    mov rcx, [rbp + 536]
+    sub r15, rcx
+    add ebx, ebx
+    cmp rbx, rcx
+    jae .back
+    mov rdx, [rbp + 544]
+    add r15, rdx
+    neg rdx
+    jmp .round
+.back:
+    mov rdi, [rbp + 520]
+    mov rsi, [rbp + 528]
+    mov rbx, [rbp + 512]
+    sub r15, rdi
+.put:
+    mov rax, [rdi + r15]
+    mov [rdi], rax
+    add rdi, 8
+    cmp rdi, rsi
+    jb .put
+.next:
+    cmp rsp, rbp
+    je .all
+    pop rbx
+    pop rdi
+    pop rsi
+    jmp .part
+
 .heap:
-    ; heapsort of [lo, hi] (the depth limit was passed)
-    push r14
-    push r15
-    lea rsi, [rbx + r8*8]
-    mov rcx, r9
-    sub rcx, r8
-    inc rcx                 ; n
-    mov rdi, rcx            ; the heap's size
-    mov r10, rcx
-    shr r10, 1
-.hb_next:
-    test r10, r10
-    jz .hb_done
-    dec r10
-    mov rdx, r10
-.hb_sift:
-    lea rax, [rdx*2 + 1]
-    cmp rax, rdi
-    jge .hb_next
-    lea r14, [rax + 1]
-    cmp r14, rdi
-    jge .hb_one
-    mov r15, [rsi + rax*8]
-    mov rcx, [rsi + r14*8]
-    cmp r15, rcx
-    jge .hb_one
-    mov rax, r14
-.hb_one:
-    mov r14, [rsi + rdx*8]
-    mov r15, [rsi + rax*8]
-    cmp r14, r15
-    jge .hb_next
-    mov [rsi + rdx*8], r15
-    mov [rsi + rax*8], r14
-    mov rdx, rax
-    jmp .hb_sift
-.hb_done:
-.he_next:
-    cmp rdi, 1
-    jle .he_done
-    dec rdi
-    mov r14, [rsi + rdi*8]
+    ; first each cell of the front half down to where it belongs, last to
+    ; first; then the greatest to the end, and the last one down from the front
+    mov rcx, rsi
+    sub rcx, rdi
+    shr rcx, 3              ; the heap's size
+    mov r8, rcx
+    shr r8, 1
+.heap_next:
+    test r8, r8
+    jz .heap_take
+    dec r8
+    mov rdx, r8             ; the place of the cell rax
+    mov rax, [rdi + rdx*8]
+    jmp .down
+.heap_take:
+    dec rcx
+    jle .next
     xor edx, edx
-    mov r15, [rsi + rdx*8]
-    mov [rsi + rdx*8], r14
-    mov [rsi + rdi*8], r15
-.he_sift:
-    lea rax, [rdx*2 + 1]
-    cmp rax, rdi
-    jge .he_next
-    lea r14, [rax + 1]
-    cmp r14, rdi
-    jge .he_one
-    mov r15, [rsi + rax*8]
-    mov rcx, [rsi + r14*8]
-    cmp r15, rcx
-    jge .he_one
-    mov rax, r14
-.he_one:
-    mov r14, [rsi + rdx*8]
-    mov r15, [rsi + rax*8]
-    cmp r14, r15
-    jge .he_next
-    mov [rsi + rdx*8], r15
-    mov [rsi + rax*8], r14
-    mov rdx, rax
-    jmp .he_sift
-.he_done:
-    pop r15
-    pop r14
-    jmp .next
+    mov rax, [rdi + rcx*8]
+    mov r9, [rdi]
+    mov [rdi + rcx*8], r9
+.down:
+    lea r10, [rdx*2 + 1]    ; its first child, or the second when that is greater
+    cmp r10, rcx
+    jge .down_put
+    mov r9, [rdi + r10*8]
+    lea r11, [r10 + 1]
+    cmp r11, rcx
+    jge .one
+    cmp [rdi + r11*8], r9
+    jle .one
+    mov r9, [rdi + r11*8]
+    mov r10, r11
+.one:
+    cmp r9, rax
+    jle .down_put
+    mov [rdi + rdx*8], r9
+    mov rdx, r10
+    jmp .down
+.down_put:
+    mov [rdi + rdx*8], rax
+    jmp .heap_next
+.all:
+    add rsp, 560
+    pop rbp
 .done:
 }
 ;
 
-# In-place ascending sort of byte elements (unsigned) at `addr`: quicksort (the median of three as
-# pivot, the smaller part first so the native stack stays O(log n)), with insertion sort for parts of up
-# to 16 elements and heapsort for parts past 2 log2 n levels (O(n log n) worst case).
-[*, addr:ptr:rbx | len:int:rcx] -> [*]
+# In-place ascending sort of byte elements (unsigned) at `addr`: how often each byte value is there is
+# counted, and they are written in order (up to 48 elements: insertion sort).
+[*, addr:ptr:rdi | len:int:rcx] -> [*]
 :asm sort8 {
     cmp rcx, 2
     jl .done
-    xor r11, r11            ; parts saved on the native stack
-    xor r14, r14            ; the depth of the part
-    bsr r15, rcx
-    add r15, r15            ; the depth limit: 2 log2 n
-    xor r8, r8              ; lo
-    lea r9, [rcx - 1]       ; hi
-.part:
-    mov rax, r9
-    sub rax, r8
-    cmp rax, 16
-    jl .small
-    cmp r14, r15            ; too deep: heapsort this part
-    jg .heap
-    movzx rax, byte [rbx + r8]   ; the pivot: the median of the first, middle and last
-    lea rdx, [r8 + r9]
-    shr rdx, 1
-    movzx rdx, byte [rbx + rdx]
-    movzx r10, byte [rbx + r9]
-    cmp rax, rdx
-    jle .m1
-    xchg rax, rdx
-.m1:
-    cmp rdx, r10
-    jle .m2
-    xchg rdx, r10
-.m2:
-    cmp rax, rdx
-    jle .m3
-    xchg rax, rdx
-.m3:
-    mov r10, rdx
-    mov rsi, r8             ; i
-    mov rdi, r9             ; j
-.scan_i:
-    movzx rax, byte [rbx + rsi]
-    cmp rax, r10
-    jge .scan_j
-    inc rsi
-    jmp .scan_i
-.scan_j:
-    movzx rax, byte [rbx + rdi]
-    cmp rax, r10
-    jle .check
-    dec rdi
-    jmp .scan_j
-.check:
-    cmp rsi, rdi
-    jg .split
-    movzx rax, byte [rbx + rsi]
-    movzx rdx, byte [rbx + rdi]
-    mov byte [rbx + rsi], dl
-    mov byte [rbx + rdi], al
-    inc rsi
-    dec rdi
-    cmp rsi, rdi
-    jle .scan_i
-.split:
-    ; [lo, j] and [i, hi] are left: save the larger, go on with the smaller
-    mov rax, rdi
-    sub rax, r8
-    mov rdx, r9
-    sub rdx, rsi
-    cmp rax, rdx
-    jl .left_smaller
-    inc r14
-    push r8
-    push rdi
-    push r14
-    inc r11
-    mov r8, rsi
-    jmp .part
-.left_smaller:
-    inc r14
-    push rsi
-    push r9
-    push r14
-    inc r11
-    mov r9, rdi
-    jmp .part
-.small:
-    lea rsi, [r8 + 1]       ; insertion sort of [lo, hi]
-.ins_outer:
-    cmp rsi, r9
-    jg .next
-    movzx r10, byte [rbx + rsi]
-    mov rdi, rsi
-.ins_inner:
-    cmp rdi, r8
-    jle .ins_place
-    movzx rax, byte [rbx + rdi - 1]
-    cmp rax, r10
-    jle .ins_place
-    mov byte [rbx + rdi], al
-    dec rdi
-    jmp .ins_inner
-.ins_place:
-    mov byte [rbx + rdi], r10b
-    inc rsi
-    jmp .ins_outer
-.next:
-    test r11, r11
-    jz .done
-    pop r14
-    pop r9
-    pop r8
-    dec r11
-    jmp .part
-.heap:
-    ; heapsort of [lo, hi] (the depth limit was passed)
-    push r14
-    push r15
-    lea rsi, [rbx + r8]
-    mov rcx, r9
-    sub rcx, r8
-    inc rcx                 ; n
-    mov rdi, rcx            ; the heap's size
-    mov r10, rcx
-    shr r10, 1
-.hb_next:
-    test r10, r10
-    jz .hb_done
-    dec r10
-    mov rdx, r10
-.hb_sift:
-    lea rax, [rdx*2 + 1]
-    cmp rax, rdi
-    jge .hb_next
-    lea r14, [rax + 1]
-    cmp r14, rdi
-    jge .hb_one
-    movzx r15, byte [rsi + rax]
-    movzx rcx, byte [rsi + r14]
-    cmp r15, rcx
-    jge .hb_one
-    mov rax, r14
-.hb_one:
-    movzx r14, byte [rsi + rdx]
-    movzx r15, byte [rsi + rax]
-    cmp r14, r15
-    jge .hb_next
-    mov byte [rsi + rdx], r15b
-    mov byte [rsi + rax], r14b
-    mov rdx, rax
-    jmp .hb_sift
-.hb_done:
-.he_next:
-    cmp rdi, 1
-    jle .he_done
-    dec rdi
-    movzx r14, byte [rsi + rdi]
-    xor edx, edx
-    movzx r15, byte [rsi + rdx]
-    mov byte [rsi + rdx], r14b
-    mov byte [rsi + rdi], r15b
-.he_sift:
-    lea rax, [rdx*2 + 1]
-    cmp rax, rdi
-    jge .he_next
-    lea r14, [rax + 1]
-    cmp r14, rdi
-    jge .he_one
-    movzx r15, byte [rsi + rax]
-    movzx rcx, byte [rsi + r14]
-    cmp r15, rcx
-    jge .he_one
-    mov rax, r14
-.he_one:
-    movzx r14, byte [rsi + rdx]
-    movzx r15, byte [rsi + rax]
-    cmp r14, r15
-    jge .he_next
-    mov byte [rsi + rdx], r15b
-    mov byte [rsi + rax], r14b
-    mov rdx, rax
-    jmp .he_sift
-.he_done:
-    pop r15
-    pop r14
-    jmp .next
+    lea rsi, [rdi + rcx]
+    cmp rcx, 48
+    ja .count
+    lea rdx, [rdi + 1]
+.insert:
+    movzx eax, byte [rdx]
+    mov r8, rdx
+.inner:
+    movzx r9d, byte [r8 - 1]
+    cmp r9d, eax
+    jle .place
+    mov [r8], r9b
+    dec r8
+    cmp r8, rdi
+    jne .inner
+.place:
+    mov [r8], al
+    inc rdx
+    cmp rdx, rsi
+    jb .insert
+    jmp .done
+.count:
+    sub rsp, 2048           ; a count for each value
+    mov r8, rdi
+    mov r9, rcx
+    xor eax, eax
+    mov rdi, rsp
+    mov ecx, 256
+    rep stosq
+    mov rdi, r8
+.tally:
+    movzx eax, byte [r8]
+    inc qword [rsp + rax*8]
+    inc r8
+    cmp r8, rsi
+    jb .tally
+    xor eax, eax            ; the value
+.value:
+    mov rcx, [rsp + rax*8]
+    rep stosb
+    inc eax
+    cmp eax, 256
+    jb .value
+    add rsp, 2048
 .done:
 }
 ;
@@ -596,25 +601,29 @@ end
 
 # The index of x among the len ascending qword elements at addr, or -1 when
 # it is not there.  With repeated values, any matching index may be returned.
-[*, addr:ptr, len:int | x:int] -> [* | index:int]
-word bsearch
-    let addr len x in
-        0 len 1 - -1
-        let lo hi found in
-            while lo hi <= do
-                lo hi + 2 /
-                dup 8 * addr + @
-                dup x == if
-                    drop found!
-                    hi 1 + lo!
-                else
-                    x < if 1 + lo! else 1 - hi! end
-                end
-            end
-            found
-        end
-    end
-end
+[*, addr:ptr:rdi, len:int:rcx | x:int:rdx] -> [* | index:int:rax]
+:asm bsearch {
+    ; rsi the first index left, rcx the last one, rax the middle: no jump on
+    ; which half is next
+    xor esi, esi
+    dec rcx
+.next:
+    cmp rsi, rcx
+    jg .none
+    lea rax, [rsi + rcx]
+    shr rax, 1
+    lea r8, [rax + 1]
+    lea r9, [rax - 1]
+    cmp [rdi + rax*8], rdx
+    cmovl rsi, r8
+    cmovg rcx, r9
+    jne .next
+    jmp .done
+.none:
+    mov rax, -1
+.done:
+}
+;
 
 # bsearch over a sorted built-in array (see arr_sort).
 [*, arr:Arr(a) | int] -> [* | index:int]
@@ -709,38 +718,78 @@ end
 # The first index of the n ascending cells at addr whose cell is not less
 # than x (signed): where x would be inserted before its equals; n when
 # all are less.
-[*, addr:ptr, n:int | x:int] -> [* | index:int]
-word lower_bound
-    let a n x in
-        0 n
-        while 2dup < do
-            2dup + 2 / dup a swap cell@ x < if
-                rot drop 1 + swap
-            else
-                nip
-            end
-        end
-        drop
-    end
-end
+[*, addr:ptr:rdi, n:int:rcx | x:int:rdx] -> [* | index:int:rax]
+:asm lower_bound {
+    ; rsi the first place left, rcx how many: no jump on which half is next;
+    ; of many, the middles of both halves are fetched early
+    mov rsi, rdi
+    test rcx, rcx
+    jle .done
+    mov rax, rcx
+    shr rax, 1
+    jz .last
+.next:
+    sub rcx, rax
+    lea r8, [rsi + rax*8]
+    cmp rcx, 512
+    jb .near
+    lea r9, [rcx*4]
+    prefetcht0 [rsi + r9]
+    prefetcht0 [r8 + r9]
+.near:
+    cmp [r8 - 8], rdx
+    cmovl rsi, r8
+    mov rax, rcx
+    shr rax, 1
+    jnz .next
+.last:
+    lea r8, [rsi + 8]
+    cmp [rsi], rdx
+    cmovl rsi, r8
+.done:
+    mov rax, rsi
+    sub rax, rdi
+    shr rax, 3
+}
+;
 
 # The first index of the n ascending cells at addr whose cell is greater
 # than x (signed): where x would be inserted after its equals; n when none
 # is.
-[*, addr:ptr, n:int | x:int] -> [* | index:int]
-word upper_bound
-    let a n x in
-        0 n
-        while 2dup < do
-            2dup + 2 / dup a swap cell@ x <= if
-                rot drop 1 + swap
-            else
-                nip
-            end
-        end
-        drop
-    end
-end
+[*, addr:ptr:rdi, n:int:rcx | x:int:rdx] -> [* | index:int:rax]
+:asm upper_bound {
+    ; rsi the first place left, rcx how many: no jump on which half is next;
+    ; of many, the middles of both halves are fetched early
+    mov rsi, rdi
+    test rcx, rcx
+    jle .done
+    mov rax, rcx
+    shr rax, 1
+    jz .last
+.next:
+    sub rcx, rax
+    lea r8, [rsi + rax*8]
+    cmp rcx, 512
+    jb .near
+    lea r9, [rcx*4]
+    prefetcht0 [rsi + r9]
+    prefetcht0 [r8 + r9]
+.near:
+    cmp [r8 - 8], rdx
+    cmovle rsi, r8
+    mov rax, rcx
+    shr rax, 1
+    jnz .next
+.last:
+    lea r8, [rsi + 8]
+    cmp [rsi], rdx
+    cmovle rsi, r8
+.done:
+    mov rax, rsi
+    sub rax, rdi
+    shr rax, 3
+}
+;
 
 # Sorts the n records of size bytes at addr in place by the comparator
 # cmp, which gets the addresses of two records

@@ -1009,11 +1009,11 @@ word _fz_failed
                     [_] => h h!
                 end
                 sh.kind@ is? [FUZZ_CRASH | FUZZ_MEMORY | FUZZ_LEAK] if
-                    # (the first line, without its numbers)
+                    # (the first line, without its numbers and a plural's s: 1 element, 0 elements)
                     f.err_len@ for i in
                         f.err_text@ i + u8@ let b in
                             b '\n' == if break end
-                            b '0' < b '9' > or if h 31 * b + h! end
+                            b '0' < b '9' > or b 's' != and if h 31 * b + h! end
                         end
                     end
                 end

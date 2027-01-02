@@ -540,8 +540,8 @@ end
 @timeout 300000
 test-each "a thousand requests leave nothing behind" ( "-O0" ) ( "-O3" )
     build-serve "-q" serving
-    # (the first ones fill what is kept: the heap's blocks, the time zone)
-    100 for "/a.txt" get 2drop "/" get 2drop "/nothing" get 2drop end
+    # (the first ones fill what is kept: the heap's blocks, the time zone, the room for a long listing)
+    100 for "/a.txt" get 2drop "/" get 2drop "/nothing" get 2drop "/parent/" get 2drop end
     20 sleep_ms
     resident descriptors
     let kb fds in
@@ -550,5 +550,5 @@ test-each "a thousand requests leave nothing behind" ( "-O0" ) ( "-O3" )
         resident kb 200 + assert<
         descriptors fds assert=
     end
-    end-server "4300 answers" assert-contains
+    end-server "4400 answers" assert-contains
 end

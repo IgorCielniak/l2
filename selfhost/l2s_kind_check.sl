@@ -2370,6 +2370,10 @@ word kw-tb-message
                     " value of the format, for %" tb-append y tb-byte ", is " tb-append
                     y 's' == if "a text" elif y is? ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] if "a float" elif y 'c' == if "a character" else "a number" end tb-append
                     ", but gets " tb-append x kw-tb-kind
+                [44] =>
+                    '`' tb-byte x y tb-append "` in the text of " tb-append o kw-tb-op
+                    z if " is a placeholder and takes a value" else " is no placeholder it knows, and is printed as it stands" end tb-append
+                    ": a percent sign is written `%%`" tb-append
                 [41] =>
                     x as Entry let e:Entry in e.name@ e.name_len@ fx-source-name end let a n in
                         "`&" tb-append a n tb-append "` is the address of the code of the word '" tb-append a n tb-append

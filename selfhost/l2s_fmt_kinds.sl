@@ -52,6 +52,30 @@ word fv-effect
     end
 end
 
+# Tells of a placeholder printf does not know (it is printed as it stands), and of one
+# that is a percent sign most likely: "100% sure" has a `% s`.
+[*, op:LogOp | rec:FormatCall] -> [*]
+word fv-letters
+    let r:FormatCall in r.lit@ 1 + r.lit_len@ 2 - end 0
+    let o a n i in
+        while i n < do
+            a i + u8@ '%' != if 1 i+! continue end
+            a n i 1 + fv-next let stars at next in
+                at n < if a at + u8@ else '\\' end let c in
+                    c '%' == if
+                        # (`%%`)
+                    elif c fv-takes 0 == if
+                        o 44 a i + c '\\' == if at else at 1 + end i - 0 kw-warn
+                    elif i 0 > and-if a i 1 - + u8@ '0' - 10 u< a i 1 + + u8@ ' ' == and end if
+                        o 44 a i + at 1 + i - 1 kw-warn
+                    end
+                end
+                next i!
+            end
+        end
+    end
+end
+
 # Tells of arguments whose kinds are none their placeholders print, the depth
 # being d.  (Two in the wrong order are one of these most of the time, and the
 # program would read a number as an address.)
@@ -88,6 +112,7 @@ end
 [*, rec:FormatCall, addr:ptr, n:int, d:int, nd:int | op:LogOp] -> [*]
 word fv-called
     let r a n d nd o in
+        o r fv-letters
         o r d fv-fits
         r a n fv-effect
         let takes gives in

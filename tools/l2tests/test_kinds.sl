@@ -1438,6 +1438,22 @@ test-each "what may be 0, in brackets and called"
     end
 end
 
+# A literal format's percent signs: what is no placeholder, and what is one by mistake ("":
+# nothing is said).
+test-each "a percent sign of a format that is not written %% is told of"
+    ( "1 \"%y\\n\" printf drop" "`%y` in the text of 'printf' is no placeholder it knows, and is printed as it stands" )
+    ( "\"100%\\n\" printf" "`%` in the text of 'printf' is no placeholder it knows" )
+    ( "\"100%\" eprintf" "`%` in the text of 'eprintf' is no placeholder it knows" )
+    ( "\"50% off\\n\" printf" "`% o` in the text of 'printf' is a placeholder and takes a value: a percent sign is written `%%`" )
+    ( "1 2 3 \"%5d%% % d|%-5x|100%%\\n\" printf" "" )
+    ( "1 2 \"%ld %#x %%\" printf" "" )
+    let body:str told:str in
+        "percent.sl" "import stdlib.sl\nimport fmt.sl\n[*] -> [* | int]\nword main " body str_cat " 0 end\n" str_cat write-scratch 2drop
+        scratch l2s-in "percent.sl --no-cache --no-artifact" args run
+        told.len if err told assert-contains else err "" assert-str= end
+    end
+end
+
 # A call whose effect nobody knows (a format that is no literal): what comes before it is
 # checked, and what the call takes at the top.
 test-each "what stands before a call of an unknown effect is checked"

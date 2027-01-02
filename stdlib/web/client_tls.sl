@@ -20,6 +20,7 @@
 import ../stdlib.sl
 import ../errno.sl
 import ../threads.sl
+import ../time.sl
 import ../str.sl
 import ../strbuf.sl
 import ../fs.sl
@@ -46,15 +47,52 @@ word https_ctx
     __https_ctx @
 end
 
-# All that comes, as fd_read_all.
-[* | ssl:ptr] -> [*, own a:ptr, n:int | err:Err]
+# Whether what ended with that goes on: a signal broke it off, and not the socket's time limit,
+# which ends it ms after `from` (monotonic ns).
+[*, err:Err, from:int | ms:int] -> [* | bool]
+word __https_goes_on?
+    let err from ms in
+        err TLS_WANT_READ == err TLS_WANT_WRITE == or and-if monotonic_ns from - ms 1000000 * < end
+    end
+end
+
+# TLS with that host, as tls_connect, on a socket whose time limit is ms.
+[*, ctx:ptr, fd:Fd, host:str | ms:int] -> [*, own ssl:ptr | err:Err]
+word _https_connect
+    monotonic_ns let ctx fd:Fd host:str ms from in
+        ctx fd host tls_new_client let ssl in
+            ssl 0 == if 0 as ptr TLS_ERROR ret end
+            begin ssl tls_handshake let err in err from ms __https_goes_on? not if ssl err ret end end again
+        end
+    end
+end
+
+# Sends the text.
+[*, ssl:ptr, text:str | ms:int] -> [* | err:Err]
+word __https_write
+    monotonic_ns let ssl text:str ms from in
+        while text.len 0 > do
+            ssl text.ptr text.len tls_write let n err in
+                err if err from ms __https_goes_on? not if err ret end continue end
+                n text.ptr+!  n neg text.len+!  monotonic_ns from!
+            end
+        end
+        0
+    end
+end
+
+# All that comes, as _http_receive.
+[*, ssl:ptr | ms:int] -> [*, own a:ptr, n:int | err:Err]
 word __https_read
-    4096 strbuf_new let ssl sb in
+    4096 strbuf_new monotonic_ns let ssl ms sb from in
         begin
-            sb 16384 strbuf_reserve drop
+            sb 16384 strbuf_reserve sb!
             ssl sb strbuf_data sb strbuf_len + 16384 tls_read let n err in
-                n 0 == if sb strbuf_detach err ret end
-                sb 8 + n +!
+                n 0 == if
+                    err from ms __https_goes_on? if continue end
+                    sb strbuf_detach err ret
+                end
+                sb 8 + n +!  monotonic_ns from!
             end
         again
     end
@@ -77,15 +115,15 @@ word https_ask
                         defer sb strbuf_free end
                         secure not if
                             fd sb strbuf_str sock_send_all ?ret
-                            fd fd_read_all _http_response ret
+                            fd _http_receive _http_response ret
                         end
                         https_ctx let ctx in
                             ctx 0 == if E_HTTPS_TLS fail-ret end
-                            ctx fd url url_host tls_connect let ssl err in
+                            ctx fd url url_host ms _https_connect let ssl err in
                                 defer ssl if ssl tls_free end end
                                 err if E_HTTPS_TLS fail-ret end
-                                ssl sb strbuf_str tls_write_all if EPIPE fail-ret end
-                                ssl __https_read _http_response
+                                ssl sb strbuf_str ms __https_write if EPIPE fail-ret end
+                                ssl ms __https_read _http_response
                                 ssl tls_shutdown drop
                             end
                         end

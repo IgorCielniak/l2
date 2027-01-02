@@ -36,6 +36,7 @@
 
 import ../stdlib.sl
 import ../core/io.sl
+import ../errno.sl
 import ../net.sl
 import ../dns.sl
 import ../strbuf.sl
@@ -45,20 +46,21 @@ import ../url.sl
 import ../hma.sl
 import ../lang/short_circuit.sl
 
-# Request layout (80 bytes, heap allocated):
+# Request layout (88 bytes, heap allocated):
 #   [req + 0]   buffer address        [req + 8]   buffer capacity
 #   [req + 16]  bytes read
 #   [req + 24]  method address        [req + 32]  method length
 #   [req + 40]  path address          [req + 48]  path length
 #   [req + 56]  query address         [req + 64]  query length
 #   [req + 72]  bytes of the body that http_read_body read from the descriptor
+#   [req + 80]  so many of the bytes read have no blank line
 
 # A request whose buffer holds `capacity` bytes: the most of a request
 # (request line and headers) http_read keeps.
 [* | capacity:int] -> [* | own req:ptr]
 word http_request_new
-    80 halloc
-    dup 80 0 memset_bytes
+    88 halloc
+    dup 88 0 memset_bytes
     over halloc over swap !
     dup 8 + rot !
 end
@@ -94,7 +96,15 @@ word http_query dup 56 + @ swap 64 + @ end
 # 1 once the bytes read contain the blank line that ends the headers.
 [* | req:ptr] -> [* | bool]
 word http_headers_done?
-    http_raw "\r\n\r\n" index_of 0 >=
+    let req in
+        req http_raw req 80 + @ let a n seen in
+            # (what was looked through is not again, however few come at a time)
+            seen n min 3 - 0 max seen!
+            a seen + n seen - "\r\n\r\n" index_of 0 >= if 1 ret end
+            req 80 + n !
+            0
+        end
+    end
 end
 
 # Splits "METHOD /path?query HTTP/1.1" into the method, path and query
@@ -153,7 +163,7 @@ end
 # Forgets the previous request read into req.
 [* | req:ptr] -> [*]
 word http_request_reset
-    16 + 64 0 memset_bytes
+    16 + 72 0 memset_bytes
 end
 
 # Where the next bytes read go, and how many fit.
@@ -182,14 +192,27 @@ word http_finish_read
     dup 16 + @ 0 > if http_parse_request_line else drop 0 end
 end
 
+# Reads once: how many bytes, 0 or less when no more come.  A signal does not break it off, and
+# the time limit of a socket holds all the same.
+[*, fd:Fd, buf:ptr | n:int] -> [* | got:int]
+word __http_read_some
+    let fd buf n in
+        begin
+            fd buf n syscall.read dup EINTR neg != if ret end drop
+            fd buf n sock_recv let got err in
+                # (what is no socket has no limit)
+                err ENOTSOCK neg != if err if err as int else got end ret end
+            end
+        again
+    end
+end
+
 # http_read's loop, behind the bytes the request has.
 [*, req:ptr | fd:Fd] -> [* | ok:bool]
 word __http_read_on
     while over http_wants_more? do
-        over http_room 2 pick -rot syscall.read
-        dup -4 == if
-            drop                            # EINTR: read again
-        elif dup 0 <= if
+        over http_room 2 pick -rot __http_read_some
+        dup 0 <= if
             drop break
         else
             2 pick swap http_add_read
@@ -379,8 +402,7 @@ word http_read_body
         req max _http_body_start let sb len in
             sb 0 == if 0 0 0 ret end
             while sb strbuf_len len < do
-                fd sb len _http_body_room syscall.read
-                dup -4 == if drop continue end
+                fd sb len _http_body_room __http_read_some
                 dup 0 <= if drop sb strbuf_free 0 0 0 ret end
                 let n in req sb n _http_body_add end
             end
@@ -554,6 +576,20 @@ word _http_dial
     end
 end
 
+# All that comes from the socket, as fd_read_all; its time limit holds for each receive, signals or not.
+[* | fd:Fd] -> [*, own a:ptr, n:int | err:Err]
+word _http_receive
+    4096 strbuf_new let fd sb in
+        begin
+            sb strbuf_cap sb strbuf_len == if sb 16384 strbuf_reserve sb! end
+            fd sb strbuf_data sb strbuf_len + sb strbuf_cap sb strbuf_len - sock_recv let n err in
+                err n 0 == or if sb strbuf_detach err ret end
+                sb 8 + n +!
+            end
+        again
+    end
+end
+
 # The response from all the bytes that came (freed) and how reading them ended.
 [*, own a:ptr, n:int | err:Err] -> [*, own resp:ptr|0 | err:Err]
 word _http_response
@@ -583,7 +619,7 @@ word http_fetch
                     sb strbuf_free
                     ?ret
                 end
-                fd fd_read_all _http_response
+                fd _http_receive _http_response
             end
         end
     end

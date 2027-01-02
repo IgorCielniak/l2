@@ -63,7 +63,7 @@ end
 word __wss_begin
     let c:WsClient url in
         https_ctx dup 0 == if drop E_HTTPS_TLS ret end
-        c.fd@ url url_host tls_connect let ssl err in
+        c.fd@ url url_host c.move_ms@ _https_connect let ssl err in
             ssl 0 == if E_HTTPS_TLS ret end
             err if ssl tls_free E_HTTPS_TLS ret end
             ssl c.link! &__wss_read c.link_read! &__wss_write c.link_write! &__wss_free c.link_free!

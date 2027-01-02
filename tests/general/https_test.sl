@@ -20,8 +20,33 @@ word answer
             path "/echo" streq if x x req_method resp_write x " " resp_write x x req_body resp_write ret end
             path "/big" streq if 50000 for x "0123456789" resp_write end ret end
             path "/pieces" streq if 3 for x "abc" resp_write x resp_flush end ret end
+            path "/late" streq if 100 async_sleep_ms x "late" resp_write ret end
+            path "/never" streq if 2000 async_sleep_ms ret end
             404 http_refuse
         end
+    end
+end
+
+[* | sig:int] -> [*]
+word tick drop end
+callback void tick(int sig)
+
+# SIGALRM each so many microseconds, 0: no more.
+[* | us:int] -> [*]
+word ticks_every
+    32 alloc let us it in
+        it 0 ! it 8 + us ! it 16 + 0 ! it 24 + us !
+        0 it 0 syscall.setitimer drop
+        it 32 free
+    end
+end
+
+# The error of a request that is never answered is there in time.
+[* | url:str] -> [*]
+word gives_up
+    monotonic_ns let url:str from in
+        "GET" url "" "" 200 https_ask nip 0 assert!=
+        monotonic_ns from - 1000000 / dup 199 assert>= 1900 assert<
     end
 end
 
@@ -70,6 +95,16 @@ end
 test "long answers and ones in pieces"
     "GET" "/big" safe "" "" 3000 https_ask 0 assert= assert-found let r in r http_resp_body nip 500000 assert= r http_resp_free end
     "GET" "/pieces" safe "" "" 3000 https_ask 0 assert= assert-found let r in r http_resp_body "abcabcabc" assert-str= r http_resp_free end
+end
+
+test "signals break off no request, and its time limit holds"
+    SIGALRM tick.cb signal_handle ignore
+    5000 ticks_every
+    "GET" "/late" open_ "" "" 3000 https_ask 0 assert= assert-found let r in r http_resp_body "late" assert-str= r http_resp_free end
+    "GET" "/late" safe "" "" 3000 https_ask 0 assert= assert-found let r in r http_resp_body "late" assert-str= r http_resp_free end
+    "/never" open_ gives_up
+    "/never" safe gives_up
+    0 ticks_every
 end
 
 test "what does not work is told"

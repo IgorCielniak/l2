@@ -6086,9 +6086,28 @@ word oa-assemble
     end
 end replaceable
 
+# The bytes written to the open file, which is closed then; 0: not all of them were.
+[*, fd:int, a:ptr | n:int] -> [* | bool]
+word oa-write-close
+    # (nothing is written before the checks are done, see write-plain)
+    dup 0 > split-held @ and if split-wait end
+    1 let fd a n ok in
+        while n 0 > do
+            fd a n syscall.write let k in
+                k -4 == if continue end
+                k 0 <= if 0 ok! break end
+                k a+! k neg n+!
+            end
+        end
+        fd syscall.close 0 < if 0 ok! end
+        ok
+    end
+end
+
 # The bytes written to path (a C string) through
 # path.tmp, renamed over it, or to path itself when path.tmp cannot be
-# made (a device's directory: -o /dev/null); 0: why at oa-why.
+# made (a device's directory: -o /dev/null) or not be renamed (a file that is
+# mounted); 0: why at oa-why.
 [*, a:ptr, n:int, path:ptr | mode:int] -> [*]
 word oa-write-file
     let a n path mode in
@@ -6096,31 +6115,31 @@ word oa-write-file
         path dup strlen pool-append ".tmp" pool-str 0 pool-byte
         let tmp in
             tmp 0x241 mode syscall.open
-            dup 0 < if
-                drop
-                path 0x241 mode syscall.open
-                dup 0 < if drop "cannot write " tmp dup strlen oa-fail2 ret end
-                dup a n write-all
-                # (path.tmp a directory, say: a regular file made executable
-                # all the same; a device keeps its mode)
-                mode 420 != if
-                    Stat.size halloc
-                    let st:Stat in
-                        dup st syscall.newfstat 0 == if
-                            st.mode@ 0xf000 band 0x8000 == if dup mode syscall.fchmod drop end
-                        end
-                        st hfree
-                    end
+            dup 0 < if drop else
+                a n oa-write-close not if
+                    tmp syscall.unlink drop
+                    "cannot write all of " path dup strlen oa-fail2 ret
                 end
-                syscall.close drop
-                ret
+                # (chmod: the mode whatever the umask)
+                mode 420 != if tmp mode syscall.chmod drop end
+                tmp path syscall.rename 0 == if ret end
+                tmp syscall.unlink drop
             end
-            dup a n write-all
-            syscall.close drop
-            # (chmod: the mode whatever the umask)
-            mode 420 != if tmp mode syscall.chmod drop end
-            tmp path syscall.rename drop
         end
+        path 0x241 mode syscall.open
+        dup 0 < if drop "cannot write " path dup strlen oa-fail2 ret end
+        # (path.tmp a directory, say: a regular file made executable
+        # all the same; a device keeps its mode)
+        mode 420 != if
+            Stat.size halloc
+            let st:Stat in
+                dup st syscall.newfstat 0 == if
+                    st.mode@ 0xf000 band 0x8000 == if dup mode syscall.fchmod drop end
+                end
+                st hfree
+            end
+        end
+        a n oa-write-close not if "cannot write all of " path dup strlen oa-fail2 end
     end
 end
 

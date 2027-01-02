@@ -1109,15 +1109,28 @@ word split-wait
     0 split-held!
 end
 
+# A write came back with that: why, unless nobody reads any more (`l2s ... | head`), and the end.
+[* | res:int] -> [*]
+word write-failed
+    dup -32 != if
+        match
+            [-28] => "[error] a file cannot be written: no space is left on the disk\n"
+            [-122] => "[error] a file cannot be written: the disk quota is used up\n"
+            [-27] => "[error] a file cannot be written: it is larger than a file may be\n"
+            [_] => "[error] a file cannot be written\n"
+        end
+        let a n in 2 a n syscall.write drop end
+    else drop end
+    1 exit
+end noreturn
+
 [*, fd:int, addr:ptr | n:int] -> [*]
 word write-plain
     dup 0 > split-held @ and if split-wait end
     let fd a n in
         while n 0 > do
             fd a n syscall.write
-            dup 1 < if
-                drop 1 exit
-            end
+            dup 1 < if write-failed end
             dup a+!
             n swap - n!
         end

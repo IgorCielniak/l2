@@ -308,7 +308,8 @@ word __json_find
         n 8 + @ dup n 16 + @ 24 * + let it e in
             while it e < do
                 it 8 + @ k == if
-                    it @ p k memeq if it ret end
+                    # (most keys of that length differ in the first byte)
+                    k 0 == or-if it @ u8@ p u8@ == and-if it @ p k memeq end end if it ret end
                 end
                 24 it+!
             end

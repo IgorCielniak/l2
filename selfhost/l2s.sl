@@ -265,6 +265,12 @@ word read-source
                         ct-tb s + ct-tb-n @ s - fail
                     end
                 end
+                dup statbuf syscall.fstat 0 == and-if statbuf Stat.mode@ 0xf000 band 0x4000 == end if
+                    drop ct-tb-n @ let s in
+                        "failed to read " tb-append a n tb-append ": it is a directory" tb-append
+                        ct-tb s + ct-tb-n @ s - fail
+                    end
+                end
                 main-file nfiles @ files entry !
                 pi-opens
                 input-dirless a n "/" has-text? not !
@@ -488,6 +494,7 @@ word l2s-main
         input in-path swap !
         opt-watch @ input 0 != and if watch-run end
         opt-repl @ if repl-run end
+        input 0 == and-if 0 as Fd isatty end if "no source file: l2s FILE.sl builds one (l2s --help tells more)" die-opt end
         # (stdout is the assembly's only when -o - asks for it)
         opt-asm @ opt-noart @ not and out-path @ 0 != and if
             out-path @ u8@ '-' == out-path @ 1 + u8@ 0 == and asm-out swap !

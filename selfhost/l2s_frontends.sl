@@ -639,6 +639,11 @@ word file-text
         again
         fd syscall.close drop
         src-free @ stop!
+        # (the mark that editors on Windows put before UTF-8 text is none of it)
+        stop start - 3 >= and-if start u32@ 0xffffff band 0xbfbbef == end if
+            start start 3 + stop start - 3 - memmove
+            -3 stop+! src-free stop !
+        end
         stop rec.end!
         start rec.start! rec start stop file-raw-is
         rec pi-source? if start stop pi-read end

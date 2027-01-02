@@ -517,6 +517,31 @@ test-each "values an option refuses"
     end
 end
 
+test "a file that cannot be written or read is an error"
+    "run.sl" "import stdlib.sl\n[*] -> [* | int]\nword main 42 puti cr 0 end\n" write-scratch 2drop
+    "a_folder" scratch-path mkdir_p ignore
+    scratch l2s-in "run.sl --no-cache -o a_folder" args run
+    code 1 assert=
+    err "cannot write a_folder" assert-contains
+    "a_folder.tmp" scratch-path exists? assert-false
+    scratch l2s-in "a_folder" args run
+    code 1 assert=
+    err "failed to read a_folder: it is a directory" assert-contains
+    # (a disk that is full, or a limit: the program that was there stays)
+    "prog" "old" write-scratch 2drop
+    "sh" cmd_new "-c" cmd_arg "ulimit -f 1; trap '' XFSZ; exec \"$0\" run.sl -O0 --no-cache -o prog -l c" cmd_arg compiler-path cmd_arg scratch cmd_cwd run
+    code 1 assert=
+    err "cannot be written: it is larger than a file may be" assert-contains
+    "prog" scratch-path tfile "old" assert-str=
+end
+
+test "a source may start with a byte-order mark"
+    "mark.sl" "\xef\xbb\xbfimport stdlib.sl\n[*] -> [* | int]\nword main 42 puti cr 0 end\n" write-scratch 2drop
+    scratch l2s-in "mark.sl --no-cache --script" args run
+    code 0 assert=
+    out "42\n" assert-str=
+end
+
 test-each "options that can be used together" ( "--script;--no-artifact" ) ( "--strip;--artifact;shared;--no-artifact" ) ( "-lm;--artifact;shared;--no-artifact" ) ( "--debug;--artifact;obj;--no-artifact" ) ( "--force;--no-cache;--no-artifact" ) ( "--c-abi;--artifact;module;--no-artifact" )
     let aa an in
         "run.sl" "import stdlib.sl\nword main 42 puti cr 0 end\n" write-scratch

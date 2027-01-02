@@ -363,6 +363,7 @@ word hab-word
             ["atoi" | "to_int" | "str>int" | "int"] => "`parse_int` reads the number in a text (`import str.sl`)" "parse_int"
             ["malloc"] => "`100 alloc` gives memory, `ADDRESS 100 free` gives it back" "alloc"
             ["open" | "fopen"] => "`file_read` and `file_write` read and write a whole file (`import fs.sl`)" ""
+            ["file_exists" | "file_exists?" | "path_exists?" | "file?"] => "`exists?` says whether a file or a directory is there (`import fs.sl`)" ""
             ["putf" | "putfloat" | "print_float" | "f."] => "`fput` writes a float (`import float.sl`)" "fput"
             ["case"] => "a choice by a value is `5 match [1] => CODE [_] => CODE end`" ""
             ["negate"] => "" "neg"

@@ -3221,7 +3221,7 @@ test-each "SSA form"
     ( "ir_hoist_common" ) ( "ir_known_branches" ) ( "ir_late_saves" ) ( "ir_lea_arith" ) ( "ir_licm" )
     ( "ir_load_ops" ) ( "ir_low_bits" ) ( "ir_memory_ops" ) ( "ir_minmax_regs" ) ( "ir_mod_div" )
     ( "ir_mul_steps" ) ( "ir_noreturn" ) ( "ir_pre_loads" ) ( "ir_returns_twice" ) ( "ir_rotate" ) ( "ir_rswap" ) ( "ir_shrink_wrap" )
-    ( "ir_sign_flags" ) ( "ir_sink_adj" ) ( "ir_sink_counts" ) ( "ir_slot_ops" ) ( "ir_thread_known" )
+    ( "ir_sign_flags" ) ( "ir_sink_adj" ) ( "ir_sink_cold" ) ( "ir_sink_counts" ) ( "ir_slot_ops" ) ( "ir_thread_known" )
     ( "ir_asm_regs" )
     need-l2s
     let nm nmn in

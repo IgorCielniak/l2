@@ -317,6 +317,28 @@ test "-O3: an if nested in an else is compiled as an elif"
     assert-str=
 end
 
+# (a text's address and a sum only the rare side reads: after the test and its jump)
+test "-O3: what one side of an if reads is made there"
+    "cold.sl" "import stdlib.sl
+[*, text:ptr, len:int | n:int] -> [*]
+word rare puti cr puts end noinline
+[*, n:int | k:int] -> [* | s:int]
+word often let n k in 0 let s in n for i in \"a rare text\" i k * 77 bxor let t:str x in i 1000000 > if t x rare else i s+! end end end s end end end noinline
+word main 10 3 often puti cr 0 end
+" write-scratch
+    let src srcn in
+        src srcn "cold" scratch-path "-O3" compile
+        "cold" scratch-path stdout-of "45\n" assert-str=
+        src srcn "cold.asm" scratch-path "-O3 --emit-asm" compile
+        "cold.asm" read-scratch "often" "w_main:" word-body
+        2dup "cmp " index_of let a n jump in
+            jump 0 assert>
+            a jump "[rel S" assert-not-contains a jump ", 77" assert-not-contains
+            a n "[rel S" assert-contains a n ", 77" assert-contains
+        end
+    end
+end
+
 # (a sign's bias added and taken off again, an and, a negation: no idiv)
 test "-O3: % and / by a power of 2 or its negation"
     "p2.sl" "import stdlib.sl

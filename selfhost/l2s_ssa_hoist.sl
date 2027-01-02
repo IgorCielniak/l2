@@ -1593,3 +1593,107 @@ word ir_sink_counts
         end
     end end
 end
+
+struct IrSinkColdFrame
+    field d IrDom
+end
+
+# The block both are in or below, in the tree of dominators.
+[*, d:IrDom, x:int | y:int] -> [* | block:int]
+word ir_dom_meet
+    let d:IrDom x y in
+        while x y != do
+            while d.rpo@ x 3 shl + @ d.rpo@ y 3 shl + @ > do d.idom@ x 3 shl + @ x! end
+            while d.rpo@ y 3 shl + @ d.rpo@ x 3 shl + @ > do d.idom@ y 3 shl + @ y! end
+        end
+        x
+    end
+end
+
+# v is read in the block bi: at[v] is the block all its readers are in or below.
+[*, d:IrDom, at:ptr, bi:int | v:int] -> [*]
+word ir_sink_read
+    let d:IrDom at bi v in
+        v 0 < if ret end
+        at v 3 shl + @ let x in at v 3 shl + x 0 < if bi else d x bi ir_dom_meet end ! end
+    end
+end
+
+# A value only one side of a branch reads is made there, and not on the way both go.  It
+# changes nothing and cannot fail; a load goes to the block right behind, past no write.
+# (From the last block to the first, and so in each: a value's readers are where they
+# stay when it is looked at.  A constant has no place: others may read it where it stands.)
+[* | b:IrBuilder] -> [*]
+word ir_sink_cold
+    0 0 0 0 0 0 0 0 0 0 0 0
+    let b:IrBuilder at oi bi t:IrBlock i v x:IrValue writes to c moved fr:IrSinkColdFrame in
+        cstk @ fr! cstk fr IrSinkColdFrame.size + !
+        b fr.d.addr ir_dominators
+        b.values.len@ 1 + 8 * c-xmalloc at!
+        at 255 b.values.len@ 1 + 8 * c-memset drop
+        fr.d.order.len@ oi!
+        while oi 0 u> do
+            -1 oi+!
+            fr.d.order.data@ oi 3 shl + @ bi!
+            b.blocks@ bi IrBlock.[] t!
+            t.term@ 2 == if fr.d.addr at bi t.cond@ ir_sink_read end
+            t.term@ 1 == or-if t.term@ 2 == end if
+                t.then_e.args.len@ for j in fr.d.addr at bi t.then_e.args.data@ j 3 shl + @ ir_sink_read end
+            end
+            t.term@ 2 == if
+                t.else_e.args.len@ for j in fr.d.addr at bi t.else_e.args.data@ j 3 shl + @ ir_sink_read end
+            end
+            t.ret_vals.len@ for j in fr.d.addr at bi t.ret_vals.data@ j 3 shl + @ ir_sink_read end
+            0 writes! 0 moved!
+            t.insns.len@ i!
+            while i 0 u> do
+                -1 i+!
+                t.insns.data@ i 3 shl + @ v!
+                b.values.data@ v IrValue.[] x!
+                bi to!
+                t.term@ 2 == and-if at v 3 shl + @ dup 0 >= swap bi != and end and-if x.vec@ 0 == end and-if x.kind@ 0 != end if
+                    x.kind@ 17 == x.kind@ 18 == or let load in
+                        x ir_speculable or-if load and-if writes 0 == end end if
+                            # (each block on the way has one way in: no loop's start)
+                            at v 3 shl + @ c!
+                            while c bi != do
+                                fr.d.preds@ c IntVec.[] IntVec.len@ 1 == and-if load not or-if fr.d.idom@ c 3 shl + @ bi == end end if
+                                    to bi == if c to! end
+                                else bi to! end
+                                fr.d.idom@ c 3 shl + @ let up in
+                                    up c == if bi to! break end
+                                    up c!
+                                end
+                            end
+                        end
+                    end
+                end
+                to bi != if
+                    1 moved+!
+                    t.insns.data@ i 3 shl + -1 !
+                    b.blocks@ to IrBlock.[] let s:IrBlock in
+                        s.insns.addr v vec-push
+                        s.insns.data@ 8 + s.insns.data@ s.insns.len@ 1 - 8 * memmove
+                        s.insns.data@ v !
+                    end
+                    to x.block!
+                elif x.kind@ ir_writes_memory if 1 writes! end
+                fr.d.addr at to x.a@ ir_sink_read
+                fr.d.addr at to x.b@ ir_sink_read
+                fr.d.addr at to x.c@ ir_sink_read
+                x.nargs@ for j in fr.d.addr at to j x.args@[] ir_sink_read end
+            end
+            moved if
+                0 i!
+                t.insns.len@ for j in
+                    t.insns.data@ j 3 shl + @ v!
+                    v 0 >= if t.insns.data@ i 3 shl + v ! 1 i+! end
+                end
+                i t.insns.len!
+            end
+        end
+        at c-free
+        b fr.d.addr ir_dom_free
+        cstk fr !
+    end
+end

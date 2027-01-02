@@ -69,6 +69,7 @@ word ir_step_word
         ["ir_simplify_flags"] => &ir_simplify_flags
         ["ir_simplify_params"] => &ir_simplify_params
         ["ir_sink_adjs"] => &ir_sink_adjs
+        ["ir_sink_cold"] => &ir_sink_cold
         ["ir_sink_counts"] => &ir_sink_counts
         ["ir_sink_loads"] => &ir_sink_loads
         ["ir_split_branches"] => &ir_split_branches

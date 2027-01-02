@@ -105,7 +105,7 @@ word tb-cache-key
     "\nL2_CHECK_RSTACK=" tb-append "L2_CHECK_RSTACK" env-value dup if dup strlen tb-append else drop end
     "\nL2_OPT_DISABLE=" tb-append "L2_OPT_DISABLE" env-value dup if dup strlen tb-append else drop end
     "L2_IR_JT_MIN" tb-key-env "L2_IR_SKIP" tb-key-env "L2_IR_OFF" tb-key-env "L2_IR_REGS" tb-key-env
-    "L2_IR_NO_REGISTER_CALLS" tb-key-env "L2_LOOP_WORDS" tb-key-env
+    "L2_IR_NO_REGISTER_CALLS" tb-key-env "L2_LOOP_WORDS" tb-key-env "L2_JUMPS" tb-key-env
     # (the install's directories imports are looked for in last, $L2_ROOT's
     # or l2s's own: the files there are what another root would hide)
     "\nroot=" tb-append

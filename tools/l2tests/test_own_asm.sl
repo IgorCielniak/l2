@@ -4,6 +4,9 @@
 # * Executables: each test program's executable, as the own assembler and
 #   ELF writer lay it out, has the .text NASM makes of the program's
 #   assembly (-f bin, the sections at the executable's addresses).
+# * The same with the jumps sized as the own assembler does by default (in some ten
+#   passes, where NASM's take hundreds: beside an `align` it can settle another
+#   way), with each jump's size told to NASM.
 # * Objects: each program as an object (--artifact obj) has the same code,
 #   data and relocations with --backend native as with --backend nasm.
 # * Instructions: random instructions, in an :asm word, encode as NASM's.
@@ -114,13 +117,22 @@ word rel root "/" str_cat strip_prefix drop end
 [* | cmd:ptr] -> [* | cmd:ptr]
 word unplaced "L2_IR_OFF" "ir_place_jumps" cmd_env end
 
+# What L2_JUMPS is for the own assembler (see l2s_asm.sl): NASM's own passes, or
+# its own with the jumps' sizes written to a file.
+global g_jumps
+global g_jumps_n
+[* | value:str] -> [*]
+word jumps-as g_jumps_n! g_jumps! end
+[*] -> [* | value:str]
+word jumps g_jumps @ g_jumps_n @ end
+
 # Runs the compiler under test, with the target's settings, as
 # `SOURCE --no-cache FLAGS -o OUT --temp-dir TEMP` (FLAGS split at spaces):
 # code, out and err give what it did.
 [*, source:ptr, source_len:int, flags:ptr, flags_len:int, out:ptr, out_len:int, temp:ptr | temp_len:int] -> [*]
 word build
     let s sn f fn o on t tn in
-        l2s target-env unplaced s sn cmd_arg "--no-cache" cmd_arg f fn args
+        l2s target-env unplaced "L2_JUMPS" jumps cmd_env s sn cmd_arg "--no-cache" cmd_arg f fn args
         "-o" cmd_arg o on cmd_arg "--temp-dir" cmd_arg t tn cmd_arg run
     end
 end
@@ -323,7 +335,7 @@ end
 [*, source:ptr, source_len:int, tmp:ptr | tmp_len:int] -> [*, why:ptr, why_len:int | kind:int]
 word compare-object
     let s sn t tn in
-        s sn "--artifact obj" t tn "own.o" path_join t tn own-build
+        "nasm" jumps-as s sn "--artifact obj" t tn "own.o" path_join t tn own-build
         dup CMP_OK != if ret end
         drop 2drop
         t tn "own.o" path_join large-left-out? if "" CMP_LEFT ret end
@@ -421,6 +433,35 @@ word has-extern?
     end
 end
 
+# Whether the executable d has the .text NASM makes of the assembly a.
+[*, asm:ptr, asm_len:int, data:ptr, data_len:int, tmp:ptr | tmp_len:int] -> [*, why:ptr, why_len:int | kind:int]
+word compare-text
+    let a an d dn t tn in
+        d ".text" elf-section
+        let h in
+            d h 24 + @ + h 32 + @
+            a an d dn nasm-asm t tn "x.asm" path_join 2swap file_write ignore
+            "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg t tn "x.asm" path_join cmd_arg
+            "-o" cmd_arg t tn "x.bin" path_join cmd_arg run
+            code 0 != if 2drop "nasm: " err dup 2000 min nip str_cat CMP_BAD ret end
+            t tn "x.bin" path_join file_read ignore h 32 + @ min
+            let x xn y yn in
+                y yn x xn streq if "" CMP_OK ret end
+                y yn x xn first-diff
+                dup yn xn min < if
+                    let i in
+                        "first difference at .text+0x" i int>hex str_cat ": nasm " str_cat
+                        y yn i 12 hex-at str_cat " own " str_cat x xn i 12 hex-at str_cat
+                    end
+                else
+                    drop "lengths differ: nasm " yn int>s str_cat " own " str_cat xn int>s str_cat
+                end
+                CMP_BAD
+            end
+        end
+    end
+end
+
 # Whether the own assembler's executable of the program has the .text NASM
 # makes of its assembly (not compared: a program with externs, which ld
 # links).
@@ -430,32 +471,67 @@ word compare-exe
         s sn t tn emit-asm
         let a an in
             an 0 == a an has-extern? or if "" CMP_SKIP ret end
-            s sn "" t tn "p" path_join t tn own-build
+            "nasm" jumps-as s sn "" t tn "p" path_join t tn own-build
             dup CMP_OK != if ret end
             drop 2drop
-            t tn "p" path_join file_read ignore
-            let d dn in
-                d ".text" elf-section
-                let h in
-                    d h 24 + @ + h 32 + @
-                    a an d dn nasm-asm t tn "x.asm" path_join 2swap file_write ignore
-                    "nasm" cmd_new "-f" cmd_arg "bin" cmd_arg t tn "x.asm" path_join cmd_arg
-                    "-o" cmd_arg t tn "x.bin" path_join cmd_arg run
-                    code 0 != if 2drop "nasm: " err dup 2000 min nip str_cat CMP_BAD ret end
-                    t tn "x.bin" path_join file_read ignore h 32 + @ min
-                    let x xn y yn in
-                        y yn x xn streq if "" CMP_OK ret end
-                        y yn x xn first-diff
-                        dup yn xn min < if
-                            let i in
-                                "first difference at .text+0x" i int>hex str_cat ": nasm " str_cat
-                                y yn i 12 hex-at str_cat " own " str_cat x xn i 12 hex-at str_cat
+            a an t tn "p" path_join file_read ignore t tn compare-text
+        end
+    end
+end
+
+# The assembly with the size told at each jump, a digit of sizes for each in their
+# order (2: short), and how many there were.
+[*, asm:ptr, asm_len:int, sizes:ptr | sizes_len:int] -> [*, addr:ptr, len:int | jumps:int]
+word with-sizes
+    0 let a an z zn k in
+        an 1024 + strbuf_new a an lines let sb sl in
+            sl strlist_len for i in
+                sl i strlist_get let l ln in
+                    # (`jmp NAME`, `jcc NAME`; not through a register or memory)
+                    l ln ltrim let t tn in
+                        t tn ' ' index_of_byte let at in
+                            tn 1 > and-if t u8@ 'j' == end and-if at 0 > end and-if t at ':' index_of_byte 0 < end
+                            and-if t at + 1 + u8@ '[' != end
+                            and-if t at + 1 + tn at - 1 - split_ws 0 strlist_get "rax rcx rdx rbx rsp rbp rsi rdi r8 r9 r10 r11 r12 r13 r14 r15 short near qword" split_ws -rot strlist_contains? not end
+                            if
+                                k zn < if
+                                    sb t at strbuf_append z k + u8@ '2' == if " short" else " near" end strbuf_append
+                                    t at + tn at - strbuf_append 10 strbuf_append_char drop
+                                end
+                                1 k+!
+                            else
+                                sb l ln strbuf_append 10 strbuf_append_char drop
                             end
-                        else
-                            drop "lengths differ: nasm " yn int>s str_cat " own " str_cat xn int>s str_cat
                         end
-                        CMP_BAD
                     end
+                end
+            end
+            sb strbuf_detach k
+        end
+    end
+end
+
+# The same with the jumps sized as they are by default, where that gives another
+# program than NASM's passes: NASM, told each jump's size, makes the same bytes.
+[*, source:ptr, source_len:int, tmp:ptr | tmp_len:int] -> [*, why:ptr, why_len:int | kind:int]
+word compare-sized
+    let s sn t tn in
+        s sn t tn emit-asm
+        let a an in
+            an 0 == a an has-extern? or if "" CMP_SKIP ret end
+            "nasm" jumps-as s sn "" t tn "n" path_join t tn own-build
+            dup CMP_OK != if ret end
+            drop 2drop
+            "to:" t tn "sizes" path_join str_cat jumps-as s sn "" t tn "p" path_join t tn own-build
+            dup CMP_OK != if ret end
+            drop 2drop
+            t tn "p" path_join file_read ignore t tn "n" path_join file_read ignore
+            let d dn m mn in
+                d dn m mn streq if "" CMP_OK ret end
+                a an t tn "sizes" path_join file_read ignore
+                let z zn in
+                    z zn with-sizes zn != if 2drop "other jumps in the assembly than in the program" CMP_BAD ret end
+                    d dn t tn compare-text
                 end
             end
         end
@@ -676,6 +752,13 @@ test-each "text is nasm's" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
     compiler-path "the compiler under test" require
     need-nasm require-nasm-reference
     &compare-exe check-programs
+end
+
+@timeout 1800000
+test-each "text is nasm's with the jumps' sizes told" ( 0 ) ( 1 ) ( 2 ) ( 3 ) ( 4 ) ( 5 ) ( 6 ) ( 7 )
+    compiler-path "the compiler under test" require
+    need-nasm require-nasm-reference
+    &compare-sized check-programs
 end
 
 @timeout 600000

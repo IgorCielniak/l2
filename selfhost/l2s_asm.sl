@@ -98,7 +98,10 @@ struct OaLay
     field taddr int     # .text's address
     field tend int      # where it ends (from oa-lay-pass)
     field jfrom ptr     # where each block's start in jumps
-    field room int 14   # (oa-lay-pass's own)
+    field moved int     # (oa-lay-pass's own: how far the block is from where it was)
+    field near int      # -1: a label ahead is taken as moved as far as the jump, 0: as
+                        # NASM's passes do, where it was
+    field room int 12
 end
 
 # The NAME equ LABEL's: how many, and after it each one.
@@ -4699,12 +4702,19 @@ word oa-lay-back
     end
 end
 
-# A pass over the entries (tables: oa-lay-setup's), as NASM's: a jump
+# A pass over the entries (tables: oa-lay-setup's), much as NASM's: a jump
 # reads a label behind from this pass, one ahead from the last. A label's
-# address is its block's base in that pass plus its offset. From the
+# address is its block's base in that pass plus its offset. NASM takes a label
+# ahead where it was although all before it has moved, so its jumps grow and
+# shrink as the move goes through the program, in hundreds of passes; here
+# (near) the label is taken as moved as far as the jump's block, and some ten
+# passes do. Where the layout settles each jump is short that can be, in both;
+# beside an align there can be two such layouts. From the 64th pass no jump
+# shrinks any more, so the passes end.
+# From the
 # fourth pass a block reached moved by d from the last, d a multiple of its
-# largest align (its offsets stay), whose jumps read only labels moved by
-# d too in the passes they read (their blocks' bases moved so, their
+# largest align (its offsets stay), whose jumps read only labels as far
+# from it as in the last pass (their blocks' bases moved so, their
 # offsets the same), sizes its jumps as the last pass did and is passed
 # over: a jump grown across a large align moves all .text after it, so
 # most of a large program is. So is one whose labels moved otherwise when
@@ -4729,6 +4739,9 @@ end
     mov r14, rax
     sub r14, [rdx + rbx*8]
     mov [rcx + rbx*8], rax
+    mov r8, [rbp + 152]
+    and r8, r14
+    mov [rbp + 144], r8
     cmp qword [rbp + 104], 4
     jl .process
     mov rsi, [rbp + 72]
@@ -4759,7 +4772,13 @@ end
     mov r10, [rdx + r9*8]
     mov r11, [rbp + 40]
     sub r10, [r11 + r9*8]
-    cmp r10, r14
+    mov r8, r14
+    cmp qword [rbp + 152], 0
+    je .moved
+    mov r8, [rdx + rbx*8]
+    sub r8, [r11 + rbx*8]
+.moved:
+    cmp r10, r8
     jne .jumps
     mov r10, [rbp + 56]
     cmp qword [r10 + r9*8], 0
@@ -4787,6 +4806,7 @@ end
     mov r10, [r10 + 8]
     jb .as_behind
     add r10, [rdx + r9*8]
+    add r10, [rbp + 144]
     jmp .as_read
 .as_behind:
     add r10, [rcx + r9*8]
@@ -4898,6 +4918,7 @@ end
     mov r10, [r10 + 8]
     jb .behind
     add r10, [rdx + r9*8]
+    add r10, [rbp + 144]
     jmp .read
 .behind:
     add r10, [rcx + r9*8]
@@ -4907,7 +4928,14 @@ end
     add r10, 126
     mov r9d, 2
     cmp r10, 255
-    jbe .sized
+    ja .long
+    cmp qword [rbp + 104], 64
+    jl .sized
+    cmp qword [rbp + 152], 0
+    je .sized
+    mov r9b, [rsi + 2]
+    jmp .sized
+.long:
     mov r9, r8
     shr r9, 8
     and r9d, 0xff
@@ -4938,14 +4966,34 @@ end
 }
 ;
 
-# The jumps of .text sized as NASM's passes size them: in the first, in
+# L2_JUMPS, for the tests: `nasm` is NASM's own passes (its layout to the byte),
+# `to:PATH` writes the jumps' sizes there, a digit each.
+[*] -> [*]
+word oa-jumps-told
+    "L2_JUMPS" env-value dup 0 == if drop ret end
+    dup strlen let a n in
+        n 4 < or-if a 3 "to:" s= not end if ret end
+        ct-tb-n @ let s in
+            oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ + let it:OaItem ie in
+                while it ie < do
+                    it.kind@ 0xff band 2 == if it.c@ 8 shr 0xff band '0' + tb-byte end
+                    OaItem.size it+!
+                end
+            end
+            a 3 + 0x241 420 syscall.open let fd in
+                fd 0 >= if fd ct-tb s + ct-tb-n @ s - write-all fd syscall.close drop end
+            end
+            ct-tb-n s !
+        end
+    end
+end
+
+# The jumps of .text sized much as NASM's passes size them: in the first, in
 # source order, a jump to a label not seen yet short and an instruction
 # whose [rel LABEL] names a label read later one byte longer; in each later
 # one a label behind from this pass, one ahead from the pass before, until
-# nothing changes (oa-tend: where .text ends).  In an object, a jump to a
-# label not in .text is long (a relocation).  A change travels only so far
-# down the code in a pass, so a large program takes many (l2s's own
-# assembly some 220): l2s goes on, as NASM does, up to 20000.
+# nothing changes (oa-tend: where .text ends; see oa-lay-pass).  In an object, a
+# jump to a label not in .text is long (a relocation).
 [*] -> [*]
 word oa-layout
     oa-items OaBuf.a@ as OaItem dup oa-items OaBuf.n@ +
@@ -5039,13 +5087,14 @@ word oa-layout
     end
     # the later passes, over the entries (oa-lay-ents) until one changes nothing
     oa-lay-ents
+    oa-lpar@ "L2_JUMPS" env-value dup if dup strlen "nasm" s= end if 0 else -1 end OaLay.near!
     2
     let pass in
         begin
             pass 20000 >= if oa-lpar@ hfree "the layout does not settle" oa-fail ret end
             oa-lpar@ pass OaLay.pass!
             oa-lpar@ oa-lay-pass oa-lay-turn
-            not if oa-tend oa-lpar@ OaLay.tend@ ! oa-npass pass ! oa-lay-back ret end
+            not if oa-tend oa-lpar@ OaLay.tend@ ! oa-npass pass ! oa-lay-back oa-jumps-told ret end
             1 pass+!
         again
     end

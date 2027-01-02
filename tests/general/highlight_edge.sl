@@ -59,5 +59,7 @@ word main
     "haskell" "{- " tried
     "html" "<!-- " tried
     "lua" "--[[ " tried
+    edge @ 4096 3 syscall.mprotect drop
+    edge @ 4096 - 8192 free
     0
 end

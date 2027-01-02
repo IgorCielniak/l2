@@ -513,7 +513,7 @@ word write-changes
                         g_changes@ i da_get
                         let c:Change in
                             c.places@ and-if c.path@ c.pathn@ c.old@ c.oldn@ write_whole end if
-                                c.path@ c.pathn@ "cannot write %s as it was: it stays changed" sprintf say-error 0 all!
+                                c.path@ c.pathn@ "cannot write %s as it was: it stays changed" sprintf let what:str in what say-error what str_free end 0 all!
                             end
                         end
                     end

@@ -10,6 +10,7 @@ l2c's said `(l2c)`).
 - **`-O3` uses the processors that are free**: several processes write the words' code, so lev compiles in 1.8 s in place of 3.8 and the compiler itself in 2.8 s in place of 5.6 with six processors. The program is the same byte for byte; `L2_JOBS=N` sets how many, `L2_JOBS=1` is one ([the compiler](docs/compiler.md)).
 - Fixed: a `defer` was not run when the throw that left its scope was put there by a compile-time word and nothing else in the scope could throw: `?fail "MSG"`, a test's asserts, a word of your own.
 - Fixed: `?ret`, `?fail` and macros with an `if ... end` of their own can stand in the condition of an `elif` (`elif path file_size ?ret 0 > if`).
+- Fixed: a generator that waits in a `defer` which an error of its own runs went on with the error of another one that failed meanwhile; each now keeps its own.
 - Fixed: `l2 fmt` with several files: one that ended with `const` changed how the next one's first lists were indented.
 - The stack checks look fewer names up, and the time of an event is asked for only when something takes the event: lev takes 2 % less processor time.
 - Many library words map no memory for a few bytes any more, they take it from the heap: `uuid4`, `poller_add`/`poller_mod`, `timerfd_set`, `log_info` and the like are about seven times as fast (6 µs less), `listdir` and the web server's look at a file too; `br_new` makes reading many small files line by line three times as fast.

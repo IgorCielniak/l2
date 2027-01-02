@@ -71,7 +71,8 @@
 #                not run, the caller's while it runs
 #   [gen + 216]  where a throw that leaves the generator goes on: 0 for
 #                throw itself, in gen_free __gen_closed
-#   [gen + 224]  gen_free's try, a record as except.sl's (120 bytes)
+#   [gen + 224]  a record as except.sl's (120 bytes): the error that leaves the
+#                generator, and gen_free's try
 #
 # The generator running now is kept in a cell of the thread's block
 # (core.sl's tls, + 56).
@@ -112,9 +113,8 @@ const __GEN_CLOSING -0x67656e636c6f7365
 
 # A throw's walk of the defers' scopes comes to the generator's outermost
 # frame: no try of the generator's catches it.  The generator is done, and
-# the error is thrown again in the caller, from its gen_next (throw's
-# address is in the record of the try it goes to: a cell except.sl's throw
-# sets).
+# the error is thrown again in the caller, from its gen_next (the error and
+# throw's address are in its own record, [gen + 224]: throw put them there).
 [* | frame:ptr] -> [*]
 :asm _gen_left {
     mov rax, [r12]
@@ -146,13 +146,13 @@ const __GEN_CLOSING -0x67656e636c6f7365
     mov r13, [rax + 88]
     mov rbp, [rax + 96]
     mov rsp, [rax + 64]
-    mov rsi, [rdx + 112]        ; the error (the try's)
+    mov rsi, [rax + 336]        ; the error (its own record's)
     sub r12, 8
     mov [r12], rsi
     mov rsi, [rax + 216]
     test rsi, rsi
     jnz .closed
-    mov rsi, [rdx + 88]
+    mov rsi, [rax + 312]
 .closed:
     jmp rsi
 }
@@ -416,7 +416,8 @@ word __gen_closed 2 end
 [* | err:any] -> [*]
 word _gen_unwind
     tls 16 + @ 88 + @ dup if call end
-    2drop
+    drop
+    tls 56 + @ dup if 224 + else drop tls 16 + @ end 112 + swap !
     begin
         tls 24 + @ dup 8 - @ tls 24 + swap ! dup 16 - @ call
     again

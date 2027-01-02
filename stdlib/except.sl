@@ -544,12 +544,16 @@ noreturn
 # Ends the innermost try's body with the error (see the top of the file).
 # The try stays the innermost while the defers run: one that throws goes on
 # to its catch part with the new error, past the defers that ran.
+# In a generator without a try of its own (gen.sl: the innermost is the one around its gen_next)
+# the generator's own record has the error: a defer of its may yield, and until it goes on
+# others throw to that try.
 [* | err:any] -> [*]
 word throw
 ifdef L2_DEBUG_NAMES
     __exc_note
 endif
     tls 16 + @ dup 0 == if drop __uncaught end
+    tls 56 + @ dup if 2dup 192 + @ == if 224 + nip else drop end else drop end
     dup 112 + rot !
 ifdef L2_DEBUG_NAMES
     dup 88 + &rethrow !

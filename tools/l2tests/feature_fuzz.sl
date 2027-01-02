@@ -1004,11 +1004,12 @@ end
 [* | n:ptr] -> [*]
 word o-body o-in o-block o-out o-nl end
 
-# Whether an `if` is written anywhere in the tree (a ?fail is code with one).
+# Whether an `if` is written anywhere in the tree (not one that ?ret and ?fail put there: it is
+# no elif's).
 [* | n:ptr] -> [* | bool]
 word has-if?
     let n in
-        n nk E_IF == n nk S_IF == or n nk E_VARIANT == or n nk E_FAIL == or if 1 ret end
+        n nk E_IF == n nk S_IF == or n nk E_VARIANT == or n nk E_QRET == ff-known @ not and or if 1 ret end
         n nlen for i in n i kid has-if? if 1 ret end end
         0
     end
@@ -1689,7 +1690,7 @@ word run-gen
                 # (a generator further out may be the one given up)
                 r-st @ R_GONE == r-gone-rec @ rec == and if
                     nd0 r-nd!
-                    r-gone @ r-st!
+                    r-gone @ r-st! r-gone-v @ r-v!
                     r-st @ R_CLOSE == if 1 r-closing! end
                     loop-end? drop
                 end
@@ -1701,6 +1702,8 @@ end
 
 global r-gone                           # how the loop's body ended that gave its generator up
 global r-gone-rec                       # and which loop's that is
+global r-gone-v                         # and with which value (a defer of the generator's may run
+                                        # for an error of its own, which is over then)
 
 [* | v:any] -> [*]
 word run-yield
@@ -1718,7 +1721,7 @@ word run-yield
         r-st @ R_CONT == if 0 r-st! end
         # (R_CLOSE: the body is in a generator that is ended)
         r-st @ dup 0 != swap R_BREAK != and r-st @ R_CLOSE <= and if
-            r-st @ r-gone! up r-gone-rec! R_GONE r-st!
+            r-st @ r-gone! r-v @ r-gone-v! up r-gone-rec! R_GONE r-st!
         end
         r-st @ R_BREAK == if R_CLOSE r-st! 1 r-closing! end
     end

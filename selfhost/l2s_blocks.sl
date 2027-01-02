@@ -4795,6 +4795,32 @@ word number-test
     end
 end
 
+# The n bytes at rsi (1 or more) compared with those at addr, in cells of four, the last one
+# over the one before it when they do not come out even: a jump to out after each but the last.
+[*, addr:ptr, n:int | out:int] -> [*]
+word put-text-test
+    let a n out in
+        n 4 < if
+            n 1 > if
+                "    movzx eax, word [rsi]" say
+                "    cmp eax, " put a u16@ put-dec nl
+                n 2 == if ret end
+                "    jne " put out put-label nl
+            end
+            "    cmp byte [rsi + " put n 1 - put-dec "], " put a n + 1 - i8@ put-sdec nl
+            ret
+        end
+        0 let at in
+            begin
+                "    cmp dword [rsi + " put at put-dec "], " put a at + i32@ put-sdec nl
+                at 4 + n == if break end
+                "    jne " put out put-label nl
+                at 4 + n 4 - min at!
+            again
+        end
+    end
+end
+
 # The test of a string.
 [* | hit:int] -> [*]
 word string-test
@@ -4806,8 +4832,12 @@ word string-test
         "    cmp rcx, " put n put-dec nl
         "    jne " put out put-label nl
         "    mov rsi, [r12 + 8]" say
-        "    lea rdi, [rel S" put k put-dec "]" say
-        "    repe cmpsb" say
+        n 1 - 24 u< if
+            a n out put-text-test
+        else
+            "    lea rdi, [rel S" put k put-dec "]" say
+            "    repe cmpsb" say
+        end
         "    je " put hit put-label nl
         out def-label
     end

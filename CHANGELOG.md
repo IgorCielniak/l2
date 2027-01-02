@@ -19,6 +19,8 @@ l2c's said `(l2c)`).
 - `bigint.sl`: products take about a third of the time, `big_divmod` half.
 - A `match` on texts compares four bytes at a time with what it looks for in normal builds too (as -O3 does): some 15 %
   faster.
+- fn.sl beside containers.sl, quot.sl and types with parts: `q( ... )` and `List(int)` are no longer taken for calls (a
+  program that imported fn.sl and one of them did not compile); `fn-dsl-enable-calls` turns the calls on again.
 - poll.sl: `poller_wait` and `wait_fd` end in time although signals come all the time (each one made them wait for the
   whole time again, so with a timer's signal every 10 ms a wait of 50 ms never ended); the same for `tui_read_key`.
 - net.sl: a signal no longer breaks off `sock_send`, `sock_recv`, `sock_wait` and what is made of them: `sock_recv_exact`

@@ -76,12 +76,27 @@ word call-syntax-emit
 end
 compile-only
 
+# A name whose brackets are no call: a word that runs while the program is compiled reads what
+# stands after it itself (`q( 1 + )`), and a type has its parts there (`List(int)`).
+[* | name:any] -> [* | bool]
+word call-syntax-own?
+	let name in
+		name ct-def-find let d in
+			d nil? if name ct-kind-info nil? 0 == name "ptr" string-equal? or exit end
+			d ct-def-kind "word" string-equal? 0 == if 0 exit end
+			d "immediate" ct-def-flag? d "compile-only" ct-def-flag? and
+		end
+	end
+end
+compile-only
+
 [* | fnameToken:any] -> [* | handled:any]
 word call-syntax-rewrite
 	dup token-lexeme identifier? 0 == if drop 0 exit end
 	0 ct-parser-peek dup nil? if drop drop 0 exit end
 	dup token-lexeme "(" string-equal? 0 == if drop drop 0 exit end
 	drop                    # discard peeked '('
+	dup token-lexeme call-syntax-own? if drop 0 exit end
 	ct-parser-consume drop  # consume '('
 	list-new list-new       # fnameTok groups cur
 	begin
@@ -113,12 +128,17 @@ word fn-dsl-drop-token-hooks
 end
 compile-only
 
+# From here on `NAME(A, B)` is read as `A B NAME`.
 [*] -> [*]
-word extend-syntax
+word __fn-calls-on
 	fn-dsl-lang-ensure
 	fn-dsl-drop-token-hooks
 	fn-dsl-lang-name "call-syntax-rewrite" ct-lang-add-token-hook drop
 end
+compile-only
+
+[*] -> [*]
+word extend-syntax __fn-calls-on end
 immediate
 compile-only
 
@@ -1818,10 +1838,14 @@ compile-only
 
 [*] -> [*]
 word fn-dsl-enable-calls
-	extend-syntax
+	__fn-calls-on
 end
 immediate
 compile-only
+
+# The call syntax is there from the import on (fn-dsl-disable turns it off, fn-dsl-enable-calls on
+# again).
+extend-syntax
 
 [*] -> [*]
 word fn-dsl-disable

@@ -71,7 +71,7 @@ word main
     INADDR_LOOPBACK 0 4 tcp_listen ignore let l:Fd in
         l 5000 sock_set_timeout ignore
         &late-connect l sock_local_port ignore thread_spawn ignore let t in
-            l tcp_accept nip "a connection, error %d\n" printf
+            l tcp_accept "a connection, error %d\n" printf close ignore
             t thread_join drop t thread_free
         end
         l 50 sock_set_timeout ignore

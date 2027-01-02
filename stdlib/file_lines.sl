@@ -41,6 +41,7 @@ import core/linux.sl
 import dyn_arr.sl
 import hma.sl
 import fs.sl
+import str.sl
 import map_guard.sl
 import lang/gvars.sl
 import lang/short_circuit.sl
@@ -105,39 +106,9 @@ word fl_wait
     __fl_wait@ call
 end
 
-# The newlines in the bytes (16 at a time).
-[*, addr:ptr:rsi | len:int:rcx] -> [* | n:int:rax]
-:asm fl_newlines {
-    xor eax, eax
-    mov edx, 10
-    movd xmm0, edx
-    punpcklbw xmm0, xmm0
-    punpcklwd xmm0, xmm0
-    pshufd xmm0, xmm0, 0
-.vec:
-    cmp rcx, 16
-    jb .tail
-    movdqu xmm1, [rsi]
-    pcmpeqb xmm1, xmm0
-    pmovmskb edx, xmm1
-    popcnt edx, edx
-    add rax, rdx
-    add rsi, 16
-    sub rcx, 16
-    jmp .vec
-.tail:
-    test rcx, rcx
-    jz .done
-    cmp byte [rsi], 10
-    jne .next
-    inc rax
-.next:
-    inc rsi
-    dec rcx
-    jmp .tail
-.done:
-}
-;
+# The newlines in the bytes.
+[*, addr:ptr | len:int] -> [* | n:int]
+word fl_newlines 10 count_byte end
 
 # ---------------------------------------------------------------------------
 #  Opening

@@ -1137,7 +1137,8 @@ word __ls_occurrences
             while dup uris strlist_len < do
                 texts over strlist_get uris 3 pick strlist_get
                 let ta tn ua un in
-                    ta tn ll_tokens
+                    # (the tokens only of a text that has the name)
+                    ta tn na nn index_of 0 >= if ta tn else "" end ll_tokens
                     let toks in
                         0
                         while dup toks ll_ntoks < do
@@ -1375,28 +1376,23 @@ word __ls_symbols_in
                 0
                 while dup toks ll_ntoks 1 - < arr json_len 1000 < and do
                     dup let ti in
-                        toks ti 4 ll_tok LK_WORD == toks ti 1 + 4 ll_tok LK_WORD == and if
-                            ta tn toks ti ll_text __ls_symbol_keyword
-                            # (enum.sl's forms: only in the first column, the
-                            # words may be a program's own)
-                            dup 10 == toks ti 3 ll_tok 0 != and if drop -1 end
-                            let kind in
-                                kind 0 >= if
-                                    ta tn toks ti 1 + ll_text
-                                    let na nn in
-                                        mode if
-                                            ta tn toks ti 0 ll_tok _ll_effect_above
-                                            let s e has in
-                                                ta s + e s - __ls_shape
-                                                let ni no known in has known and ni qi == and no qo == and end
-                                            end
-                                        else
-                                            na nn to_lower
-                                            let xa xn in xa xn qa qn index_of 0 >= qn 0 == or xa xn str_free end
+                        ta tn toks ti __ls_symbol_at
+                        let kind in
+                            kind 0 >= if
+                                ta tn toks ti 1 + ll_text
+                                let na nn in
+                                    mode if
+                                        ta tn toks ti 0 ll_tok _ll_effect_above
+                                        let s e has in
+                                            ta s + e s - __ls_shape
+                                            let ni no known in has known and ni qi == and no qo == and end
                                         end
-                                        if
-                                            arr ua un ta tn toks ti 1 + na nn kind __ls_symbol_add arr!
-                                        end
+                                    else
+                                        na nn to_lower
+                                        let xa xn in xa xn qa qn index_of 0 >= qn 0 == or xa xn str_free end
+                                    end
+                                    if
+                                        arr ua un ta tn toks ti 1 + na nn kind __ls_symbol_add arr!
                                     end
                                 end
                             end
@@ -1421,10 +1417,82 @@ word __ls_symbol_add
             ta tn toks i at _ls_place ta tn toks i at nn + _ls_place lsp_range
             ua un rot lsp_location
             let loc in
-                arr json_new_object "name" na nn json_new_str json_set
-                "kind" kind json_new_int json_set "location" loc json_set
-                json_push
+                arr na nn kind loc __ls_symbol_push
             end
+        end
+    end
+end
+
+[*, arr:ptr, name:ptr, name_len:int, kind:int | location:ptr] -> [* | arr:ptr]
+word __ls_symbol_push
+    let arr na nn kind loc in
+        arr json_new_object "name" na nn json_new_str json_set
+        "kind" kind json_new_int json_set "location" loc json_set
+        json_push
+    end
+end
+
+# The SymbolKind of what token i defines, the keyword of a name after it, or -1.
+[*, text:ptr, text_len:int, toks:ptr | i:int] -> [* | kind:int]
+word __ls_symbol_at
+    let ta tn toks i in
+        toks i 4 ll_tok LK_WORD == toks i 1 + 4 ll_tok LK_WORD == and not if -1 ret end
+        ta tn toks i ll_text __ls_symbol_keyword
+        # (enum.sl's forms: only in the first column, the
+        # words may be a program's own)
+        dup 10 == toks i 3 ll_tok 0 != and if drop -1 end
+    end
+end
+
+# The names a file defines, kept until the file changes: a client asks for the
+# workspace's symbols at each letter of a query.
+struct LsSymbols
+    field changed int           # the file's time of change when it was read
+    field names List(str)       # each name, and the same in lower case
+    field places List(int)      # its kind, and where it starts and ends: two lines and characters
+end
+
+global __ls_symbol_files:Map(str LsSymbols)     # by path
+
+# The symbols of a file (0: it cannot be read).
+[*, path:ptr | path_len:int] -> [* | symbols:LsSymbols]
+word __ls_file_symbols
+    let pa pn in
+        __ls_symbol_files@ 0 == if 256 smap_new __ls_symbol_files! end
+        pa pn file_mtime_ns ignore
+        __ls_symbol_files@ pa pn smap_find
+        let changed s:LsSymbols known in
+            known if
+                changed s.changed@ == changed 0 != and if s ret end
+                s.names@ strlist_len for i in s.names@ i strlist_get str_free end
+                s.names@ strlist_free s.places@ da_free
+            else
+                LsSymbols.size halloc s!
+                __ls_symbol_files@ pa pn s smap_set __ls_symbol_files!
+            end
+            strlist_new s.names! 16 da_new s.places! 0 s.changed!
+            pa pn file_read if 2drop 0 ret end
+            changed s.changed!
+            let ta tn in
+                ta tn ll_tokens let toks in
+                    toks ll_ntoks 1 - 0 max for i in
+                        ta tn toks i __ls_symbol_at let kind in
+                            kind 0 >= if
+                                ta tn toks i 1 + ll_text toks i 1 + 0 ll_tok let na nn at in
+                                    s.names@ na nn str_copy strlist_push na nn to_lower strlist_push s.names!
+                                    ta tn toks i 1 + at _ls_place ta tn toks i 1 + at nn + _ls_place
+                                    let l c el ec in
+                                        s.places@ kind da_push l da_push c da_push el da_push ec da_push s.places!
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    toks da_free
+                end
+                ta tn str_free
+            end
+            s
         end
     end
 end
@@ -1436,23 +1504,61 @@ end
 # outputs; names ignored, `*` the rest, spaces free).
 [* | params:ptr] -> [* | result:ptr]
 word ls_workspace_symbols
-    let p in
-        p "query" json_get json_str to_lower
-        json_new_array __ls_texts
-        let qa qn arr uris texts in
-            qa qn "effect:" starts_with?
-            let mode in
-                0
-                while dup uris strlist_len < arr json_len 1000 < and do
-                    arr uris 2 pick strlist_get texts 4 pick strlist_get qa qn mode
-                    __ls_symbols_in arr!
-                    1 +
+    "query" json_get json_str to_lower
+    json_new_array
+    let qa qn arr in
+        qa qn "effect:" starts_with? if
+            __ls_texts let uris texts in
+                uris strlist_len for i in
+                    arr json_len 1000 < if arr uris i strlist_get texts i strlist_get qa qn 1 __ls_symbols_in arr! end
                 end
-                drop
-                uris texts __ls_texts_free qa qn str_free
-                arr
+                uris texts __ls_texts_free
+            end
+        else
+            lsp_docs let uris:List(str) in
+                uris strlist_len for i in
+                    arr json_len 1000 < if arr uris i strlist_get 2dup lsp_doc drop qa qn 0 __ls_symbols_in arr! end
+                end
+                uris strlist_free
+            end
+            ls_root @ if
+                strlist_new ls_root @ ls_root_n @ __ls_walk let files in
+                    files strlist_len for i in
+                        arr json_len 1000 < if arr files i strlist_get qa qn __ls_symbols_of arr! end
+                        files i strlist_get str_free
+                    end
+                    files strlist_free
+                end
             end
         end
+        qa qn str_free
+        arr
+    end
+end
+
+# Adds a file's symbols whose names hold the query to the array, up to 1000 (an open
+# document's are its text's).
+[*, arr:ptr, path:ptr, path_len:int, query:ptr | query_len:int] -> [* | arr:ptr]
+word __ls_symbols_of
+    let arr pa pn qa qn in
+        pa pn lsp_path_to_uri let ua un in
+            ua un lsp_doc nip nip if ua un str_free arr ret end
+            pa pn __ls_file_symbols let s:LsSymbols in
+                s if
+                    s.names@ strlist_len 2 / for i in
+                        arr json_len 1000 < qn 0 == or-if s.names@ i 2 * 1 + strlist_get qa qn index_of 0 >= end and if
+                            s.places@ da_data i 40 * + let c in
+                                arr s.names@ i 2 * strlist_get c @
+                                c 8 + @ c 16 + @ c 24 + @ c 32 + @ lsp_range ua un rot lsp_location
+                                __ls_symbol_push arr!
+                            end
+                        end
+                    end
+                end
+            end
+            ua un str_free
+        end
+        arr
     end
 end
 

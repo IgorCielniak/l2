@@ -37,7 +37,7 @@ word analyse
         g_ana_text @ g_ana_cap @ g_ana_nextcap @ g_ana_cap! g_ana_nextcap! g_ana_next!
         g_ana_text ta ! g_ana_textn tn !
         g_ana_buf cbuf ! g_changes @ g_ana_chg!
-        ll_kept @ if kinds-moved else kinds-forget end
+        ll_kept_toks @ if kinds-moved else kinds-forget end
         1
     end
 end
@@ -187,7 +187,8 @@ end
 # Whether the word opens a block that an end closes (if aside).
 [*, addr:ptr | len:int] -> [* | bool]
 word block-opener?
-    let a n in "word while for range let defer arena-scope task-group task-group-ms and-if or-if match struct cstruct cunion begin private" a n word-in? end
+    is? ["word" | "while" | "for" | "range" | "let" | "defer" | "arena-scope" | "task-group" | "task-group-ms" | "and-if" | "or-if" |
+        "match" | "struct" | "cstruct" | "cunion" | "begin" | "private"]
 end
 
 # The end of the definition whose name is token i (-1 for none): the blocks
@@ -222,7 +223,7 @@ word ct-mark?
     let toks ta tn i in
         i toks ll_ntoks >= if 0 ret end
         toks i 4 ll_tok LK_WORD != if 0 ret end
-        "immediate compile-only" ta tn toks i ll_text word-in?
+        ta tn toks i ll_text is? ["immediate" | "compile-only"]
     end
 end
 
@@ -344,7 +345,7 @@ word kinds-run
                                 1 i+!
                             end
                             1 i+!
-                        elif "for range" xa xn word-in? if
+                        elif xa xn is? ["for" | "range"] if
                             blk locs strlist_len da_push blk!
                             i 2 + toks ll_ntoks < and-if toks i 1 + 4 ll_tok LK_WORD == ta tn toks i 2 + ll_text "in" streq and end
                             if
@@ -358,12 +359,12 @@ word kinds-run
                             # (its body: to the ;)
                             while i toks ll_ntoks < and-if toks i 4 ll_tok LK_PUNCT == if ta tn toks i ll_text ";" streq not else 1 end end do 1 i+! end
                             1 i+!
-                        elif "end again elif" xa xn word-in? if
+                        elif xa xn is? ["end" | "again" | "elif"] if
                             blk da_len if blk da_pop let b2 v in locs v 2 * da_truncate locs! b2 blk! end end
                             1 i+!
                         elif xa xn block-opener? xa xn "if" streq or if
                             blk locs strlist_len da_push blk!
-                            "word struct cstruct cunion" xa xn word-in? def!
+                            xa xn is? ["word" | "struct" | "cstruct" | "cunion"] def!
                             1 i+!
                         elif xa xn ":asm" streq if
                             # (the operands it declares)
@@ -377,7 +378,7 @@ word kinds-run
                                 end
                                 j i!
                             end
-                        elif "const global sized_global field cfield extern callback import embed" xa xn word-in? if
+                        elif xa xn is? ["const" | "global" | "sized_global" | "field" | "cfield" | "extern" | "callback" | "import" | "embed"] if
                             1 def! 1 i+!
                         else
                             def if
@@ -424,13 +425,13 @@ word safe-index
     end
 end
 
-# After a change the analysis was moved by: the colours are to be found
+# After a change that left the analysis its tokens: the colours are to be found
 # again (those shown), but not where they can be found from, when the
 # definitions end where they did.
 [*] -> [*]
 word kinds-moved
     g_kinds@ 0 == if ret end
-    cts-moved
+    ll_kept @ if cts-moved else g_kinds_ct@ da_clear g_kinds_ct! end
     g_kinds@ da_clear g_kinds! g_kinds_from 0 ! g_kinds_to 0 !
     # (the places before the change, and those after it, moved)
     ll_kept_from @ 16 - safe-index 1 max ll_kept_to @ 1 - safe-index

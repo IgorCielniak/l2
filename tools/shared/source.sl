@@ -87,7 +87,12 @@ global __ll_hole_line             # and the lines
 [*, toks:ptr, start:int, end:int, line:int, col:int | kind:int] -> [* | toks:ptr]
 word __ll_push_tok
     let t s e l c k in
-        t s da_push e da_push l da_push c da_push k da_push
+        t da_len let n in
+            n 5 + t da_cap > if t n 5 + 2 * da_reserve t! end
+            t n 5 + !
+            t da_data n 8 * + let p in p s ! p 8 + e ! p 16 + l ! p 24 + c ! p 32 + k ! end
+        end
+        t
     end
 end
 
@@ -163,7 +168,7 @@ global __ll_pages       # 1 when a text whose tokens were made has a page (html.
 [*, addr:ptr, len:int, at:int, lstart:int | letters:int] -> [*, from:int | to:int]
 word ll_page_text
     let a n at lstart letters in
-        at lstart range i in a i + u8@ is? [32 | 9] not if 0 0 ret end end
+        lstart at range i in a i + u8@ is? [32 | 9] not if 0 0 ret end end
         # (`language NAME` in the middle of code is a value and a word)
         letters 8 == at lstart > and if 0 0 ret end
         at letters + let i in
@@ -224,7 +229,10 @@ end
 
 # The text's tokens (comments included), in order.
 [*, addr:ptr | len:int] -> [* | toks:ptr]
-word ll_tokens 256 da_new 0 0 0 0 0 -1 0 0 __ll_lex drop end
+word ll_tokens
+    # (most texts have no more than a cell for two bytes)
+    dup 2 / 64 + da_new 0 0 0 0 0 -1 0 0 __ll_lex drop
+end
 
 # The end of the word from s to e with a ( after it: past its ) where a type
 # stands (after a name's `:`, `as` or a field's name), else e.
@@ -252,6 +260,17 @@ word __ll_type_end
             end
         end
         e
+    end
+end
+
+# Whether a ( behind the list's token k, or the one after it, can be its own for what is
+# before k (__ll_type_end).
+[*, addr:ptr, len:int, toks:ptr | k:int] -> [* | bool]
+word __ll_before_type?
+    let a n toks k in
+        k 0 > and-if a n toks k 1 - ll_text is? ["as" | "field"] end or-if
+            k 1 > and-if a n toks k 2 - ll_text "field" streq end
+        end
     end
 end
 
@@ -287,11 +306,17 @@ word __ll_lex
                 end
                 continue
             end
-            a n at __ll_space?
+            a at + u8@ let b in b 128 < if b 32 == b 9 - 5 u< or else a n at __ll_space? end end
             let sp in
                 sp if
-                    a at + u8@ 10 == if 1 line+! at 1 + lstart! end
-                    sp at+!
+                    a at + u8@ 10 == if
+                        1 line+! at 1 + lstart!
+                        # (the next line's indentation)
+                        1 at+!
+                        while at 8 + n <= and-if a at + @ 0x2020202020202020 == end do 8 at+! end
+                    else
+                        sp at+!
+                    end
                 else
                     old if
                         lstart from > if
@@ -299,7 +324,11 @@ word __ll_lex
                             let on want in
                                 while oi on < and-if old oi 0 ll_tok want < end do 1 oi+! end
                                 oi on < if
-                                    old oi 0 ll_tok want == if old oi __ll_tok_state asm == if toks oi ret end end
+                                    old oi 0 ll_tok want == if old oi __ll_tok_state asm == if
+                                        ll_doc_text @ ll_doc_n @ old oi __ll_before_type? a n toks toks ll_ntoks __ll_before_type? or not if
+                                            toks oi ret
+                                        end
+                                    end end
                                 end
                             end
                         end
@@ -308,7 +337,7 @@ word __ll_lex
                     let b s l c in
                         b 35 == if
                             # (a comment, to the end of the line)
-                            a n at 10 __ll_skip_to
+                            a at + n at - 10 index_of_byte let k in k 0 < if n else at k + end end
                             let e in
                                 toks s e l c LK_COMMENT asm 8 shl bor __ll_push_tok toks!
                                 e at!
@@ -343,7 +372,7 @@ word __ll_lex
                                         e at!
                                     end
                                 else
-                                    b __ll_punct? or-if a n s __ll_pointer_star? end if
+                                    b __ll_punct? b 42 == and-if a n s __ll_pointer_star? end or if
                                         toks s s 1 + l c LK_PUNCT asm 8 shl bor __ll_push_tok toks!
                                         1 at+!
                                     else
@@ -361,7 +390,7 @@ word __ll_lex
                                             end
                                             # (a newline between quotes)
                                             kind LK_CHAR == if
-                                                e s 1 + range j in j a over + u8@ 10 == if 1 line+! 1 + lstart! else drop end end
+                                                s 1 + e range j in a j + u8@ 10 == if 1 line+! j 1 + lstart! end end
                                             end
                                             # (`:asm NAME ... {`: the body after it)
                                             a s + e s - ":asm" streq if 1 asm! else
@@ -380,6 +409,11 @@ word __ll_lex
     end
 end
 
+# The bytes a word ends before, a bit each: white space " # ( ) , ; and, from 64 on,
+# [ ] ` { }
+const __LL_ENDS 0x0800130D00003E00
+const __LL_ENDS_64 0x2800000128000000
+
 # Where the word (or character literal) at AT ends: at white space, a
 # punctuation byte, a string, a backtick or a comment.
 [*, addr:ptr, len:int | at:int] -> [*, end:int | kind:int]
@@ -392,17 +426,17 @@ word __ll_word_end
             drop
         end
         at
-        while
-            dup n < dup if
-                drop a over + u8@
-                let b in
-                    b 35 != b 34 != and b 96 != and b __ll_punct? not and
-                end
-                dup if drop a n 2 pick __ll_space? 0 == end
+        begin
+            dup n >= if break end
+            a over + u8@
+            let b in
+                b 64 < if __LL_ENDS b shr 1 band
+                elif b 128 < if __LL_ENDS_64 b 64 - shr 1 band
+                else a n 2 pick __ll_space? end
             end
-        do
+            if break end
             1 +
-        end
+        again
         # (a [] right after a word is a part of it: S.tags[])
         dup 1 + n < if a over + u8@ 91 == a 2 pick 1 + + u8@ 93 == and if 2 + end end
         LK_WORD
@@ -487,12 +521,23 @@ global ll_root                  # the L2 tree (its stdlib is ROOT/stdlib)
 global ll_root_n
 global ll_doc_text              # the document's own text (its file is file 0)
 global ll_doc_n
-global ll_kept                  # 1 when ll_reanalyse kept the last analysis and only moved it:
+global ll_kept                  # 1 when ll_reanalyse kept the last analysis's definitions and only moved them
+global ll_kept_toks             # 1 when it kept the document's tokens, its definitions moved or made again:
 global ll_kept_from             # ... the text before this offset is as it was,
 global ll_kept_to               # ... and so is the old one's from here on,
 global ll_kept_off              # ... now this many bytes further
 global __ll_stamps:List(int)    # when each file was changed last, as it was read (the document: 0)
+global __ll_was:List(any)       # the files the analysis before had read: 6 cells each, a path, a text, the
+                                # tokens (0: taken over) and the time it was changed
+global __ll_was_at              # the one after the last that was taken over
 global __ll_missed:List(str)    # the imports that named no file: a directory, a path each
+global __ll_paged               # 1 when the document has a page or a language (its tokens set __ll_pages)
+global __ll_over:List(int)      # the document's definitions of a name there was: the one's index, the index before
+# Where the scan of the document can go on from, its tokens up to there the same
+# (__ll_rescan): after its last import, and every 32 definitions or so.  3 cells each: the
+# start of the last token gone through (-1: none), how many definitions there are then, and
+# the start of the last token read for them
+global __ll_points:List(int)
 
 # Field 0 (name) .. 7 of definition i.
 [*, i:int | field:int] -> [* | any]
@@ -512,6 +557,7 @@ word _ll_add_def
     let na nn k f at kw ea en in
         na nn
         let ca cn in
+            f 0 == if ll_names@ ca cn smap_find if __ll_over@ ll_ndefs da_push swap da_push __ll_over! else drop end end
             ll_names@ ca cn ll_ndefs smap_set ll_names!
             en if ea en str_copy else 0 0 end
             let xa xn in
@@ -556,15 +602,20 @@ word ll_named
     let a n in a n ll_global_part dup if a swap else drop a n end ll_find end
 end
 
-# Takes back the definitions from this index on, whose names no definition
-# before them has.
+# Takes back the document's definitions from this index on.
 [* | from:int] -> [*]
 word ll_drop_defs
     let from in
         ll_ndefs from - 0 max for j in
-            j from + dup ll_def_name
+            ll_ndefs 1 - j - dup ll_def_name
             let d na nn in
-                ll_names@ na nn smap_remove drop ll_names!
+                __ll_over@ da_len dup if drop __ll_over@ dup da_len 2 - da_get d == end if
+                    # (the definition before it has the name again)
+                    ll_names@ na nn __ll_over@ da_last smap_set ll_names!
+                    __ll_over@ dup da_len 2 - da_truncate __ll_over!
+                else
+                    ll_names@ na nn smap_remove drop ll_names!
+                end
                 d 7 ll_def 0 > if d 6 ll_def d 7 ll_def str_free end
                 na nn str_free
             end
@@ -601,16 +652,51 @@ word __ll_resolve
     end
 end
 
-# A file read for the analysis: its index (its tokens made).
-[*, path:ptr, path_len:int, text:ptr | text_len:int] -> [* | file:int]
+# A file read for the analysis: its index.
+[*, path:ptr, path_len:int, text:ptr, text_len:int, toks:List(int) | changed:int] -> [* | file:int]
 word __ll_file
-    let pa pn ta tn in
+    let pa pn ta tn toks changed in
         ll_paths@ strlist_len
         ll_paths@ pa pn str_copy strlist_push ll_paths!
         ll_texts@ ta tn strlist_push ll_texts!
-        ll_toks@ ta tn ll_tokens da_push ll_toks!
-        __ll_stamps@ 0 da_push __ll_stamps!
+        ll_toks@ toks da_push ll_toks!
+        __ll_stamps@ changed da_push __ll_stamps!
     end
+end
+
+# The text and the tokens the analysis before had of a file, when it was changed then the
+# last time (toks 0: it has none).
+[*, path:ptr, path_len:int | changed:int] -> [*, text:ptr, text_len:int | toks:List(int)|0]
+word __ll_take_file
+    let pa pn changed in
+        # (mostly the next one)
+        __ll_was@ dup if da_len 6 / end let n in
+            n for i in
+                __ll_was_at @ i + dup n >= if n - end let k in
+                    __ll_was@ da_data k 48 * + let c in
+                        c 32 + @ c 40 + @ changed == and changed 0 != and if
+                            c @ c 8 + @ pa pn streq if
+                                k 1 + __ll_was_at! c 16 + @ c 24 + @ c 32 + @ c 32 + 0 ! ret
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        0 0 0
+    end
+end
+
+# The files of the analysis before that were not taken over freed.
+[*] -> [*]
+word __ll_was_free
+    __ll_was@ da_len 6 / for i in
+        __ll_was@ da_data i 48 * + let c in
+            c @ c 8 + @ str_free
+            c 32 + @ if c 16 + @ c 24 + @ str_free c 32 + @ da_free end
+        end
+    end
+    __ll_was@ da_free 0 __ll_was!
 end
 
 [* | file:int] -> [*, addr:ptr | len:int]
@@ -1430,38 +1516,126 @@ word _ll_member_value
     end
 end
 
-# The definitions of the file (under the prefix), its imports read where
-# they are.
-[*, prefix:ptr, prefix_len:int | file:int] -> [*]
-word __ll_scan
-    let pa pn f in
-        0
-        while dup f _ll_ftoks ll_ntoks < do
-            let i in
-                f i _ll_tok_kind LK_WORD == if
-                    f i _ll_tok_text
-                    let ta tn in
-                        ta tn "word" streq if pa pn f i LD_WORD __ll_simple end
-                        ta tn ":asm" streq if pa pn f i LD_ASM __ll_simple end
-                        ta tn "macro" streq if pa pn f i LD_MACRO __ll_simple end
-                        ta tn "const" streq if pa pn f i LD_CONST __ll_simple end
-                        f i __ll_embed? if pa pn f i __ll_embed end
-                        f i __ll_kind? if pa pn f i LD_STRUCT __ll_simple end
-                        f i __ll_template? if pa pn f i LD_STRUCT __ll_simple end
-                        f i __ll_web_form let form in form if pa pn f i form __ll_web end end
-                        ta tn is? ["global" | "sized_global"] if pa pn f i LD_GLOBAL __ll_simple end
-                        ta tn "extern" streq if pa pn f i __ll_extern end
-                        ta tn "callback" streq if pa pn f i __ll_callback end
-                        ta tn "struct" streq if f i __ll_type_name? else 1 end not if pa pn f i 0 __ll_struct drop end
-                        ta tn is? ["cstruct" | "cunion"] if pa pn f i 1 __ll_struct drop end
-                        ta tn "import" streq if f i __ll_import end
+# The first letters of the words that make definitions (__ll_def_word?), a bit each from
+# the : on.
+const __LL_DEF_LETTERS 0x3748AB0000000001
+
+# Whether __ll_scan makes definitions of the word.
+[*, addr:ptr | len:int] -> [* | bool]
+word __ll_def_word?
+    let a n in
+        n 4 < n 12 > or if 0 ret end
+        a n is? ["word" | ":asm" | "macro" | "const" | "embed" | "type" | "global" | "sized_global" |
+            "extern" | "callback" | "struct" | "cstruct" | "cunion" | "import" | "enum" | "bits" |
+            "variant" | "template" | "make" | "page" | "routes"]
+    end
+end
+
+# The first token from i on that is a word making definitions, or how many the list has.
+[*, addr:ptr, toks:ptr | i:int] -> [* | j:int]
+word __ll_next_def
+    # (straight from the cells: a file has many more words than definitions)
+    let a t i in
+        t ll_ntoks t da_data t __ll_hole_t @ == if __ll_hole_at @ __ll_hole_n @ 40 * __ll_hole_off @ else 1 62 shl 0 0 end
+        let n d hole gap off in
+            while i n < do
+                d i 40 * + 0 i hole >= if off + swap gap + swap end
+                let p o in
+                    p 32 + u8@ LK_WORD == if
+                        p @ o + a + p 8 + @ p @ -
+                        let w len in
+                            len 4 - 9 u< and-if w u8@ 58 - dup 62 u< swap __LL_DEF_LETTERS swap shr 1 band and end and-if
+                                w len __ll_def_word?
+                            end if i ret end
+                        end
                     end
-                    f i _ll_form? if pa pn f i __ll_form end
                 end
-                i 1 +
+                1 i+!
             end
+            n
         end
-        drop
+    end
+end
+
+# The last token the form (enum, bits, variant) at token i of the document may be read up
+# to: its end (the form and a case may have the name), or how many tokens there are.
+[* | i:int] -> [* | j:int]
+word __ll_form_past
+    0 swap _ll_next 0 let i case in
+        begin
+            0 i _ll_next i!
+            i 0 _ll_ftoks ll_ntoks >= if break end
+            0 i _ll_tok_text let t:str in
+                t "end" streq case not and if break end
+                t "case" streq case!
+            end
+        again
+        i
+    end
+end
+
+# The document's scan can go on after its token i, when the tokens up to PAST are the same.
+[*, i:int | past:int] -> [*]
+word __ll_point_add
+    over max let i past in
+        0 _ll_ftoks let t in
+            __ll_points@ i 0 >= if t i 0 ll_tok else -1 end da_push ll_ndefs da_push
+            past t ll_ntoks < if past 0 >= if t past 0 ll_tok else -1 end else 1 62 shl end da_push __ll_points!
+        end
+    end
+end
+
+# The last token that the definition of one line at token i of the document reads, or one
+# after it.
+[* | i:int] -> [* | j:int]
+word __ll_line_past 4 for 0 swap _ll_next end end
+
+# The definitions of the file (under the prefix) from its token i on, its imports read
+# where they are.
+[*, prefix:ptr, prefix_len:int, file:int | i:int] -> [*]
+word __ll_scan -1 __ll_scan_on end
+
+# The same when the definitions before read the tokens up to PAST.
+[*, prefix:ptr, prefix_len:int, file:int, i:int | past:int] -> [*]
+word __ll_scan_on
+    ll_ndefs let pa pn f i past marked in
+        f _ll_ftext drop f _ll_ftoks
+        let a t in
+            begin
+                a t i __ll_next_def i!
+                i t ll_ntoks >= if break end
+                f 0 == if
+                    ll_ndefs marked - 32 >= if i 1 - past __ll_point_add ll_ndefs marked! end
+                    i __ll_line_past past max past!
+                end
+                f i _ll_tok_text
+                let ta tn in
+                    ta tn match
+                        ["word"] => pa pn f i LD_WORD __ll_simple
+                        [":asm"] => pa pn f i LD_ASM __ll_simple
+                        ["macro"] => pa pn f i LD_MACRO __ll_simple
+                        ["const"] => pa pn f i LD_CONST __ll_simple
+                        ["embed"] => f i __ll_embed? if pa pn f i __ll_embed end
+                        ["type"] => f i __ll_kind? if pa pn f i LD_STRUCT __ll_simple end
+                        ["template" | "make"] => f i __ll_template? if pa pn f i LD_STRUCT __ll_simple end
+                        ["page" | "routes"] => f i __ll_web_form let form in form if pa pn f i form __ll_web end end
+                        ["global" | "sized_global"] => pa pn f i LD_GLOBAL __ll_simple
+                        ["extern"] => pa pn f i __ll_extern
+                        ["callback"] => pa pn f i __ll_callback
+                        ["struct"] => f i __ll_type_name? not if pa pn f i 0 __ll_struct past max past! end
+                        ["cstruct" | "cunion"] => pa pn f i 1 __ll_struct past max past!
+                        ["import"] =>
+                            f i __ll_import
+                            f 0 == if __ll_points@ da_clear __ll_points! i past __ll_point_add ll_ndefs marked! end
+                        ["enum" | "bits" | "variant"] =>
+                            f i _ll_form? if pa pn f i __ll_form end
+                            f 0 == if i __ll_form_past past max past! end
+                        [_] =>
+                    end
+                end
+                1 i+!
+            again
+        end
     end
 end
 
@@ -1495,15 +1669,17 @@ word __ll_import
                             if ra rn str_free ret end
                         end
                         ra rn file_mtime_ns ignore
-                        ra rn file_read if
-                            # (a file that cannot be read now may be later)
-                            2drop drop __ll_missed@ "" str_copy strlist_push ra rn strlist_push __ll_missed! ret
+                        dup ra rn rot __ll_take_file dup 0 == if
+                            drop 2drop ra rn file_read if
+                                # (a file that cannot be read now may be later)
+                                2drop drop __ll_missed@ "" str_copy strlist_push ra rn strlist_push __ll_missed! ret
+                            end
+                            2dup ll_tokens
                         end
-                        let ns ta tn in
-                            ra rn ta tn __ll_file
-                            __ll_stamps@ ns 2 pick swap da_set_at
+                        let ns ta tn toks in
+                            ra rn ta tn toks ns __ll_file
                             ra rn str_free
-                            xa xn rot __ll_scan
+                            xa xn rot 0 __ll_scan
                         end
                     end
                 end
@@ -1512,20 +1688,34 @@ word __ll_import
     end
 end
 
-# The last analysis's files and definitions freed (the document's text is
-# not the analysis's).
+# The names the stacks made freed.
+[*] -> [*]
+word __ll_made_drop
+    ll_made@ strlist_len for j in j ll_made@ swap strlist_get str_free end
+    ll_made@ 0 da_truncate ll_made! ll_made_at@ smap_clear drop
+end
+
+# The last analysis's definitions freed, and its files put into __ll_was (the document's
+# text is not the analysis's).
 [*] -> [*]
 word __ll_free
+    __ll_was@ 0 == if 16 da_new __ll_was! 0 __ll_was_at! end
     ll_paths@ 0 == if ret end
     __ll_hole_t 0 !
-    __ll_stamps@ da_free
     __ll_missed@ strlist_len for j in j __ll_missed@ swap strlist_get str_free end
     __ll_missed@ strlist_free
     0
     while dup ll_paths@ strlist_len < do
-        ll_paths@ over strlist_get str_free
-        dup if ll_texts@ over strlist_get str_free end
-        ll_toks@ over da_get da_free
+        dup if
+            # (kept for the next analysis, most of whose files are these)
+            dup let f in
+                __ll_was@ as List(str) ll_paths@ f strlist_get strlist_push ll_texts@ f strlist_get strlist_push
+                as List(any) ll_toks@ f da_get da_push __ll_stamps@ f da_get da_push __ll_was!
+            end
+        else
+            ll_paths@ over strlist_get str_free
+            ll_toks@ over da_get da_free
+        end
         1 +
     end
     drop
@@ -1536,10 +1726,10 @@ word __ll_free
         1 +
     end
     drop
+    __ll_stamps@ da_free
     ll_paths@ strlist_free ll_texts@ strlist_free ll_toks@ da_free ll_defs @ da_free
     ll_names@ smap_free ll_seen@ smap_free
-    ll_made@ strlist_len for j in j ll_made@ swap strlist_get str_free end
-    ll_made@ strlist_free ll_made_at@ smap_free
+    __ll_made_drop ll_made@ strlist_free ll_made_at@ smap_free __ll_over@ da_free __ll_points@ da_free
     __ll_forms@ if
         __ll_forms@ smap_free 0 __ll_forms!
         __ll_form_texts@ strlist_len for i in __ll_form_texts@ i strlist_get str_free end
@@ -1553,14 +1743,17 @@ end
 [*, path:ptr, path_len:int, text:ptr | text_len:int] -> [*]
 word ll_analyse
     let pa pn ta tn in
-        __ll_free ll_kept 0 ! 0 __ll_pages!
+        __ll_free ll_kept 0 ! 0 ll_kept_toks! 0 __ll_pages!
+        16 da_new __ll_over! 16 da_new -1 da_push 0 da_push -1 da_push __ll_points!
         strlist_new ll_paths! strlist_new ll_texts! 16 da_new ll_toks! strlist_new ll_made!
         16 smap_new ll_made_at! 16 da_new __ll_stamps! strlist_new __ll_missed!
         64 smap_new ll_seen! 1024 da_new ll_defs! 1024 smap_new ll_names!
         ta tn ll_doc_n! ll_doc_text!
         "\n" pa pn str_cat 2dup ll_seen@ -rot 1 smap_set ll_seen! str_free
-        pa pn ta tn __ll_file
-        "" rot __ll_scan
+        pa pn ta tn ta tn ll_tokens 0 __ll_file
+        __ll_pages @ __ll_paged!
+        "" rot 0 __ll_scan
+        __ll_was_free
     end
 end
 
@@ -1571,9 +1764,11 @@ end
 # A change of a document (a letter typed in a word's body) mostly leaves its
 # definitions as they were.  ll_reanalyse then reads only the changed lines
 # again: their tokens take the old ones' places, and the definitions after
-# them move by the change's size.  It analyses the whole document when the
-# change might make, rename or end a definition (__ll_quiet?), or when an
-# imported file is another one than was read.
+# them move by the change's size.  When the change might make, rename or end a
+# definition (__ll_quiet?) the document's tokens from a place before it on, after its
+# last import, are gone through again for theirs (__ll_rescan).  It analyses the whole
+# document when the change is before that, or when an imported file is another one than
+# was read; the files that are the same are not read again (__ll_was).
 
 # The hole of the list before its token i.
 [*, toks:ptr | i:int] -> [*]
@@ -1672,17 +1867,6 @@ word __ll_newlines
     let a n in 0 n for j in j a + u8@ 10 == if 1 + end end end
 end
 
-# Whether __ll_scan makes definitions of the word.
-[*, addr:ptr | len:int] -> [* | bool]
-word __ll_def_word?
-    let a n in
-        n 4 < n 12 > or if 0 ret end
-        a n is? ["word" | ":asm" | "macro" | "const" | "embed" | "type" | "global" | "sized_global" |
-            "extern" | "callback" | "struct" | "cstruct" | "cunion" | "import" | "enum" | "bits" |
-            "variant" | "template" | "make" | "page" | "routes"]
-    end
-end
-
 # Whether token i is such a word.
 [*, addr:ptr, len:int, toks:ptr | i:int] -> [* | bool]
 word __ll_def_token?
@@ -1706,8 +1890,8 @@ word __ll_quiet_before?
         0 _ll_ftext 0 _ll_ftoks 0 0 0 i i 20000 - 0 max
         # (n: the tokens that are no comments between j and i; ended: whether
         # an end is one, not right after j, where it is a name; at: n when the
-        # nearest was found)
-        let a tn t n ended at j low in
+        # nearest was found; ended0, at0: what they were before that one)
+        0 0 let a tn t n ended at j low ended0 at0 in
             while j low > do
                 -1 j+!
                 t j 4 ll_tok
@@ -1716,7 +1900,10 @@ word __ll_quiet_before?
                         a tn t j ll_text
                         let wa wn in
                             wa wn "end" streq if
-                                1 ended! n 1 + at!
+                                ended ended0! at at0! 1 ended! n 1 + at!
+                            elif wa wn is? ["field" | "cfield" | "case"] if
+                                # (an end right after it is its name)
+                                ended n at == and if ended0 ended! at0 at! end
                             elif wa wn __ll_def_word? if
                                 wa wn is? ["extern" | "callback"] if
                                     t j 2 ll_tok line == if 0 ret end
@@ -1782,6 +1969,8 @@ word __ll_shift_defs
             drop
             last lo min lo!
             a n hi _ll_line_at hi! drop
+            # (and as far down as an effect may be from its word: _ll_effect_above)
+            from 80 for a n rot 10 __ll_line_end 1 + end n min hi max hi!
             d
             while dup fin < do
                 let e in
@@ -1810,12 +1999,59 @@ word __ll_shift_defs
     end
 end
 
+# The document's token at the offset (-1: none, for -1).
+[* | at:int] -> [* | i:int]
+word __ll_index_at dup 0 >= if 0 swap ll_tok_index end end
+
+# The document's definitions from the last of __ll_points on made again.
+[*] -> [*]
+word __ll_rescan
+    __ll_made_drop
+    __ll_points@ let ps in
+        ps da_len 3 - let k in
+            ps k 1 + da_get ll_drop_defs
+            "" 0 ps k da_get __ll_index_at 1 + ps k 2 + da_get __ll_index_at __ll_scan_on
+        end
+    end
+end
+
+# Whether the definitions can be made again from a place before the offset, the last of
+# __ll_points then.
+[* | at:int] -> [* | bool]
+word __ll_points_cut
+    let at in
+        begin
+            __ll_points@ da_len 0 == if 0 ret end
+            __ll_points@ da_last at < if 1 ret end
+            __ll_points@ dup da_len 3 - da_truncate __ll_points!
+        again
+    end
+end
+
+# The places the scan can go on from after a change of the text's bytes from p up to AQ, now
+# up to BQ, that left the definitions as they were.
+[*, p:int, aq:int | bq:int] -> [*]
+word __ll_shift_points
+    let p aq bq in
+        __ll_points@ da_len 3 / for j in
+            __ll_points@ da_data j 24 * + let c in
+                c @ aq >= if c bq aq - +!
+                elif c @ p >= if __ll_points@ j 3 * da_truncate __ll_points! ret end
+                c 16 + @ aq >= if c 16 + bq aq - +!
+                elif c 16 + @ p >= if c 16 + bq ! end
+            end
+        end
+    end
+end
+
 # The analysis made that of the document's new text, from what changed: 0,
-# the analysis no longer to be used, when that cannot be done.
+# the analysis no longer to be used, when that cannot be done.  ll_kept says whether the
+# definitions are the ones there were.
 [*, text:ptr | text_len:int] -> [* | ok:bool]
 word __ll_update
     # (a change in a page may end it elsewhere)
-    __ll_pages @ if 2drop 0 ret end
+    __ll_paged @ if 2drop 0 ret end
+    0 __ll_pages!
     ll_doc_text @ ll_doc_n @ 0 _ll_ftoks
     let b m a n t in
         a b n m min __ll_same_start
@@ -1827,7 +2063,7 @@ word __ll_update
                 let aq bq in
                     0 p 16 - 0 max ll_tok_index 0 max
                     let i in
-                        while i 0 > and-if t i 1 - 2 ll_tok t i 2 ll_tok == end do -1 i+! end
+                        while i 0 > and-if t i 1 - 2 ll_tok t i 2 ll_tok == or-if a n t i __ll_before_type? end end do -1 i+! end
                         0 0 0 0
                         let at line start state in
                             t ll_ntoks 0 > if
@@ -1842,19 +2078,24 @@ word __ll_update
                             bq aq 0 > if a aq + 1 - u8@ 10 == if 1 - end end
                             m n - __ll_lex
                             let pline new j in
-                                i j p aq a n b m new pline __ll_quiet? not if new da_free 0 ret end
-                                p ll_kept_from! m n - ll_kept_off!
-                                j t ll_ntoks < if t j 0 ll_tok else n end ll_kept_to!
-                                j __ll_structs_at
-                                ll_toks@ t i j new m n - b p + bq p - __ll_newlines a p + aq p - __ll_newlines - __ll_splice 0 swap da_set_at
-                                i new da_len 5 / +
-                                let k in
-                                    new da_free
-                                    p aq m n - a n __ll_shift_defs
-                                    b m ll_doc_n! ll_doc_text!
-                                    ll_texts@ as List(any) let cells in cells 0 b da_set_at cells 1 m da_set_at end
-                                    # (a struct after it may be a type's name now, or no more)
-                                    k __ll_structs_at ==
+                                i j p aq a n b m new pline __ll_quiet?
+                                let quiet in
+                                    # (definitions made again: only when none kept reads what changed)
+                                    __ll_pages @ not and-if quiet or-if at __ll_points_cut end end not if new da_free 0 ret end
+                                    p ll_kept_from! m n - ll_kept_off! 1 ll_kept_toks!
+                                    j t ll_ntoks < if t j 0 ll_tok else n end ll_kept_to!
+                                    j __ll_structs_at
+                                    ll_toks@ t i j new m n - b p + bq p - __ll_newlines a p + aq p - __ll_newlines - __ll_splice 0 swap da_set_at
+                                    i new da_len 5 / +
+                                    let k in
+                                        new da_free
+                                        quiet if p aq m n - a n __ll_shift_defs p aq bq __ll_shift_points end
+                                        b m ll_doc_n! ll_doc_text!
+                                        ll_texts@ as List(any) let cells in cells 0 b da_set_at cells 1 m da_set_at end
+                                        quiet not if drop __ll_rescan 0 ll_kept! 1 ret end
+                                        # (a struct after it may be a type's name now, or no more)
+                                        k __ll_structs_at == ll_kept 1 !
+                                    end
                                 end
                             end
                         end
@@ -1913,7 +2154,7 @@ word ll_reanalyse
     let pa pn ta tn in
         ll_paths@ if
             ll_paths@ 0 strlist_get pa pn streq and-if __ll_files_same? end if
-                ta tn __ll_update if ll_kept 1 ! ret end
+                ta tn __ll_update if ret end
             end
         end
         pa pn ta tn ll_analyse
@@ -2983,7 +3224,8 @@ word ll_taken_type
         f i _ll_tok_text
         i 0 > and-if f i 1 - _ll_tok_text ":" ends_with? end if 2drop f i 1 - _ll_tok_text 1 - end
         i f _ll_ftoks ll_ntoks let field_:str j n in
-            while j n < and-if f j "}" _ll_tok_is? not end do 1 j+! end
+            # (the let's names end at its in)
+            while j n < and-if f j "}" _ll_tok_is? not end do f j "in" _ll_tok_is? if "" ret end 1 j+! end
             j 1 + n >= if "" ret end
             f j 1 + _ll_tok_text let t:str in
                 t ":" starts_with? not if "" ret end

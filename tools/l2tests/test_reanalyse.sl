@@ -100,7 +100,7 @@ word dump
         end
         ll_ndefs for d in
             sb d ll_def_name strbuf_append 32 strbuf_append_char drop
-            6 2 range j in j d swap ll_def sb swap strbuf_append_int 32 strbuf_append_char drop end
+            2 6 range j in j d swap ll_def sb swap strbuf_append_int 32 strbuf_append_char drop end
             sb d ll_effect strbuf_append 10 strbuf_append_char drop
             sb d ll_def_name ll_find strbuf_append_int 10 strbuf_append_char drop
         end
@@ -169,6 +169,33 @@ test-each "after random changes: as the whole text's analysis" ( 0 ) ( 1 )
         # (most changes are ones it keeps up with)
         quick @ "L2_REANALYSE_COUNT" 120 env-int 3 * assert>
     end
+end
+
+# After the change the analysis is what the whole text's is.
+[*, old:ptr, old_len:int, new:ptr | new_len:int] -> [*]
+word same-after
+    "doc.sl" scratch-path let a n b m pa pn in
+        "/nowhere" ll_root_n! ll_root!
+        pa pn a n str_copy ll_analyse
+        ll_ndefs for d in d ll_effect 2drop end
+        pa pn b m str_copy ll_reanalyse dump
+        pa pn b m str_copy ll_analyse dump assert-str=
+    end
+end
+
+test "an end that is a field's name ends no struct"
+    "struct word f bits\n    field# k\n end\nend\nword g 1 end\n" "struct word f bits\n    field# k\n end\nen# d\nword g 1 end\n" same-after
+end
+
+test "a type with its brackets on the line after the field's name"
+    "struct S field k\ncmp(a, b)\nfield q int end\nword g 1 end\n" "struct S field k\ncmp(a, xb)\nfield q int end\nword g 1 end\n" same-after
+    "struct S field k field\ncmp(a, b) end\nword g 1 end\n" "struct S field k fiel\ncmp(a, b) end\nword g 1 end\n" same-after
+end
+
+test "a newline in quotes, and a word in the middle of an effect"
+    "word f 'x' end\nword g 1 end\n" "word f '\nx' end\nword g 1 end\n" same-after
+    "a '\nx' b" ll_tokens let t in t 2 2 ll_tok 1 assert= t 2 3 ll_tok 3 assert= t da_free end
+    "[*, a:any | b:any] -> [*\nword w 1 end\n | c:any]\nword f 1 end\n" "[*, a:any | b:anas y] -> [*\nword w 1 end\n | c:any]\nword f 1 end\n" same-after
 end
 
 test "an imported file that changed, or is there now, is read again"

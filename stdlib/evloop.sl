@@ -156,6 +156,7 @@ word __ev_add
             loop @ fd ev w poller_add
             dup if
                 kind EV_FD != if fd close ignore end
+                kind EV_SIGNAL == if extra sig_unblock drop end
                 w hfree q qfree fail-ret
             end
             drop

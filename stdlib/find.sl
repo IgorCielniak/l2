@@ -1110,18 +1110,19 @@ end
 [*, pid:Pid | until:int] -> [* | status:int]
 word _find_wait
     let pid until in
-        pid pidfd_open ignore 16 halloc let fd p in
-            p 0x100000000 fd bor !
+        # (without a pidfd, -1, it is looked at each millisecond)
+        pid pidfd_open if drop -1 as Fd end 16 halloc let fd p in
+            p 0x100000000 fd 0xffffffff band bor !
             begin
                 pid 1 waitpid ignore let got status in
                     got pid == if
-                        fd close ignore p hfree
+                        fd 0 >= if fd close ignore end p hfree
                         status wifexited if status wexitstatus else -1 end ret
                     end
                 end
                 until monotonic_ns - 1000000 / let left in
-                    left 0 <= if pid 9 kill ignore pid 0 waitpid ignore 2drop fd close ignore p hfree -2 ret end
-                    p 1 left 100 min syscall.poll ignore
+                    left 0 <= if pid 9 kill ignore pid 0 waitpid ignore 2drop fd 0 >= if fd close ignore end p hfree -2 ret end
+                    p 1 left fd 0 < if 1 else 100 end min syscall.poll ignore
                 end
             again
         end

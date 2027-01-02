@@ -49,11 +49,14 @@ word process_start
             err as int -rot err_copy cmd cmd_free throw
         end
         cmd cmd_free
-        Process.size halloc as Process let p:Process in
-            pid p.pid! in_ p.in_! out p.out! -1 p.code! 0 p.text! 0 p.room! 0 p.at!
-            in_ set_nonblocking ignore out set_nonblocking ignore
-            pid pidfd_open ignore p.fd!
-            p
+        pid pidfd_open let fd no in
+            # (nothing would tell its end: it does not go on)
+            no if in_ close ignore out close ignore pid SIGKILL kill ignore pid wait_code drop no as int throw end
+            Process.size halloc as Process let p:Process in
+                pid p.pid! in_ p.in_! out p.out! -1 p.code! 0 p.text! 0 p.room! 0 p.at! fd p.fd!
+                in_ set_nonblocking ignore out set_nonblocking ignore
+                p
+            end
         end
     end
 end

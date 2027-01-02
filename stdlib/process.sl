@@ -277,7 +277,7 @@ word pidfd_open 0 syscall.pidfd_open checked end
 word pidfd_reap
     tls TLS_SIGINFO +
     let fd info in
-        3 fd info 4 0 syscall.waitid
+        -4 while dup -4 == do drop 3 fd info 4 0 syscall.waitid end
         dup 0 < if ret end drop
         # si_code: 1 exited, else ended by the signal si_status
         info 8 + i32@ 1 == if info 24 + i32@ else info 24 + i32@ 128 + end
@@ -590,7 +590,7 @@ word __cmd_stdin_fd
     let sb fd in
         fd sb strbuf_str write_all
         dup if fd close ignore fail-ret end drop
-        fd 0 0 syscall.lseek drop
+        fd 0 0 syscall.lseek dup 0 < if fd close ignore as Err fail-ret end drop
         fd 0
     end
 end
@@ -684,14 +684,28 @@ word __cmd_child_run call end
 [*, cmd:ptr, in_fd:Fd, out_fd:Fd, err_fd:Fd | start:ptr(ptr Fd Fd Fd -> Pid Err)] -> [*, pid:Pid | err:Err]
 word __cmd_start_with call end
 
+# A descriptor that will be the child's stdin, stdout or stderr (-1: none): one that is itself
+# 0, 1 or 2, as a program without a stdin gets them for its pipes, gives way to another, so
+# that none is overwritten before its turn and each is there after execve.  Negative,
+# and not -1, when there is no other.
+[* | fd:Fd] -> [* | fd:int]
+word _cmd_fd_aside
+    as int dup 0 < over 2 > or if ret end
+    1030 3 syscall.fcntl                        # F_DUPFD_CLOEXEC
+    # (-9, EBADF: the program has none to give)
+    dup -9 == if drop -1 end
+end
+
 # _cmd_fork3's child: rec has the command, its path, arguments and environment and the
 # three descriptors.
 [* | rec:ptr] -> [*]
 word __cmd_child_start
     let rec in
         rec @ 56 + @ if 0 0 syscall.setpgid drop end
+        # (all aside before the first one takes its place)
+        3 for i in rec i 4 + rec i 4 + cell@ as Fd _cmd_fd_aside cell! end
         3 for i in
-            rec i 4 + cell@ dup 0 >= if i syscall.dup2 end drop
+            rec i 4 + cell@ dup -1 != if i syscall.dup2 0 < if _cmd_child_over end else drop end
         end
         rec @ 32 + @ dup if
             strbuf_data syscall.chdir 0 < if _cmd_child_over end

@@ -792,9 +792,10 @@ end
 [*, r:__Run, in_fd:int, out_fd:int | err_fd:int] -> [*]
 word __only_stdio
     let r:__Run in_fd out_fd err_fd in
-        in_fd 0 >= if in_fd 0 syscall.dup2 r "cannot set its stdin" 0 as ptr __need drop end
-        out_fd 0 >= if out_fd 1 syscall.dup2 r "cannot set its stdout" 0 as ptr __need drop end
-        err_fd 0 >= if err_fd 2 syscall.dup2 r "cannot set its stderr" 0 as ptr __need drop end
+        in_fd as Fd _cmd_fd_aside in_fd! out_fd as Fd _cmd_fd_aside out_fd! err_fd as Fd _cmd_fd_aside err_fd!
+        in_fd -1 != if in_fd 0 syscall.dup2 r "cannot set its stdin" 0 as ptr __need drop end
+        out_fd -1 != if out_fd 1 syscall.dup2 r "cannot set its stdout" 0 as ptr __need drop end
+        err_fd -1 != if err_fd 2 syscall.dup2 r "cannot set its stderr" 0 as ptr __need drop end
         # (one that is closed would be the next file's)
         begin
             "/dev/null" drop O_RDWR 0 syscall.open r "cannot open" "/dev/null" drop __need

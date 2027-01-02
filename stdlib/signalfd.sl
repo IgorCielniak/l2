@@ -46,9 +46,13 @@ end
 # that is readable while one waits.
 [* | sig:int] -> [*, fd:Fd | err:Err]
 word signalfd_new
-    dup sig_block ?ret
-    1 swap 1 - shl
-    let m in -1 &m 8 SFD_NONBLOCK SFD_CLOEXEC bor syscall.signalfd4 checked end
+    dup sig_blocked? over sig_block ?ret
+    1 2 pick 1 - shl
+    let sig before m in
+        -1 &m 8 SFD_NONBLOCK SFD_CLOEXEC bor syscall.signalfd4 checked
+        # (a signal that nobody reads is not kept back)
+        dup before not and if sig sig_unblock drop end
+    end
 end
 
 # The next waiting signal, read (and so no longer waiting): its number, 0

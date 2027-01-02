@@ -75,11 +75,11 @@ end
 [* | rec:ptr] -> [*]
 word __pty_child
     let rec in
-        rec @ rec 32 + @ as Fd let cmd s in
+        rec @ rec 32 + @ as Fd _cmd_fd_aside as Fd let cmd s in
             # a session of its own, the slave its terminal
             syscall.setsid drop
             s TIOCSCTTY 0 syscall.ioctl drop
-            s 0 syscall.dup2 drop s 1 syscall.dup2 drop s 2 syscall.dup2 drop
+            3 for i in s i syscall.dup2 0 < if _cmd_child_over end end
             cmd 32 + @ if
                 cmd 32 + @ strbuf_data syscall.chdir 0 < if _cmd_child_over end
             end
@@ -135,6 +135,7 @@ word pty_read_all
             begin
                 fd POLLIN ms wait_fd drop 0 <= if sb strbuf_detach ret end
                 fd buf 4096 syscall.read
+                dup -4 == if drop continue end
                 dup 0 <= if drop sb strbuf_detach ret end
                 sb buf rot strbuf_append sb!
             again

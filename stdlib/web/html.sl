@@ -56,6 +56,7 @@ import ../strbuf.sl
 import ../lang/ct_store.sl
 import ../lang/short_circuit.sl
 import ../lang/is.sl
+import spans.sl
 
 # ---- What a page calls ------------------------------------------------------
 
@@ -66,20 +67,22 @@ word _html_put -rot strbuf_append drop end
 # The text, its & < > " and ' as names of characters.
 [*, s:str | sb:ptr] -> [*]
 word html_text
-    0 0 let a n sb from i in
-        while i n < do
-            a i + u8@ let c in
-                # (most characters come after all of these)
-                c '>' <= and-if c is? ['<' | '>' | '&' | '"' | '\''] end if
-                    sb a from + i from - strbuf_append
-                    c match ['<'] => "&lt;" ['>'] => "&gt;" ['&'] => "&amp;" ['"'] => "&quot;" [_] => "&#39;" end
-                    strbuf_append drop
-                    i 1 + from!
+    let a n sb in
+        begin
+            sb 8 + @ n + 24 + sb 16 + @ > if
+                a sb @ - let off in
+                    sb n 24 + strbuf_reserve drop
+                    # (a text in the buffer itself has moved with it)
+                    off sb 8 + @ u< if sb @ off + a! end
                 end
             end
-            1 i+!
-        end
-        sb a from + n from - strbuf_append drop
+            sb @ sb 8 + @ + a n sb @ sb 16 + @ + 24 - _escape_into let to left in
+                sb 8 + to sb @ - !
+                left 0 == if ret end
+                # (the names took more than there was)
+                a n + left - a!  left n!
+            end
+        again
     end
 end
 
@@ -90,38 +93,38 @@ word _html_int swap strbuf_append_int drop end
 [*, on:int, sb:ptr | name:str] -> [*]
 word _html_flag let on sb name:str in on if sb name strbuf_append drop end end end
 
-[*, c:int | sb:ptr] -> [*]
-word _html_percent
-    let c sb in
-        sb '%' strbuf_append_char
-        "0123456789ABCDEF" drop let hex in
-            hex c 4 shr + u8@ strbuf_append_char hex c 15 band + u8@ strbuf_append_char
-        end
-        drop
-    end
-end
-
-# The text as a part of an address: %XX for each byte that is no letter, digit or
-# one of -._~ or of more.
-[*, s:str, more:str | sb:ptr] -> [*]
+# The text as a part of an address: %XX for each byte that is not in the set that low and
+# high say (spans.sl): the letters, digits and -._~, and more.
+[*, s:str, low:int, high:int | sb:ptr] -> [*]
 word _html_url
-    let a n more mn sb in
-        n for i in
-            a i + u8@ let c in
-                c is? ['a'..'z' | 'A'..'Z' | '0'..'9' | '-' | '.' | '_' | '~'] or-if more mn c index_of_byte 0 >= end if
-                    c '&' == if sb "&amp;" strbuf_append drop else sb c strbuf_append_char drop end
-                else c sb _html_percent end
+    # (a & that may stand there is written as a character's name)
+    dup let a n low high sb to in
+        while n 0 > do
+            a n low 0x4000000000 bnot band high _span let k in
+                k if sb a k strbuf_append drop end
+                k n >= if ret end
+                a k + u8@ let c in
+                    c '&' == low 0x4000000000 band 0 != and if sb "&amp;" strbuf_append drop
+                    else
+                        sb 3 strbuf_reserve strbuf_str + to!
+                        to '%' u8! "0123456789ABCDEF" drop let hex in
+                            to 1 + hex c 4 shr + u8@ u8!  to 2 + hex c 15 band + u8@ u8!
+                        end
+                        sb 8 + 3 +!
+                    end
+                end
+                a k + 1 + a!  n k - 1 - n!
             end
         end
     end
 end
 
-# A value in a path, and in a query.
+# A value in a path (with /:@!$*+,;= as they are), and in a query.
 [*, s:str | sb:ptr] -> [*]
-word html_url_path let sb in "/:@!$*+,;=" sb _html_url end end
+word html_url_path let sb in 0x2ffffc1200000000 0x47fffffe87ffffff sb _html_url end end
 
 [*, s:str | sb:ptr] -> [*]
-word html_url_part let sb in "" sb _html_url end end
+word html_url_part let sb in 0x3ff600000000000 0x47fffffe87fffffe sb _html_url end end
 
 # Whether an address given whole may stand in a page: its scheme is one of
 # those that run nothing, or it has none.
@@ -150,7 +153,8 @@ end
 word html_url
     let s:str sb in
         s trim s!
-        s html_url_safe? if s "/:@!$*+,;=%?#&()[]" sb _html_url else "#" sb _html_put end
+        # (with /:@!$*+,;=%?#&()[] as they are)
+        s html_url_safe? if s 0xafffff7a00000000 0x47fffffeafffffff sb _html_url else "#" sb _html_put end
     end
 end
 

@@ -37,6 +37,7 @@
 import ../stdlib.sl
 import ../str.sl
 import ../lang/short_circuit.sl
+import spans.sl
 
 # One header: both pieces of the request's bytes, the value without the blanks
 # around it.
@@ -68,60 +69,43 @@ end
 #  Characters
 # ---------------------------------------------------------------------------
 
-# Whether bit c of the 128 in low and high is set; no for c from 128 on.
-[*, c:int, low:int | high:int] -> [* | bool]
-inline word __http_in?
-    let c low high in
-        c 64 u< if low c shr 1 band else c 128 u< if high c 64 - shr 1 band else 0 end end
-    end
-end
+# The sets of characters are 128 bits, as spans.sl has them.
+const __HTTP_TOKEN_LOW 0x3ff6cfa00000000
+const __HTTP_TOKEN_HIGH 0x57ffffffc7fffffe
 
 # A character of a method's or a header's name.
 [* | c:int] -> [* | bool]
-word http_token_char? 0x3ff6cfa00000000 0x57ffffffc7fffffe __http_in? end
-
-# One of a Host header: names, addresses, a port.
-[* | c:int] -> [* | bool]
-word __http_host_char? 0x2fff7ff200000000 0x47fffffeaffffffe __http_in? end
-
-# 1 when every byte is one that the word accepts, and there is one at least.
-[*, text:str | accepts:ptr(int -> bool)] -> [* | bool]
-word __http_all?
-    let text:str accepts in
-        text.len 0 > if
-            text.len for i in text.ptr i + u8@ accepts call not if 0 ret end end
-            1
-        else 0 end
+word http_token_char?
+    let c in
+        c 64 u< if __HTTP_TOKEN_LOW c shr 1 band else c 128 u< if __HTTP_TOKEN_HIGH c 64 - shr 1 band else 0 end end
     end
 end
 
 # 1 for a header's name or a method.
 [* | text:str] -> [* | bool]
-word http_token? &http_token_char? __http_all? end
+word http_token?
+    let text:str in
+        text.len 0 > if text __HTTP_TOKEN_LOW __HTTP_TOKEN_HIGH _span text.len == else 0 end
+    end
+end
+
+# 1 for what a Host header may be: names, addresses, a port.
+[* | text:str] -> [* | bool]
+word __http_host?
+    let text:str in
+        text.len 0 > if text 0x2fff7ff200000000 0x47fffffeaffffffe _span text.len == else 0 end
+    end
+end
 
 # 1 when no byte is a control character (a tab is none here): what may be sent
 # as a header's value.
 [* | text:str] -> [* | bool]
-word http_value?
-    let text:str in
-        text.len for i in
-            text.ptr i + u8@ let c in
-                c 32 u< c 9 != and c 127 == or if 0 ret end
-            end
-        end
-        1
-    end
-end
+word http_value? let text:str in text _span_value text.len >= end end
 
 # 1 for what a target may be made of: visible ASCII, no '#'.
 [* | text:str] -> [* | bool]
 word __http_target?
-    let text:str in
-        text.len for i in
-            text.ptr i + u8@ let c in c 33 - 94 u< c '#' != and not if 0 ret end end
-        end
-        1
-    end
+    let text:str in text 0xfffffff600000000 0x7fffffffffffffff _span text.len >= end
 end
 
 # ---------------------------------------------------------------------------
@@ -217,18 +201,22 @@ word http_head_field
     let h:HttpHead name:str in
         h.count@ for i in
             i h.fields[] let f:HttpField in
-                f.name@ name streq_ci if f.value@ 1 ret end
+                f.name@ nip name.len == and-if f.name@ name streq_ci end if f.value@ 1 ret end
             end
         end
         "" 0
     end
 end
 
-# How many headers have the name.
-[*, h:HttpHead | name:str] -> [* | n:int]
-word __http_field_count
-    let h:HttpHead name:str in
-        0 h.count@ for i in i h.fields[] HttpField.name@ name streq_ci + end
+# 1 when a list ("a, b") has the item, in any case.
+[*, rest:str | item:str] -> [* | bool]
+word __http_list_has?
+    let rest:str item:str in
+        while rest.len 0 > do
+            rest ',' str_cut drop rest!
+            trim item streq_ci if 1 ret end
+        end
+        0
     end
 end
 
@@ -239,34 +227,46 @@ word http_head_lists?
     let h:HttpHead name:str item:str in
         h.count@ for i in
             i h.fields[] let f:HttpField in
-                f.name@ name streq_ci if
-                    f.value@ let rest:str in
-                        while rest.len 0 > do
-                            rest ',' str_cut drop rest!
-                            trim item streq_ci if 1 ret end
-                        end
-                    end
-                end
+                f.name@ nip name.len == and-if f.name@ name streq_ci end and-if f.value@ item __http_list_has? end if 1 ret end
             end
         end
         0
     end
 end
 
-# "Name: value" as the next of h's headers: 200 or the status to refuse it with.
-[*, h:HttpHead | line:str] -> [* | status:int]
-word __http_field_line
-    let h:HttpHead line:str in
-        h.count@ HTTP_FIELDS_MAX >= if 431 ret end
-        h.count@ h.fields[] let f:HttpField in
-            line ':' str_cut not if 2drop 2drop 400 ret end
-            # (only blanks and tabs are left for trim: the rest is refused first)
-            2dup http_value? not if 2drop 2drop 400 ret end
-            trim f.value! f.name!
-            f.name@ http_token? not if 400 ret end
-        end
-        h.count@ 1 + h.count!
-        200
+[* | c:int] -> [* | bool]
+inline word __http_blank? dup ' ' == swap '\t' == or end
+
+# The lines "Name: value" from p on, up to the empty one: 200 or the status to refuse them
+# with.
+[*, h:HttpHead, p:ptr | end_:ptr] -> [* | status:int]
+word __http_field_lines
+    0 let h:HttpHead p end_ count in
+        begin
+            end_ p - 2 < if 400 ret end
+            p u16@ 0x0a0d == if 200 ret end
+            count HTTP_FIELDS_MAX >= if 431 ret end
+            count h.fields[] let f:HttpField in
+                # (a name ends at the first byte no name has: that has to be its colon)
+                p p end_ p - _span_letters + let colon in
+                    colon end_ colon - __HTTP_TOKEN_LOW __HTTP_TOKEN_HIGH _span colon+!
+                    colon p == or-if colon end_ >= end or-if colon u8@ ':' != end if 400 ret end
+                    p colon p - f.name!
+                    colon 1 + p!
+                end
+                # (a value at the first control character: that has to be the line's end)
+                p p end_ p - _span_value + let stop in
+                    end_ stop - 2 < or-if stop u16@ 0x0a0d != end if 400 ret end
+                    while p stop < and-if p u8@ __http_blank? end do 1 p+! end
+                    stop let last in
+                        while last p > and-if last 1 - u8@ __http_blank? end do 1 last-! end
+                        p last p - f.value!
+                    end
+                    stop 2 + p!
+                end
+            end
+            count 1 + dup count! h.count!
+        again
     end
 end
 
@@ -289,43 +289,55 @@ end
 # refuse it with.
 [* | h:HttpHead] -> [* | status:int]
 word __http_framing
-    let h:HttpHead in
-        h "Host" __http_field_count let hosts in
-            hosts 1 > hosts 0 == h.minor@ 0 != and or if 400 ret end
-            hosts 0 != if
-                h "Host" http_head_field drop
-                2dup &__http_host_char? __http_all? not if 2drop 400 ret end
-                # (a whole URL as the target goes before the header)
-                h.host@ nip 0 == if h.host! else 2drop end
+    # (the headers it is about, each with how often it came; of them the first one counts)
+    0 as HttpField 0 0 as HttpField 0 0 as HttpField 0 0 as HttpField 0 0
+    let h:HttpHead host:HttpField hosts length:HttpField lengths coding:HttpField codings expect:HttpField close alive in
+        h.count@ for i in
+            i h.fields[] let f:HttpField in
+                f.name@ let name:str in
+                    name.len match
+                        [4] => name "Host" streq_ci if hosts 0 == if f host! end 1 hosts+! end
+                        [14] => name "Content-Length" streq_ci if lengths 0 == if f length! end 1 lengths+! end
+                        [17] => name "Transfer-Encoding" streq_ci if codings 0 == if f coding! end 1 codings+! end
+                        [6] => expect 0 == and-if name "Expect" streq_ci end if f expect! end
+                        [10] => name "Connection" streq_ci if
+                                f.value@ "close" __http_list_has? close bor close!
+                                h.minor@ 0 == and-if f.value@ "keep-alive" __http_list_has? end if 1 alive! end
+                            end
+                        [_] =>
+                    end
+                end
             end
         end
-        h.host@ nip 0 != and-if h.host@ &__http_host_char? __http_all? not end if 400 ret end
 
-        h "Content-Length" __http_field_count
-        h "Transfer-Encoding" __http_field_count
-        let lengths codings in
-            lengths codings + 1 > if 400 ret end
-            lengths if
-                h "Content-Length" http_head_field drop __http_digits
-                not if drop 400 ret end
-                h.length!
-            end
-            codings if
-                h.minor@ 0 == if 400 ret end
-                h "Transfer-Encoding" http_head_field drop "chunked" streq_ci not if 501 ret end
-                1 h.chunked!
-            end
+        hosts 1 > hosts 0 == h.minor@ 0 != and or if 400 ret end
+        hosts if
+            host.value@ __http_host? not if 400 ret end
+            # (a whole URL as the target goes before the header)
+            h.host@ nip 0 == if host.value@ h.host! end
+        end
+        h.host@ nip 0 != and-if h.host@ __http_host? not end if 400 ret end
+
+        lengths codings + 1 > if 400 ret end
+        lengths if
+            length.value@ __http_digits
+            not if drop 400 ret end
+            h.length!
+        end
+        codings if
+            h.minor@ 0 == if 400 ret end
+            coding.value@ "chunked" streq_ci not if 501 ret end
+            1 h.chunked!
         end
 
         h.minor@ 0 != if
-            h "Connection" "close" http_head_lists? not h.keep!
-            h "Expect" http_head_field if
-                "100-continue" streq_ci not if 417 ret end
+            close not h.keep!
+            expect if
+                expect.value@ "100-continue" streq_ci not if 417 ret end
                 1 h.expects!
-            else 2drop end
+            end
         else
-            h "Connection" "keep-alive" http_head_lists?
-            h "Connection" "close" http_head_lists? not and h.keep!
+            alive close not and h.keep!
         end
         200
     end
@@ -345,17 +357,12 @@ word http_head_read
         bytes h.bytes!
         text.ptr bytes text!
         text "\r\n" starts_with? if text 2 - swap 2 + swap text! end
-        1 let first in
-            begin
-                # (every line has its \n, and a \r before it)
-                text 10 str_cut drop text! 1 -
-                let line:str in
-                    line.len 0 == if break end
-                    first if 0 first! h line __http_request_line else h line __http_field_line end
-                    dup 200 != if ret end drop
-                end
-            again
+        # (every line has its \n, and a \r before it)
+        text 10 str_cut drop text! 1 - let line:str in
+            line.len 0 == if 400 ret end
+            h line __http_request_line dup 200 != if ret end drop
         end
+        h text.ptr text.ptr text.len + __http_field_lines dup 200 != if ret end drop
         h __http_framing
     end
 end

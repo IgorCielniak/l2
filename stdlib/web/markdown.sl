@@ -145,6 +145,7 @@ end
 struct __Md
     field opts Markdown*
     field arena ptr
+    field brief ptr         # another one, for the parts of one text
     field clean ptr         # a strbuf: the text when it had to be made well-formed, or 0
     field text ptr          # strbufs: the blocks' text,
     field out ptr           # the HTML,
@@ -198,6 +199,7 @@ struct __Md
     field dead ptr          # a [ before it is in no link any more
     field ticked bool       # `ticks` knows the whole text
     field ticks ptr
+    field ticks_n i64       # those from there on are 0
     field pairs ptr
     # the elements that are open
     field stack u8 512
@@ -222,11 +224,27 @@ word __md_new
     end
 end
 
+# The same, with anything in it: for a text.
+[*, m:__Md | bytes:int] -> [* | p:ptr]
+word __md_room
+    let m:__Md n in
+        m.arena@ n arena_alloc dup 0 == if "markdown: out of memory" die end
+    end
+end
+
+# For what a text is made of: good until its HTML is written.
+[*, m:__Md | bytes:int] -> [* | p:ptr]
+word __md_brief
+    let m:__Md n in
+        m.brief@ n arena_alloc dup 0 == if "markdown: out of memory" die end
+    end
+end
+
 # A copy that stays.
 [*, m:__Md | s:str] -> [* | s:str]
 word __md_keep
     let m:__Md s:str in
-        m s.len 1 + __md_new let p in p s memcpy end
+        m s.len __md_room let p in p s memcpy end
     end
 end
 
@@ -354,7 +372,7 @@ end
 [*, m:__Md | s:str] -> [* | s:str]
 word __md_label_name
     let m:__Md s:str in
-        s.ptr s.ptr s.len + m s.len 2 * 4 + __md_new dup let p e to q in
+        s.ptr s.ptr s.len + m s.len 2 * 4 + __md_room dup let p e to q in
             while p e < do
                 p u8@ __md_blank? if
                     p e __md_skip_blanks p!
@@ -484,7 +502,7 @@ word __md_entity
                 m p 1 + q p - 1 - __md_named_char cp!
                 cp 0 == if "" 0 ret end
             end
-            m 8 __md_new let to in to to cp utf8_encode q 1 + end
+            m 8 __md_brief let to in to to cp utf8_encode q 1 + end
         end
     end
 end
@@ -495,7 +513,7 @@ word __md_read
     let m:__Md s:str escapes in
         s '&' index_of_byte 0 < s '\\' index_of_byte 0 < escapes not or and if s ret end
         # (no reference is shorter than what it stands for)
-        s.ptr s.ptr s.len + m s.len 1 + __md_new dup let p e to q in
+        s.ptr s.ptr s.len + m s.len 1 + __md_brief dup let p e to q in
             while p e < do
                 p u8@ let c in
                     c '&' == if
@@ -1420,9 +1438,36 @@ word __md_try
     end
 end
 
+# Whether the line is the next one of a paragraph, or of the code between two fences, that is in
+# no other block, and begins with what says nothing else: most lines of most texts.
+[*, m:__Md, a:ptr | n:int] -> [* | bool]
+word __md_plain_line?
+    let m:__Md a n in
+        m.tip@ let tip:__Node in
+            tip.up@ m.doc@ != n 0 == or if 0 ret end
+            a u8@ let c in
+                tip.kind@ __Block.para == if
+                    c is? ['!'..'"' | '$'..')' | ',' | '.'..'/' | ';' | '?'..'Z' | '\\'..'^' | 'a'..'{' | '}'] c 127 > or ret
+                end
+                tip.kind@ __Block.code == tip.number@ 0 == and and-if tip.tight@ end if
+                    0 while c __md_blank? do 1 + dup n >= if drop 0 ret end dup a + u8@ c! end drop
+                    c tip.mark@ != ret
+                end
+            end
+        end
+        0
+    end
+end
+
 [*, m:__Md, a:ptr | n:int] -> [*]
 word __md_line
     let m:__Md a n in
+        m a n __md_plain_line? if
+            1 m.no+!  0 m.idle!
+            m.text@ strbuf_len m.last!
+            m.text@ a n strbuf_append '\n' strbuf_append_char drop
+            ret
+        end
         a m.line! n m.n! 0 m.at! 0 m.col! 0 m.split! -1 m.ns! 0 m.ruled! 1 m.no+!
         m __md_look
         m.idle@ m.blank@ let was empty in
@@ -1503,8 +1548,9 @@ end
 [*, m:__Md, part:__Part, a:ptr, n:int | size:int] -> [* | t:__Tok]
 word __md_part
     let m:__Md part a n size in
-        m size __md_new as __Tok let t:__Tok in
-            part as int t.part! a t.a! n t.n!
+        m size __md_brief as __Tok let t:__Tok in
+            0 as __Tok t.next!  part as int t.part! a t.a! n t.n!
+            size __Tok.size > if t __Tok.size + size __Tok.size - memzero end
             m.lasttok@ if m.lasttok@ t __Tok.next! else t m.first! end
             t m.lasttok!
             t
@@ -1671,9 +1717,9 @@ word __md_pair
                     let tag used in
                         r.tok.char@ '~' == if r.left@ used! end
                         used o.left-! used r.left-!
-                        m __Mark.size __md_new as __Mark m __Mark.size __md_new as __Mark let b:__Mark e:__Mark in
+                        m __Mark.size __md_brief as __Mark m __Mark.size __md_brief as __Mark let b:__Mark e:__Mark in
                             tag b.tag! o.starts@ b.next! b o.starts!
-                            tag e.tag!
+                            tag e.tag! 0 as __Mark e.next!
                             r.tail@ if r.tail@ e __Mark.next! else e r.ends! end
                             e r.tail!
                         end
@@ -1699,7 +1745,7 @@ word __md_read_code
             n __MD_TICKS >= if q ret end
             # (for each length the last run of it, once all was seen)
             m.ticked@ and-if m.ticks@ n cell@ p u<= end if q ret end
-            m.ticked@ not if m.ticks@ __MD_TICKS cells memzero end
+            m.ticked@ not if m.ticks@ m.ticks_n@ cells memzero 0 m.ticks_n! end
             q let z in
                 while z m.stop@ < do
                     z m.stop@ z - '`' index_of_byte let i in i 0 < if break end i z+! end
@@ -1710,7 +1756,9 @@ word __md_read_code
                             z m.run!
                             z ret
                         end
-                        z from - __MD_TICKS < if m.ticks@ z from - from cell! end
+                        z from - let len in
+                            len __MD_TICKS < if m.ticks@ len from cell! m.ticks_n@ len 1 + max m.ticks_n! end
+                        end
                     end
                 end
             end
@@ -1725,7 +1773,7 @@ end
 [*, m:__Md, p:ptr, to:str | title:str] -> [* | l:__Link]
 word __md_link
     let m:__Md p to:str title:str in
-        m __Link.size __md_new as __Link let l:__Link in to trim l.to! title l.title! l end
+        m __Link.size __md_brief as __Link let l:__Link in to trim l.to! title l.title! 0 as __Tok l.close! l end
     end
 end
 
@@ -1854,7 +1902,7 @@ end
 [*, m:__Md, a:str | b:str] -> [* | s:str]
 word __md_joined
     let m:__Md a:str b:str in
-        m a.len b.len + 1 + __md_new let p in
+        m a.len b.len + __md_brief let p in
             p a memcpy drop a.len + b memcpy 2drop
             p a.len b.len +
         end
@@ -2034,6 +2082,101 @@ word __md_read_line_end
     end
 end
 
+# The first byte from p on that may begin more than text, or e: \n ! & * < [ \ ] _ ` ~, and h and
+# w of a bare address, by the letter after them.  What it finds may also be none of these.
+[*, p:ptr:rdi | e:ptr:rsi] -> [* | q:ptr:rdi]
+:asm __md_plain_end {
+    ; 16 at a time
+    cmp rdi, rsi
+    jae .done
+    lea rdx, [rel .sets]
+    movdqu xmm1, [rdx]
+    movdqu xmm2, [rdx + 16]
+    movdqu xmm3, [rdx + 32]
+    movdqu xmm4, [rdx + 48]
+    movdqu xmm5, [rdx + 64]
+    movdqu xmm6, [rdx + 80]
+    movdqu xmm7, [rdx + 96]
+    movdqu xmm8, [rdx + 112]
+    movdqu xmm9, [rdx + 128]
+    movdqu xmm10, [rdx + 144]
+    movdqu xmm11, [rdx + 160]
+.block:
+    mov rax, rsi
+    sub rax, rdi
+    cmp rax, 16
+    jae .load
+    mov eax, edi
+    and eax, 4095
+    cmp eax, 4080
+    ja .done               ; (the next page may not be there: the next byte is looked at alone)
+.load:
+    movdqu xmm0, [rdi]
+    movdqa xmm12, xmm0
+    paddb xmm12, xmm1
+    pcmpgtb xmm12, xmm2    ; [ to `
+    movdqa xmm13, xmm0
+    por xmm13, xmm3
+    movdqa xmm14, xmm13
+    pcmpeqb xmm14, xmm4    ; * and \n
+    por xmm12, xmm14
+    movdqa xmm14, xmm0
+    pcmpeqb xmm14, xmm5
+    por xmm12, xmm14
+    movdqa xmm14, xmm0
+    pcmpeqb xmm14, xmm6
+    por xmm12, xmm14
+    movdqa xmm14, xmm0
+    pcmpeqb xmm14, xmm7
+    por xmm12, xmm14
+    pcmpeqb xmm0, xmm8
+    por xmm12, xmm0
+    pmovmskb eax, xmm12
+    movdqa xmm0, xmm13
+    pcmpeqb xmm0, xmm9
+    pmovmskb ecx, xmm0     ; h
+    movdqa xmm0, xmm13
+    pcmpeqb xmm0, xmm10
+    pmovmskb edx, xmm0     ; t
+    pcmpeqb xmm13, xmm11
+    pmovmskb r8d, xmm13    ; w
+    ; (of the last of the 16 the one after it is not known)
+    shr edx, 1
+    or edx, 0x8000
+    and ecx, edx
+    or eax, ecx
+    mov edx, r8d
+    shr edx, 1
+    or edx, 0x8000
+    and edx, r8d
+    or eax, edx
+    jnz .found
+    add rdi, 16
+    cmp rdi, rsi
+    jb .block
+    mov rdi, rsi
+    jmp .done
+.sets:
+    times 16 db 31         ; makes ` 127, and with it [ to ` more than 121
+    times 16 db 121
+    times 16 db 32
+    times 16 db 42
+    times 16 db 33
+    times 16 db 38
+    times 16 db 60
+    times 16 db 126
+    times 16 db 104
+    times 16 db 116
+    times 16 db 119
+.found:
+    bsf eax, eax
+    add rdi, rax
+    cmp rdi, rsi
+    cmova rdi, rsi
+.done:
+}
+;
+
 # Takes a text apart.
 [*, m:__Md | s:str] -> [*]
 word __md_parts
@@ -2042,8 +2185,9 @@ word __md_parts
         0 m.first! 0 m.lasttok! 0 m.runs! 0 m.brackets! 0 m.ticked!
         s.ptr m.stop@ let p e in
             while p e < do
+                p e __md_plain_end p!
+                p e >= if break end
                 p u8@ let c in
-                    c is? ['\n' | '!' | '&' | '*' | '<' | 'H' | '[' | '\\' | ']' | '_' | '`' | 'h' | 'w' | '~'] not if 1 p+! continue end
                     c match
                         ['*' | '_' | '~'] => m p __md_read_run
                         ['`'] => m p __md_read_code
@@ -2057,7 +2201,8 @@ word __md_parts
                             m p e __md_entity let r:str q in
                                 q if m p __Part.text r __Tok.size __md_tok drop q m.run! q else p 1 + end
                             end
-                        [_] => m p __md_read_bare
+                        ['h' | 'H' | 'w'] => m p __md_read_bare
+                        [_] => p 1 +
                     end
                     p!
                 end
@@ -2208,16 +2353,17 @@ word __md_place
     end
 end
 
-# An address's part, written so that it is one in an attribute: what no address has is %XX.
+# An address's part, written so that it is one in an attribute: what no address has is %XX (of
+# the others, /:@!$*+,;=%?#&() stay).
 [*, m:__Md | s:str] -> [*]
-word __md_put_url let m:__Md s:str in s "/:@!$*+,;=%?#&()" m.out@ _html_url end end
+word __md_put_url let m:__Md s:str in s 0xafffff7a00000000 0x47fffffe87ffffff m.out@ _html_url end end
 
 # The text with its %XX read.
 [*, m:__Md | s:str] -> [* | s:str]
 word __md_unpercent
     let m:__Md s:str in
         s '%' index_of_byte 0 < if s ret end
-        m s.len 1 + __md_new 0 let to n in
+        m s.len 1 + __md_room 0 let to n in
             0 let i in
                 while i s.len < do
                     s.ptr i + u8@ let c in
@@ -2277,7 +2423,8 @@ word __md_put_file
                     m path __md_unpercent path!
                     m path __md_walk
                     m base __md_put_base
-                    m.plain@ strbuf_str "/:@!$*+,;=()" m.out@ _html_url
+                    # (with /:@!$*+,;=() as they are)
+                    m.plain@ strbuf_str 0x2fffff1200000000 0x47fffffe87ffffff m.out@ _html_url
                     m.plain@ strbuf_len path.ptr path.len + 1 - u8@ '/' == and if m '/' __md_putc end
                 else m path __md_put_url end
                 # (a heading of another text has its id as here)
@@ -2719,6 +2866,7 @@ word __md_put_parts
             end
         end
         m __md_leave drop
+        m.brief@ arena_reset drop
     end
 end
 
@@ -2737,7 +2885,7 @@ end
 [*, m:__Md | s:str] -> [* | id:str]
 word __md_id
     trim let m:__Md s:str in
-        s.ptr s.ptr s.len + m s.len 2 * 24 + __md_new dup let p e to q in
+        s.ptr s.ptr s.len + m s.len 2 * 24 + __md_room dup let p e to q in
             while p e < do
                 p e p - utf8_decode let cp n in
                     n p+!
@@ -2808,7 +2956,7 @@ end
 word __md_unbar
     let m:__Md s:str in
         s "\\|" contains? not if s ret end
-        m s.len 1 + __md_new 0 let to n in
+        m s.len 1 + __md_room 0 let to n in
             s.len for i in
                 s.ptr i + u8@ let c in
                     c '\\' == i 1 + s.len < and and-if s.ptr i + 1 + u8@ '|' == end not if to n + c u8! 1 n+! end
@@ -3044,11 +3192,16 @@ word __md_free
         m.clean@ if m.clean@ strbuf_free end
         m.text@ strbuf_free m.plain@ strbuf_free
         m.out@ if m.out@ strbuf_free end
+        m.brief@ arena_free
         m.arena@ arena_free
     end
 end
 
 const __MD_LONGEST 0x20000000
+
+# What the names' hashes are made with, for all texts of the program: nobody outside knows it.
+global __md_k0
+global __md_k1
 
 # The Markdown as HTML to put in a page; o may be 0.  Free it with str_free.  (Of a text over
 # 512 MB only the start is read.)
@@ -3063,13 +3216,15 @@ word markdown_html
             text.len 2 * 64 + strbuf_new m.out!
             text.len 64 + strbuf_new m.text!
             256 strbuf_new m.plain!
+            8192 arena_new_heap dup 0 == if "markdown: out of memory" die end m.brief!
             defer m __md_free end
             o if o else m Markdown.size __md_new as Markdown end m.opts!
             # (names a stranger chooses must not all fall in one slot)
-            rng_entropy m.k0! rng_entropy m.k1!
+            __md_k0 @ 0 == if rng_entropy __md_k1! rng_entropy 1 bor __md_k0! end
+            __md_k0 @ m.k0! __md_k1 @ m.k1!
             64 while dup text.len 16 / < over 131072 < and do 2 * end
             dup 1 - m.mask! m swap cells __md_new m.slots!
-            m __MD_TICKS cells __md_new m.ticks!
+            m __MD_TICKS cells __md_room m.ticks! __MD_TICKS m.ticks_n!
             m __MD_PAIRS cells __md_new m.pairs!
             text.len 8 * 65536 + m.fuel!
             text.len 100000 + m.spend!

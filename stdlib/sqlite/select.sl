@@ -5776,7 +5776,13 @@ word sq_select_name let q:SqSelect col in q.names@ col strlist_get end end
 word sq_select_taken
     let q:SqSelect in
         q.phase@ is? [SqSelectPhase.scan | SqSelectPhase.groups | SqSelectPhase.done] q.orders@ 0 == q.phase@ SqSelectPhase.done == or and if
-            q.rows@ da_clear drop  q.store@ arena_reset drop
+            q.rows@ da_clear drop
+            # (what DISTINCT has seen can be rows of the answer)
+            q.seen_last@ if
+                q.seen_near@ not if ret end
+                q q.keep@ q.seen_last@ __sqs_cells q.width@ __sqs_keep q.seen_last!
+            end
+            q.store@ arena_reset drop
         end
     end
 end

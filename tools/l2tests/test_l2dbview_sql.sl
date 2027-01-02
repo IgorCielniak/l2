@@ -958,6 +958,42 @@ test "no more rows than wanted are kept, and what was taken is forgotten"
     end
 end
 
+# The rows, taken a few at a time, are those of the whole answer.
+[*, f:DbvFile | sql:str] -> [*]
+word taken-alike
+    let f:DbvFile sql:str in
+        64 strbuf_new 0 f.db@ sql sq_select f.db@ sql sq_select let sb at all:SqSelect q:SqSelect in
+            all SQ_SELECT_ALL sq_select_step assert-true
+            begin
+                q 1 sq_select_step let done in
+                    q sq_select_rows_come? if
+                        q sq_select_rows for i in
+                            q.width@ for k in
+                                # (the texts that were there are written over)
+                                sb strbuf_reset q i k sq_select_text strbuf_append drop
+                                sb strbuf_str all at k sq_select_text assert-str=
+                            end
+                            1 at+!
+                        end
+                        q sq_select_taken
+                    end
+                    done if break end
+                end
+            again
+            at all sq_select_rows assert=
+            sb strbuf_free  q sq_select_free  all sq_select_free
+        end
+    end
+end
+
+test-each "rows that are taken a few at a time are those of the whole answer"
+    ( "SELECT DISTINCT b.t, b.id FROM c a LEFT JOIN c b ON b.id = a.g JOIN c d ON d.id = a.id" )
+    ( "SELECT DISTINCT t FROM c" ) ( "SELECT DISTINCT u, g FROM c LIMIT 2000 OFFSET 50" ) ( "SELECT DISTINCT g, t FROM c" ) ( "SELECT DISTINCT t, g FROM c WHERE g IN (1, 5, 9)" )
+    ( "SELECT DISTINCT t, g FROM c ORDER BY g, t LIMIT 700" ) ( "SELECT DISTINCT t, count(*) FROM c GROUP BY t, g" ) ( "SELECT t, max(u), min(v) FROM c GROUP BY t" )
+    ( "SELECT max(t), z FROM c GROUP BY g, t" ) ( "SELECT t FROM c ORDER BY t DESC LIMIT 900 OFFSET 30" ) ( "SELECT q.t, q.n FROM (SELECT DISTINCT t, g AS n FROM c) q" )
+    let sql:str in crowd let f:DbvFile in f sql taken-alike f dbv_close end end
+end
+
 test-each "damaged files: an error, no crash" ( 1 ) ( 2 ) ( 3 )
     let seed in
         shelf dbv_close

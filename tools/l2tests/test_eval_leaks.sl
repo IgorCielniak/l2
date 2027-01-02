@@ -235,13 +235,27 @@ word grow-host
 #include <stdlib.h>
 #include <sys/prctl.h>
 /* What it has of its own: pages of files come and go with the memory that is free, and its own
-   go to the swap and come back. */
-static long rss(void) {
-    char l[256]; long k = 0;
-    FILE *f = fopen(\"/proc/self/smaps_rollup\", \"r\");
-    while (fgets(l, sizeof l, f)) if (!strncmp(l, \"Anonymous:\", 10)) k += atol(l + 10); else if (!strncmp(l, \"Swap:\", 5)) k += atol(l + 5);
+   go to the swap and come back.  Each mapping's, in m: how many. */
+struct map { unsigned long from, to; long kb; } before[9999], after[9999];
+static int maps(struct map *m) {
+    char l[4096]; int n = -1;
+    FILE *f = fopen(\"/proc/self/smaps\", \"r\");
+    while (n < 9998 && fgets(l, sizeof l, f)) {
+        unsigned long a, b;
+        if (sscanf(l, \"%lx-%lx \", &a, &b) == 2) m[++n] = (struct map){a, b, 0};
+        else if (!strncmp(l, \"Anonymous:\", 10)) m[n].kb += atol(l + 10);
+        else if (!strncmp(l, \"Swap:\", 5)) m[n].kb += atol(l + 5);
+    }
     fclose(f);
-    return k;
+    return n + 1;
+}
+/* The mappings that have more than those at the same place had (new ones: all). */
+static void grown(int nb, int na) {
+    for (int i = 0; i < na; i++) {
+        long had = 0;
+        for (int j = 0; j < nb; j++) if (before[j].from < after[i].to && before[j].to > after[i].from) had += before[j].kb;
+        if (after[i].kb > had) printf(\"  %lx-%lx: %ld -> %ld KB\\n\", after[i].from, after[i].to, had, after[i].kb);
+    }
 }
 int main(int n, char **v) {
     /* (no large pages: the kernel makes one of small ones when it has the time, and 2 MB more are counted) */
@@ -251,15 +265,18 @@ int main(int n, char **v) {
     if (l2_eval_last_failed()) puts(\"the setup failed\");
     for (int i = 5; i < n; i++) {
         long k = 0, failed = 0;
+        int nb = 0, na;
         for (long j = 0; j < warm + evals; j++) {
-            if (j == warm) k = rss();
+            if (j == warm) nb = maps(before);
             l2_eval_cstr(v[i]);
             failed += l2_eval_last_failed();
             if (!j && !freopen(\"/dev/null\", \"w\", stderr)) return 2;
         }
-        k = rss() - k;
+        na = maps(after);
+        for (int j = 0; j < na; j++) k += after[j].kb;
+        for (int j = 0; j < nb; j++) k -= before[j].kb;
         if (failed != warm + evals) printf(\"%s: %ld failed\\n\", v[i], failed);
-        if (k >= most) printf(\"%s: %ld KB\\n\", v[i], k);
+        if (k >= most) { printf(\"%s: %ld KB\\n\", v[i], k); grown(nb, na); }
     }
     puts(\"done\");
     return 0;
@@ -361,8 +378,9 @@ end
 # :asm words it calls (memset's has lines with xmm registers).
 @timeout 600000
 test "a failing eval whose compile-time code maps memory or reads structs keeps none"
-    # (the tables that grow are full by then: 56 KB, for 1500 evals as for 5000)
-    grow-host cmd_new "import stdlib.sl" memo-full cmd_arg "400" cmd_arg "1500" cmd_arg "128" cmd_arg
+    # (the library's own heap is now more and now less full, by some 200 KB, for 1500 evals as for
+    # 8000: so many evals that half a KB for each is much more)
+    grow-host cmd_new "import stdlib.sl" memo-full cmd_arg "400" cmd_arg "3000" cmd_arg "300" cmd_arg
     "word zz 9000 alloc 9000 1 memset end compile-time zz nosuch" cmd_arg
     # (the heap itself is the eval's: one from before it would keep the block)
     "import hma.sl word zz 3000000 halloc 3000000 1 memset end compile-time zz nosuch" cmd_arg

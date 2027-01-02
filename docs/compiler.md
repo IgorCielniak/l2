@@ -412,7 +412,9 @@ change from one thread to another. Without the debugger the program does what it
 
 ### What a crash says
 
-A program built with `--crash-handler` or `--debug` tells where it crashed, and why:
+Every program says in a line why it crashed (`error: division by zero`, `error: segmentation fault:
+address 0, or one near it, was used`, `error: data stack overflow`).
+One built with `--crash-handler` or `--debug` also tells where:
 
 ```text
 error: segmentation fault in word next at list.sl:4: reading address 8 (a null pointer?)

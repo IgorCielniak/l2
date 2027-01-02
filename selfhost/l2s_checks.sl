@@ -116,11 +116,20 @@ word rt-fault-text
     "    xor edx, edx\n    xor ecx, ecx\n    ret" say
 end
 
-# Without --crash-handler (whose own is l2s_crash.sl's): a SIGSEGV that is a
-# stack's overflow (the guard pages) gets a line on stderr.  Then, and for any other, the signal again
-# with its default action (SA_RESETHAND), from where it was: the process
-# ends as it would have, its core as it was.  A C library that has a
-# handler of its own by now (--libc) keeps it.
+# One of __l2_fault's lines at the label, its length before it.
+[*, label:ptr, n:int, text:ptr | tn:int] -> [*]
+word fault-db
+    let l n t tn in
+        l n put ": db " put tn 41 + put-dec ", \"error: " put t tn put " (--crash-handler names the word)\", 10" say
+    end
+end
+
+# Without --crash-handler (whose own is l2s_crash.sl's): a SIGSEGV or a
+# division's SIGFPE gets a line on stderr, a stack's overflow (the guard pages) one of
+# its own.  Then the signal again with its default action (SA_RESETHAND), from
+# where it was: the process ends as it would have, its core as it was.  (A
+# signal another process sent gets no line.)  A C library that has a handler of
+# its own by now (--libc) keeps it.
 [*] -> [*]
 word rt-fault-handler
     "__l2_fault_install:
@@ -132,20 +141,11 @@ word rt-fault-handler
     lea rax, [rel __l2_fault_restorer]
     mov [rsp + 16], rax
     mov qword [rsp + 24], 0
+    mov edi, 8
+    call .set
     mov edi, 11
-    mov rsi, rsp
-    lea rdx, [rsp + 32]
-    mov r10d, 8
-    mov eax, 13
-    syscall
-    cmp qword [rsp + 32], 0
-    je .stack
-    lea rsi, [rsp + 32]
-    xor edx, edx
-    mov eax, 13
-    syscall
-    jmp .done
-.stack:
+    call .set
+    jne .done
     lea rax, [rel __l2_fault_stack]
     mov [rsp], rax
     mov qword [rsp + 8], 0
@@ -157,11 +157,53 @@ word rt-fault-handler
 .done:
     add rsp, 72
     ret
+.set:
+    lea rsi, [rsp + 8]
+    lea rdx, [rsp + 40]
+    mov r10d, 8
+    mov eax, 13
+    syscall
+    cmp qword [rsp + 40], 0
+    je .ours
+    lea rsi, [rsp + 40]
+    xor edx, edx
+    mov eax, 13
+    syscall
+    cmp qword [rsp + 40], 0
+.ours:
+    ret
 __l2_fault:
+    mov ebx, edi
+    mov rbp, rsi
+    cmp dword [rsi + 8], 0
+    jle .again
+    cmp edi, 8
+    jne .memory
+    mov rax, [rdx + 144]
+    lea rsi, [rel .zero]
+    cmp qword [rdx + 136], -1
+    jne .ours_told
+    neg rax
+    jno .ours_told
+    lea rsi, [rel .large]
+    jmp .ours_told
+.memory:
     call __l2_fault_kind
     call __l2_fault_text
     test ecx, ecx
-    jz .again
+    jnz .tell
+    lea rsi, [rel .null]
+    mov rax, [rbp + 16]
+    shr rax, 12
+    jnz .far
+    cmp dword [rbp + 8], 128
+    jne .ours_told
+.far:
+    lea rsi, [rel .bad]
+.ours_told:
+    movzx ecx, byte [rsi]
+    inc rsi
+.tell:
     mov edx, ecx
     mov edi, 2
     mov eax, 1
@@ -174,11 +216,15 @@ __l2_fault:
     syscall
     mov rdi, r8
     mov rsi, rax
-    mov edx, 11
+    mov edx, ebx
     mov eax, 234
     syscall
-    ret
-__l2_fault_restorer:
+    ret" say
+    ".zero" "division by zero" fault-db
+    ".large" "division overflow, the smallest number by -1" fault-db
+    ".null" "segmentation fault: address 0, or one near it, was used" fault-db
+    ".bad" "segmentation fault: a bad address was used" fault-db
+    "__l2_fault_restorer:
     mov eax, 15
     syscall" say
 end

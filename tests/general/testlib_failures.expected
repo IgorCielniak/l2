@@ -28,6 +28,8 @@ FAIL a word (tests/general/testlib_failures.sl:24)
 
 FAIL crashes (tests/general/testlib_failures.sl:28)
   tests/general/testlib_failures.sl:28: the test crashed: signal 11 (SIGSEGV)
+  stderr:
+    error: segmentation fault: address 0, or one near it, was used (--crash-handler names the word)
 
 FAIL exits (tests/general/testlib_failures.sl:32)
   tests/general/testlib_failures.sl:32: the test exited with status 7 before it ended

@@ -7,5 +7,7 @@ FAIL  meeting/sixth (and crashes)
 
 FAIL meeting/sixth (and crashes) (tests/general/testlib_parallel.sl:37)
   tests/general/testlib_parallel.sl:37: the test crashed: signal 11 (SIGSEGV)
+  stderr:
+    error: segmentation fault: address 0, or one near it, was used (--crash-handler names the word)
 
 5 passed, 1 failed

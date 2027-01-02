@@ -207,8 +207,46 @@ end
         "md" "td" "gd" "ad" "cd" 5 for "data stack overflow" o on over-line end
         "mn" "tn" "gn" "an" 4 for "native stack overflow" o on over-line end
         "mu" "gu" "au" 3 for "data stack underflow" o on over-line end
-        # (another fault: as without the guard)
-        "mb" "tb" "gb" "cb" 4 for "" o on over-line end
+        "mb" "tb" "gb" "cb" 4 for "segmentation fault: address 0, or one near it, was used" o on over-line end
+    end
+end
+
+# Without --crash-handler: one line, and the signal as it would have been.
+test-each "a crash says in a line what happened"
+    ( "0" -8 "error: division by zero (--crash-handler names the word)\n" )
+    ( "1" -8 "error: division overflow, the smallest number by -1 (--crash-handler names the word)\n" )
+    ( "2" -11 "error: segmentation fault: address 0, or one near it, was used (--crash-handler names the word)\n" )
+    ( "3" -11 "error: segmentation fault: a bad address was used (--crash-handler names the word)\n" )
+    ( "4" -11 "error: segmentation fault: a bad address was used (--crash-handler names the word)\n" )
+    ( "5" -11 "" )
+    let how:str status told:str in
+        "dies.sl" "import stdlib.sl
+[*] -> [* | int]
+word main
+    argv 8 + @ u8@ '0' - argc 2 - let which zero in
+        which match
+            [0] => 5 zero / puti
+            [1] => 1 63 shl zero 1 - / puti
+            [2] => zero @ puti
+            [3] => 1 40 shl zero + 7 !
+            # (an address no memory can have)
+            [4] => 1 63 shl 8 + @ puti
+            # (one another process sends)
+            [_] => syscall.getpid 11 syscall.kill drop
+        end
+    end
+    0
+end
+" write-scratch 2drop
+        "" "-O3" 2 for
+            let o on in
+                l2s "dies.sl" scratch-path cmd_arg o on args "--no-cache -W no-kinds -o" args "dies" scratch-path cmd_arg run
+                code 0 assert=
+                "dies" scratch-path how run-with
+                rc status assert=
+                err told assert-str=
+            end
+        end
     end
 end
 

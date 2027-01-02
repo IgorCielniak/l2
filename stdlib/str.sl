@@ -1454,7 +1454,7 @@ word edit_distance
                     1 i+!
                 end
             end
-            res 0 < if p m cell@ else res end
+            res 0 < if p m cell@ lim 1 + min else res end
             buf hfree
         end
     end

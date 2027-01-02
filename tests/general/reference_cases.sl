@@ -71,5 +71,8 @@ word main
     2 "\xff\xff" unzipped
     "\x1f\x8b\x08\x02\0\0\0\0\0\0" crc32 let c in 16 strbuf_new c 2 strbuf_append_le let sb in 2 sb strbuf_str unzipped sb strbuf_free end end
     32 "" unzipped
+
+    # never more than the limit and one
+    " i" "ig " 1 edit_distance puti cr
     0
 end

@@ -290,7 +290,10 @@ end
 
 # The ULEB128 at p, and where it ends.
 [* | p:ptr] -> [*, value:int | p:ptr]
-word __elf_uleb dup 16 uleb_decode rot + end
+word __elf_uleb
+    dup u8@ dup 128 < if swap 1 + ret end
+    drop dup 16 uleb_decode rot +
+end
 
 [* | p:ptr] -> [*, value:int | p:ptr]
 word __elf_sleb dup 16 sleb_decode rot + end
@@ -510,10 +513,17 @@ struct __ElfDie
     field own                   # l2s's 0x2c33: of an enumeration a set of bits, of a
                                 # structure a variant
     field stop ptr              # the end of the file's bytes (__elf_die_new's)
+    field table ptr             # the abbreviations that places is for
+    field places 256            # where those of the codes 0 to 31 are (0: not looked for yet)
 end
 
 [* | stop:ptr] -> [* | own die:__ElfDie]
-word __elf_die_new __ElfDie.size alloc as __ElfDie let d:__ElfDie in d.stop! d end end
+word __elf_die_new
+    __ElfDie.size halloc as __ElfDie let d:__ElfDie in
+        d __ElfDie.size memzero
+        d.stop! d
+    end
+end
 
 # Where the abbreviation of that code (its tag) is in the table at p, or 0.
 [*, p:ptr | code:int] -> [* | p:any]
@@ -542,7 +552,15 @@ word __elf_die
         p __elf_uleb p!
         let code in
             code 0 == if p ret end
-            abbrevs code __elf_abbrev
+            code 32 < if
+                abbrevs d __ElfDie.table@ != if
+                    d abbrevs __ElfDie.table!
+                    d __ElfDie.places.offset + 256 memzero
+                end
+                d __ElfDie.places.offset + code 8 * + let place in
+                    place @ dup 0 == if drop abbrevs code __elf_abbrev place over ! end
+                end
+            else abbrevs code __elf_abbrev end
         end
         let a in
             a 0 == if 0 ret end
@@ -605,7 +623,7 @@ word __elf_inline_unit
         u 4 + u16@ 4 != if ret end
         t ElfInlines.stop@ __elf_die_new t ElfInlines.stop@ __elf_die_new 8 da_new
         let d o open in
-            defer d __ElfDie.size free o __ElfDie.size free open da_free end
+            defer d hfree o hfree open da_free end
             d u 11 + abbrevs __elf_die
             let p in
                 p 0 == if ret end
@@ -815,7 +833,7 @@ word elf_type
         ty 0 == if 0 ret end
         t ElfInlines.stop@ __elf_die_new
         let d in
-            defer d __ElfDie.size free end
+            defer d hfree end
             t d ty __elf_unit_die
             let u next in
                 next 0 == if 0 ret end
@@ -854,7 +872,7 @@ word __elf_type_by
     let t a n ending in
         t ElfInlines.stop@ __elf_die_new t ElfInlines.units@
         let d us in
-            defer d __ElfDie.size free end
+            defer d hfree end
             us da_len 3 / for i in
                 us i 3 * da_get
                 let u in
@@ -896,7 +914,7 @@ word elf_field
         at 0 == if 0 ret end
         t ElfInlines.stop@ __elf_die_new
         let d in
-            defer d __ElfDie.size free end
+            defer d hfree end
             t d at __elf_unit_die
             let u next in
                 next 0 == if 0 ret end

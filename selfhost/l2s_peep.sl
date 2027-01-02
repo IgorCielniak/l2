@@ -118,13 +118,29 @@ word ao-space? dup 32 == over 9 >= rot 13 <= band bor end
 # Lower case.
 [* | c:int] -> [* | c:int]
 word ao-lc dup 'A' >= over 'Z' <= band if 32 + end end
-[* | c:int] -> [* | bool]
-word ao-label-char?
-    dup '0' >= over '9' <= band
-    over 'a' >= 2 pick 'z' <= band bor
-    over 'A' >= 2 pick 'Z' <= band bor
-    over '_' == bor over '.' == bor over '$' == bor swap '@' == bor
-end
+# How many of the characters from addr on can stand in a label's name (letters, digits, _ . $ @).
+[*, addr:ptr:rsi | n:int:rcx] -> [* | count:int:rax]
+:asm ao-label-run {
+    xor eax, eax
+    test rcx, rcx
+    jle .done
+    mov r9, 288019338638655488
+    mov r10, 576460745995190271
+.loop:
+    movzx r8d, byte [rsi + rax]
+    test r8b, r8b
+    js .done
+    mov r11, r9
+    test r8b, 64
+    cmovnz r11, r10
+    bt r11, r8
+    jnc .done
+    inc rax
+    cmp rax, rcx
+    jl .loop
+.done:
+}
+;
 
 # Without the blanks around.
 [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
@@ -140,9 +156,7 @@ end
 [*, addr:ptr | n:int] -> [* | bool]
 word ao-label-name?
     let a n in
-        n 0 == if 0 ret end
-        n for a n + r@ - u8@ ao-label-char? not if 0 ret end end
-        1
+        n 0 > a n ao-label-run n == and
     end
 end
 
@@ -916,9 +930,8 @@ end
 word ao-lea-self?
     1 ao-op 1 - swap 1 + swap ao-ltrim
     let ia ilen in
-        0
+        ia ilen ao-label-run
         let l in
-            while l ilen < and-if ia l + u8@ ao-label-char? end do 1 l+! end
             l 0 == if 0 ret end
             ia l + ilen l - ao-ltrim "]" s=
             0 ao-op ia l s= and
@@ -1031,12 +1044,7 @@ word ao-reached?
     ao-line ao-trim
     let a n in
         a n "section" starts? a n "segment" starts? or if 1 ret end
-        n for
-            a n + r@ - u8@
-            dup ':' == if drop 1 ret end
-            ao-label-char? not if 0 ret end
-        end
-        0
+        a n ao-label-run let l in l n < and-if a l + u8@ ':' == end end
     end
 end
 
@@ -1183,9 +1191,8 @@ word ao-refs-of
                         1 -
                         let st in
                             while st on < and-if oa st + u8@ ao-space? end do 1 st+! end
-                            0
+                            oa st + on st - ao-label-run
                             let l in
-                                while st l + on < and-if oa st + l + u8@ ao-label-char? end do 1 l+! end
                                 l if oa st + l ao-hold-name 1 cnt+! end
                             end
                         end
@@ -1589,9 +1596,8 @@ word ao-split-line
         0
         let st in
             while st n < and-if a st + u8@ ao-space? end do 1 st+! end
-            st
+            st a st + n st - ao-label-run +
             let e in
-                while e n < and-if a e + u8@ ao-label-char? end do 1 e+! end
                 e st > e n < and and-if a e + u8@ ':' == end not if 0 ret end
                 e 1 +
                 let r in

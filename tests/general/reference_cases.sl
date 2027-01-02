@@ -8,6 +8,7 @@ import compress.sl
 import hash.sl
 import str.sl
 import strbuf.sl
+import float.sl
 import encoding.sl
 
 # its numbers, and how many
@@ -22,6 +23,9 @@ end
 
 [*, a:int | b:int] -> [*]
 word rounded let a b in a b div_ceil puti space a b div_round puti cr end end
+
+[*, x:int | y:int] -> [*]
+word power int>float swap int>float swap fpow f>str_short puts end
 
 # a gzip member (of "hi") with these flags and what they put after the header's ten bytes
 [*, flags:int | more:str] -> [*]
@@ -85,5 +89,11 @@ word main
     "\x80\x80\x80\x80\x80\x80\x80\x80\x80\x02" uleb_decode puti space puti cr
     "\x80\x80\x80\x80\x80\x80\x80\x80\x80\x7f" sleb_decode puti space puti cr
     "\x80\x80\x80\x80\x80\x80\x80\x80\x80\x40" sleb_decode puti space puti cr
+
+    # powers: small ones, of large exponents, and of negative numbers
+    10 -310 power  2 -1074 power  3 5 power  10 22 power  -2 -3 power
+    -1 2147483649 power  -1 4294967296 power  -3 2147483648 power
+    -2 int>float F_INF fpow f>str_short puts
+    0x3ff00000ffffffff as float 100000000 int>float fpow f>str_short puts
     0
 end

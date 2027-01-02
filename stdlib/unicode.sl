@@ -13,9 +13,10 @@
 # imports this module carries them, about 55 KB.
 #
 # Widths are the columns a terminal gives a character: 2 for East Asian
-# Wide and Fullwidth, 0 for combining marks, format and control characters
-# and the Hangul medial vowels and final consonants, 1 for the rest
-# (unassigned code points too).  A grapheme cluster is as wide as its
+# Wide and Fullwidth, 0 for combining marks, format characters (but the
+# soft hyphen, 1), control characters and the Hangul medial vowels and
+# final consonants, 1 for the rest (unassigned code points too).  A
+# grapheme cluster is as wide as its
 # widest code point, and 2 with an emoji presentation selector (U+FE0F)
 # or as a flag (two regional indicators).
 #

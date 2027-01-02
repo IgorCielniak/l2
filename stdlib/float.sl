@@ -416,45 +416,62 @@ end
 [* | x:float] -> [* | bool]
 word __f_int? dup ftrunc f== end
 
-# x^n by squaring, for an integer n >= 0.
-[*, x:float | n:int] -> [* | y:float]
-word __f_ipow
-    0x3ff0000000000000 rot rot
-    let r x n in
-        r
-        while n 0 > do
-            n 1 band if x f* end
-            x x f* x!
-            n 1 shr n!
-        end
-    end
-end
+# x^n by squaring, in the x87 unit's 64 bits and its range of exponents: one rounding
+# for the double at the end, for an n that is not large.
+[*, x:any | n:int] -> [* | y:any]
+:asm __f_ipow {
+    mov rax, [r12]
+    mov rcx, rax
+    neg rcx
+    cmovs rcx, rax            ; |n|
+    fld qword [r12 + 8]
+    fld1                      ; r x
+.next:
+    test cl, 1
+    jz .even
+    fmul st0, st1
+.even:
+    shr rcx, 1
+    jz .power
+    fxch
+    fmul st0, st0
+    fxch
+    jmp .next
+.power:
+    fstp st1
+    test rax, rax
+    jns .done
+    fld1
+    fdivrp st1, st0           ; 1 / r
+.done:
+    add r12, 8
+    fstp qword [r12]
+} ;
 
 # x raised to the power y (C's pow for the common cases: an integral y of
 # any x, 1 for y = 0, NaN for a negative x and a fractional y).
 [*, x:float | y:float] -> [* | z:float]
 word fpow
     let x y in
-        y 0 f== if 0x3ff0000000000000 ret end
+        y __f_int? y fabs 0x4090000000000000 f<= and if x y float>int __f_ipow ret end
+        x 0 f> x F_INF f< and y fabs F_INF f< and if x y __f_powpos ret end
         x fnan? y fnan? or if F_NAN ret end
-        y __f_int? y fabs 0x41e0000000000000 f< and if
-            y float>int
-            dup 0 < if
-                neg x swap __f_ipow 0x3ff0000000000000 swap f/
-            else
-                x swap __f_ipow
-            end
-            ret
-        end
-        x 0 f== if y 0 < if F_INF else 0 end ret end
-        x 0 < if F_NAN ret end
-        x F_INF == if y 0 < if 0 else F_INF end ret end
         y finf? if
-            # an infinite y: 0 or infinity, by whether |x| is below 1
+            # (0 or infinity, by whether |x| is below 1)
             x fabs 0x3ff0000000000000 f== if 0x3ff0000000000000 ret end
             x fabs 0x3ff0000000000000 f< y 0 < == if F_INF else 0 end ret
         end
-        x y __f_powpos
+        0 let minus in
+            y __f_int? if
+                # (of a large y the logarithm is the exacter way: the sign apart; from 2^53 on y is even)
+                x 0 < if y float>int 1 band minus! x fabs x! end
+            end
+            x 0 f== if y 0 < if F_INF else 0 end
+            elif x 0 < if F_NAN ret
+            elif x F_INF == if y 0 < if 0 else F_INF end
+            else x y __f_powpos end
+            minus if fneg end
+        end
     end
 end
 

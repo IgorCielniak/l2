@@ -1492,8 +1492,8 @@ end
 word wrong-new wrong end
 
 # Takes a sample every so many seconds and writes them once a minute, until
-# one of the signals comes.
-[*, h:Hist, t:Top, every:int | stop:Fd] -> [*]
+# one of the signals comes: whether all of them are written.
+[*, h:Hist, t:Top, every:int | stop:Fd] -> [* | whole:bool]
 word record-loop
     let h:Hist t:Top every stop:Fd in
         now-seconds every / every * monotonic_ns 32 halloc 0 let before written events err in
@@ -1520,7 +1520,10 @@ word record-loop
                 end
             again
             events hfree
-            h now-seconds hist_write if "l2 top: the last minute is not written: the file is in use\n" ewrite_buf end
+            h now-seconds hist_write let code in
+                code if code err_msg "l2 top: the last minute is not written: %s\n" sprintf let text:str in text ewrite_buf text str_free end end
+                code 0 ==
+            end
         end
     end
 end
@@ -1544,7 +1547,7 @@ word record
                         # (now, so that the first sample knows what they had the disks do)
                         1 t.io! t monotonic_ns top_read
                         ap "history" "" ap_get_or let name:str in
-                            0 let err in
+                            0 1 let err whole in
                                 try
                                     name.len if name str_copy else hist_path end let path:str in
                                         path 1 hist_open let h:Hist in
@@ -1552,12 +1555,13 @@ word record
                                             limit 1048576 * h.limit! ap "arguments" ap_flag? h.commands!
                                             h t now-seconds hist_begin
                                             path every "l2 top: records to %s every %d seconds, until Ctrl-C or SIGTERM\n" sprintf let text:str in text ewrite_buf text str_free end
-                                            h t every stop record-loop
+                                            h t every stop record-loop whole!
                                         end
                                     end
                                 catch err! end
                                 t top_free stop close ignore
                                 err and-if err err_msg "l2 top: %s\n" sprintf let text:str in text ewrite_buf text str_free end 1 end
+                                whole not or
                             end
                         end
                     end

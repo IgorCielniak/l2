@@ -1964,6 +1964,54 @@ word __sq_quick_key?
     end
 end
 
+# Cell i of an index's page compared with all values of the key, in the order of the index, in one look
+# at the page; 2 when that does not decide it.
+[*, db:Sqlite, p:SqPage, i:int, ix:SqIndex | key:SqValues] -> [* | order:int]
+word __sq_keys_order
+    let db:Sqlite p:SqPage i ix:SqIndex key:SqValues in
+        db p i _sq_cell p.kind@ 2 == if 4 + end _sq_varint let total rec in
+            rec u8@ rec 1 + let h at_ in
+                # (a whole record in the page, with a header that is not long)
+                total db.usable@ 2 sar 26 - u> rec total + p.data@ db.usable@ + > or h 128 >= or h total > or if 2 ret end
+                rec h + let v in
+                    key.count@ for k in
+                        at_ rec h + >= if 2 ret end
+                        at_ _sq_varint at_! let t in
+                            t _sq_size_of key.items@ k SqValue.size * + as SqValue let n e:SqValue in
+                                v n + rec total + > if 2 ret end
+                                e.kind@ SqKind.int == if
+                                    t match
+                                        [0] => 0x8000000000000000
+                                        [1] => v i8@
+                                        [2] => v be16@ sext16
+                                        [3] => v be32@ sext32 8 sar
+                                        [4] => v be32@ sext32
+                                        [5] => v be16@ sext16 32 shl v 2 + be32@ bor
+                                        [6] => v be64@
+                                        [8] => 0
+                                        [9] => 1
+                                        [_] => 2 ret
+                                    end
+                                    e.v@ let x y in t 0 == if -1 else x y > x y < - end end
+                                elif e.kind@ SqKind.text == if
+                                    t 12 < if -1
+                                    elif t 1 band 0 == ix k sq_key_at SqKey.collation@ SqCollation.binary != or if 2 ret
+                                    else v key.bytes@ strbuf_data e.v@ + n e.n@ min memcmp let d in d if d else n e.n@ - end _sq_sign end end
+                                else 2 ret end
+                                let r in
+                                    r if ix k sq_key_at SqKey.desc@ if r neg else r end ret end
+                                end
+                                n v+!
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
 # The entry that c is on, compared with the limit at the walk's far end.
 [*, c:SqRows, ix:SqIndex | key:SqValues] -> [* | order:int]
 word __sq_edge_order
@@ -1977,6 +2025,7 @@ word __sq_edge_order
         c.edged@ 2 != if
             c.db@ c _sq_top c.depth@ c.at@[] c.edge.addr as SqValue __sq_quick_order let r in
                 r 2 != r 0 != key.count@ 1 == or and if ix 0 sq_key_at SqKey.desc@ if r neg else r end ret end
+                r 0 == if c.db@ c _sq_top c.depth@ c.at@[] ix key __sq_keys_order let all in all 2 != if all ret end end end
             end
         end
         c ix key _sq_key_order
@@ -2054,12 +2103,12 @@ word _sq_go_key
                                     while lo hi < do
                                         lo hi + 1 shr let m in
                                             quick if c.db@ p m e __sq_quick_order else 2 end let r in
-                                                r 2 != r 0 != one or and if r way * else
+                                                r 2 != r 0 != one or and if r way * else r 0 == if c.db@ p m ix key __sq_keys_order else 2 end let all in all 2 != if all else
                                                     c d _sq_to_level
                                                     d m c.at![]
                                                     c _sq_here
                                                     c ix key _sq_key_order
-                                                end
+                                                end end end
                                                 past < if m 1 + lo! else m hi! end
                                             end
                                         end
@@ -2563,6 +2612,22 @@ word _sq_only_int
                 n v.v!
             end
             c.edged@ 3 >= if n c.edge.v! else 0 c.edged! end
+            1
+        end
+    end
+end
+
+# The same for the i-th of several values, without the sq_rewind.
+[*, c:SqRows, i:int | n:int] -> [* | done:bool]
+word _sq_only_int_at
+    let c:SqRows i n in
+        c.from@ let key:SqValues in
+            key and-if key c.to@ == i key.count@ < and end not if 0 ret end
+            key.items@ i SqValue.size * + as SqValue let v:SqValue in
+                v.kind@ SqKind.int != if 0 ret end
+                n v.v!
+            end
+            i 0 == if 0 c.edged! end
             1
         end
     end

@@ -1074,12 +1074,31 @@ word __poll_ns
     let fds n ns in
         ns 0 > if
             fds n ns __limit 0 8 syscall.ppoll
-            dup ENOSYS neg != over EPERM neg != and if ret end
+            dup ENOSYS neg != over EPERM neg != and if dup ENOMEM neg == over EINVAL neg == or if drop fds n ns __poll_each end ret end
             drop
         end
         fds n ns __ns_ms syscall.poll
+        dup ENOMEM neg == over EINVAL neg == or if drop fds n ns __poll_each end
     end
 end
+
+# poll() did not take so many (there is no memory for them, or RLIMIT_NOFILE is lower by now):
+# each is asked alone, and when none is ready some milliseconds pass before all are asked again.
+[*, fds:ptr, n:int | ns:int] -> [* | res:int]
+word __poll_each
+    0 let fds n ns ready in
+        n for j in
+            fds j 8 * + 1 0 syscall.poll
+            dup EINVAL neg == if "async.sl: poll() takes no descriptor (RLIMIT_NOFILE is 0)" die end
+            0 > if 1 ready+! end
+        end
+        ready 0 == ns 0 != and if
+            fds 0 ns 0 < if 10 else ns __ns_ms 10 min end syscall.poll drop
+        end
+        ready
+    end
+end
+noinline
 
 # epoll_wait the same way.
 [*, fd:int, evs:ptr, n:int | ns:int] -> [* | res:int]

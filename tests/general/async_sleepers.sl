@@ -6,6 +6,7 @@ import lang/quot.sl
 import time.sl
 import async.sl
 import taskgroup.sl
+import process.sl
 
 global seed
 global woke
@@ -109,6 +110,30 @@ end
 [*] -> [*]
 word by-epoll async_epoll 30 beside end
 
+# poll() takes fewer descriptors than wait: each is asked alone, and none of it is a busy wait.
+[*] -> [*]
+word few-polled
+    16 halloc 32 halloc let lim ps in
+        4 for i in ps i 8 * + 0 syscall.pipe2 drop end
+        lim 1 ! lim 8 + 64 !
+        7 lim syscall.setrlimit puti cr
+        2 clock_read drop let cpu in
+            task-group
+                4 for i in
+                    ps i 8 * + dup u32@ as Fd swap 4 + u32@ as Fd let r w in
+                        q( r | r await_readable ends 1 +! ) task_start
+                        q( w | 300 async_sleep_ms w "x" write_all ignore ) task_start
+                    end
+                end
+                q( 5 sleeps ) task_start
+            end
+            2 clock_read 100000000 < swap cpu == and puti cr
+        end
+        ends @ puti " read, " write_str 0 ends! told
+        lim hfree ps hfree
+    end
+end
+
 word main
     7 seed!
     cancelled
@@ -116,5 +141,9 @@ word main
     0 ends! 3 beside 60 beside
     2 sched_new &by-epoll sched_spawn sched_run sched_free
     none-left
+    fork if "no fork" die end let pid in
+        pid 0 == if few-polled 0 exit end
+        pid wait_code puti cr
+    end
     0
 end

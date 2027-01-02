@@ -2,6 +2,17 @@ TAP version 13
 ok 1 - https/headers and bodies, safe and in the open
 ok 2 - https/long answers and ones in pieces
 ok 3 - https/signals break off no request, and its time limit holds
-ok 4 - https/what does not work is told
-ok 5 - https/a program that calls only what the whole net can have
-1..5
+ok 4 - https/one over TLS that is cut is an error, the head of one that has no body none
+ok 5 - https/what does not work is told
+ok 6 - https/a program that calls only what the whole net can have
+ok 7 - https client/an answer that breaks off is an error, and one that is whole need not end ("Content-Length: 9\r\n\r\nhello" 0 0 -104)
+ok 8 - https client/an answer that breaks off is an error, and one that is whole need not end ("Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n9\r\nwor" 0 0 -104)
+ok 9 - https client/an answer that breaks off is an error, and one that is whole need not end ("Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n" 0 0 -104)
+ok 10 - https client/an answer that breaks off is an error, and one that is whole need not end ("Content-Le" 0 0 -104)
+ok 11 - https client/an answer that breaks off is an error, and one that is whole need not end ("\r\nhello" 0 5 0)
+ok 12 - https client/an answer that breaks off is an error, and one that is whole need not end ("Content-Length: 9\r\n\r\nhello" 1 0 -11)
+ok 13 - https client/an answer that breaks off is an error, and one that is whole need not end ("\r\nhello" 1 0 -11)
+ok 14 - https client/an answer that breaks off is an error, and one that is whole need not end ("Content-Length: 5\r\n\r\nhello" 1 5 0)
+ok 15 - https client/an answer that breaks off is an error, and one that is whole need not end ("Transfer-Encoding: chunked\r\n\r\n7\r\nhello\r\n\r\n0\r\n\r\n" 1 7 0)
+ok 16 - https client/a host that does not take the connection is waited for no longer than said
+1..16

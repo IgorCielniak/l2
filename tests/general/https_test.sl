@@ -22,6 +22,13 @@ word answer
             path "/pieces" streq if 3 for x "abc" resp_write x resp_flush end ret end
             path "/late" streq if 100 async_sleep_ms x "late" resp_write ret end
             path "/never" streq if 2000 async_sleep_ms ret end
+            # (a file that is shorter than was said: the connection is cut)
+            path "/cut" streq if
+                "/proc/self/exe\0" drop O_CLOEXEC 0 syscall.open as Fd let f:Fd in
+                    defer f close ignore end
+                    x f 0 1000000000 resp_file
+                end
+            end
             404 http_refuse
         end
     end
@@ -107,6 +114,11 @@ test "signals break off no request, and its time limit holds"
     0 ticks_every
 end
 
+test "one over TLS that is cut is an error, the head of one that has no body none"
+    "GET" "/cut" safe "" "" 3000 https_ask nip ECONNRESET neg assert=
+    "HEAD" "/big" safe "" "" 3000 https_ask 0 assert= assert-found let r in r http_resp_status 200 assert= r http_resp_body nip 0 assert= r http_resp_free end
+end
+
 test "what does not work is told"
     # (the certificate is for localhost)
     "GET" the_port @ "https://127.0.0.1:%d/" sprintf "" "" 3000 https_ask nip let e in
@@ -128,4 +140,77 @@ test "a program that calls only what the whole net can have"
     "GET" plain_port @ "http://127.1:%d/" sprintf "" "" 3000 https_ask nip 0 assert!=
     0 as ptr http_only_to
     "GET" "/who" open_ "" "" 3000 https_ask 0 assert= assert-found http_resp_free
+end
+
+suite "https client"
+
+# A server that gives each client the text, and closes, or not.
+[*, text:str | stays:bool] -> [*, port:int | pid:Pid]
+word says
+    INADDR_LOOPBACK 0 16 tcp_listen 0 assert= let text:str stays l:Fd in
+        l sock_local_port ignore
+        fork if "no fork" die end let pid in
+            pid 0 == if
+                1 SIGKILL 0 0 0 syscall.prctl drop
+                4096 alloc let buf in
+                    begin
+                        l tcp_accept ignore let c:Fd in
+                            c buf 4096 syscall.read drop
+                            c text sock_send_all ignore
+                            stays not if c sock_close end
+                        end
+                    again
+                end
+            end
+            l sock_close
+            pid
+        end
+    end
+end
+
+# How the request for such an answer ends, and how long its body is.
+[*, text:str | stays:bool] -> [*, n:int | err:Err]
+word answered_with
+    says let port pid in
+        "GET" port "http://127.0.0.1:%d/" sprintf "" "" 400 https_ask
+        pid SIGKILL kill ignore pid wait_code ignore
+        dup if nip 0 swap ret end
+        over http_resp_body nip rot http_resp_free swap
+    end
+end
+
+test-each "an answer that breaks off is an error, and one that is whole need not end"
+    ( "Content-Length: 9\r\n\r\nhello" 0 0 -104 )
+    ( "Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n9\r\nwor" 0 0 -104 )
+    ( "Transfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n" 0 0 -104 )
+    ( "Content-Le" 0 0 -104 )
+    ( "\r\nhello" 0 5 0 )
+    ( "Content-Length: 9\r\n\r\nhello" 1 0 -11 )
+    ( "\r\nhello" 1 0 -11 )
+    ( "Content-Length: 5\r\n\r\nhello" 1 5 0 )
+    ( "Transfer-Encoding: chunked\r\n\r\n7\r\nhello\r\n\r\n0\r\n\r\n" 1 7 0 )
+    let rest:str stays want_n want in
+        "HTTP/1.1 200 OK\r\n" rest str_cat let text:str in
+            text stays answered_with let n err in n want_n assert= err want assert= end
+            text str_free
+        end
+    end
+end
+
+test "a host that does not take the connection is waited for no longer than said"
+    INADDR_LOOPBACK 0 0 tcp_listen 0 assert= let l:Fd in
+        defer l sock_close end
+        l sock_local_port ignore let port in
+            SOCKADDR_SIZE halloc let sa in
+                sa "127.0.0.1" port sockaddr_ip! assert-true
+                # (more than wait to be taken: the kernel says nothing to the next ones)
+                4 for AF_INET SOCK_STREAM sock_open 0 assert= let fd in fd set_nonblocking ignore fd sa sock_connect ignore end end
+                sa hfree
+            end
+            monotonic_ns let from in
+                "GET" port "http://127.0.0.1:%d/" sprintf "" "" 300 https_ask nip ETIMEDOUT neg assert=
+                monotonic_ns from - 1000000 / dup 299 assert>= 2000 assert<
+            end
+        end
+    end
 end

@@ -502,7 +502,7 @@ Worth keeping: a server is this word in a loop, after `tcp_accept` and before `s
 ## The client
 
 `http_get` (`[* | url:str] -> [*, own resp:ptr|0 | err:Err]`) fetches a URL. `http_fetch` sends
-any method with a body. Both leave the response, and an error when there was none:
+any method with a body. Both leave the response, and an error when there was none or it broke off:
 
 ```l2
 # docs:skip-check (a part of examples/tutorials/guest.sl)

@@ -81,18 +81,20 @@ word __https_write
     end
 end
 
-# All that comes, as _http_receive.
-[*, ssl:ptr | ms:int] -> [*, own a:ptr, n:int | err:Err]
+# What comes, as _http_receive.
+[*, method:str, ssl:ptr | ms:int] -> [*, own a:ptr, n:int | err:Err]
 word __https_read
-    4096 strbuf_new monotonic_ns let ssl ms sb from in
+    4096 strbuf_new monotonic_ns let m:str ssl ms sb from in
         begin
             sb 16384 strbuf_reserve sb!
             ssl sb strbuf_data sb strbuf_len + 16384 tls_read let n err in
                 n 0 == if
                     err from ms __https_goes_on? if continue end
-                    sb strbuf_detach err ret
+                    # (an end without TLS's own goodbye may be anybody's doing)
+                    sb strbuf_detach err 0 == if 0 elif err TLS_WANT_READ == err TLS_WANT_WRITE == or if EAGAIN neg as Err else ECONNRESET neg as Err end ret
                 end
                 sb 8 + n +!  monotonic_ns from!
+                m sb strbuf_str _http_whole 1 == if sb strbuf_detach 0 ret end
             end
         again
     end
@@ -115,7 +117,7 @@ word https_ask
                         defer sb strbuf_free end
                         secure not if
                             fd sb strbuf_str sock_send_all ?ret
-                            fd _http_receive _http_response ret
+                            m m fd _http_receive _http_response ret
                         end
                         https_ctx let ctx in
                             ctx 0 == if E_HTTPS_TLS fail-ret end
@@ -123,7 +125,7 @@ word https_ask
                                 defer ssl if ssl tls_free end end
                                 err if E_HTTPS_TLS fail-ret end
                                 ssl sb strbuf_str ms __https_write if EPIPE fail-ret end
-                                ssl ms __https_read _http_response
+                                m m ssl ms __https_read _http_response
                                 ssl tls_shutdown drop
                             end
                         end

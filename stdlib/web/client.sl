@@ -31,8 +31,9 @@
 #   end
 #
 # http_fetch sends any method with a body; the response is read to its end
-# (the request asks the server to close the connection) and its body
-# decoded from chunks when it was sent so.
+# (the request asks the server to close the connection, but one that says how
+# long it is need not) and its body decoded from chunks when it was sent so.
+# One that breaks off before its end is an error, not a shorter body.
 
 import ../stdlib.sl
 import ../core/io.sl
@@ -430,12 +431,12 @@ const HTTP_TIMEOUT_MS 30000
 # is memory of its own (decoded from chunks).
 
 # A chunked body decoded, as a new string (as much of it as there is when
-# it is cut short or malformed).
-[*, addr:ptr | len:int] -> [*, addr:ptr | len:int]
+# it is cut short or malformed), and whether its last chunk, the empty one, was there.
+[*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ended:bool]
 word __http_dechunk
     let a n in
-        n 1 + strbuf_new 0
-        let sb i in
+        n 1 + strbuf_new 0 0
+        let sb i ended in
             begin
                 0 0
                 let sz nd in
@@ -446,7 +447,7 @@ word __http_dechunk
                     nd 0 == if break end
                     a i + n i - 10 index_of_byte dup 0 < if drop break end
                     &i swap 1 + +!
-                    sz 0 == if break end
+                    sz 0 == if 1 ended! break end
                     sz n i - min
                     sb a i + 2 pick strbuf_append drop
                     i+!
@@ -454,7 +455,7 @@ word __http_dechunk
                     i n < if a i + u8@ 10 == if &i 1 +! end end
                 end
             again
-            sb strbuf_detach
+            sb strbuf_detach ended
         end
     end
 end
@@ -481,10 +482,45 @@ word http_resp_free
     hfree
 end
 
+# Whether the head says that the body comes in chunks.
+[* | head:str] -> [* | bool]
+word __http_chunked?
+    "Transfer-Encoding" __http_find_header
+    if dup 7 >= if + 7 - 7 "chunked" streq_ci else 2drop 0 end else 2drop 0 end
+end
+
+# A response's head is looked for in so many bytes.
+const __HTTP_HEAD_MOST 262144
+
+# Whether these bytes are a whole response to a request of that method: 1, 0 when more has to
+# come, -1 when only the end of the connection tells.
+[*, method:str | text:str] -> [* | whole:int]
+word _http_whole
+    let m:str text:str in
+        text.ptr text.len __HTTP_HEAD_MOST min __http_head_end let at in
+            at 0 < if 0 ret end
+            # (the answer to a HEAD has the length that a GET's would have)
+            m "HEAD" streq if 1 ret end
+            text.ptr at ' ' str_cut drop 2swap 2drop 3 min match
+                ["204" | "304"] => 1 ret
+                [_] =>
+            end
+            text.ptr at __http_chunked? if
+                # (the blank line behind the last chunk, or one of the body's)
+                text "\r\n\r\n" ends_with? not if 0 ret end
+                text.ptr at + text.len at - __http_dechunk let body:str ended in body str_free ended end ret
+            end
+            text.ptr at "Content-Length" __http_find_header __http_length let n in
+                n 0 < if -1 else text.len at - n >= end
+            end
+        end
+    end
+end
+
 # A response from the bytes read (which it takes over).  The error is -EPROTO
 # (the bytes freed) when they do not start with a status line.
-[*, addr:ptr | len:int] -> [*, resp:ptr|0 | err:Err]
-word __http_parse_resp
+[*, own addr:ptr | len:int] -> [*, own resp:ptr|0 | err:Err]
+word _http_parse_resp
     let a n in
         n 12 < if a n str_free -71 fail-ret end
         a "HTTP/" drop 5 memeq not if a n str_free -71 fail-ret end
@@ -499,10 +535,8 @@ word __http_parse_resp
                 resp 24 + a ! resp 32 + he !
                 a he + n he -
                 let ba bn in
-                    resp "Transfer-Encoding" http_resp_header
-                    if dup 7 >= if + 7 - 7 "chunked" streq_ci else 2drop 0 end else 2drop 0 end
-                    if
-                        ba bn __http_dechunk
+                    a he __http_chunked? if
+                        ba bn __http_dechunk drop
                         resp 48 + swap ! resp 40 + swap ! resp 56 + 1 !
                     else
                         resp "Content-Length" http_resp_header __http_length
@@ -561,8 +595,7 @@ word http_only_to __http_reach! end
 [*, sa:ptr | may:ptr(ptr -> bool)] -> [* | bool]
 word __reach_asked call end
 
-# A connection to the URL's host, each receive and send of which may take
-# ms.
+# A connection to the URL's host; making it may take ms, and so may each receive and send.
 [*, url:ptr | ms:int] -> [*, fd:Fd | err:Err]
 word _http_dial
     SOCKADDR_SIZE halloc let url ms sa in
@@ -570,32 +603,49 @@ word _http_dial
         url url_host url url_port sa dns_resolve_sa ?ret
         not if DNS_E_NAME fail-ret end
         __http_reach@ if sa __http_reach@ __reach_asked not if E_HTTP_REACH fail-ret end end
-        sa tcp_connect_sa ?ret
-        # (without the limit, a refused option: it only waits longer)
-        dup ms sock_set_timeout ignore 0
+        sa sockaddr_family SOCK_STREAM sock_open ?ret let fd:Fd in
+            # (without the limit, a refused option: it only waits longer)
+            fd ms sock_set_timeout ignore
+            fd sa sock_connect let err in
+                # (EINPROGRESS: the time is up)
+                err EINPROGRESS neg == if ETIMEDOUT neg as Err err! end
+                err if fd close ignore err fail-ret end
+            end
+            fd 0
+        end
     end
 end
 
-# All that comes from the socket, as fd_read_all; its time limit holds for each receive, signals or not.
-[* | fd:Fd] -> [*, own a:ptr, n:int | err:Err]
+# What comes from the socket until the response to a request of that method is whole, or the
+# connection ends; its time limit holds for each receive, signals or not.
+[*, method:str | fd:Fd] -> [*, own a:ptr, n:int | err:Err]
 word _http_receive
-    4096 strbuf_new let fd sb in
+    4096 strbuf_new let m:str fd sb in
         begin
             sb strbuf_cap sb strbuf_len == if sb 16384 strbuf_reserve sb! end
             fd sb strbuf_data sb strbuf_len + sb strbuf_cap sb strbuf_len - sock_recv let n err in
                 err n 0 == or if sb strbuf_detach err ret end
                 sb 8 + n +!
+                m sb strbuf_str _http_whole 1 == if sb strbuf_detach 0 ret end
             end
         again
     end
 end
 
-# The response from all the bytes that came (freed) and how reading them ended.
-[*, own a:ptr, n:int | err:Err] -> [*, own resp:ptr|0 | err:Err]
+# The response to a request of that method from all the bytes that came (freed) and how reading
+# them ended.  One that is not whole is an error: what ended it, or -ECONNRESET.
+[*, method:str, own a:ptr, n:int | err:Err] -> [*, own resp:ptr|0 | err:Err]
 word _http_response
-    let ra rn err in
+    let m:str ra rn err in
         rn 0 == if ra rn str_free err dup if fail-ret end drop -71 fail-ret end
-        ra rn __http_parse_resp
+        m ra rn _http_whole let whole in
+            whole -1 == if err elif whole 1 == if 0 else err dup 0 == if drop ECONNRESET neg as Err end end err!
+        end
+        ra rn _http_parse_resp let resp wrong in
+            wrong if wrong fail-ret end
+            err if resp http_resp_free err fail-ret end
+            resp 0
+        end
     end
 end
 
@@ -603,7 +653,9 @@ end
 # to an http:// URL and reads the whole response: a new resp (free it with
 # http_resp_free).  The errors: -EINVAL for a URL that is not one,
 # -EPROTONOSUPPORT for one that is not http://, -EPROTO for a reply that is
-# not HTTP, and dns.sl's DNS_E_ ones.  (web/client_tls.sl's https_ask takes
+# not HTTP, -ETIMEDOUT when no connection is made in time, -EAGAIN for a
+# reply that stops coming, -ECONNRESET for one that ends
+# too early, and dns.sl's DNS_E_ ones.  (web/client_tls.sl's https_ask takes
 # https:// too, and headers.)
 [*, method_addr:ptr, method_len:int, url_addr:ptr, url_len:int, body_addr:ptr | body_len:int] -> [*, own resp:ptr|0 | err:Err]
 word http_fetch
@@ -619,7 +671,7 @@ word http_fetch
                     sb strbuf_free
                     ?ret
                 end
-                fd _http_receive _http_response
+                m mn 2dup fd _http_receive _http_response
             end
         end
     end

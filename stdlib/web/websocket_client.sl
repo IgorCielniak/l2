@@ -420,7 +420,7 @@ end
 [*, c:WsClient, head:str | key:str] -> [* | err:Err]
 word __wsc_begun
     let c:WsClient head:str key:str in
-        head 0 _http_response if drop E_WS_ANSWER ret end
+        head _http_parse_resp if drop E_WS_ANSWER ret end
         let r in
             defer r http_resp_free end
             r http_resp_status 101 != if E_WS_STATUS r http_resp_status - as Err ret end

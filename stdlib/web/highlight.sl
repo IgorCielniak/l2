@@ -725,7 +725,7 @@ word __hl_failed
 end
 
 # The first place from i on that has one of the four bytes of `stops`, or one of the last
-# 15 before n.
+# 16 before n (i is less than n, and so is the place).
 [*, text:ptr:rsi, i:int:rcx, n:int:rdx | stops:int:r8] -> [* | i:int:rcx]
 :asm __hl_to_stop {
     movd xmm1, r8d
@@ -738,7 +738,7 @@ end
 .block:
     lea rax, [rcx + 16]
     cmp rax, rdx
-    jg .end
+    jge .end
     movdqu xmm0, [rsi + rcx]
     movdqa xmm5, xmm0
     movdqa xmm6, xmm0

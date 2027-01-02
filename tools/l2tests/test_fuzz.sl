@@ -534,7 +534,7 @@ word past let a n in a n + u8@ end end
 [* | xs:List(int)] -> [* | xs:List(int)]
 word ordered da_sort end
 [* | xs:List(int)] -> [* | bool]
-word twice? let xs:List(int) in xs da_len for i in i for k in xs i da_get xs k da_get == if 1 ret end end end 0 end end
+word twice? let xs:List(int) in 0 xs da_len for i in i for k in xs i da_get xs k da_get == or end end end end
 [* | xs:Arr(float)] -> [* | float]
 word summed let xs in 0.0 xs arr_len for i in xs i arr_get as float f+ end end end
 [* | l:List(str)] -> [* | n:int]

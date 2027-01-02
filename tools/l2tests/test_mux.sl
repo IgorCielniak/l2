@@ -3206,6 +3206,15 @@ global n
     ) with-server
 end
 
+test "a clock that asks for something all the time takes no call away"
+    "1 q( \"display-message -p x\" mux-out str_free ) every
+\"answer\" q( \"here\" puts ) command" script
+    q(
+        "new -d -s one" mux-ok "" assert-str=
+        400 for "answer" mux-ok "here\n" assert-str= end
+    ) with-server
+end
+
 test "a line of L2 at the prompt and in a shell"
     "" script
     q(

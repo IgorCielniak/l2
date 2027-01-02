@@ -92,11 +92,18 @@ end
 [* | kind:MuxWire] -> [*, sb:ptr | at:int]
 word __begin let kind in __out @ strbuf_reset kind mux_wire_begin let sb at in sb __call @ mux_wire_int at end end end
 
-# Waits for more of what the server says.
-[*] -> [*]
+# More of what the server says; waits: for as long as there is nothing (else that is fine).
+[* | waits:bool] -> [*]
 word __receive
-    4096 halloc let b in
-        begin __fd@ b 4096 syscall.read let n in n EINTR neg == if continue end n 0 <= if __lost end __in @ b n strbuf_append __in! break end again
+    if 0 else 0x40 end 4096 halloc let flags b in
+        begin
+            __fd@ b 4096 flags 0 0 syscall.recvfrom let n in
+                n EINTR neg == if continue end
+                n EAGAIN neg == if break end
+                n 0 <= if __lost end
+                __in @ b n strbuf_append __in! break
+            end
+        again
         b hfree
     end
 end
@@ -123,7 +130,7 @@ word __ask
     mux_wire_end __send
     begin
         __next let kind body:str some in
-            some not if __receive continue end
+            some not if 1 __receive continue end
             kind as MuxWire MuxWire.answer == if
                 body mux_wire_take_int mux_wire_take_str 2drop let ok text:str in
                     text str_copy ok
@@ -653,12 +660,12 @@ word mux-end
         MuxWire.ready __begin let sb at in sb stays mux_wire_int at end mux_wire_end __send
         stays not if ret end
     end
-    __loop @ __fd@ EPOLLIN q( drop __receive __serve_calls ) ev_on_fd ignore drop
-    # (some may have come already)
-    __serve_calls
+    # (a clock of the same round may have read it all, when it asked something)
+    __loop @ __fd@ EPOLLIN q( drop 0 __receive ) ev_on_fd ignore drop
+    # (some may have come already, and with the answer to what a clock asked)
     begin
+        __serve_calls
         __loop @ -1 ev_run_once ignore drop
-        __waiting @ da_len if __serve_calls end
     again
 end
 

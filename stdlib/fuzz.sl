@@ -215,13 +215,37 @@ word _fz_f _fz@ end
 [*, map:ptr:rdi, seen:ptr:rsi | n:int:rcx] -> [*, places:int:rax | ranges:int:rdx]
 :asm _fz_news {
     push rbx
+    push rbp
+    xor ebp, ebp                ; up to there, 8 at a time
     xor eax, eax
     xor edx, edx
     xor r8d, r8d
     lea r11, [rel .class]
+    pxor xmm4, xmm4
 .eight:
+    cmp r8, rbp
+    jb .some
+    lea r9, [r8 + 64]           ; 64 at a time while none of them ran
+    cmp r9, rcx
+    ja .few
+    movdqu xmm0, [rdi + r8]
+    movdqu xmm1, [rdi + r8 + 16]
+    movdqu xmm2, [rdi + r8 + 32]
+    movdqu xmm3, [rdi + r8 + 48]
+    por xmm0, xmm1
+    por xmm2, xmm3
+    por xmm0, xmm2
+    pcmpeqb xmm0, xmm4
+    pmovmskb r10d, xmm0
+    cmp r10d, 0xffff
+    mov rbp, r9
+    jne .some
+    mov r8, r9
+    jmp .eight
+.few:
     cmp r8, rcx
     jae .done
+.some:
     mov r9, [rdi + r8]
     test r9, r9
     jz .next
@@ -255,6 +279,7 @@ word _fz_f _fz@ end
     times 96 db 64
     times 128 db 128
 .done:
+    pop rbp
     pop rbx
 }
 ;

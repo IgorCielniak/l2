@@ -1401,8 +1401,6 @@ ifdef __L2_CHECK_MEMORY_FULL
 # it runs.)
 [*, addr:ptr | info:any] -> [*]
 word _mc_access
-    # (most are of bytes that are fine)
-    2dup _mc_fine? if 2drop ret end
     let a info in
         _mc_take
         a a info 255 band + 1 -
@@ -1420,21 +1418,21 @@ word _mc_access
     end
 end
 
-# Whether the access's bytes are in one page and none of them is marked; 0 too when threads
-# run: this looks without the lock.
-[*, addr:ptr:rdi | info:int:rsi] -> [* | bool:rax]
-:asm _mc_fine? {
-    xor eax, eax
+# What the hook calls: done when the access's bytes are in one page and none of them is
+# marked, as most are; else _mc_access.  (Without the lock, so not when threads run.)
+[*, addr:ptr | info:any] -> [*]
+:asm _mc_accessed {
     cmp qword [rel l2_tls_on], 0
-    jne .done
-    movzx esi, sil
+    jne .look
+    mov rdi, [r12 + 8]
+    movzx esi, byte [r12]
     cmp esi, 16
-    ja .done
+    ja .look
     mov ecx, edi
     and ecx, 4095
     lea edx, [rcx + rsi]
     cmp edx, 4096
-    ja .done
+    ja .look
     shr rdi, 12
     mov rdx, 0x9E3779B97F4A7C15
     imul rdx, rdi
@@ -1453,7 +1451,7 @@ end
     mov r8, [r8 + 24]
     cmp r8, 1
     jb .fine
-    je .done
+    je .look
     mov edx, ecx
     shr edx, 3
     mov edx, [r8 + rdx]
@@ -1464,9 +1462,12 @@ end
     shl esi, cl
     dec esi
     test edx, esi
-    jnz .done
+    jnz .look
 .fine:
-    inc eax
+    add r12, 16
+    jmp .done
+.look:
+    call w__mc_access
 .done:
 }
 ;
@@ -2000,7 +2001,7 @@ word _mc_c_unhook 0 _mc_hook! end
 # Checked again (the first block's _mc_init sets the hook).
 [*] -> [*]
 word _mc_c_rehook
-    _mc_c_on __@ 1 == if _mc_st 136 + __@ if &_mc_access _mc_hook! end end
+    _mc_c_on __@ 1 == if _mc_st 136 + __@ if &_mc_accessed _mc_hook! end end
 end
 
 # No more checks of the accesses (at exit).
@@ -2015,7 +2016,7 @@ word _mc_init
     _mc_st 136 + 1 __!
     65536 8 * map_alloc _mc_st 104 + swap __!
     _mc_sys_init
-    _mc_c? not if &_mc_access _mc_hook! end
+    _mc_c? not if &_mc_accessed _mc_hook! end
 end
 elsedef
 [*] -> [*]

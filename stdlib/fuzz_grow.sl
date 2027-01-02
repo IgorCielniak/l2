@@ -21,6 +21,7 @@ const _FG_KILL 1500         # ms a call may take before it is ended
 struct FgRow
     field n i64             # sizes measured
     field began i64         # when the call that runs was made (0: none runs)
+    field began_cpu int     # and the processor time then
     field over i64          # the size whose call took too long (0: none)
     field threw i64         # how many of the sizes ended in a throw
     field crashed i64
@@ -154,6 +155,22 @@ word _fg_most
     end
 end
 
+# The processor time of this process so far (a struct timespec).
+sized_global _fg_cpu 16
+[*] -> [* | ns:int]
+word _fg_cpu_ns
+    CLOCK_PROCESS_CPUTIME_ID _fg_cpu syscall.clock_gettime ignore
+    _fg_cpu @ 1000000000 * _fg_cpu 8 + @ +
+end
+
+# How often this process has waited for something (ru_nvcsw of a struct rusage).
+sized_global _fg_usage 144
+[*] -> [* | n:int]
+word _fg_waits
+    0 _fg_usage syscall.getrusage ignore
+    _fg_usage 128 + @
+end
+
 # The shortest of some calls with the case, in ns.
 [* | f:Fuzz] -> [* | ns:int]
 word _fg_measure
@@ -166,10 +183,17 @@ word _fg_measure
                     f.words@ 2 da_get top n 8 * - let fn sp in
                         0 f.threw!
                         f.stack@ top stack_bounds_set
-                        monotonic_ns let t0 in
+                        _fg_waits _fg_cpu_ns monotonic_ns let w0 c0 t0 in
+                            c0 _fg_row@ swap FgRow.began_cpu!
                             t0 _fg_row@ swap FgRow.began!
                             try fn sp _fz_switch 2drop catch err_free 1 f.threw! end
-                            monotonic_ns t0 - let t in t best min best! t total+! end
+                            monotonic_ns t0 - let t in
+                                t total+!
+                                # (on a busy machine a call is interrupted: what it computed
+                                # counts, when it waited for nothing)
+                                t 20000 > if _fg_cpu_ns c0 - _fg_waits w0 == if t min t! else drop end end
+                                t best min best!
+                            end
                             _fg_row@ 0 FgRow.began!
                         end
                         0 0 stack_bounds_set
@@ -238,7 +262,13 @@ word _fg_run
                         end
                     end
                     r.began@ let t in
-                        t 0 != and-if monotonic_ns t - _FG_KILL 1000000 * > end if
+                        # (too long: what it computed, or six times that on the clock)
+                        t 0 != and-if
+                            monotonic_ns t - let w in
+                                w _FG_KILL 1000000 * >
+                                and-if w _FG_KILL 6000000 * > or-if pid process_cpu_ns r.began_cpu@ - _FG_KILL 1000000 * > end end
+                            end
+                        end if
                             r.n@ if r.size.addr r.n@ 1 - 8 * + @ step if step + else 2 * end else from end r.over!
                             pid 9 kill ignore
                         end

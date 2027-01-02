@@ -132,6 +132,19 @@ word bw-kind
     end
 end
 
+# A word the block word calls where it opens its block may throw.
+[* | d:BlockWord] -> [* | bool]
+word dfr-block-throws?
+    let d:BlockWord in
+        d.nstart@ d.nend@ + for i in
+            d.ops.addr i BlockOp.[] let o:BlockOp in
+                o.op@ BO_WORD == and-if o.a@ as StrRec str-text find-name dup if dfr-entry-throws? end end if 1 ret end
+            end
+        end
+        0
+    end
+end
+
 # The operation with its labels placed in the program.
 [*, op:BlockOp | d:BlockWord] -> [*]
 word bw-op-asm
@@ -417,9 +430,36 @@ end
 [*, word:BlockWord | w:WordFrame] -> [*]
 word bw-fill
     let d:BlockWord w:WordFrame in
-        d w.def! 0 w.used! d.placed@ w.placed!
+        d w.def! 0 w.used! d.placed@ w.placed! mdepth @ w.depth!
         bw-new w.labs.addr BW_LABELS 8 * copy-bytes
         bw-shown w.shown.addr BW_LABELS 8 * copy-bytes
+    end
+end
+
+# The token, a word that goes on with the innermost block after a condition (an elif's `if`),
+# opens a block of its own: it is out of an expansion in that condition that has its `end` too
+# (`elif path file_size ?ret 0 > if`).
+[*] -> [* | bool]
+word bw-own?
+    bw-top let w:WordFrame in
+        w 0 == if 0 ret end
+        w.def@ BlockWord.then@ 0 == mdepth @ w.depth@ <= or if 0 ret end
+    end
+    bw-tok 0 == if 0 ret end
+    mdepth @ 1 0 0 lex-keep let depth blocks chained own st in
+        while blocks 0 > do
+            token
+            tok-len @ 0 == mdepth @ depth < or if break end
+            tok-role match
+                [ROLE_CLOSES] => -1 blocks+! blocks 0 == own!
+                [ROLE_CHAIN] => 1 chained!
+                [ROLE_CHAINIF] => chained if 0 chained! else 1 blocks+! end
+                [ROLE_OPENS] => 1 blocks+!
+                [_] =>
+            end
+        end
+        st lex-back
+        own
     end
 end
 
@@ -432,6 +472,7 @@ word block-word?
         tok @ tok-len @ bw-named not if 0 ret end
         bw-wrong
     end
+    dup BlockWord.after@ and-if bw-own? end if drop bw-tok end
     let d:BlockWord in
         # (its clauses: see clause-word?)
         d.clauses@ if 0 ret end

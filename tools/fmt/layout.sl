@@ -737,7 +737,7 @@ word l2fmt_blocks_start
         __lf_loops a n "range" __lf_defines? not !
         __lf_try a n "try" __lf_defines? not a n "except.sl" contains? a n "taskgroup.sl" contains? or and !
         __lf_quot a n "q" __lf_defines? not !
-        0 __lf_named! 0 __lf_derive! 0 __lf_is!
+        0 __lf_named! 0 __lf_const! 0 __lf_derive! 0 __lf_is!
         a n __lf_extras
         __lf_stack@ dup if da_free else drop end
         16 da_new __lf_stack!

@@ -1044,7 +1044,7 @@ word kw-named
                     v KC-ZERO band v 0xffffff band K-STR 1 16 shl bor == v KC-LIT band 0 != and or if o d v kw-plain end
                     d 2 - kw@ KC-ZERO band if o e kw-fills-none end
                 end
-                fv-n @ if o kw-e@ fv-op dup if a n d nd o fv-called 1 ret end drop end
+                fv-n @ if o kw-e@ e fv-op dup if a n d nd o fv-called 1 ret end drop end
                 e kf-of
                 let sig in
                     sig 1 == if e d nd kw-unknown e d nd ko-called

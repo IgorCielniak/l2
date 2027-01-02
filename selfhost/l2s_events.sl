@@ -429,9 +429,10 @@ word ev-publish
         ev-quiet? if
             ret
         end
-        now-ns nsubs @ 0 0
+        0 nsubs @ 0 0
+        # (ts: when it was, asked for when somebody takes it)
         let ts n i di in
-            na nn evs-takes? if na nn pl ts evs-write end
+            na nn evs-takes? if now-ns ts! na nn pl ts evs-write end
             while i n < do
                 subs i Subscription.[]
                 let sb:Subscription in
@@ -485,6 +486,7 @@ word ev-publish
                             end
                             map-make
                             dup "event" 1 na nn ct-str map-sput
+                            ts 0 == if now-ns ts! end
                             dup "timestamp_ns" 0 ts map-sput
                             dup "payload" 8 pl deep-copy map-sput
                             ev-map over !

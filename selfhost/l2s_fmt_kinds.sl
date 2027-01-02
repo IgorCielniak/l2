@@ -13,11 +13,11 @@ word fv-is?
     end
 end
 
-# The record of the op, a call with a literal format (else 0).
-[*, op:LogOp | entry:Entry] -> [* | rec:FormatCall]
+# The record of the op, a call with a literal format of the callee (else 0).
+[*, op:LogOp, entry:Entry | callee:Entry] -> [* | rec:FormatCall]
 word fv-op
-    let o:LogOp e in
-        o.a@ o.n@ fx-entry dup if Entry.flags@ 0x1000000000000 band end 0 == if 0 ret end
+    let o:LogOp e callee in
+        callee dup if Entry.flags@ 0x1000000000000 band end 0 == if 0 ret end
         o lg-buf - let pos in
             # (the definitions are gone through in turn: it is the one last asked
             # for, or the next)

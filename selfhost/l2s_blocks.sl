@@ -701,15 +701,72 @@ word dfr-kept-ahead?
     end
 end
 
-# A call at the token may throw: a word marked `throws`, or that calls one (0x80000000000 of
-# its flags), the definition being read, a macro.
+# A call of the word may throw: one that is EF_THROWS, the definition being read, a macro; and
+# a word run while the scope is read whose text has a string that names one: the code it puts
+# there may call it (`?fail`, the asserts).
+[* | entry:Entry] -> [* | bool]
+word dfr-entry-throws?
+    let e:Entry in
+        e cur-def@ == e.kind@ 5 == or if 1 ret end
+        e.flags@ EF_THROWS band if 1 ret end
+        e.flags@ 5 band 0 != and-if e dfr-says? end
+    end
+end
+
+# The compile-time word's text, or that of one it calls, names such a one in a string or in
+# a `...`.
+[* | entry:Entry] -> [* | bool]
+word dfr-says?
+    let e:Entry in
+        e.flags@ EF_SAYS EF_MUTE bor band if e.flags@ EF_SAYS band 0 != ret end
+        # (set first: one that calls itself)
+        e.flags@ EF_MUTE bor e.flags!
+        e.ct@ 0 == if 0 ret end
+        e.ct@ 0 let r:CtBody quoted in
+            r.start@ r.end@ let p stop in
+                while p stop < do
+                    p u8@ let c in
+                        # (a character: '`')
+                        c '\'' == p 2 + stop < and and-if p 2 + u8@ '\'' == end if 3 p+! continue end
+                        c '`' == if quoted not quoted! 1 p+! continue end
+                        c 33 < if 1 p+! continue end
+                        c '#' == if while p stop < and-if p u8@ '\n' != end do 1 p+! end continue end
+                        c '"' == p let text from in
+                            text if
+                                1 from+! 1 p+!
+                                while p stop < and-if p u8@ '"' != end do p u8@ '\\' == if 2 else 1 end p+! end
+                            else
+                                while p stop < and-if p u8@ 32 > p u8@ '`' != and end do 1 p+! end
+                            end
+                            from p from - text quoted or dfr-named-throws? if e.flags@ EF_SAYS bor e.flags! 1 ret end
+                            text if 1 p+! end
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+# A word so named may throw, or puts one that may there.  put: the text that names it puts
+# a call of it there, else it runs while the code is read.
+[*, addr:ptr, n:int | put:bool] -> [* | bool]
+word dfr-named-throws?
+    let a n put in
+        n 1 < if 0 ret end
+        a n find-name let e:Entry in
+            e 0 == if 0 ret end
+            put e.flags@ EF_THROWS band 0 != and if 1 ret end
+            e.flags@ 5 band 0 != and-if e dfr-says? end
+        end
+    end
+end
+
+# A call at the token may throw.
 [*] -> [* | bool]
 word dfr-throws?
-    tok @ tok-len @ find-name
-    dup 0 == if drop dfr-unknown-call? ret end
-    dup cur-def@ == if drop 1 ret end
-    dup Entry.kind@ 5 == if drop 1 ret end
-    Entry.flags@ 0x80000000000 band 0 !=
+    tok @ tok-len @ find-name dup if dfr-entry-throws? else drop dfr-unknown-call? end
 end
 
 # The length of the token's name part: before a '.' or ':' after its
@@ -776,8 +833,8 @@ end
 word dfr-taint
     let e:Entry in
         cur-def@ 0 == if ret end
-        e.flags@ 0x80000000000 band 0 == if ret end
-        cur-def@ Entry.flags.addr dup @ 0x80000000000 bor !
+        e.flags@ EF_THROWS band 0 == if ret end
+        cur-def@ Entry.flags.addr dup @ EF_THROWS bor !
     end
 end
 
@@ -848,7 +905,7 @@ word dfr-scan
                         else "try" tok= not end
                         let scope in dfr-sstk @ depth + scope u8! 1 depth+! sd scope + sd! end
                         # (one whose loop may throw: foreach over a generator)
-                        d 0 == and-if tok @ tok-len @ find-name dup if Entry.flags@ 0x80000000000 band end end if
+                        d if d dfr-block-throws? else tok @ tok-len @ find-name dup if Entry.flags@ EF_THROWS band end end if
                             in_own 0 >= if 1 own_thr! else 1 thr! end
                         end
                         d and-if d.binds@ end if dfr-scan-names elif thr 0 == if dfr-scan-index end

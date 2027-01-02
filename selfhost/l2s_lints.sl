@@ -90,6 +90,15 @@ word cs-tell
     end
 end
 
+# Whether a C function is declared.
+[*] -> [* | bool]
+word any-extern-c?
+    nwords @ for i in
+        dict i Entry.[] let e:Entry in e.kind@ 7 == and-if e extern-c? end if 1 ret end end
+    end
+    0
+end
+
 # The check.
 [*] -> [*]
 word call-sites
@@ -99,7 +108,7 @@ word call-sites
     ct-tb-n @ 0
     let sx nx in
         # (the extern issues first: their text from sx, the stack's after)
-        0
+        any-extern-c? not
         let pass in
             while pass 2 < do
                 0
@@ -312,7 +321,7 @@ word call-sites-of
                                         # (a compile-time built-in of a stack
                                         # word, without the stdlib: its effect
                                         # is known)
-                                        ce 0 == a n ct-builtin-id 0 == and if
+                                        ce 0 == and-if a n ct-builtin-id 0 == end if
                                             0 dk!
                                         elif ce and-if ce Entry.kind@ 7 == end and-if ce extern-c? end if
                                             ce Entry.body@

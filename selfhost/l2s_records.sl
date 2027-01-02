@@ -22,6 +22,10 @@ struct Entry
     field asmtext ptr       # an :asm word's body, a string's record (0: none)
 end
 
+const EF_THROWS 0x80000000000   # of Entry.flags: marked `throws`, or calls one that is
+const EF_SAYS 0x40000000000     # a compile-time word that may put a call of one there
+const EF_MUTE 0x20000000000     # one that does not (see dfr-says?)
+
 # What the table of definitions holds of an entry (lw-tab, see Lints).
 struct Def
     field at ptr            # the keyword starting it
@@ -1037,6 +1041,7 @@ struct WordFrame
     field placed int        # the labels placed (bits)
     field first int         # `names`: nlocals (compile-time code's: CtFrame.nloc) and let-nst before
     field nst int
+    field depth int         # mdepth where it opened
 end
 
 struct BlockFrame

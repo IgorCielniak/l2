@@ -351,7 +351,7 @@ end
 [*] -> [*]
 word add-ref
     add-ref-plain
-    cur-def@ if cur-def@ Entry.flags.addr dup @ 0x80000000000 bor ! end
+    cur-def@ if cur-def@ Entry.flags.addr dup @ EF_THROWS bor ! end
 end
 
 # The token as a word used before its definition.

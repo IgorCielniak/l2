@@ -616,3 +616,17 @@ test "--check, --diff and l2 fmt"
         out "" assert-str=
     end
 end
+
+test "a file is formatted as it is alone, whatever the one before it ended with"
+    "b.sl" "[\nconst\n" write-scratch let b bn in
+        0 let i in
+            while i 7 < do
+                "a.sl" i match [0] => "const" [1] => "word" [2] => "is?" [3] => "derive" [4] => "page" [5] => "elif" [_] => ":asm x" end write-scratch let a an in
+                    l2fmt a an cmd_arg b bn cmd_arg run
+                    b bn file_read ignore "[\nconst\n" assert-str=
+                end
+                1 i+!
+            end
+        end
+    end
+end

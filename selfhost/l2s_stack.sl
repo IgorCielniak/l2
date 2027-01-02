@@ -1306,7 +1306,7 @@ word fx-follow-ops
                                                         1 pc+! continue
                                                     end
                                                     drop
-                                                    fv-n @ if o e fv-op else 0 end
+                                                    fv-n @ if o e ce fv-op else 0 end
                                                     dup if
                                                         # (a call with a literal format: what the format takes)
                                                         a an fv-effect

@@ -110,6 +110,7 @@ struct __Listener
     field names str         # between blanks: " repos notes "
     field out ptr           # a strbuf: what it is to be sent
     field all bool          # "*" is in it: everything is fetched again
+    field place int         # in the lists below
 end
 
 struct __Rights
@@ -122,6 +123,7 @@ struct __Change
 end
 
 global __live_listeners:List(__Listener)
+global __live_marks         # a list as long: the bits of each one's names (__live_bits)
 global __live_changes:__Change  # the last changes, a ring
 global __live_changes_n         # how many there were
 global __live_since             # what changed before this is not known (monotonic ms; 0: not begun)
@@ -150,7 +152,7 @@ end
 word __live_begin
     __live_since @ if ret end
     __live_now __live_since!
-    16 da_new __live_listeners!
+    16 da_new __live_listeners! 16 da_new __live_marks!
     __LIVE_KEPT __Change.size * halloc let all in
         all __LIVE_KEPT __Change.size * memzero
         all __live_changes!
@@ -168,6 +170,10 @@ word __live_say
         l.out@ "id: " strbuf_append at strbuf_append_int "\ndata: " strbuf_append name strbuf_append "\n\n" strbuf_append drop
     end
 end
+
+# Two bits of 64 for a name, by which most of who does not wait for it is passed over.
+[* | name:str] -> [* | bits:int]
+word __live_bits crc32 let h in 1 h 63 band shl 1 h 6 shr 63 band shl bor end end
 
 # Whether it waits for that name.
 [*, l:__Listener | name:str] -> [* | bool]
@@ -196,9 +202,17 @@ word __live_told
                 name str_copy c.name! ms c.at!
             end
             1 __live_changes_n+!
-            __live_listeners@ foreach let l in
-                l name __live_waits? if l name ms __live_say l.x@ http_wake end
-            end end
+            # (a name with a blank may be two of somebody's)
+            name ' ' index_of_byte 0 >= if 0 else name __live_bits end
+            __live_marks@ let bits marks in
+                marks da_len for i in
+                    marks i da_get bits band bits == if
+                        __live_listeners@ i da_get let l in
+                            l name __live_waits? if l name ms __live_say l.x@ http_wake end
+                        end
+                    end
+                end
+            end
         end
     end
 end
@@ -239,10 +253,29 @@ end
 # ---- Who listens -------------------------------------------------------------
 
 [* | l:__Listener] -> [*]
+word __live_come
+    let l:__Listener in
+        0 l.names@ let bits names:str in
+            while names.len do
+                names ' ' str_cut drop names! let name:str in name.len if name __live_bits bits bor bits! end end
+            end
+            __live_marks@ bits da_push __live_marks!
+        end
+        __live_listeners@ da_len l.place!
+        __live_listeners@ l da_push __live_listeners!
+    end
+end
+
+[* | l:__Listener] -> [*]
 word __live_leave
     let l:__Listener in
-        __live_listeners@ da_len for i in
-            __live_listeners@ i da_get l == if __live_listeners@ i da_remove drop __live_listeners! break end
+        # (the last one takes its place)
+        __live_listeners@ da_pop swap drop __live_marks@ da_pop swap drop let last:__Listener bits in
+            last l != if
+                __live_listeners@ l.place@ last da_set_at
+                __live_marks@ l.place@ bits da_set_at
+                l.place@ last.place!
+            end
         end
         l.names@ str_free l.out@ strbuf_free l hfree
     end
@@ -283,8 +316,8 @@ word live-events
         x "Last-Event-ID" req_field if parse_int drop max else 2drop end
         __Listener.size halloc as __Listener let names:str since l:__Listener in
             x l.x! names l.names! 256 strbuf_new l.out! 0 l.all!
+            l __live_come
             defer l __live_leave end
-            __live_listeners@ l da_push __live_listeners!
             x "text/event-stream" resp_type
             x "Cache-Control" "no-store" resp_header
             x "X-Accel-Buffering" "no" resp_header

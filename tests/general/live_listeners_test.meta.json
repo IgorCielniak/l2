@@ -1,0 +1,9 @@
+{
+  "description": "web/live_pages.sl: many listeners that come and leave, each told of its names",
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 1"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  }
+}

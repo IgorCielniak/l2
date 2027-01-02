@@ -11,13 +11,13 @@ inline word more-as dup drop as Err as int dup drop end
 [*, a:int | b:int] -> [*, r:int | err:Err]
 word w
     0 let a b sum in
-        a checked ?ret drop [ 1 2 3 ] foreach let x:int in x sum+! end end
-        a checked ?ret sum+! a sum-! [ 4 ] foreach let x:int in x sum+! end end
-        a one-as drop [ 5 ] foreach let x:int in x sum+! end end
-        a one-as sum+! a sum-! [ 6 ] foreach let x:int in x sum+! end end
-        a more-as [ 7 ] foreach let x:int in x sum+! end end drop
-        a more-as drop [ 8 ] foreach let x:int in x sum+! end end
-        a more-as drop 1 drop [ 9 ] foreach let x:int in x sum+! end end
+        a checked ?ret drop [ 1 2 3 ] dup foreach let x:int in x sum+! end end arr_free
+        a checked ?ret sum+! a sum-! [ 4 ] dup foreach let x:int in x sum+! end end arr_free
+        a one-as drop [ 5 ] dup foreach let x:int in x sum+! end end arr_free
+        a one-as sum+! a sum-! [ 6 ] dup foreach let x:int in x sum+! end end arr_free
+        a more-as [ 7 ] dup foreach let x:int in x sum+! end end arr_free drop
+        a more-as drop [ 8 ] dup foreach let x:int in x sum+! end end arr_free
+        a more-as drop 1 drop [ 9 ] dup foreach let x:int in x sum+! end end arr_free
         sum 0
     end
 end

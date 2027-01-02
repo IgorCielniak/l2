@@ -128,7 +128,7 @@ word main
     1 frames 3 frames
     7 for i in i kinds puti " " write_buf end cr
     0 twice puti " " write_buf 1 twice puti " " write_buf 3 twice puti cr
-    0 closed puti 1 closed puti arena_current puti cr
+    0 closed puti 1 closed puti arena_current as int puti cr
     5 for i in i 1 - caller puti " " write_buf end cr
     5 for i in i 1 - passing as int puti "," write_buf puti " " write_buf end cr
     1 quoted puti " " write_buf 4 quoted puti cr

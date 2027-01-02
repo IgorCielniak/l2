@@ -294,6 +294,14 @@ end
 # bitwise one (7), or its warning.
 [*, op:LogOp, a:int | b:int] -> [* | c:int]
 word kw-op-kind
+    # (`"a" + "b"`: one text's address and length added; a text named before may mean its end)
+    let o:LogOp x y in
+        y KC-LIT 0xffffff bor band K-STR KC-LIT bor 1 16 shl bor == and-if
+            x KC-LIT 0xffffff bor band K-STR KC-LIT bor == and-if o lg-buf > end and-if o LogOp.size - LogOp.kind@ 2 == end and-if o.a@ o.n@ "+" s= end
+        end
+        if o 43 0 0 0 kw-warn K-PTR ret end
+        o x y
+    end
     kc-one swap kc-one swap 0
     let o:LogOp a b rule in
         o.a@ o.n@ find-name let e:Entry in e if e library-name else 0 0 end end let on onn in
@@ -1648,6 +1656,7 @@ word kw-begin
     kw-wn 0 !
 end
 
+global kw-stop              # only the ops before this one are gone through (0: all)
 global kw-ents              # the entries fx-follow-ops found for its ops (0: not looked for, or none)
 
 # The kinds checked in a definition fx-follow-ops followed: its ops, their
@@ -1656,10 +1665,10 @@ global kw-ents              # the entries fx-follow-ops found for its ops (0: no
 [*, entry:Entry, ops:LogOp, n:int, sdep:any, seen:any, tgt:any, heads:any, end:int | low:int] -> [*]
 word kd-walk
     neg kw-nin swap ! kw-end swap ! kw-lh swap ! kw-tgt swap ! kw-seen swap ! kw-sdep swap ! kw-n swap ! kw-ops swap ! kw-e swap !
-    mz-on @ and-if fv-seeing @ not end if kw-nin @ mz-walk may-on @ if kw-nin @ may-walk end mz-only @ kd-off @ cp-n @ 0 == and or if ret end end
+    mz-on @ and-if fv-seeing @ kw-stop @ or not end if kw-nin @ mz-walk may-on @ if kw-nin @ may-walk end mz-only @ kd-off @ cp-n @ 0 == and or if ret end end
     # (the words a struct makes: right as they are)
     kw-e@ sw-own? if ret end
-    lint-on @ 1024 band and-if fv-seeing @ not end if su-walk end
+    lint-on @ 1024 band and-if fv-seeing @ kw-stop @ or not end if su-walk end
     kw-e@ kf-of dup 100 >= if dup kq-own @ 0xffffffff band else drop 0 end kw-nin @ max kw-nin swap !
     kw-wn0 kw-wn @ !
     kw-n @
@@ -1693,39 +1702,72 @@ word kd-walk
     again
 end
 
+# The same in one with an op (at pc) whose effect nobody knows, for what comes before it: what
+# that op takes at the top is seen too, where its word says it. A loop around it is none of that.
+# The op it stopped before.
+[*, entry:Entry, ops:LogOp, n:int, sdep:ptr, seen:ptr, tgt:ptr, heads:ptr, end:int, low:int | pc:int] -> [* | stopped:int]
+word kd-walk-start
+    let e ops n sdep seen tgt heads nd low pc in
+        pc 1 + let stop in
+            # (a branch from there on goes back no further than to where this stops)
+            begin
+                stop
+                n for i in
+                    i stop >= if tgt i 8 * + @ let t in t and-if t 1 - stop < end and-if t 1 - i <= end if t 1 - stop! end end end
+                end
+                stop == if break end
+            again
+            stop 0 > if
+                sdep stop 8 * + let after in
+                    after @
+                    stop pc 1 + == if after sdep pc 8 * + @ ! end
+                    kw-stop stop !
+                    e ops n sdep seen tgt heads nd low kd-walk
+                    kw-stop 0 !
+                    after swap !
+                end
+            end
+            stop
+        end
+    end
+end
+
 # A definition whose paths could not be followed (it runs an address or a
 # quotation of an effect not known): what is seen without them, a word's
-# top argument that is to be code and that the op just before it makes.
-[*, entry:Entry, ops:LogOp | n:int] -> [*]
+# top argument that is to be code and that the op just before it makes.  (The ops before
+# `from` have been gone through.)
+[*, entry:Entry, ops:LogOp, n:int | from:int] -> [*]
 word kw-beside
     kw-e@
-    let e ops n was in
+    let e ops n from was in
         kw-e e !
         e if e kf-of dup 100 >= if kq-own else drop end end
         0
         let c in
-            n for i in
-                ops i LogOp.[]
-                let o:LogOp in
-                    0
-                    o.kind@
-                    match
-                        [1] => drop o.a@ kc-literal
-                        [2] => drop K-STR KC-LIT bor 1 16 shl bor
-                        [3] =>
-                            drop
-                            # (`q( )`: `&W W_qb _quot_static`)
-                            i 2 >= and-if o.a@ o.n@ "_quot_static" s= end if
-                                o 2 LogOp.size * -
-                                let w:LogOp in
-                                    w.kind@ 12 == if w.a@ w.n@ fx-entry else 0 end
-                                    dup if entry-no 32 shl 1 62 shl bor KC-WORD bor o 0 kw-beside-word bor end
-                                end
-                            else o c kw-beside-word end
-                        [12] => drop o.a@ o.n@ fx-entry dup if entry-no 32 shl K-PTR bor KC-WORD bor end
-                        [_] =>
+            n from - for k in
+                from k + let i in
+                    ops i LogOp.[]
+                    let o:LogOp in
+                        0
+                        o.kind@
+                        match
+                            [1] => drop o.a@ kc-literal
+                            [2] => drop K-STR KC-LIT bor 1 16 shl bor
+                            [3] =>
+                                drop
+                                # (`q( )`: `&W W_qb _quot_static`)
+                                i 2 >= and-if o.a@ o.n@ "_quot_static" s= end if
+                                    o 2 LogOp.size * -
+                                    let w:LogOp in
+                                        w.kind@ 12 == if w.a@ w.n@ fx-entry else 0 end
+                                        dup if entry-no 32 shl 1 62 shl bor KC-WORD bor o 0 kw-beside-word bor end
+                                    end
+                                else o c kw-beside-word end
+                            [12] => drop o.a@ o.n@ fx-entry dup if entry-no 32 shl K-PTR bor KC-WORD bor end
+                            [_] =>
+                        end
+                        c!
                     end
-                    c!
                 end
             end
         end
@@ -1774,7 +1816,7 @@ word kw-ops-round
     kw-ops@ lg-buf - kw-note-from
     1
     let nt live in
-        kw-n @ 1 + for pc in
+        kw-stop @ dup not if drop kw-n @ 1 + end for pc in
             kw-ops@ pc LogOp.[]
             let o:LogOp in
                 cp-from 0 !
@@ -2311,6 +2353,7 @@ word kw-tb-message
                 [24] =>
                     o kw-tb-op " has the address and the length of one text: to compare texts use `" tb-append
                     o.a@ u8@ '!' == if "streq not" else "streq" end tb-append '`' tb-byte
+                [43] => o kw-tb-op " has the address and the length of one text: two texts are joined by `\"a\" \"b\" str_cat` (str.sl)" tb-append
                 [27] =>
                     '\'' tb-byte w.entry@ Entry.name@ w.entry@ Entry.name_len@ fx-source-name tb-append
                     "' leaves " tb-append y kw-tb-kind " for its output '" tb-append x as SigCell kf-letter tb-byte

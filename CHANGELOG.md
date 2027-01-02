@@ -10,6 +10,8 @@ l2c's said `(l2c)`).
 - **`-O3` uses the processors that are free**: several processes write the words' code, so lev compiles in 1.8 s in place of 3.8 and the compiler itself in 2.8 s in place of 5.6 with six processors. The program is the same byte for byte; `L2_JOBS=N` sets how many, `L2_JOBS=1` is one ([the compiler](docs/compiler.md)).
 - Fixed: a `defer` was not run when the throw that left its scope was put there by a compile-time word and nothing else in the scope could throw: `?fail "MSG"`, a test's asserts, a word of your own.
 - Fixed: `?ret`, `?fail` and macros with an `if ... end` of their own can stand in the condition of an `elif` (`elif path file_size ?ret 0 > if`).
+- Types are also checked in a word with a call of an unknown effect (a `printf` whose format is no literal) up to that call, and what the call takes at the top: `"x" 5 printf` was not told of. `"a" + "b"` and `for i in 10` get a hint.
+- Fixed: a script of `l2 mux` with a clock that asks the server for something (a part of the status line) could stop for good when a command came at the same moment: "it did not answer".
 - Fixed: a generator that waits in a `defer` which an error of its own runs went on with the error of another one that failed meanwhile; each now keeps its own.
 - Fixed: `[ 1 2 ] foreach` a certain number of tokens after an inline word with an `as TYPE` in it (`checked ?ret drop [ 1 ] foreach`) was refused, or read as that type.
 - Fixed: `l2 fmt` with several files: one that ended with `const` changed how the next one's first lists were indented.

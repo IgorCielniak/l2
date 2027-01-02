@@ -1144,8 +1144,9 @@ word fx-follow-ops
                 end
                 0 1 0
                 let nex nk need in
-                    0 0 0 0 0 0 0 0 0
-                    let nw note gave nn from nq mind loose lost in
+                    # (unknown: the first op, in the order they stand, whose effect nobody knows)
+                    0 0 0 0 0 0 0 0 0 n
+                    let nw note gave nn from nq mind loose lost unknown in
                         work 0 PathLeft.pc! work 0 PathLeft.depth! work 0 PathLeft.open! work 0 PathLeft.frames! 1 nw!
                         while nw 0 > gave not and do
                             -1 nw+!
@@ -1249,7 +1250,7 @@ word fx-follow-ops
                                                             end
                                                             known not if
                                                                 ct e 0 == or vary or if pc 1 + gave! break end
-                                                                lost 0 == if pc 1 + lost! end qs fxq-clear pc fx-start depth! 1 pc+! continue
+                                                                lost 0 == if pc 1 + lost! end pc unknown min unknown! qs fxq-clear pc fx-start depth! 1 pc+! continue
                                                             end
                                                             argc 2 + depth &nk &need fx-reach
                                                             depth argc 1 + - depth!
@@ -1262,7 +1263,7 @@ word fx-follow-ops
                                                         let b1:LogOp in
                                                             b1 and-if b1.kind@ 1 == end not if
                                                                 ct e 0 == or vary or if pc 1 + gave! break end
-                                                                lost 0 == if pc 1 + lost! end qs fxq-clear pc fx-start depth! 1 pc+! continue
+                                                                lost 0 == if pc 1 + lost! end pc unknown min unknown! qs fxq-clear pc fx-start depth! 1 pc+! continue
                                                             end
                                                             a an fx-effect-of drop
                                                             let ek enet eneeds in
@@ -1296,7 +1297,7 @@ word fx-follow-ops
                                                             qs fxq-clear
                                                             ek 0 == if
                                                                 ct e 0 == or vary or if pc 1 + gave! break end
-                                                                lost 0 == if pc 1 + lost! end qs fxq-clear pc fx-start depth! 1 pc+! continue
+                                                                lost 0 == if pc 1 + lost! end pc unknown min unknown! qs fxq-clear pc fx-start depth! 1 pc+! continue
                                                             end
                                                             etaint if fx-td @ 1 - 8 * fx-taint + 1 ! end
                                                             ek 2 == if break end
@@ -1362,7 +1363,7 @@ word fx-follow-ops
                                                         end
                                                         ek 0 == if
                                                             ct e 0 == or vary or if pc 1 + gave! break end
-                                                            lost 0 == if pc 1 + lost! end qs fxq-clear pc fx-start depth! 1 pc+! continue
+                                                            lost 0 == if pc 1 + lost! end pc unknown min unknown! qs fxq-clear pc fx-start depth! 1 pc+! continue
                                                         end
                                                         etaint if fx-td @ 1 - 8 * fx-taint + 1 ! end
                                                         ek 2 == if break end
@@ -1408,7 +1409,7 @@ word fx-follow-ops
                                                         sdep t 8 * + @
                                                         let start in
                                                             depth start fx-same-start? not if
-                                                                lost 0 == if pc 1 + lost! end
+                                                                lost 0 == if pc 1 + lost! end pc unknown min unknown!
                                                                 pc fx-start depth!
                                                             elif depth start != if
                                                                 ops t 1 - rounds-known
@@ -1492,6 +1493,7 @@ word fx-follow-ops
                                 again
                             end
                         end
+                        gave note or us.n@ or us.counted@ or if n unknown! end
                         gave not if lost gave! end
                         loose if
                             gave note or us.n@ or us.counted@ or nex 1 > or fv-seeing @ or not if
@@ -1518,7 +1520,11 @@ word fx-follow-ops
                             end
                             gave us.n@ or us.counted@ or ct not and e 0 != and kd-off @ fv-seeing @ or not and
                         if
-                            e ops n kw-beside
+                            e ops n
+                            unknown n < kx-on @ not and if
+                                e ops n sdep seen tgt heads 0 mind 0 need - min unknown ents kw-ents! kd-walk-start
+                            else 0 end
+                            kw-beside
                         end end
                         base fx-room-to
                         ops fx-lt-ops! tgt fx-lt-tgt! seen fx-lt-seen! sdep fx-lt-sdep! n fx-lt-n! nex if ex @ else 0 end fx-lt-end!
@@ -1671,6 +1677,7 @@ word fx-empty
                 let f:File line col s in
                     "takes " tb-append need tb-dec need 1 == if " cell" else " cells" end tb-append
                     " that nothing has put there: the stack is empty when the program starts" tb-append
+                    o.kind@ 7 == if "; the count stands before the `for`: `10 for i in ... end`" tb-append end
                     f line fx-tb-own drop
                     e s tb-take fx-problem
                     e fx-rec let r:FxRec in f r.file! line r.line! col r.col! 3 r.side! end

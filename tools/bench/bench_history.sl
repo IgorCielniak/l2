@@ -193,7 +193,7 @@ word cpu-model
     0 != if str_free "unknown" ret end
     let a n in
         a n ":" index_of
-        dup 0 < if drop "unknown" ret end
+        dup 0 < if drop a n str_free "unknown" ret end
         1 +
         let c in a c + n c - trim end
     end

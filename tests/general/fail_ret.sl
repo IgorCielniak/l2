@@ -157,7 +157,7 @@ word main
     5 0 as Err passed as int puti " " write_buf puti cr
     5 -9 as Err passed as int puti " " write_buf puti cr
     3 chosen as int puti cr 9 chosen as int puti cr
-    11 deep puti cr 5 deep puti cr
+    11 deep as int puti cr 5 deep as int puti cr
     1 0 2 0 both show3 1 -3 2 0 both show3 1 0 2 -4 both show3 1 -3 2 -4 both show3
     0 only as int puti " " write_buf -8 only as int puti cr
     1 2 3 0 sum as int puti " " write_buf puti " " write_buf 1 2 3 -2 sum as int puti " " write_buf puti cr

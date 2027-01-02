@@ -784,7 +784,7 @@ test-each "checkpoints that do not"
     ( "nip @: [* | n:]\n" "a checkpoint has types: `#: [*, int | name:ptr]`" "cp.sl:5:12" )
     ( "nip as Fd as int @: [* | n:Fd]\n as Fd" "'n' is an int here, not a Fd" "cp.sl:5" )
     ( "nip @: [* | any\n" "the checkpoint has no closing ']' on its line" "" )
-    ( "nip dup call @: [* | any]\n" "the checkpoint cannot be checked: the stack's depth is not known here" "" )
+    ( "nip as ptr dup @ call @: [* | any]\n" "the checkpoint cannot be checked: the stack's depth is not known here" "" )
     let b bn m mn p pn in
         b bn "-O0" stack-at
         err "warning[warning-stack-checkpoint]: " assert-contains
@@ -1434,5 +1434,29 @@ test-each "what may be 0, in brackets and called"
     let def:str body:str told:str in
         "mz" "import dyn_arr.sl\n" def str_cat "\n[*] -> [* | code:int]\nword main " str_cat body str_cat " 0 end\n" str_cat "-O0 --no-artifact" build
         told.len if err told assert-contains else err "" assert-str= end
+    end
+end
+
+# A call whose effect nobody knows (a format that is no literal): what comes before it is
+# checked, and what the call takes at the top.
+test-each "what stands before a call of an unknown effect is checked"
+    ( "word main \"x\" 5 printf 0 end" "'printf' takes fmt_addr:ptr, but gets an int" )
+    ( "word main 5 strlen drop 5 \"%d\" let s:str in s printf end 0 end" "'strlen' takes addr:ptr, but gets an int" )
+    ( "[* | n:int] -> [*]\nword q let n in n if n strlen drop else n \"a\" let s:str in s printf end end end end\nword main 3 q 0 end" "'strlen' takes addr:ptr, but gets an int" )
+    ( "[* | n:int] -> [*]\nword q let n in n strlen drop while n 0 > do 1 \"%d\" let s:str in s printf end 1 n-! end end end\nword main 3 q 0 end" "'strlen' takes addr:ptr, but gets an int" )
+    let code:str told:str in
+        "before.sl" "import stdlib.sl\nimport fmt.sl\n" code str_cat "\n" str_cat write-scratch 2drop
+        scratch l2s-in "before.sl --no-cache --no-artifact" args run
+        err told assert-contains
+    end
+end
+
+test-each "what comes after it, or round again from there, is not told of"
+    ( "word main 1 \"%d\" let s:str in s printf end 5 puti 0 end" )
+    ( "[* | n:int] -> [*]\nword q 0 let n p in while n 0 > do p if p strlen drop end 1 \"%d\" let s:str in s printf end \"a\" drop p! 1 n-! end end end\nword main 3 q 0 end" )
+    let text:str in
+        "after.sl" "import stdlib.sl\nimport fmt.sl\n" text str_cat "\n" str_cat write-scratch 2drop
+        scratch l2s-in "after.sl --no-cache --no-artifact" args run code 0 assert=
+        err "[warning-kinds]" contains? 0 assert=
     end
 end

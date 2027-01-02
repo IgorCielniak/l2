@@ -20,7 +20,12 @@ word alone try given-up "nothing" puts catch show cr end end
 
 [*] -> [*]
 word inside
-    try &failing 11 gen_new_arg dup foreach let y in y show given-up end end gen_free catch show cr end
+    try
+        &failing 11 gen_new_arg let g in
+            defer g gen_free end
+            g foreach let y in y show given-up end end
+        end
+    catch show cr end
 end
 
 # The next gen_next is in another try, the first one is over.
@@ -55,7 +60,14 @@ end
 word replaced let e in defer 0 gen_yield 42 throw end e throw end end
 
 [*] -> [*]
-word newer try &replaced 41 gen_new_arg dup foreach let y in y show given-up end end gen_free catch show cr end end
+word newer
+    try
+        &replaced 41 gen_new_arg let g in
+            defer g gen_free end
+            g foreach let y in y show given-up end end
+        end
+    catch show cr end
+end
 
 word main
     alone inside elsewhere

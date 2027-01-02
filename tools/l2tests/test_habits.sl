@@ -544,6 +544,8 @@ test-each "the `end` that is missing, or one too many, is named"
 end
 
 test-each "two texts with a +, and own in a let, are answered"
+    ( "word main \"a\" + \"b\" puts 0 end" "'+' has the address and the length of one text: two texts are joined by `\"a\" \"b\" str_cat`" )
+    ( "word main for i in 10 i puti end 0 end" "the stack is empty when the program starts; the count stands before the `for`: `10 for i in ... end`" )
     ( "word main \"a\" \"b\" + puts 0 end" "`+` adds numbers, two texts are joined by `str_cat`" )
     ( "word main 5 let own x in x puti end 0 end" "`own` is a local of its own in a `let`" )
     ( "[* | n:int] -> [*]\nword show\n    let own n in\n        n puti\n    end\nend\nword main 3 show 0 end" "'show' takes 2 cells, but its effect says 1; `own` is a local" )

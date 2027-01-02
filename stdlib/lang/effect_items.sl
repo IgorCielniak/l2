@@ -71,6 +71,7 @@ compile-only
 # `f:Quot`, `ptr(int -> int)` a `ptr()`, `ptr(float)` a `ptr`; `List(int)` stays.
 [* | text:a] -> [* | text:a]
 word _vals-brackets
+    dup "(" string-contains? not if ret end
     let s in
         "" 0 0 0 let out depth from i in
             while i s string-length < do

@@ -465,6 +465,8 @@ compile-only
 word __nv-op-word
     let fs ops i line file in
         ops i list-get "data" _nv-get let n in
+            # (2: one of the last line's, looked at before)
+            fs "called" _nv-get n map-get drop 2 == if ret end
             n ct-def-find let r in
                 # (none: a cell of let or for, or a word to come)
                 r nil? if
@@ -473,7 +475,7 @@ word __nv-op-word
                     end
                     ret
                 end
-                n "syscall" string-equal? r ct-def-place nil? and if fs ops i line file __nv-op-syscall ret end
+                n "syscall" string-equal? and-if r ct-def-place nil? end if fs ops i line file __nv-op-syscall ret end
                 __nv-callers n __nv-base __nv-one-of? and-if r "core.sl" __nv-of-file? r "quot.sl" __nv-of-file? or end if
                     # (an address or a quotation written right before it is a
                     # call already)
@@ -485,6 +487,7 @@ word __nv-op-word
                     ret
                 end
                 fs n line file __nv-calls
+                fs "called" _nv-get n 2 map-set drop
             end
         end
     end
@@ -504,6 +507,7 @@ word __nv-word-facts
         ops list-length for i in
             ops i list-get dup "op" _nv-get swap dup "line" _nv-get swap "file" _nv-get let op line file in
                 op "word" string-equal? if fs ops i line file __nv-op-word
+                elif op "literal" string-equal? if
                 elif op "word_ptr" string-equal? if fs ops i list-get "data" _nv-get line file __nv-calls
                 elif op "list_end" string-equal? if fs "lists" "[ ... ]" line file __nv-add
                 elif __nv-quiet-ops op __nv-one-of? not if

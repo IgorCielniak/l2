@@ -41,11 +41,10 @@ word _find-stack-word?
 end
 compile-only
 
-# The word's effect and the first line of its comment (nil nil: no effect).
-[*, name:any | def:any] -> [*, effect:any | about:any]
+# The first line of the word's comment.
+[*, name:any | def:any] -> [* | about:any]
 word _find-comment
     let name d in
-        name ct-def-kinds dup nil? if nil ret end
         name d ct-def-place dup nil? if 2drop "" ret end
         token-from-origin token-comment dup nil? if drop "" ret end
         "\n" string-split 0 list-get "#" "" _find-lstrip string-strip
@@ -275,7 +274,7 @@ word _find-run
                 d ct-def-name let n in
                     n ".sl:" string-contains? n "_" string-starts-with? or n "main" string-equal? or n "find_" string-starts-with? or n _find-outside? or n "free" string-ends-with? or n _find-stack-word? or if continue end
                     d "immediate" ct-def-flag? d "compile-only" ct-def-flag? or if continue end
-                    n d _find-comment let effect about in
+                    n ct-def-kinds let effect in
                         effect nil? if continue end
                         d ct-def-place dup nil? if drop "" else source-origin-path end let path in
                             effect path own _find-pair _find-shape let takes leaves in
@@ -283,7 +282,7 @@ word _find-run
                                 path "/dyn_arr.sl" string-ends-with? if takes "l" "d" string-replace takes! leaves "l" "d" string-replace leaves! end
                                 names n list-append drop
                                 rows n
-                                list-new n list-append takes list-append leaves list-append path own _find-module list-append effect _find-plain list-append about _find-plain list-append
+                                list-new n list-append takes list-append leaves list-append path own _find-module list-append effect _find-plain list-append n d _find-comment _find-plain list-append
                                 path own _find-own? list-append path own _find-basic? list-append
                                 map-set drop
                             end

@@ -286,14 +286,15 @@ word __sd_text dup >r __sd_put_text r@ @ as ptr r> 8 + @ end
 # Zeroed memory of the analysis, until sd_free.
 [* | size:int] -> [* | p:ptr]
 word __sd_new_rec
-    7 + -8 band let size in
-        __sd Sd.room@ size + __sd Sd.end@ > if
+    7 + -8 band __sd dup Sd.room@ let size s:Sd at in
+        at size + s.end@ > if
             size 16 + SD_MAP max dup map_alloc let bytes m in
-                m __sd Sd.maps@ ! m 8 + bytes !
-                __sd m Sd.maps! __sd m 16 + Sd.room! __sd m bytes + Sd.end!
+                m s.maps@ ! m 8 + bytes !
+                m s.maps! m 16 + at! m bytes + s.end!
             end
         end
-        __sd Sd.room@ __sd Sd.room.addr size +!
+        at size + s.room!
+        at
     end
 end
 
@@ -594,31 +595,75 @@ end
 
 [*, a:ptr, n:int, at:ptr | last:SdLabel] -> [* | l:SdLabel]
 word __sd_add_label
-    SdLabel.size __sd_new_rec
-    let a n at last:SdLabel l:SdLabel in
-        a l.name! n l.len! at l.at! a n __sd_hash l.hash!
-        last if a last.to! l last.after! else __sd l Sd.first! end
-        __sd Sd.slots@ l.hash@ __sd Sd.mask@ band 8 * + dup @ l.next! l !
+    SdLabel.size __sd_new_rec 4 pick 4 pick __sd_hash __sd
+    let a n at last:SdLabel l:SdLabel h s:Sd in
+        a l.name! n l.len! at l.at! h l.hash!
+        last if a last.to! l last.after! else l s.first! end
+        s.slots@ h s.mask@ band 8 * + dup @ l.next! l !
         l
     end
 end
+
+# The first line from p on, the start of one, that starts as a label of the program
+# does: with A to DEL, a byte above it or a `?` (e: none).
+[*, p:ptr:rdi | e:ptr:rsi] -> [* | line:ptr:rax]
+:asm __sd_label_line {
+    mov ecx, 0x0a0a0a0a
+    movd xmm1, ecx
+    pshufd xmm1, xmm1, 0
+.line:
+    cmp rdi, rsi
+    jae .none
+    movzx ecx, byte [rdi]
+    cmp ecx, 65
+    jae .found
+    cmp ecx, 63
+    je .found
+.end:
+    lea rax, [rdi + 16]
+    cmp rax, rsi
+    ja .byte
+    movdqu xmm0, [rdi]
+    pcmpeqb xmm0, xmm1
+    pmovmskb ecx, xmm0
+    test ecx, ecx
+    jnz .here
+    mov rdi, rax
+    jmp .end
+.here:
+    bsf ecx, ecx
+    lea rdi, [rdi + rcx + 1]
+    jmp .line
+.byte:
+    cmp rdi, rsi
+    jae .none
+    inc rdi
+    cmp byte [rdi - 1], 10
+    je .line
+    jmp .byte
+.none:
+    mov rdi, rsi
+.found:
+    mov rax, rdi
+}
+;
 
 # The labels of the text (each from the start of a line, not a local one).
 [*] -> [*]
 word __sd_scan
     __sd Sd.text@ dup __sd Sd.len@ + 0
     let p e last:SdLabel in
-        while p e < do
-            p u8@ dup 'A' >= swap '?' == or if
-                p e __sd_word_end
-                let q in
-                    q p > and-if q e < and-if q u8@ ':' == end end if
-                        p q p - q 1 + last __sd_add_label last!
-                    end
+        begin
+            p e __sd_label_line p!
+            p e < not if break end
+            p e __sd_word_end
+            let q in
+                q p > and-if q e < and-if q u8@ ':' == end end if
+                    p q p - q 1 + last __sd_add_label last!
                 end
             end
             p e p - '\n' index_of_byte dup 0 < if drop e p! else p + 1 + p! end
-        end
+        again
         last if e last.to! end
     end
 end

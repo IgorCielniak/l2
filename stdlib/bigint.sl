@@ -225,6 +225,83 @@ end
 }
 ;
 
+# The 2n limbs at r: the square of a's n limbs (1 or more, up to some hundred).
+[*, r:ptr:rdi, a:ptr:rsi | n:int:rcx] -> [*]
+:asm __big_square_columns {
+    ; as __big_mul_columns, each product of two different limbs made once and counted twice
+    push rbx
+    push rbp
+    push r14
+    push r15
+    xor ebx, ebx
+    xor r9d, r9d                   ; the carry
+.column:
+    mov rbp, r9                    ; the sum
+    xor r9d, r9d
+    mov rax, rbx                   ; the first i
+    sub rax, rcx
+    xor edx, edx
+    inc rax
+    cmovs rax, rdx
+    lea r10, [rsi + rax * 8]
+    mov rdx, rbx
+    sub rdx, rax
+    lea r11, [rsi + rdx * 8]
+    lea r14, [rbx + 1]             ; how many products
+    shr r14, 1
+    sub r14, rax
+    test ebx, 1
+    jnz .part
+    mov rax, [rsi + rbx * 4]       ; the limb in the middle with itself
+    imul rax, rax
+    add rbp, rax
+.part:
+    mov edx, 8
+    cmp r14, rdx
+    cmovl rdx, r14
+    sub r14, rdx
+    jz .last
+.go:
+    xor r15d, r15d
+.product:
+    mov rax, [r10]
+    imul rax, [r11]
+    add r10, 8
+    sub r11, 8
+    add r15, rax
+    dec rdx
+    jnz .product
+    lea rbp, [rbp + r15*2]
+.reduce:
+    mov rax, rbp
+    shr rax, 9
+    mov rdx, 0x44b82fa09b5a53      ; (as in __big_mul_row)
+    mul rdx
+    shr rdx, 11
+    add r9, rdx
+    imul rdx, rdx, 1000000000
+    sub rbp, rdx
+    test r14, r14
+    jnz .part
+    mov [rdi + rbx * 8], rbp
+    inc rbx
+    lea rax, [rcx + rcx - 1]
+    cmp rbx, rax
+    jl .column
+    mov [rdi + rbx * 8], r9
+    jmp .done
+.last:
+    test rdx, rdx
+    jnz .go
+    jmp .reduce
+.done:
+    pop r15
+    pop r14
+    pop rbp
+    pop rbx
+}
+;
+
 # v's n limbs times x taken from u's: what is still to take from u's next one.
 [*, u:ptr:rdi, v:ptr:rsi, n:int:rcx | x:int:r8] -> [* | more:int:r9]
 :asm __big_mulsub_row {
@@ -478,7 +555,9 @@ const __BIG_HALVES 40
 word __big_mul_limbs
     let r a la b lb in
         lb __BIG_HALVES < if
-            lb 0 > if r a la b lb __big_mul_columns end
+            lb 0 > if
+                a b == la lb == and if r a la __big_square_columns else r a la b lb __big_mul_columns end
+            end
             ret
         end
         la 1 + 2 / lb >= if r a la b lb __big_mul_parts ret end
@@ -516,7 +595,8 @@ word __big_mul_halves
             r a h b h __big_mul_limbs
             r h 2 * cells + a h cells + la h - b h cells + lb h - __big_mul_limbs
             sa a h a h cells + la h - __big_add_row
-            sb b h b h cells + lb h - __big_add_row
+            # (a square's are the same)
+            a b == la lb == and if sa sb! else sb b h b h cells + lb h - __big_add_row end
             mid h 2 * 3 + cells memzero
             mid sa h 1 + sb h 1 + __big_mul_limbs
             mid mid h 2 * 2 + r h 2 * __big_sub_row
@@ -542,20 +622,93 @@ word big_mul
     end
 end
 
+# The n limbs at a divided by d (0 < d < 10^9): the n limbs of the quotient at q, and the
+# remainder.
+[*, q:ptr:rdi, a:ptr:rsi, n:int:rcx | d:int:r8] -> [* | rem:int:r9]
+:asm __big_div_row {
+    ; a double times 1 / d gives each limb of the quotient, or one beside it
+    xor r9d, r9d
+    mov eax, 1
+    pxor xmm1, xmm1
+    cvtsi2sd xmm1, rax
+    pxor xmm0, xmm0
+    cvtsi2sd xmm0, r8
+    divsd xmm1, xmm0
+    jmp .check
+.limb:
+    imul r9, r9, 1000000000
+    add r9, [rsi + rcx*8]
+    pxor xmm0, xmm0
+    cvtsi2sd xmm0, r9
+    mulsd xmm0, xmm1
+    cvttsd2si rax, xmm0
+    mov rdx, rax
+    imul rdx, r8
+    sub r9, rdx
+    mov rdx, r9                    ; one too many
+    sar rdx, 63
+    add rax, rdx
+    and rdx, r8
+    add r9, rdx
+    cmp r9, r8
+    jl .put
+    sub r9, r8                     ; one too few
+    inc rax
+.put:
+    mov [rdi + rcx*8], rax
+.check:
+    dec rcx
+    jns .limb
+}
+;
+
+# 1 / d as a double, for __big_guess.
+[* | d:int:rcx] -> [* | inverse:any:xmm0]
+:asm __big_inverse {
+    mov eax, 1
+    pxor xmm0, xmm0
+    cvtsi2sd xmm0, rax
+    pxor xmm1, xmm1
+    cvtsi2sd xmm1, rcx
+    divsd xmm0, xmm1
+}
+;
+
+# high * 10^9 + low divided by d (the quotient at most about 10^9), and the remainder.
+[*, high:int:r9, low:int:r10, d:int:r8 | inverse:any:xmm1] -> [*, q:int:rax | rem:int:r9]
+:asm __big_guess {
+    imul r9, r9, 1000000000
+    add r9, r10
+    pxor xmm0, xmm0
+    cvtsi2sd xmm0, r9
+    mulsd xmm0, xmm1
+    cvttsd2si rax, xmm0
+    mov rdx, rax
+    imul rdx, r8
+    sub r9, rdx
+    mov rdx, r9
+    sar rdx, 63
+    add rax, rdx
+    and rdx, r8
+    add r9, rdx
+    cmp r9, r8
+    jl .done
+    sub r9, r8
+    inc rax
+.done:
+}
+;
+
 # |a| divided by d (0 < d < 10^9): the quotient (not negative) and the
 # remainder.
 [*, a:ptr | d:int] -> [*, q:ptr | rem:int]
 word __big_divmod_small
     let a d in
-        a 8 + @ dup 0 __big_new 0
-        let n q rem in
-            while n 0 > do
-                -1 n+!
-                rem __BIG_BASE * a 16 + n 8 * + @ +
-                dup d / q 16 + n 8 * + swap !
-                d % rem!
+        a 8 + @ let n in
+            n 0 __big_new let q in
+                q 16 + a 16 + n d __big_div_row
+                q __big_norm swap
             end
-            q __big_norm rem
         end
     end
 end
@@ -569,8 +722,93 @@ word __big_scale
     end
 end
 
+# The n + m limbs at u divided by the n at v (n 2 or more, v's top limb at least half the
+# base, u's top n limbs less than v) limb by limb (Knuth's algorithm D): the m limbs
+# of the quotient at q, the remainder in u's first n limbs, 0 above these.
+[*, q:ptr, u:ptr, v:ptr, n:int | m:int] -> [*]
+word __big_div_rows
+    let q u v n j in
+        v n 1 - 8 * + @ v n 2 - 8 * + @ over __big_inverse let vt vs inverse in
+            while j 0 > do
+                -1 j+!
+                u j n + 8 * + @ u j n + 1 - 8 * + @ vt inverse __big_guess
+                let qh rh in
+                    # (the quotient limb guessed from the top limbs,
+                    # at most 2 too large, mostly made right here)
+                    begin
+                        qh __BIG_BASE >=
+                        qh vs * rh __BIG_BASE * u j n + 2 - 8 * + @ + > or
+                        if
+                            -1 qh+! vt rh+!
+                            rh __BIG_BASE >= if break end
+                        else
+                            break
+                        end
+                    again
+                    u j 8 * + v n qh __big_mulsub_row
+                    u j n + 8 * + @ > if
+                        # (one too many: the divisor added back)
+                        -1 qh+!
+                        u j 8 * + dup n v n __big_add_row
+                    end
+                    u j n + 8 * + 0 !
+                    q j 8 * + qh !
+                end
+            end
+        end
+    end
+end
+
+# Below this many limbs a quotient is made limb by limb.
+const __BIG_QUOTIENT 8
+
+# __big_div_rows for an m up to n, a long quotient in two halves, each by the product of
+# a half and the divisor (Burnikel and Ziegler's way).
+[*, q:ptr, u:ptr, v:ptr, n:int | m:int] -> [*]
+word __big_div_halves
+    let q u v n m in
+        m __BIG_QUOTIENT < if q u v n m __big_div_rows ret end
+        m n == if
+            m 2 / let low in
+                q low cells + u low cells + v n m low - __big_div_halves
+                q u v n low __big_div_halves
+            end
+            ret
+        end
+        # the top 2m limbs by the divisor's top m: the quotient, or a little more
+        n m - let low in
+            u n cells + v low cells + let top vtop in
+                0 m
+                while dup 0 > do
+                    1 - dup cells top + @ over cells vtop + @ - dup if rot drop swap break end drop
+                end
+                drop 0 < if
+                    q u low cells + vtop m m __big_div_halves
+                else
+                    # (the same: all nines, and the divisor's top part is left over)
+                    m for i in q i cells + __BIG_BASE 1 - ! end
+                    top m cells memzero
+                    u low cells + dup m vtop m __big_add_row
+                end
+            end
+            # less the quotient times the rest of the divisor
+            n 1 + cells dup halloc dup rot memzero let t in
+                m low >= if t q m v low __big_mul_limbs else t v low q m __big_mul_limbs end
+                u u n 1 + t n __big_sub_row
+                t hfree
+            end
+            # (below 0, the limb above is all nines: at most 2 too many)
+            while u n cells + @ 500000000 > do
+                u u n 1 + v n __big_add_row
+                u n 1 + cells + 0 !
+                q while dup @ 0 == do dup __BIG_BASE 1 - ! 8 + end -1 +!
+            end
+        end
+    end
+end
+
 # |a| divided by |b| (b of 2 limbs or more, |a| >= |b|): the quotient and
-# the remainder, neither negative (Knuth's algorithm D).
+# the remainder, neither negative.
 [*, a:ptr | b:ptr] -> [*, q:ptr | r:ptr]
 word __big_divmod_mag
     let a b in
@@ -582,44 +820,12 @@ word __big_divmod_mag
             let d u v q in
                 a 16 + la u d __big_scale
                 b 16 + n v d __big_scale
-                v n 1 - 8 * + @ v n 2 - 8 * + @ la n - 1 +
-                let vt vs j in
-                    while j 0 > do
-                        -1 j+!
-                        u j n + 8 * + @ __BIG_BASE * u j n + 1 - 8 * + @ +
-                        dup vt / swap vt %
-                        let qh rh in
-                            # (the quotient limb guessed from the top limbs,
-                            # at most 2 too large, mostly made right here)
-                            begin
-                                qh __BIG_BASE >=
-                                qh vs * rh __BIG_BASE * u j n + 2 - 8 * + @ + > or
-                                if
-                                    -1 qh+! vt rh+!
-                                    rh __BIG_BASE >= if break end
-                                else
-                                    break
-                                end
-                            again
-                            u j 8 * + v n qh __big_mulsub_row
-                            u j n + 8 * + @ swap -
-                            dup 0 < if
-                                # (one too many: the divisor added back)
-                                -1 qh+!
-                                0 0
-                                let t c2 k in
-                                    while k n < do
-                                        u k j + 8 * + @ v k 8 * + @ + c2 +
-                                        dup __BIG_BASE >= if __BIG_BASE - 1 c2! else 0 c2! end
-                                        u k j + 8 * + swap !
-                                        1 k+!
-                                    end
-                                    u j n + 8 * + t c2 + !
-                                end
-                            else
-                                u j n + 8 * + swap !
-                            end
-                            q 16 + j 8 * + qh !
+                # (n limbs of the quotient at a time at most, the top ones first)
+                la n - 1 + let left in
+                    while left 0 > do
+                        left n > if left 1 - n % 1 + else left end let m in
+                            left m - left!
+                            q 16 + left cells + u left cells + v n m __big_div_halves
                         end
                     end
                 end
@@ -627,11 +833,10 @@ word __big_divmod_mag
                 n 0 __big_new
                 let r in
                     r 16 + u n 8 * memcpy 2drop
-                    r __big_norm d __big_divmod_small drop
-                    r big_free
+                    r __big_norm d 1 > if dup d __big_divmod_small drop swap big_free end
+                    u hfree v hfree
+                    q __big_norm swap
                 end
-                u hfree v hfree
-                q __big_norm swap
             end
         end
     end
@@ -683,14 +888,17 @@ end
 [*, big:ptr | e:int] -> [* | big:ptr]
 word big_pow
     let b e in
-        1 big_from_int b big_copy
-        let r_ x in
-            while e 0 > do
-                e 1 band if r_ x big_mul r_ big_free r_! end
-                e 1 shr e!
-                e 0 > if x x big_mul x big_free x! end
+        e 0 <= if 1 big_from_int ret end
+        # (from the exponent's highest bit down: the products are by b itself)
+        1 62 shl
+        while dup e band 0 == do 1 shr end
+        1 shr b big_copy let bit r_ in
+            while bit do
+                r_ r_ big_mul r_ big_free r_!
+                e bit band if r_ b big_mul r_ big_free r_! end
+                bit 1 shr bit!
             end
-            x big_free r_
+            r_
         end
     end
 end

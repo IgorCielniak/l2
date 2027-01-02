@@ -4276,7 +4276,10 @@ word b-consume
     token
     raw-bq 0 !
     tok-len @ 0 == if
-        "ct-parser-consume: unexpected end of input" fail
+        # (at the word of the program whose code asks for more)
+        raised-note
+        ct-tb-n @ "[parser-unexpected-eof] '" tb-append dsp @ dsp-len @ tb-append "' needs more after it, and the file ends here" tb-append
+        tb-take str-text fail-at-dsp
     end
     "`" tok= if bq-note end
     3 tok-value cpush

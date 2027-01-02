@@ -1,8 +1,12 @@
-error: ct-parser-consume: unexpected end of input
-  --> ct_parser_consume_eof.sl:4:11
+error[parser-unexpected-eof]: 'eat' needs more after it, and the file ends here
+  --> ct_parser_consume_eof.sl:6:1
     |
-  4 | macro eat ct-parser-consume drop ;
-    |           ^
+  6 | eat
+    | ^^^
+    | = note: the parser reached end-of-file before closing the current construct
     | = note: compile-time stack: eat -> ct-parser-consume
+    | = note: raised by compile-time code at: ct_parser_consume_eof.sl:4:11
+    |
+    = help: add the missing closing token such as `end`, `;`, `}`, `)`, or `]`
 
 1 error(s) emitted

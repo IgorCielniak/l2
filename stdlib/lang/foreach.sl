@@ -260,6 +260,7 @@ word foreach
         type _fe-way let way in
             way nil? if
                 type nil? or-if type "ptr" string-equal? end if "foreach does not know the type of what it goes over: say it, `xs as List foreach` or `let xs:List in`"
+                    1 ct-parser-peek dup nil? if drop else token-lexeme "in" string-equal? if " (and that stands before it: `xs foreach let x in ... end end`)" string-append end end
                 else "foreach cannot go over a '" type string-append "': its library has no `each-with` for it (`xs as List foreach` when it is a list)" string-append end
                 ct-parser-error
             end

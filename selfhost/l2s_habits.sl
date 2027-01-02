@@ -248,6 +248,14 @@ end
 
 # ---- The words
 
+# A word that writes a text, which is two cells.
+[*, a:ptr | n:int] -> [* | bool]
+word hab-writes-text? is? ["puts" | "eputs" | "write_buf" | "ewrite_buf"] end
+
+# A word of fmt.sl that takes a text with % last.
+[*, a:ptr | n:int] -> [* | bool]
+word hab-formats? is? ["printf" | "sprintf" | "eprintf" | "dief"] end
+
 # A word that ends or continues a block elsewhere: what to write (no texts for
 # another; the fix may be none).
 [*, a:ptr | n:int] -> [*, help:str | fix:str]
@@ -1002,6 +1010,35 @@ word hab-ended
     end
 end
 
+# `p.x@` of a let name without a type, where a struct has such a field.
+[*, a:ptr | n:int] -> [* | told:bool]
+word hab-untyped
+    let a n in
+        a n '.' index_of_byte let dot in
+            dot 1 < dot n 2 - > or if 0 ret end
+            a dot hab-ended not if 0 ret end
+            a dot + 1 + a n hab-base dup not if drop n end dot - 1 - let f fn in
+                sr-n @ let st in
+                    while st 0 > do
+                        -1 st+!
+                        st f fn hab-has-field? if
+                            ct-tb-n @ let s in
+                                st sr-ent let r:StructRec in
+                                    "'" tb-append a dot tb-append "' has no type here, and so no fields: `let " tb-append a dot tb-append ":" tb-append
+                                    r.name@ r.name_len@ tb-append " in` makes it a " tb-append r.name@ r.name_len@ tb-append
+                                end
+                                s tb-take str-text help+
+                            end
+                            1 ret
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
 # The help for a name that is known no more.
 [*, a:ptr, n:int | at:ptr] -> [*]
 word hab-ended-tell
@@ -1046,6 +1083,7 @@ word hab-help
         end
         a n hab-word line col a n cp-count hab-tell if 1 ret end
         a n line col hab-field if 1 ret end
+        line if a n hab-untyped if 1 ret end end
         line if a n hab-ended dup if a n rot hab-ended-tell 1 ret end drop end
         kd-init
         a n kd-find-last-exact let k in

@@ -2183,6 +2183,16 @@ end
 [*, op:LogOp | got:int] -> [*]
 word kw-tb-joined
     let o:LogOp c in
+        o lg-buf > and-if o.kind@ 3 == end if
+            o LogOp.size - LogOp.kind@ let before in
+                o.a@ o.n@ "strlen" s= before 2 == and if "; a text has its length on the stack already: `\"hello\" nip` is 5" tb-append end
+                o.a@ o.n@ "str_cat" s= before 1 == and and-if c 0xffffff band K-STR 1 16 shl bor == end if "; a number becomes a text by `int>str` (str.sl)" tb-append end
+            end
+        end
+        # (`"n=%d" 5 printf`)
+        o.a@ o.n@ hab-formats? and-if o lg-buf > end and-if o LogOp.size - LogOp.kind@ 2 != end if
+            "; the text with the % stands last, after its values: `5 \"n=%d\" " tb-append o.a@ o.n@ tb-append '`' tb-byte
+        end
         c 0xffffff band K-STR 1 16 shl bor == and-if o lg-buf > end and-if o LogOp.size - as LogOp let p:LogOp in p.kind@ 3 == and-if p.a@ p.n@ "+" s= end end end if
             "; `+` adds numbers, two texts are joined by `str_cat` (str.sl)" tb-append
         end

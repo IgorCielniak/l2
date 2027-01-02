@@ -354,7 +354,8 @@ word call-sites-of
                                                             "warning: in '" tb-append e.name@ e.name_len@ tb-append
                                                             "': '" tb-append a n tb-append "' needs " tb-append ci tb-dec
                                                             " value" tb-append ci plural-s tb-append ", but only " tb-append
-                                                            d tb-dec " on the stack" tb-append d 0 == and-if p q values-after? end if ": values stand before the word that takes them" tb-append end e xi-def-tb "\n" tb-append
+                                                            d tb-dec " on the stack" tb-append d 0 == and-if p q values-after? end if ": values stand before the word that takes them" tb-append end
+                                                            d 1 == and-if ci 2 == end and-if a n hab-writes-text? end if ": a text is two, its address and its length; `puti` writes a number" tb-append end e xi-def-tb "\n" tb-append
                                                             let s in
                                                                 "warning-stack-check" ct-tb s + ct-tb-n @ s -
                                                                 e p cs-place e cs-tell

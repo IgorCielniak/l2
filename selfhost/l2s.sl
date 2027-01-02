@@ -557,7 +557,7 @@ word l2s-main
     find-word 0 == opt-lib @ not and opt-eff @ not and if
         # (after the emission's passes)
         ev-quiet? not if emission-opt-events end
-        main-near dup if main-near-help help+ else drop end
+        main-near dup if main-near-help help+ else drop "a program starts at its word `main`: `word main ... 0 end`, the 0 its exit status" help+ end
         ltok-file @ 0 == if
             "[emission-main-missing] missing 'main' definition" fail
         end

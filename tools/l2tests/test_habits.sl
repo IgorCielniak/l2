@@ -210,6 +210,23 @@ test-each "a name of another language"
     end
 end
 
+# What is said of a whole small program.
+test-each "a first program"
+    ( "word main 5 puts 0 end" "`puti` writes a number" )
+    ( "import fmt.sl\nword main \"x=%d\" 5 printf 0 end" "the text with the % stands last, after its values: `5 \"n=%d\" printf`" )
+    ( "word start 0 end" "= help: a program starts at its word `main`" )
+    ( "word main \"hello\" strlen puti 0 end" "a text has its length on the stack already: `\"hello\" nip` is 5" )
+    ( "import str.sl\nword main \"n=\" 5 str_cat puts 0 end" "a number becomes a text by `int>str` (str.sl)" )
+    ( "struct Point field x int end\nword main 8 alloc let p in p.x@ puti end 0 end" "= help: 'p' has no type here, and so no fields: `let p:Point in` makes it a Point" )
+    ( "import lang/foreach.sl\nword main foreach x in [ 1 2 ] x puti end 0 end" "(and that stands before it: `xs foreach let x in ... end end`)" )
+    let text:str said:str in
+        "first.sl" "import stdlib.sl\n" text str_cat "\n" str_cat write-scratch 2drop
+        scratch l2s-in "first.sl --no-cache --no-artifact" args run
+        code 1 assert=
+        err said assert-contains
+    end
+end
+
 test "the file is not named when it is imported"
     "names.sl" "import stdlib.sl\nimport str.sl\nword main \"a\" lowercase puts 0 end\n" write-scratch 2drop
     scratch l2s-in "names.sl --no-cache --no-artifact" args run

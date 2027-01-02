@@ -156,27 +156,41 @@ end
 }
 ;
 
-# A number from 0 to n - 1 (n > 0), as random's _randbelow: k-bit numbers
-# drawn until one is below n.
+# mt_randbelow for an unsigned n that is not 0.
 [*, mt:ptr | n:int] -> [* | r:int]
-word mt_randbelow
+word __mt_below
     let mt n in
-        n 1 < if 0 ret end
         n __mt_bits let k in
             begin mt k mt_getrandbits dup n u< if ret end drop again
         end
     end
 end
 
+# A number from 0 to n - 1 (n > 0), as random's _randbelow: k-bit numbers
+# drawn until one is below n.
+[*, mt:ptr | n:int] -> [* | r:int]
+word mt_randbelow dup 1 < if 2drop 0 else __mt_below end end
+
 # A number from a to b - 1, as random.randrange(a, b) (a < b).
 [*, mt:ptr, a:int | b:int] -> [* | r:int]
 word mt_randrange
-    over - rot swap mt_randbelow +
+    let mt a b in a b < if mt b a - __mt_below a + else a end end
 end
+wrapping
 
 # A number from a to b, as random.randint(a, b).
 [*, mt:ptr, a:int | b:int] -> [* | r:int]
-word mt_randint 1 + mt_randrange end
+word mt_randint
+    let mt a b in
+        b a - 1 + let n in
+            a b <= n 0 != and if mt n __mt_below a + ret end
+        end
+        a b > if a ret end
+        # (all 2^64 numbers: 65 bits drawn until the highest of them is 0)
+        begin mt 64 mt_getrandbits mt mt_next32 31 shr if drop else a + ret end again
+    end
+end
+wrapping
 
 # Shuffles the n cells at addr as random.shuffle does a list.
 [*, mt:ptr, addr:ptr | n:int] -> [*]

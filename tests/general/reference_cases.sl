@@ -2,6 +2,7 @@
 import stdlib.sl
 import bitset.sl
 import math.sl
+import mt.sl
 import str.sl
 
 # its numbers, and how many
@@ -31,5 +32,14 @@ word main
     INT_MAX 2147483648 rounded
     INT_MAX 2 / 5 + INT_MAX rounded
     5 INT_MIN div_round puti cr
+
+    # ranges wider than 2^63
+    12345 mt_new let mt in
+        mt INT_MIN INT_MAX mt_randrange puti cr
+        mt -9223372036854775807 32 mt_randint puti cr
+        mt INT_MIN INT_MAX mt_randint puti cr
+        mt 1 INT_MAX mt_randint puti cr
+        mt mt_free
+    end
     0
 end

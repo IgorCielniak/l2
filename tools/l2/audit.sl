@@ -73,13 +73,13 @@ word __au_look
                         have dl_len for i in
                             have i dl_name let name:str in
                                 trees name __au_tree if 2drop else
-                                    2drop sb deps name path_join 2dup sandbox_show_at drop
+                                    2drop deps name path_join let p:str in sb p p sandbox_show_at drop p str_free end
                                 end
                             end
                         end
                     end end
                     trees strlist_len 2 / for i in
-                        sb trees i 2 * 1 + strlist_get deps trees i 2 * strlist_get path_join sandbox_show_at drop
+                        deps trees i 2 * strlist_get path_join let p:str in sb trees i 2 * 1 + strlist_get p sandbox_show_at drop p str_free end
                     end
                     g_compiler @ 0 strlist_get realpath ignore cmd_new
                     project cmd_arg "--check" cmd_arg "--no-cache" cmd_arg "-p" cmd_arg "audit=" deps str_cat cmd_arg

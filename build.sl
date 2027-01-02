@@ -193,11 +193,13 @@ word build-l2s
             keep not if "build/l2s_stages" dn! d! end
             by byn is_file? not if "no seed at " by byn str_cat fail end
             by byn path_abs byn! by!
+            defer by byn str_free end
             d dn rm_tree ignore
             d dn mkdir_p "making " d dn str_cat check
             5 for i in
                 d dn "/l2s" str_cat let base base_n in base base_n i 1 + int>str str_cat base base_n str_free end
                 let s sn in
+                    defer s sn str_free end
                     "[build] l2s: stage " write_buf i 1 + int>str write_buf " with " write_buf
                     i if "stage " write_buf i int>str else "the seed" end puts
                     by byn d dn s sn i 0 == l2s-stage dup if ret end drop
@@ -206,6 +208,7 @@ word build-l2s
                         keep not if d dn rm_tree ignore end
                         0 ret
                     end
+                    by byn str_free
                     s sn path_abs byn! by!
                 end
             end
@@ -645,7 +648,11 @@ word with-imports
                             q 7 + qn 7 - split_ws let w in
                                 w strlist_len if
                                     w 0 strlist_get "\"" "" replace let f fn in
-                                        files p pn path_dir f fn path_from path_normalize with-imports files!
+                                        p pn path_dir f fn path_from let g:str in
+                                            # (the list keeps the one it is given)
+                                            files g path_normalize with-imports files!
+                                            g str_free
+                                        end
                                         f fn str_free
                                     end
                                 end

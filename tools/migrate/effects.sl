@@ -1621,12 +1621,13 @@ word me-types-of
             end
         end
         a n "[*" contains? not o_l2s @ 0 == or if ret end
-        me_dir @ 0 == if "l2migrate-" mkdtemp ignore me_dir_n! me_dir! end
+        # (no place for the part: nothing is known of its types)
+        me_dir @ 0 == if "l2migrate-" mkdtemp if 2drop 64 smap_new me_types! ret end me_dir_n! me_dir! end
         me_dir @ me_dir_n @ "part.sl" path_join
         let p pn in
-            p pn a n file_write ignore
-            p pn me_file_n! me_file!
             64 smap_new me_types!
+            p pn a n file_write if p pn str_free ret end
+            p pn me_file_n! me_file!
             p pn me-ask-file
         end
     end

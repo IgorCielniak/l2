@@ -1048,7 +1048,7 @@ word __lp_collapsed
                 1 +
             end
             drop
-            pa pn sb strbuf_data sb strbuf_len file_write ignore
+            pa pn sb strbuf_data sb strbuf_len file_write if "l2prof: cannot write " ewrite_buf pa pn eputs ret end
             "wrote " __lp_append ids da_len int>str __lp_append " call chain" __lp_append
             ids da_len 1 != if "s" __lp_append end
             " to " __lp_append pa pn __lp_put
@@ -1139,7 +1139,7 @@ word __lp_hot
                 end
                 1 i+!
             end
-            pa pn sb strbuf_data sb strbuf_len file_write ignore
+            pa pn sb strbuf_data sb strbuf_len file_write if "l2prof: cannot write " ewrite_buf pa pn eputs ret end
             "wrote " __lp_append n int>str __lp_append " hot word" __lp_append
             n 1 != if "s" __lp_append end
             " to " __lp_append pa pn __lp_put

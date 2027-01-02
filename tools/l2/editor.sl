@@ -16,6 +16,7 @@ import str.sl
 import strbuf.sl
 import fs.sl
 import process.sl
+import ../shared/whole.sl
 import hash.sl
 import json.sl
 import lang/short_circuit.sl
@@ -73,7 +74,7 @@ end
 word __ed_put
     let pa pn ta tn in
         pa pn path_dir mkdir_p ignore
-        pa pn ta tn file_write if "cannot write " pa pn str_cat __ed_fail end
+        pa pn ta tn write_whole if "cannot write " pa pn str_cat __ed_fail end
     end
 end
 
@@ -443,8 +444,9 @@ word __ed_helix
     let ta tn ca cn in
         ta tn "languages.toml" path_join
         let la ln in
-            la ln file_read if 2drop "" end
-            let sa sn in
+            la ln file_read let sa sn err in
+                # (one that is there and cannot be read is not written over)
+                err if err as int -2 != if "cannot read " la ln str_cat __ed_fail end "" sn! sa! end
                 sa sn "name = \"l2\"" contains? not if
                     la ln sa sn
                     sn 0 > if "\n" str_cat end

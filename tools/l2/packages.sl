@@ -13,16 +13,31 @@ import str.sl
 import strbuf.sl
 import fs.sl
 import process.sl
+import errno.sl
+import lang/is.sl
+import ../shared/whole.sl
 import plugins/registry.sl
 
+# The file's text (a new string); 0 when there is no such file.  One that cannot be
+# read ends the driver: taken for one without dependencies, it would cost the lock's
+# commits.
+[*, path:ptr | path_len:int] -> [*, text:ptr, len:int | there:bool]
+word text-of
+    let path:str in
+        path file_read dup if
+            is? [-2 | -20] not if "l2: cannot read " path str_cat fail end
+            0
+        else drop 1 end
+    end
+end
+
 # The `# dep NAME URL [REF]` lines of a project file: three strings each
-# (NAME, URL, REF; REF "" for none), copies; none when the file cannot be
-# read.
+# (NAME, URL, REF; REF "" for none), copies; none when there is no such file.
 [*, path:ptr | path_len:int] -> [* | sl:List(str)]
 word dep-lines
     strlist_new
     let pa pn deps in
-        pa pn file_read if 2drop deps ret end
+        pa pn text-of not if 2drop deps ret end
         let ta tn in
             ta tn lines
             let ls in
@@ -58,7 +73,7 @@ end
 word lock-lines
     strlist_new
     let pa pn locks in
-        pa pn file_read if 2drop locks ret end
+        pa pn text-of not if 2drop locks ret end
         let ta tn in
             ta tn lines
             let ls in
@@ -219,7 +234,7 @@ word write-lock
             end
         end
         let sb in
-            da dn "l2.lock" path_join sb strbuf_str file_write if "l2: cannot write l2.lock" fail end
+            da dn "l2.lock" path_join sb strbuf_str write_whole if "l2: cannot write l2.lock" fail end
             sb strbuf_free
         end
     end
@@ -382,7 +397,7 @@ word cmd-add
                 end
                 # (cloned first: a URL or REF that does not work changes nothing)
                 pa pn path_dir na nn ua un ra rn 0 0 0 sync-dep str_free
-                pa pn file_read ignore
+                pa pn file_read if "l2 add: cannot read " pa pn str_cat fail end
                 let ta tn in
                     # (the include path set before the first import: a flags
                     # pragma counts from where it is)
@@ -400,7 +415,7 @@ word cmd-add
                         sb "# dep " strbuf_append na nn strbuf_append 32 strbuf_append_char ua un strbuf_append
                         rn if 32 strbuf_append_char ra rn strbuf_append end
                         10 strbuf_append_char
-                        pa pn rot strbuf_str file_write if "l2 add: cannot write " pa pn str_cat fail end
+                        pa pn rot strbuf_str write_whole if "l2 add: cannot write " pa pn str_cat fail end
                         sb strbuf_free ls strlist_free
                     end
                     ta tn str_free
@@ -408,14 +423,13 @@ word cmd-add
                 # (deps/ not in the repository: l2.lock names what to fetch)
                 pa pn path_dir ".gitignore" path_join
                 let ga gn in
-                    ga gn file_read if
-                        2drop ga gn "deps/\n" file_write ignore
-                    else
-                        2dup "deps/" contains? not if
-                            dup if 2dup + 1 - u8@ 10 != if ga gn "\n" file_append ignore end end
-                            ga gn "deps/\n" file_append ignore
+                    # (one that is there and cannot be read stays as it is)
+                    ga gn file_read let text:str err in
+                        err 0 == err ENOENT neg == or if text "deps/" contains? else 1 end not if
+                            ga gn text.len 0 == text "\n" ends_with? or if "deps/\n" else "\ndeps/\n" end file_append
+                            if "l2 add: cannot write " ga gn str_cat eputs end
                         end
-                        str_free
+                        err not if text str_free end
                     end
                 end
                 pa pn 0 strlist_new sync-deps drop
@@ -435,7 +449,7 @@ word cmd-remove
     project-or-fail
     let na nn pa pn in
         pa pn dep-lines na nn triple-find 0 < if "l2 remove: no dependency named " na nn str_cat fail end
-        pa pn file_read ignore
+        pa pn file_read if "l2 remove: cannot read " pa pn str_cat fail end
         let ta tn in
             ta tn lines tn strbuf_new
             let ls sb in
@@ -449,7 +463,7 @@ word cmd-remove
                     end
                     if 2drop else sb -rot strbuf_append 10 strbuf_append_char drop end
                 end
-                pa pn sb strbuf_str file_write if "l2 remove: cannot write " pa pn str_cat fail end
+                pa pn sb strbuf_str write_whole if "l2 remove: cannot write " pa pn str_cat fail end
                 sb strbuf_free ls strlist_free
             end
             ta tn str_free

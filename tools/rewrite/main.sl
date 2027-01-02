@@ -13,6 +13,7 @@ import bufio.sl
 import rules.sl
 import diff.sl
 import process.sl
+import ../shared/whole.sl
 import lang/short_circuit.sl
 import lang/is.sl
 
@@ -412,7 +413,7 @@ word check-rule
             "TMPDIR" getenv not if 2drop "/tmp" end "l2rewrite-" path_join getpid as int int>str str_cat ".sl" str_cat
             let p pn in
                 p pn a an b bn "import stdlib.sl\nword before %s\nend\nword after %s\nend\nword main end\n" sprintf
-                file_write if ret end
+                file_write if p pn unlink ignore ret end
                 p pn effects-of
                 let sl in
                     p pn unlink ignore
@@ -474,7 +475,7 @@ word check-shown
             getpid ".l2rewrite-%d.sl" sprintf let name:str in c.path@ c.pathn@ path_dir name path_join name str_free end
             let p pn in
                 p pn c.new@ c.newn@ file_write if
-                    "cannot write " p pn str_cat let what:str in what say-error what str_free end continue
+                    "cannot write " p pn str_cat let what:str in what say-error what str_free end p pn unlink ignore continue
                 end
                 c p pn check-changed drop
                 p pn unlink ignore  p pn str_free
@@ -496,7 +497,7 @@ word write-changes
         g_changes@ da_len for i in
             g_changes@ i da_get
             let c:Change in
-                c.path@ c.pathn@ c.new@ c.newn@ file_write_atomic if
+                c.path@ c.pathn@ c.new@ c.newn@ write_whole if
                     "cannot write " c.path@ c.pathn@ str_cat let what:str in what say-error what str_free end 0 c.places!
                 end
             end
@@ -507,13 +508,18 @@ word write-changes
                 let c:Change in c c.path@ c.pathn@ check-changed ok and ok! end
             end
             ok not if
-                g_changes@ da_len for i in
-                    g_changes@ i da_get
-                    let c:Change in
-                        c.places@ if c.path@ c.pathn@ c.old@ c.oldn@ file_write_atomic ignore end
+                1 let all in
+                    g_changes@ da_len for i in
+                        g_changes@ i da_get
+                        let c:Change in
+                            c.places@ and-if c.path@ c.pathn@ c.old@ c.oldn@ write_whole end if
+                                c.path@ c.pathn@ "cannot write %s as it was: it stays changed" sprintf say-error 0 all!
+                            end
+                        end
                     end
+                    all if "nothing is changed" say-error end
                 end
-                "nothing is changed" say-error ret
+                ret
             end
         end
         g_changes@ da_len for i in

@@ -140,6 +140,14 @@ word show-help
     "h a hint   s the solution   n the next one   b the one before   r start again\np start with the page's program (a project)   t the task   l the lessons   q quit (each with Enter)" SGR_DIM say cr
 end
 
+# The exercise is solved, which is kept.
+[* | exercise:LearnExercise] -> [*]
+word mark-done
+    let e:LearnExercise in
+        g_learn@ e LEARN_DONE learn_mark dup if strerror "(that it is solved is not kept: %s)" sprintf let m:str in m puts m str_free end else drop end
+    end
+end
+
 # It is solved: what is worth keeping, and the page's way beside one's own.
 [* | exercise:LearnExercise] -> [*]
 word show-done
@@ -236,7 +244,7 @@ word check-one
         e check-file
         let r:LearnResult in
             r.ok@ if "ok  " SGR_GREEN else "--  " SGR_RED 1 g_bad! end say e full-name cr
-            r.ok@ if g_learn@ e LEARN_DONE learn_mark ignore else r show-result end
+            r.ok@ if e mark-done else r show-result end
             r learn_result_free
         end
     end
@@ -297,7 +305,7 @@ word verify-one
         e.lesson@ let s:LearnLesson in
             s.project@ e.at@ 1 + s.exercises@ da_len == and if e s.name@ s.namen@ verify-example end
         end
-        "l2-verify-" mkdtemp ignore
+        "l2-verify-" mkdtemp if 2drop "l2 learn: cannot make a temporary folder" eputs 1 exit end
         let tmp:str in
             tmp "exercise.sl" path_join
             let p:str in
@@ -376,7 +384,7 @@ word work-on
                             r learn_result_free
                         end
                         good if
-                            g_learn@ e LEARN_DONE learn_mark ignore
+                            e mark-done
                             e show-done
                             "\nAll green. Enter: the next one." SGR_GREEN say cr
                         end
@@ -390,8 +398,8 @@ word work-on
                             ["s" | "solution"] => e show-solution
                             ["t" | "task"] => e show-exercise
                             ["l" | "list"] => show-list
-                            ["r" | "reset"] => g_learn@ e learn_reset ignore "The file is as it was at the start: load it again in your editor." puts
-                            ["p" | "take"] => g_learn@ e learn_take ignore "The file has the page's program of the step before: load it again in your editor." puts
+                            ["r" | "reset"] => g_learn@ e learn_reset if "The file cannot be written." else "The file is as it was at the start: load it again in your editor." end puts
+                            ["p" | "take"] => g_learn@ e learn_take if "The file cannot be written." else "The file has the page's program of the step before: load it again in your editor." end puts
                             ["b" | "back"] => g_learn@ e learn_before dup if p str_free ret end drop "This is the first one." puts
                             ["n" | "next"] =>
                                 good not if g_learn@ e LEARN_SKIPPED learn_mark ignore end
@@ -460,7 +468,7 @@ word main
             ["--check"] => what q( check-one ) each-of
             ["--reset"] =>
                 what.len not if "--reset needs a LESSON or LESSON/EXERCISE" fail end
-                what q( g_learn@ swap learn_reset ignore ) each-of
+                what q( g_learn@ swap learn_reset dup if strerror "cannot write the file: %s" sprintf fail else drop end ) each-of
             ["--take"] =>
                 what.len not if "--take needs a PROJECT/STEP" fail end
                 what q( take-one ) each-of

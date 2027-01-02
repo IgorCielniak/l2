@@ -27,6 +27,7 @@ import process.sl
 import errno.sl
 import diff.sl
 import ../shared/source.sl
+import ../shared/whole.sl
 import repeats.sl
 import lang/short_circuit.sl
 import lang/is.sl
@@ -823,7 +824,7 @@ word change
             let status in
                 o_write @ if
                     status 1 == if "nothing is written" puts
-                    else g_path @ g_path_len @ a n file_write_atomic dup if strerror fail end drop "written" puts end
+                    else g_path @ g_path_len @ a n write_whole dup if strerror fail end drop "written" puts end
                 end
                 status
             end

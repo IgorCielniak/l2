@@ -452,8 +452,7 @@ word record-as
                     r rn path_dir mkdir_p ignore
                     r rn "." str_cat getpid as int int>str str_cat
                     let t tn in
-                        t tn c dup strlen file_write if ret end
-                        t tn r rn rename ignore
+                        t tn c dup strlen file_write dup if else drop t tn r rn rename end if t tn unlink ignore end
                     end
                 end
             end
@@ -489,7 +488,7 @@ word affected-list
             files strlist_len for i in
                 files i strlist_get let f:str in f affected? if sb f strbuf_append '\n' strbuf_append_char drop end end
             end
-            path sb strbuf_str file_write ignore
+            path sb strbuf_str file_write if "cannot write " ewrite_buf path eputs 1 exit end
             sb strbuf_free
         end
         path
@@ -588,7 +587,7 @@ word record-whole
             i pass? not if ret end
             m_pre@ i da_get not if m_commit@ i da_get dup 0 == if drop ret end as ptr commit! end
         end
-        commit if "every suite" record-path commit dup strlen file_write ignore end
+        commit if "every suite" record-path commit dup strlen file_write_atomic ignore end
     end
 end
 

@@ -17,6 +17,7 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import fs.sl
+import ../shared/whole.sl
 import hashmap.sl
 import dyn_arr.sl
 import time.sl
@@ -760,7 +761,7 @@ word __heap_grown_look
                     h top __heap_lines_say
                     paths if h top "" __heap_paths_say end
                 end
-                la ln h.data@ h.len@ file_write if
+                la ln h.data@ h.len@ write_whole if
                     "l2prof: cannot write " la ln str_cat ": the next look will not know this one" str_cat eputs
                 end
                 h heap_free

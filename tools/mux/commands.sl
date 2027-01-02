@@ -2854,7 +2854,7 @@ word __do_save_buffer
             n l strlist_len u< not if k "nothing was copied" mux_fail ret end
             k k 0 mux_word __file_named let path:str in
                 path O_WRONLY O_CREAT bor O_CLOEXEC bor k 'a' mux_opt? if O_APPEND else O_TRUNC end bor 384 open_file let fd err in
-                    err if err else fd l n strlist_get write_all fd close ignore end
+                    err if err else fd l n strlist_get write_all fd close let e shut in e if e else shut end end end
                     if "cannot write " path str_cat let t:str in k t mux_fail t str_free end end
                 end
                 path str_free

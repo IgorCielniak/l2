@@ -29,6 +29,7 @@ import termios.sl
 import threads.sl
 import ../shared/source.sl
 import ../shared/leftovers.sl
+import ../shared/whole.sl
 import smaller.sl
 import lang/short_circuit.sl
 import lang/is.sl
@@ -1117,7 +1118,7 @@ word main
                 r rd_run
                 g_tty @ g_verbose @ not and if "\r\x1b[K" ewrite_buf end
                 g_out_filen @ if
-                    g_out_file @ g_out_filen @ r.text@ file_write if "cannot write " g_out_file @ g_out_filen @ str_cat fail end
+                    g_out_file @ g_out_filen @ r.text@ write_whole if "cannot write " g_out_file @ g_out_filen @ str_cat fail end
                 else r.text@ write_buf end
                 "l2 reduce: " g_size @ "token" count-text str_cat " down to " str_cat r.text@ rd_tokens int>str str_cat " in " str_cat
                 r.runs@ "run" count-text str_cat ", " str_cat monotonic_ns start - 1000000000 / "second" count-text str_cat

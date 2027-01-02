@@ -65,6 +65,7 @@ import fmt.sl
 import fs.sl
 import json.sl
 import process.sl
+import ../shared/whole.sl
 import str.sl
 import strbuf.sl
 import time.sl
@@ -780,7 +781,7 @@ word learn_open
                     page str_free
                 end
                 __lp_more @ strbuf_free
-                l __learn_progress
+                l __learn_progress ignore
                 l
             end
         end
@@ -888,14 +889,14 @@ end
 #  What is done: the file `progress`, a line "STATE LESSON/NAME" each
 # ---------------------------------------------------------------------------
 
-# The states read.
-[* | learn:Learn] -> [*]
+# The states read.  The error: there is a file, but it cannot be read.
+[* | learn:Learn] -> [* | err:Err]
 word __learn_progress
     let l:Learn in
         l.lessons@ foreach LearnLesson.exercises@ foreach LEARN_OPEN LearnExercise.state! end end
         l.dir@ l.dirn@ "progress" path_join
-        let p:str in p __learn_read p str_free end
-        let t:str ok in
+        let p:str in p file_read p str_free end
+        let t:str err in
             t lines
             let ls in
                 ls foreach
@@ -911,7 +912,7 @@ word __learn_progress
                 end
                 ls strlist_free
             end
-            t str_free
+            err if err is? [-2 | -20] if 0 else err end else t str_free 0 end
         end
     end
 end
@@ -921,7 +922,8 @@ end
 [*, learn:Learn, exercise:LearnExercise | state:int] -> [* | err:Err]
 word learn_mark
     let l:Learn e:LearnExercise state in
-        l __learn_progress
+        # (what cannot be read is not written over)
+        l __learn_progress ?ret
         # (a skipped one that was solved before stays solved)
         state LEARN_SKIPPED == e.state@ LEARN_DONE == and if 0 ret end
         state e.state!
@@ -1027,7 +1029,7 @@ word learn_write
     let l:Learn e:LearnExercise t:str in
         l e learn_path t
         let p:str t:str in
-            p path_dir mkdir_p dup 0 == if drop p t file_write end
+            p path_dir mkdir_p dup 0 == if drop p t write_whole end
             p str_free t str_free
         end
     end
@@ -1040,13 +1042,14 @@ word learn_work
     let l:Learn e:LearnExercise in
         l e learn_path
         let p:str in
-            p __learn_read
-            let t:str ok in
-                ok if
+            p file_read
+            let t:str err in
+                err 0 == if
                     e e t __learn_own __learn_with_tests
-                    let now:str in now t streq if 0 else p now file_write end now str_free end
-                else l e learn_reset end
-                t str_free
+                    let now:str in now t streq if 0 else p now write_whole end now str_free end
+                    t str_free
+                elif err is? [-2 | -20] if l e learn_reset
+                else err end
             end
             let err in p err end
         end
@@ -1108,7 +1111,7 @@ word learn_check
     LearnResult.size halloc
     let e:LearnExercise text:str path:str compiler:str r:LearnResult in
         r LearnResult.size memzero 8 da_new r.tests!
-        "l2-learn-" mkdtemp ignore
+        "l2-learn-" mkdtemp if 2drop "no folder for temporary files can be made" str_copy r.saidn! r.said! r ret end
         let tmp:str in
             path path_dir getpid "%s/.learn-%d.sl" sprintf
             tmp "program" path_join

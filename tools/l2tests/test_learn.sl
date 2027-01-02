@@ -371,6 +371,25 @@ test "the file one writes"
     end
 end
 
+test "what one has done and cannot be read is not written over"
+    syscall.geteuid 0 == if "root can read every file" skip-test end
+    PAGE docs open let l:Learn in
+        l "one/double" learn_find let e in
+            l e learn_work ignore let p:str in
+                p "word double 2 * end\n" file_write 0 assert=
+                "data/progress" "done one/hello\n" write-scratch 2drop
+                p 0o200 chmod 0 assert= "data/progress" scratch-path 0o200 chmod 0 assert=
+                l e learn_work nip nip -13 assert=
+                l e LEARN_DONE learn_mark -13 assert=
+                p 0o600 chmod 0 assert= "data/progress" scratch-path 0o600 chmod 0 assert=
+                p file_read ignore "word double 2 * end\n" assert-str=
+                "data/progress" read-scratch "done one/hello\n" assert-str=
+            end
+        end
+        l learn_free
+    end
+end
+
 test-each "markdown in plain letters"
     ( "a [link](x.md) and **bold** and *this*, `a *b* [c](d)`" "a link and bold and this,\n`a *b* [c](d)`" )
     ( "one two three four five six seven eight nine" "one two three four five six\nseven eight nine" )

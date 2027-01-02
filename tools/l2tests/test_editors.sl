@@ -2170,6 +2170,17 @@ test "l2 editor helix: its languages.toml gets one entry and keeps the rest"
     "home/.config/helix/runtime/queries/l2/highlights.scm" there
 end
 
+test "l2 editor helix: a languages.toml that cannot be read stays"
+    syscall.geteuid 0 == if "root can read every file" skip-test end
+    "home/.config/helix" mkdir-scratch 2drop
+    "home/.config/helix/languages.toml" "mine\n" write-scratch 2drop
+    "chmod 200 home/.config/helix/languages.toml" sh-ok
+    "helix" l2-editor
+    code 0 != 1 assert=
+    "chmod 644 home/.config/helix/languages.toml" sh-ok
+    "home/.config/helix/languages.toml" read-scratch "mine\n" assert-str=
+end
+
 test "l2 editor emacs: the mode as a package, with the l2 command"
     "emacs" "f=$(echo \"$3\" | sed 's/.*package-install-file \"\\([^\"]*\\)\".*/\\1/')\ncp \"$f\" installed.el\n" stand-in
     "emacs" l2-editor ok

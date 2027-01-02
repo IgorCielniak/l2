@@ -227,12 +227,12 @@ word __compiled
                 s ".new" __beside s ".newfiles" __beside s ".files" __beside s ".stamp" __beside let new:str newfiles:str files:str stamp:str in
                     # (the list first: a program without its stamp is made again)
                     stamp unlink ignore
-                    newfiles files rename ignore
-                    new s.exe@ rename ignore
+                    newfiles files rename new s.exe@ rename or let unmoved in
                     files file_read ignore let list:str in
                         # (a file that was written meanwhile: nobody knows which one is in it)
-                        list __made_of let now:str newest in newest began 20000000 - < if stamp now file_write ignore end now str_free end
+                        list __made_of let now:str newest in newest began 20000000 - < unmoved not and if stamp now file_write ignore end now str_free end
                         list str_free
+                    end
                     end
                     new str_free newfiles str_free files str_free stamp str_free
                 end

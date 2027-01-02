@@ -54,6 +54,7 @@ import hashmap.sl
 import diff.sl
 import threads.sl
 import time.sl
+import ../shared/whole.sl
 import lang/enum.sl
 
 # The kinds of tokens.
@@ -209,7 +210,7 @@ word changed
         cur_text @ cur_text_n @ let nw nn in
         o_mode @ 0 == if ret end
         o_mode @ 2 == if was wasn nw nn udiff ret end
-        in_reals@ cur_i @ strlist_get nw nn file_write if
+        in_reals@ cur_i @ strlist_get nw nn write_whole if
             "cannot write" cur_path @ cur_path_n @ error-of ret
         end
         out @ "rewrote " strbuf_append cur_path @ cur_path_n @ strbuf_append " (" strbuf_append

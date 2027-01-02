@@ -210,6 +210,19 @@ end
 [*] -> [*, addr:ptr | len:int]
 word log-path "log" dir-path end
 
+# Whether the program has ended (it can still be waited for).
+[* | pid:Pid] -> [* | bool]
+word __ended?
+    let pid in
+        128 alloc let info in
+            info 128 memzero
+            # (P_PID; WEXITED, WNOHANG and WNOWAIT: a pid in info when it has)
+            1 pid info 0x1000005 0 syscall.waitid 0 != info 12 + i32@ 0 != or
+            info 128 free
+        end
+    end
+end
+
 # Waits for the program (until Ctrl-C, which ends it and all it started):
 # the CPU time it and its children took, and its exit code.
 [* | pid:Pid] -> [*, us:any | code:int]
@@ -218,16 +231,17 @@ word wait4
         pid pidfd_open
         let fd err in
             begin
-                err if break end
-                fd POLLIN 200 wait_fd ignore 0 > if break end
+                # (no descriptor for it: looked at again and again)
+                err if pid __ended? if break end 20 sleep_ms
+                elif fd POLLIN 200 wait_fd ignore 0 > if break end
                 g_stop @ if pid SIGTERM kill_tree ignore 200 sleep_ms pid SIGKILL kill_tree ignore break end
             again
-            fd close ignore
+            err not if fd close ignore end
         end
         160 alloc
         let ru in
             ru 160 memzero
-            pid ru 144 + 0 ru syscall.wait4 drop
+            -4 while -4 == do pid ru 144 + 0 ru syscall.wait4 end
             ru @ ru 16 + @ + 1000000 * ru 8 + @ + ru 24 + @ +
             ru 144 + u32@ exit_code
             ru 160 free

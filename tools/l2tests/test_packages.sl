@@ -92,6 +92,26 @@ test "the lock pins a commit, l2 update moves it, a build fetches what deps/ lac
     out "16\n" assert-str=
 end
 
+# (root reads what has no permission to be read)
+test "a project's file that cannot be read is not written over"
+    require-git
+    syscall.geteuid 0 == if "root can read every file" skip-test end
+    "mathlib" "math.sl" 0 math git-repo
+    app
+    "chmod 200 app/.gitignore" sh-ok
+    "app" "add ../mathlib" l2 ok
+    "chmod 644 app/.gitignore" sh-ok
+    "app/.gitignore" read-scratch "build/\n" assert-str=
+    "app/l2.lock" read-scratch let lock:str in
+        "chmod 200 app/l2.lock" sh-ok
+        "app" "remove mathlib" l2
+        code 1 assert=
+        err "l2: cannot read " assert-contains
+        "chmod 644 app/l2.lock" sh-ok
+        "app/l2.lock" read-scratch lock assert-str=
+    end
+end
+
 test "a REF, a dependency's own dependencies, l2 remove"
     require-git
     "mathlib" "math.sl" 0 math git-repo

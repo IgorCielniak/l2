@@ -315,7 +315,8 @@ word exchange
         let t tn in
             a an t tn rename ?ret
             b bn a an rename dup if t tn a an rename ignore ret end drop
-            t tn b bn rename
+            # (both back when the second cannot be had: all is as it was then)
+            t tn b bn rename dup if a an b bn rename ignore t tn a an rename ignore end
         end
     end
 end
@@ -474,7 +475,7 @@ word install-commit
                     end
                 end
                 previous rm_tree ignore
-                nw nwn previous rename ignore
+                nw nwn previous rename if "the version before is kept in " nw nwn str_cat ", where l2 upgrade --rollback does not look" str_cat eputs end
                 0 hold
             end
         end

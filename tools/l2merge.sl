@@ -36,6 +36,8 @@ import fs.sl
 import process.sl
 import smap.sl
 import diff.sl
+import errno.sl
+import shared/whole.sl
 import lang/short_circuit.sl
 import lang/is.sl
 
@@ -699,16 +701,25 @@ end
 global g_tmp            # the directory git merge-file reads its files in
 global g_tmp_len
 
+# The end when the merge cannot be made: no file is changed.
+[* | why:str] -> [*]
+word give-up
+    "l2merge: " ewrite_buf eputs
+    g_tmp @ if g_tmp @ g_tmp_len @ rm_tree ignore end
+    129 exit
+end
+noreturn
+
 [*, name:ptr, name_len:int, text:ptr | text_len:int] -> [*, path:ptr | path_len:int]
 word tmp-file
     let n nn t tn in
         g_tmp @ 0 == if
             "TMPDIR" getenv not if 2drop "/tmp" end "l2merge-" path_join mkdtemp
-            if "l2merge: cannot make a temporary directory" eputs 129 exit end
+            if "cannot make a temporary directory" give-up end
             g_tmp_len! g_tmp!
         end
         g_tmp @ g_tmp_len @ n nn path_join
-        2dup t tn file_write if "l2merge: cannot write in " g_tmp @ g_tmp_len @ str_cat eputs 129 exit end
+        2dup t tn file_write if "cannot write in " g_tmp @ g_tmp_len @ str_cat give-up end
     end
 end
 
@@ -724,7 +735,8 @@ word git-merge
         3 for i in "-L" cmd_arg o_labels@ i strlist_get cmd_arg end
         "ours" o on tmp-file cmd_arg "base" b bn tmp-file cmd_arg "theirs" t tn tmp-file cmd_arg
         cmd_output
-        dup 0 < over 127 > or if "l2merge: git merge-file failed" eputs 129 exit end
+        # (127: as many conflicts or more, or a git that did not start and so wrote nothing)
+        dup 0 < over 127 > or over 127 == 3 pick 0 == and or if "git merge-file failed" give-up end
     end
 end
 
@@ -1472,8 +1484,9 @@ word install
         labels? if " -L %X -L %S -L %Y" str_cat end " %A %O %B; fi" str_cat set-config
         and not if 129 ret end
         top topn "/.gitattributes" str_cat let f fn in
-            f fn file_read if 2drop "" end
-            let a n in
+            f fn file_read let a n err in
+                err 0 != err ENOENT neg != and if "cannot read " f fn str_cat fail ret end
+                err if "" n! a! end
                 a n lines let l in
                     l strlist_len for i in
                         l i strlist_get split_ws let w in
@@ -1484,8 +1497,9 @@ word install
                         end
                     end
                 end
-                f fn a n n if a n + 1 - u8@ '\n' != if "\n" str_cat end end "*.sl merge=l2\n" str_cat
-                file_write if "cannot write " f fn str_cat fail ret end
+                # (added at its end: what is in it stays, whatever happens)
+                f fn a n "\n" ends_with? n 0 == or if "" else "\n" end "*.sl merge=l2\n" str_cat
+                file_append if "cannot write " f fn str_cat fail ret end
                 f fn ":" str_cat puts "  *.sl merge=l2" puts
             end
         end
@@ -1527,7 +1541,7 @@ word run
             let a n conflicts in
                 g_tmp @ if g_tmp @ g_tmp_len @ rm_tree ignore end
                 print if a n write_buf else
-                    files 1 strlist_get a n file_write if "cannot write " files 1 strlist_get str_cat fail ret end
+                    files 1 strlist_get a n write_whole if "cannot write " files 1 strlist_get str_cat fail ret end
                 end
                 conflicts 0 !=
             end

@@ -870,10 +870,10 @@ end
 test-each "an index saves the sorting, and the reading of the table"
     ( "SELECT max(b) FROM t" 1 1 ) ( "SELECT min(a) FROM t" 1 1 )
     ( "SELECT * FROM t ORDER BY b DESC LIMIT 5" 5 1 ) ( "SELECT a FROM t ORDER BY b, a LIMIT 7" 7 1 )
-    ( "SELECT b FROM t ORDER BY a DESC LIMIT 3" 3 1 ) ( "SELECT b FROM t WHERE b > 10 ORDER BY b LIMIT 2" 3 1 )
+    ( "SELECT b FROM t ORDER BY a DESC LIMIT 3" 3 1 ) ( "SELECT b FROM t WHERE b > 10 ORDER BY b LIMIT 2" 2 1 )
     ( "SELECT count(*) FROM t" 3000 1 ) ( "SELECT a FROM t ORDER BY b + 1 LIMIT 2" 3000 0 )
-    ( "SELECT a, b FROM t WHERE b BETWEEN 10 AND 14" 5 1 ) ( "SELECT count(*) FROM t WHERE b > 2990" 11 1 )
-    ( "SELECT a FROM t WHERE a + 0 > 5 AND b < 4" 4 1 ) ( "SELECT max(b) FROM t WHERE b < 100" 2 1 )
+    ( "SELECT a, b FROM t WHERE b BETWEEN 10 AND 14" 5 1 ) ( "SELECT count(*) FROM t WHERE b > 2990" 10 1 )
+    ( "SELECT a FROM t WHERE a + 0 > 5 AND b < 4" 3 1 ) ( "SELECT max(b) FROM t WHERE b < 100" 1 1 )
     ( "SELECT b, sum(a) FROM t GROUP BY b LIMIT 3" 4 1 ) ( "SELECT b, count(*) FROM t WHERE b > 2 GROUP BY b ORDER BY b DESC LIMIT 2" 3 1 )
     ( "SELECT b, count(*) FROM t GROUP BY b ORDER BY 2 LIMIT 2" 3000 0 )
     let sql:str seen come in
@@ -899,9 +899,9 @@ end
 test-each "conditions on the first columns of an index say which part of it is read"
     ( "SELECT max(n) FROM t WHERE g = 7" 1 1 "99" ) ( "SELECT n FROM t WHERE g = 7 ORDER BY n DESC LIMIT 1" 1 1 "99" )
     ( "SELECT v FROM t WHERE g = 7 AND n = 42" 1 1 "742" ) ( "SELECT v FROM t WHERE n = 42 AND 7 = g" 1 1 "742" )
-    ( "SELECT v FROM t WHERE g = 7 AND n >= 90 AND n < 92 ORDER BY n" 3 1 "790" )
+    ( "SELECT v FROM t WHERE g = 7 AND n >= 90 AND n < 92 ORDER BY n" 2 1 "790" )
     ( "SELECT v FROM t WHERE g = 7 AND n > 89 ORDER BY g, n DESC LIMIT 2" 2 1 "799" )
-    ( "SELECT min(n) FROM t WHERE g = 7 AND n > 10" 2 1 "11" ) ( "SELECT count(*) FROM t WHERE g = 7 AND n = NULL" 100 1 "0" )
+    ( "SELECT min(n) FROM t WHERE g = 7 AND n > 10" 1 1 "11" ) ( "SELECT count(*) FROM t WHERE g = 7 AND n = NULL" 100 1 "0" )
     ( "SELECT v FROM t WHERE k = 3 AND g = 7 ORDER BY id LIMIT 1" 1 1 "703" ) ( "SELECT v FROM t WHERE g = 7 ORDER BY v DESC LIMIT 1" 100 0 "799" )
     let sql:str seen come first:str in
         "wide.db" scratch-path let path:str in

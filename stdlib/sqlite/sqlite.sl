@@ -201,6 +201,7 @@ struct SqRows
     field backwards i64
     field from SqValues*        # limits, or 0
     field to SqValues*
+    field strict i64            # 1: the rows that have `from` itself are left out, 2: those that have `to`, 3: both
     field low i64               # the same for rowids
     field high i64
     field none i64              # 1: the limits leave nothing
@@ -2348,7 +2349,7 @@ word __sq_first
         c.none@ if 0 ret end
         c.backwards@ if
             c.keyed@ if
-                c.to@ if c c.to@ 1 _sq_seek_key drop c _sq_step_back ret end
+                c.to@ if c c.to@ c.strict@ 2 band 0 == _sq_seek_key drop c _sq_step_back ret end
             elif c.high@ 0x7fffffffffffffff != if
                 c c.high@ 1 + _sq_seek_rowid drop c _sq_step_back ret
             end
@@ -2358,7 +2359,7 @@ word __sq_first
             c _sq_step_back ret
         end
         c.keyed@ if
-            c.from@ if 1 c.stays! c c.from@ 0 _sq_seek_key ret end
+            c.from@ if 1 c.stays! c c.from@ c.strict@ 1 band _sq_seek_key ret end
         elif c.low@ 0x8000000000000000 != if c c.low@ _sq_seek_rowid ret end
         c _sq_start
         c _sq_leftmost
@@ -2372,8 +2373,8 @@ end
 word __sq_within?
     let c:SqRows in
         c.backwards@ if
-            c.from@ if c c _sq_index_of c.from@ __sq_edge_order 0 >= else 1 end
-        elif c.to@ if c c _sq_index_of c.to@ __sq_edge_order 0 <= else 1 end
+            c.from@ if c c _sq_index_of c.from@ __sq_edge_order c.strict@ 1 band >= else 1 end
+        elif c.to@ if c c _sq_index_of c.to@ __sq_edge_order c.strict@ 2 band if 0 < else 0 <= end else 1 end
     end
 end
 
@@ -2457,7 +2458,7 @@ word __sq_next_short
                                     rec h + let v in
                                         t match [1] => v i8@ [2] => v be16@ sext16 [3] => v be32@ sext32 8 sar [_] => v be32@ sext32 end
                                     end
-                                    c.edge.v@ c.edged@ 3 == if <= else >= end if 1 else -1 end ret
+                                    c.edge.v@ c.strict@ 2 band if c.edged@ 3 == if < else > end else c.edged@ 3 == if <= else >= end end if 1 else -1 end ret
                                 end
                             end
                         end
@@ -2518,7 +2519,7 @@ end
 [* | c:SqRows] -> [*]
 word _sq_unlimited
     let c:SqRows in
-        c 1 1 __sq_limits_drop
+        c 1 1 __sq_limits_drop  0 c.strict!
         0x8000000000000000 c.low!  0x7fffffffffffffff c.high!  0 c.none!
         c sq_rewind drop
     end
@@ -2573,6 +2574,7 @@ word __sq_limit
     let c:SqRows key:SqValues first last in
         c __sq_not_begun
         key.count@ 0 == if c ret end
+        c.strict@ first if 2 band end last if 1 band end c.strict!
         c.keyed@ if
             c.db@ c.table@ c _sq_index_of let db:Sqlite t:SqTable ix:SqIndex in
                 c first last __sq_limits_drop
@@ -2641,6 +2643,11 @@ word sq_from 1 0 __sq_limit end
 # Only the rows up to this key and those that have it.
 [*, c:SqRows | key:SqValues] -> [* | c:SqRows]
 word sq_to 0 1 __sq_limit end
+
+# Leaves the rows out that have the first limit's values themselves (1), the last one's (2), or both (3); of
+# an index's walk, after sq_from and sq_to.
+[*, c:SqRows | which:int] -> [*]
+word _sq_strict SqRows.strict! end
 
 # Goes to the row with that rowid; 0, and to no row, when there is none.
 # (Limits do not count.  sq_next goes on from there.)

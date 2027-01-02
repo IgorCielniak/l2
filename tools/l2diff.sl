@@ -12,12 +12,14 @@ import strbuf.sl
 import fs.sl
 import process.sl
 import dyn_arr.sl
+import smap.sl
 import lang/short_circuit.sl
 
 const DF_SHOWN 3            # calls shown of each after the difference
 const DF_DEPTH 20           # words shown that had not returned
 
-# The words the file defines, and the files next to it that it imports.
+# The words the file defines (one defined twice is there twice), and the files next to
+# it that it imports.
 [*, path:str, words:List(str) | seen:List(str)] -> [*, words:List(str) | seen:List(str)]
 word df-words
     let path:str words:List(str) seen:List(str) in
@@ -37,7 +39,7 @@ word df-words
                             let at in
                                 at ts strlist_len 1 - < at 2 < and if
                                     ts at 1 + strlist_get let name:str in
-                                        words name strlist_contains? not if words name strlist_push words! end
+                                        words name strlist_push words!
                                     end
                                 end
                             end
@@ -51,11 +53,19 @@ word df-words
     end
 end
 
-# The words that are in both lists.
+# The words that are in both lists, each once.
 [*, a:List(str) | b:List(str)] -> [* | both:List(str)]
 word df-both
-    strlist_new let a:List(str) b:List(str) both:List(str) in
-        a strlist_len for i in b a i strlist_get strlist_contains? if both a i strlist_get strlist_push both! end end
+    strlist_new 64 smap_new_borrowed let a:List(str) b:List(str) both:List(str) left:Map(str int) in
+        b strlist_len for i in left b i strlist_get 1 smap_set left! end
+        a strlist_len for i in
+            # (1: in b, and not taken yet)
+            left a i strlist_get smap_find drop if
+                both a i strlist_get strlist_push both!
+                left a i strlist_get 0 smap_set left!
+            end
+        end
+        left smap_free
         both
     end
 end

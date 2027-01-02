@@ -20,6 +20,11 @@
 #   uc_upper_tbl, uc_lower_tbl, uc_fold_tbl
 #                  the simple case mappings and the simple case folding, a
 #                  cell `cp << 21 | mapped` each, by cp
+#   uc_props_at    for each 128 code points below U+20000, and the end: the
+#                  number of the range the first is in (16 bits each)
+#   uc_upper_at, uc_lower_at, uc_fold_at
+#                  for each 256 code points below U+20000, and the end: how
+#                  many mappings are of those before them
 # The width: 2 for East Asian Wide and Fullwidth; 0 for the marks (Mn,
 # Me), the format characters (Cf, but U+00AD), the controls (Cc) and the
 # Hangul medial vowels and final consonants (U+1160..11FF, U+D7B0..D7FF);
@@ -218,7 +223,7 @@ word put-cells
         arr da_len for i in
             i 12 % 0 == if
                 i 0 == if
-                    "    \"" strbuf_append la ln strbuf_append ": dq " strbuf_append
+                    "    \"align 8\\n" strbuf_append la ln strbuf_append ": dq " strbuf_append
                 else
                     "    \"    dq " strbuf_append
                 end
@@ -233,11 +238,33 @@ word put-cells
     end
 end
 
+# The index of a table of cells by code point (cell >> shift), as `LABEL: dw ...`
+# lines: for the first of each step code points how many cells are of those
+# before it, or (ranges) which range it is in.
+[*, sb:ptr, label_addr:ptr, label_len:int, arr:ptr, shift:int, step:int | ranges:bool] -> [* | sb:ptr]
+word put-index
+    0 let la ln arr sh step ranges at in
+        0x20000 step / 1 + let m in
+            m for h in
+                while at arr da_len < and-if arr at da_get sh shr h step * ranges if <= else < end end do 1 at+! end
+                h 24 % 0 == if
+                    "    \"" strbuf_append h 0 == if la ln strbuf_append ": " strbuf_append else "    " strbuf_append end
+                    "dw " strbuf_append
+                else
+                    ", " strbuf_append
+                end
+                at ranges - strbuf_append_int
+                h 24 % 23 == h 1 + m == or if "\" ct-output-append-data\n" strbuf_append end
+            end
+        end
+    end
+end
+
 # An :asm word pushing the label's address.
 [*, sb:ptr, name_addr:ptr, name_len:int, label_addr:ptr | label_len:int] -> [* | sb:ptr]
 word accessor
     let na nn la ln in
-        "\n[*] -> [* | ptr:rax]\n:asm " strbuf_append na nn strbuf_append " { lea rax, [rel " strbuf_append la ln strbuf_append
+        "\n[*] -> [* | addr:ptr:rax]\n:asm " strbuf_append na nn strbuf_append " { lea rax, [rel " strbuf_append la ln strbuf_append
         "] }\n;\n" strbuf_append
     end
 end
@@ -373,11 +400,19 @@ word main
         "uc_upper_tbl" upper@ da_sort put-cells
         "uc_lower_tbl" lower@ da_sort put-cells
         "uc_fold_tbl" fold@ da_sort put-cells
-        "end\nimmediate compile-only\n__uc_reserve\n" strbuf_append
+        "uc_props_at" rs 16 128 1 put-index
+        "uc_upper_at" upper@ 21 256 0 put-index
+        "uc_lower_at" lower@ 21 256 0 put-index
+        "uc_fold_at" fold@ 21 256 0 put-index
+        "end\nimmediate compile-only\n_uc_reserve\n" strbuf_append
         "_uc_props" "uc_props_tbl" accessor
         "_uc_upper" "uc_upper_tbl" accessor
         "_uc_lower" "uc_lower_tbl" accessor
         "_uc_fold" "uc_fold_tbl" accessor
+        "_uc_props_at" "uc_props_at" accessor
+        "_uc_upper_at" "uc_upper_at" accessor
+        "_uc_lower_at" "uc_lower_at" accessor
+        "_uc_fold_at" "uc_fold_at" accessor
         strbuf_detach 2dup write_buf str_free
     end
     0

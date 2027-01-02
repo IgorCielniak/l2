@@ -15,6 +15,8 @@ l2c's said `(l2c)`).
 - The address of a global without a type is a `ptr` for the type check: `G puti` is told of, with `G@`.
 - `base64_decode` refuses a text that ends in more than two `=`.
 - `regex.sl`: a loop over one byte or set that nothing after it can start with (`[a-z]+[0-9]`, `\d*$`) gives no byte back, and a search goes on after its bytes: such a search takes about an eighth of the time, and a long text is gone through once.
+- `unicode.sl`: `str_width` takes about a fifth of the time for text beyond ASCII, and the lookups of a code point are faster (an index of the tables).
+- `bigint.sl`: products take about a third of the time, `big_divmod` half.
 - Every unknown word of a program is told at once (each name once, a missing import once; `--error-limit`), not only the first.
 - `here.x@` of a global, a const or a word that gives a struct says what to write (`here@ P.x@`), or that the struct has no such field.
 - `csv.sl`: a row of one empty field is written as `""`, not as an empty line, which other programs pass over.

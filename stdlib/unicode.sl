@@ -10,7 +10,7 @@
 #
 # The tables come from the Unicode Character Database (the version is in
 # unicode_tables.sl, which tools/gen/unicode.sl writes); a program that
-# imports this module carries them, about 50 KB.
+# imports this module carries them, about 55 KB.
 #
 # Widths are the columns a terminal gives a character: 2 for East Asian
 # Wide and Fullwidth, 0 for combining marks, format and control characters
@@ -82,6 +82,12 @@ const GCB_LVT 13
 word uc_props
     # (printable ASCII: no class, one column)
     dup 32 - 95 u< if drop 128 ret end
+    dup 0x20000 u< if
+        # (only the ranges of its 128 code points)
+        dup 7 shr 2 * _uc_props_at + dup u16@ swap 2 + u16@ let cp lo hi in
+            _uc_props lo 8 * + hi lo - 1 + cp 16 shl 0xFFFF bor __uc_find 0xFFFF band ret
+        end
+    end
     dup 0 < over 1114111 > or if drop 0x10FFFF end
     16 shl 0xFFFF bor _uc_props _UC_PROPS_N rot __uc_find 0xFFFF band
 end
@@ -104,10 +110,14 @@ word uc_gcb uc_props 15 band end
 [* | cp:int] -> [* | bool]
 word uc_emoji? uc_props 4 shr 1 band end
 
-# The mapping of the code point in a case table, or itself.
-[*, cp:int, table:ptr | n:int] -> [* | cp:int]
+# The mapping of the code point in a case table (at: its index), or itself.
+[*, cp:int, table:ptr, n:int | at:ptr] -> [* | cp:int]
 word __uc_map
-    let cp t n in
+    let cp t n at in
+        cp 0x20000 u< if
+            at cp 8 shr 2 * + let e in e u16@ e 2 + u16@ over - n! 8 * t + t! end
+            n 0 == if cp ret end
+        end
         cp 0 < cp 1114111 > or if cp ret end
         t n cp 21 shl 0x1FFFFF bor __uc_find
         dup 21 shr cp == if 0x1FFFFF band else drop cp end
@@ -118,14 +128,14 @@ end
 [* | cp:int] -> [* | cp:int]
 word uc_upper
     dup 128 < if dup 97 - 26 u< if 32 - end ret end
-    _uc_upper _UC_UPPER_N __uc_map
+    _uc_upper _UC_UPPER_N _uc_upper_at __uc_map
 end
 
 # The code point in lower case (its simple mapping), or itself.
 [* | cp:int] -> [* | cp:int]
 word uc_lower
     dup 128 < if dup 65 - 26 u< if 32 + end ret end
-    _uc_lower _UC_LOWER_N __uc_map
+    _uc_lower _UC_LOWER_N _uc_lower_at __uc_map
 end
 
 # The code point case folded (simple folding: what case-insensitive
@@ -133,7 +143,7 @@ end
 [* | cp:int] -> [* | cp:int]
 word uc_fold
     dup 128 < if dup 65 - 26 u< if 32 + end ret end
-    _uc_fold _UC_FOLD_N __uc_map
+    _uc_fold _UC_FOLD_N _uc_fold_at __uc_map
 end
 
 # ---------------------------------------------------------------------------
@@ -210,6 +220,8 @@ word grapheme_len
         props 4 shr 1 band pict!
         while pos n < do
             s pos + n pos - utf8_decode swap uc_props props!
+            # (without a class: a cluster of its own)
+            props 127 band 0 == prev GCB_PREPEND != and if drop pos ret end
             let size in
                 props 15 band
                 let cur in
@@ -271,21 +283,36 @@ end
 # clusters' widths.
 [*, addr:ptr | len:int] -> [* | n:int]
 word str_width
-    0 let s n w in
+    # (grapheme_len and grapheme_width in one pass: w the clusters before the one
+    # here, c its columns, ris its regional indicators; the others as in grapheme_len)
+    0 0 0 0 0 0 0 0 0 let s n w c ris prev ri conj pict props least in
         while n 0 > do
-            # printable ASCII before ASCII: a cluster of one column
-            s u8@ 32 - 95 u< and-if n 1 == or-if s 1 + u8@ 128 < end end if
+            s u8@ props! 0 least!
+            props 128 < if
                 1 s+! -1 n+!
-                1 w+!
+                props 32 - 95 u< if 128 else props uc_props end props!
+            else
+                s n utf8_decode dup s+! n swap - n!
+                dup 0xFE0F == if 2 least! end
+                uc_props props!
+            end
+            # a code point without a class begins a cluster after all but a prepended one
+            props 127 band 0 == prev GCB_PREPEND != and if
+                w c + w! props 7 shr c! 0 ris! 0 prev! 0 ri! 0 conj! 0 pict!
                 continue
             end
-            s n grapheme_len
-            let g in
-                s g grapheme_width w+!
-                g s+! n g - n!
+            props 15 band let cur in
+                prev cur props conj pict __gb_join?
+                prev GCB_RI == cur GCB_RI == and if drop ri 1 band end
+                not if w c + w! 0 c! 0 ris! 0 ri! 0 conj! 0 pict! end
+                cur GCB_RI == if 1 ri+! 1 ris+! else 0 ri! end
+                conj props __gb_conj conj!
+                pict props __gb_pict pict!
+                cur prev!
             end
+            ris 2 >= if 2 c! else props 7 shr 3 band c max least max c! end
         end
-        w
+        w c +
     end
 end
 

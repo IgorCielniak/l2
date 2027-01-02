@@ -160,6 +160,71 @@ end
 }
 ;
 
+# The la + lb limbs at r: the product of a's la limbs and b's lb (both 1 or more).
+[*, r:ptr:rdi, a:ptr:rsi, la:int:rcx, b:ptr:rdx | lb:int:r8] -> [*]
+:asm __big_mul_columns {
+    ; a limb of the result at a time (its number is rbx): the sum of a[i] b[k - i],
+    ; 16 products fit 64 bits, divided by 10^9 then
+    push rbx
+    push rbp
+    push r14
+    push r15
+    mov r15, rdx                   ; b
+    xor ebx, ebx
+    xor r9d, r9d                   ; the carry
+.column:
+    mov rax, rbx                   ; the first i
+    sub rax, r8
+    xor edx, edx
+    inc rax
+    cmovs rax, rdx
+    lea r10, [rsi + rax * 8]
+    mov rdx, rbx
+    sub rdx, rax
+    lea r11, [r15 + rdx * 8]
+    lea r14, [rcx - 1]             ; how many
+    cmp rbx, r14
+    cmovl r14, rbx
+    sub r14, rax
+    inc r14
+    mov rbp, r9                    ; the sum
+    xor r9d, r9d
+.part:
+    mov edx, 16
+    cmp r14, rdx
+    cmovl rdx, r14
+    sub r14, rdx
+.product:
+    mov rax, [r10]
+    imul rax, [r11]
+    add r10, 8
+    sub r11, 8
+    add rbp, rax
+    dec rdx
+    jnz .product
+    mov rax, rbp
+    shr rax, 9
+    mov rdx, 0x44b82fa09b5a53      ; (as in __big_mul_row)
+    mul rdx
+    shr rdx, 11
+    add r9, rdx
+    imul rdx, rdx, 1000000000
+    sub rbp, rdx
+    test r14, r14
+    jnz .part
+    mov [rdi + rbx * 8], rbp
+    inc rbx
+    lea rax, [rcx + r8 - 1]
+    cmp rbx, rax
+    jl .column
+    mov [rdi + rbx * 8], r9
+    pop r15
+    pop r14
+    pop rbp
+    pop rbx
+}
+;
+
 # v's n limbs times x taken from u's: what is still to take from u's next one.
 [*, u:ptr:rdi, v:ptr:rsi, n:int:rcx | x:int:r8] -> [* | more:int:r9]
 :asm __big_mulsub_row {
@@ -181,10 +246,10 @@ end
     sub r11, rdx
     mov rax, [rdi]
     sub rax, r11
-    jns .put
-    add rax, 1000000000
-    inc r9
-.put:
+    sbb rdx, rdx                   ; (-1 where it was less, without a jump)
+    sub r9, rdx
+    and edx, 1000000000
+    add rax, rdx
     mov [rdi], rax
     add rsi, 8
     add rdi, 8
@@ -403,8 +468,8 @@ word big_sub
     dup @ not __big_addsg
 end
 
-# Below this many limbs in the shorter one, a product is made row by row.
-const __BIG_HALVES 24
+# Below this many limbs in the shorter one, a product is made limb by limb.
+const __BIG_HALVES 40
 
 # Adds the product of the la limbs at a and the lb limbs at b (la >= lb) to
 # the limbs at r: la + lb + 1 of them, all 0 before (the last one 0 after
@@ -413,10 +478,7 @@ const __BIG_HALVES 24
 word __big_mul_limbs
     let r a la b lb in
         lb __BIG_HALVES < if
-            while lb 0 > do
-                b @ if r a la b @ __big_mul_row end
-                8 r+! 8 b+! -1 lb+!
-            end
+            lb 0 > if r a la b lb __big_mul_columns end
             ret
         end
         la 1 + 2 / lb >= if r a la b lb __big_mul_parts ret end

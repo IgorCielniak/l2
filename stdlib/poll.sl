@@ -14,6 +14,7 @@
 # readable when it is not 0.
 
 import stdlib.sl
+import blk.sl
 import core/linux.sl
 
 const POLL_EVENT_SIZE 12
@@ -30,10 +31,10 @@ word poller_new EPOLL_CLOEXEC syscall.epoll_create1 checked end
 [*, ep:Fd, op:int, fd:Fd, events:int | data:any] -> [* | err:Err]
 word __poller_ctl
     let ep op fd ev data in
-        16 alloc
+        16 blk_alloc
         dup ev u32! dup 4 + data !
         ep op fd 3 pick syscall.epoll_ctl
-        swap 16 free
+        swap 16 blk_free
     end
 end
 
@@ -108,11 +109,11 @@ end
 [*, fd:Fd, first_ns:int | interval_ns:int] -> [* | err:Err]
 word timerfd_set
     let fd first every in
-        32 alloc
+        32 blk_alloc
         dup every 1000000000 / ! dup 8 + every 1000000000 % !
         dup 16 + first 1000000000 / ! dup 24 + first 1000000000 % !
         fd 0 2 pick 0 syscall.timerfd_settime
-        swap 32 free
+        swap 32 blk_free
     end
 end
 

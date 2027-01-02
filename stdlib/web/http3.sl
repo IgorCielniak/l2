@@ -339,8 +339,8 @@ end
 # Sends the packets that OpenSSL has made: how many.
 [* | e:Http3] -> [* | n:int]
 word __h3_drain
-    __H3_BIO_MSG alloc 0 0 let e:Http3 m count done in
-        defer m __H3_BIO_MSG free end
+    __H3_BIO_MSG blk_alloc0 0 0 let e:Http3 m count done in
+        defer m __H3_BIO_MSG blk_free end
         begin
             m e.out_packet@ !
             m 8 + __H3_PACKET !
@@ -361,8 +361,8 @@ end
 # Gives OpenSSL a packet that came from there.
 [*, e:Http3, path:Http3Path, bytes:ptr | n:int] -> [*]
 word __h3_feed
-    __H3_BIO_MSG alloc 0 let e:Http3 path:Http3Path bytes n m done in
-        defer m __H3_BIO_MSG free end
+    __H3_BIO_MSG blk_alloc0 0 let e:Http3 path:Http3Path bytes n m done in
+        defer m __H3_BIO_MSG blk_free end
         # (a BIO_ADDR is a union of the kernel's kinds of address)
         e.in_from@ path.address.addr path.len@ memcpy 2drop
         m bytes !
@@ -772,8 +772,8 @@ end
 # Reads n bytes that are for nobody: 1, or -1.
 [*, st:Http3Stream | n:int] -> [* | res:int]
 word __h3_skip
-    512 alloc let st:Http3Stream n buf in
-        defer buf 512 free end
+    512 blk_alloc let st:Http3Stream n buf in
+        defer buf 512 blk_free end
         while n 0 > do
             st buf n 512 min __h3_get let got in
                 got 0 == if st __H3_FRAME_WRONG __h3_refuse_all ret end
@@ -1488,13 +1488,13 @@ end
 [*, e:Http3 | n:int] -> [*]
 word __h3_pass_on
     8 Http3Path.size + let e:Http3 n head in
-        head n + alloc let m in
+        head n + blk_alloc let m in
             m e.listener@ __h3_place !
             m 8 + e.from@ Http3Path.size memcpy 2drop
             m head + e.packet@ n memcpy 2drop
             # (as with every packet: when there is no room for it it is lost)
             http_server HttpServer.elder@ m head n + MSG_NOSIGNAL 0 0 syscall.sendto drop
-            m head n + free
+            m head n + blk_free
         end
     end
 end

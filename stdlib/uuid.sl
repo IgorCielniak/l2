@@ -39,7 +39,7 @@ end
 # A random UUID's text, a new string (free it with str_free).
 [*] -> [*, own addr:ptr | len:int]
 word uuid4
-    16 alloc dup uuid4_bytes dup uuid_format rot 16 free
+    16 blk_alloc dup uuid4_bytes dup uuid_format rot 16 blk_free
 end
 
 # Reads UUID text (36 bytes, hex digits of either case, dashes after the

@@ -36,6 +36,7 @@
 import ../stdlib.sl
 import ../str.sl
 import ../arena.sl
+import ../blk.sl
 import ../lang/short_circuit.sl
 import server.sl
 
@@ -184,8 +185,8 @@ end
 word multipart_next
     let m:Multipart in
         m.at@ __MpAt.over == if 0 ret end
-        4096 alloc let buf in
-            defer buf 4096 free end
+        4096 blk_alloc let buf in
+            defer buf 4096 blk_free end
             while m buf 4096 multipart_read do end
         end
         # what comes after the line: -- at the end, else its end and the part's head

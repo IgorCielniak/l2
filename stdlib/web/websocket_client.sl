@@ -182,8 +182,8 @@ word wsc_close
     let c:WsClient code reason:str in
         c.closed@ if ret end
         reason.len 123 > if reason.ptr 123 utf8_whole 0 max reason.len! end
-        128 alloc let buf in
-            defer buf 128 free end
+        128 blk_alloc let buf in
+            defer buf 128 blk_free end
             buf code be16!
             buf 2 + reason memcpy 2drop
             c _WS_CLOSE buf reason.len 2 + __wsc_frame

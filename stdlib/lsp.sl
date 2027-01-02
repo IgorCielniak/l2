@@ -769,11 +769,11 @@ end
 [*] -> [* | bool]
 word __lsp_waiting?
     __lsp_unread lsp_frame_find drop 0 >= if 1 ret end
-    8 alloc
+    8 blk_alloc
     let pfd in
         pfd 0 u32! pfd 4 + 1 u16!
         pfd 1 0 syscall.poll
-        pfd 8 free
+        pfd 8 blk_free
         0 >
     end
 end
@@ -781,7 +781,7 @@ end
 # Waits for the next message, lsp_on_wait's handler called on the way.
 [*] -> [*]
 word __lsp_wait
-    16 alloc
+    16 blk_alloc
     let pfd in
         while __lsp_wait_fn@ and-if __lsp_unread lsp_frame_find drop 0 < end do
             pfd 0 u32! pfd 4 + 1 u32!
@@ -797,7 +797,7 @@ word __lsp_wait
                 end
             end
         end
-        pfd 16 free
+        pfd 16 blk_free
     end
 end
 

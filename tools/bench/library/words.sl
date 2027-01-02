@@ -31,6 +31,8 @@ import rand.sl
 import float.sl
 import time.sl
 import fs.sl
+import poll.sl
+import uuid.sl
 import bufio.sl
 import except.sl
 import threads.sl
@@ -313,6 +315,19 @@ word b-read_lines
     end
 end
 
+[* | n:int] -> [* | x:int]
+word b-listdir let n in 0 n for "/proc/self/task" listdir ignore dup dl_len swap dl_free + end end end
+[* | n:int] -> [* | x:int]
+word b-uuid4 let n in 0 n for uuid4 dup rot rot str_free + end end end
+[* | n:int] -> [* | x:int]
+word b-poller_mod
+    poller_new ignore 0 eventfd_new ignore let n ep fd in
+        ep fd EPOLLIN 1 poller_add ignore
+        0 n for ep fd EPOLLIN 2 poller_mod ignore end
+        fd close ignore ep close ignore
+    end
+end
+
 # ---- Calls
 
 [* | n:int] -> [* | x:int]
@@ -429,6 +444,9 @@ word main
     "exists?" &b-exists? case
     "file_read" &b-file_read case
     "read_lines" &b-read_lines case
+    "listdir" &b-listdir case
+    "uuid4" &b-uuid4 case
+    "poller_mod" &b-poller_mod case
     "try" &b-try case
     "throw" &b-throw case
     "mutex" &b-mutex case

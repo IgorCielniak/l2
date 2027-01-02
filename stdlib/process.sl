@@ -729,7 +729,7 @@ word _cmd_read
     dup 0 == if drop fd_read_all ret end
     let fd dl in
         4096 strbuf_new
-        8 alloc 0 as Err
+        8 blk_alloc 0 as Err
         let sb pfd res in
             begin
                 dl monotonic_ns - 1000000 / 1 +
@@ -746,7 +746,7 @@ word _cmd_read
                 dup 0 == if 2drop break end
                 over 8 + swap over @ + ! drop
             again
-            pfd 8 free
+            pfd 8 blk_free
             sb strbuf_detach res
         end
     end

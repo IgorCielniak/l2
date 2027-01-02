@@ -372,8 +372,8 @@ struct __HfHow field flags i64 field mode i64 field resolve i64 end
 # Opens the file of that path below the folder.
 [*, folder:str | path:str] -> [*, file:Fd | err:Err]
 word __hf_open
-    4096 halloc __HfHow.size alloc as __HfHow let folder:str path:str buf how:__HfHow in
-        defer buf hfree how __HfHow.size free end
+    4096 halloc __HfHow.size blk_alloc as __HfHow let folder:str path:str buf how:__HfHow in
+        defer buf hfree how __HfHow.size blk_free end
         folder.len 4095 > path.len 4095 > or if ENAMETOOLONG fail-ret end
         buf folder memcpy 2drop buf folder.len + 0 u8!
         buf O_PATH O_DIRECTORY bor O_CLOEXEC bor 0 syscall.open checked ?ret let at:Fd in
@@ -435,8 +435,8 @@ word __hf_unlook __HfLook.file@ let file:Fd in file 0 >= if file close ignore en
 
 [*, l:__HfLook | file:Fd] -> [*]
 word __hf_look
-    144 alloc let l:__HfLook file:Fd st in
-        defer st 144 free end
+    144 blk_alloc let l:__HfLook file:Fd st in
+        defer st 144 blk_free end
         file l.file!
         file 0 < if ret end
         file st syscall.fstat dup 0 < if file close ignore throw end drop

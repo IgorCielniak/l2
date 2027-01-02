@@ -103,8 +103,8 @@ word __hl_old let path:str n in path.len 24 + strbuf_new path strbuf_append '.' 
 # Looks at the file again: a new one is begun when it is long enough, or was moved away.
 [* | l:HttpLog] -> [*]
 word __hl_turn
-    144 alloc 144 alloc let l:HttpLog mine there in
-        defer mine 144 free there 144 free end
+    144 blk_alloc 144 blk_alloc let l:HttpLog mine there in
+        defer mine 144 blk_free there 144 blk_free end
         l.most@ 16 / 65536 min 1 max l.left!
         l.fd@ mine syscall.fstat drop
         # (the inode at 8, the size at 48)

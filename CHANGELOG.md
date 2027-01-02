@@ -8,6 +8,7 @@ l2c's said `(l2c)`).
 ## Since f7029d114386 (2026-12-01)
 
 - **`-O3` uses the processors that are free**: several processes write the words' code, so lev compiles in 1.8 s in place of 3.8 and the compiler itself in 2.8 s in place of 5.6 with six processors. The program is the same byte for byte; `L2_JOBS=N` sets how many, `L2_JOBS=1` is one ([the compiler](docs/compiler.md)).
+- Many library words map no memory for a few bytes any more, they take it from the heap: `uuid4`, `poller_add`/`poller_mod`, `timerfd_set`, `log_info` and the like are about seven times as fast (6 µs less), `listdir` and the web server's look at a file too; `br_new` makes reading many small files line by line three times as fast.
 - `-O3`: a number known before a branch in a `for` loop is known after it too: `"the " streq` and `starts_with?` in a loop compare in place and no longer call `memeq`.
 - Fixed: libl2: each eval that failed after its compile-time code had called an `:asm` word with `xmm` registers (`memset`, `memeq`) kept up to half a KB.
 - Labels in copied `:asm` bodies, of calls in place and of copied inline words carry the number of the word they are in (`.here@12_1`), so a change in one word leaves the assembly of the others as it was.

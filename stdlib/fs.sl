@@ -320,8 +320,8 @@ end
 # 1024, far below that): how many.  Programs it starts later have the same limit.
 [*] -> [* | n:int]
 word raise_open_files
-    16 alloc let now:ptr in
-        defer now 16 free end
+    16 blk_alloc let now:ptr in
+        defer now 16 blk_free end
         # (7: RLIMIT_NOFILE; a limit is two cells, the one in force and what it may be raised to)
         0 7 0 as ptr now syscall.prlimit64 0 < if 1024 ret end
         now @ now 8 + @ == if now @ ret end
@@ -503,7 +503,7 @@ end
 [*, addr:ptr | len:int] -> [*, own dl:ptr|0 | err:Err]
 word listdir
     O_RDONLY O_CLOEXEC bor 65536 bor 0 open_file ?ret
-    32768 alloc
+    32768 blk_alloc
     24 halloc
     let fd buf dl in
         dl 0 !
@@ -514,7 +514,7 @@ word listdir
             dup -4 == if drop continue end
             dup 0 < if
                 fd close ignore
-                buf 32768 free
+                buf 32768 blk_free
                 dl dl_free
                 fail-ret
             end
@@ -541,7 +541,7 @@ word listdir
             2drop
         again
         fd close ignore
-        buf 32768 free
+        buf 32768 blk_free
         dl dup __dl_sort 0
     end
 end
@@ -818,14 +818,14 @@ word __fs_tmp_name
             "TMPDIR" getenv not if 2drop "/tmp" end strbuf_append 47 strbuf_append_char
         end
         p pn strbuf_append
-        16 alloc
+        16 blk_alloc
         let sb buf in
             buf 12 0 syscall.getrandom drop
             12 for j in
                 j buf swap + u8@ 36 % hex_char
                 sb swap strbuf_append_char drop
             end
-            buf 16 free
+            buf 16 blk_free
             sb strbuf_detach
         end
     end

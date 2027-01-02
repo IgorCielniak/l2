@@ -84,7 +84,7 @@ word __log_write
     let level msg in
         64 strbuf_new
         __log_state 16 + @ if
-            realtime drop 32 alloc
+            realtime drop 32 blk_alloc
             let secs buf in
                 buf secs utc_format
                 # 2026-12-17 08:30:00 as 2026-12-17T08:30:00Z
@@ -92,7 +92,7 @@ word __log_write
                     ta 10 + 84 u8!
                     ta tn strbuf_append 90 strbuf_append_char 32 strbuf_append_char
                 end
-                buf 32 free
+                buf 32 blk_free
             end
         end
         level __log_name strbuf_append 32 strbuf_append_char

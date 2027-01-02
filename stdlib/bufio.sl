@@ -31,7 +31,7 @@
 #   [bw + 16]  bytes buffered
 #   [bw + 24]  capacity
 #   [bw + 32]  error: 0, or that of the first failed write
-#   [bw + 40]  allocation size (0 for the static stdout writer)
+#   [bw + 40]  1 a block of the heap, 0 the static stdout writer
 #
 # Reader layout (48 bytes; the buffer is a separate allocation):
 #   [br +  0]  fd
@@ -42,6 +42,7 @@
 #   [br + 40]  state: 0 open, 1 end of input, or an error
 
 import stdlib.sl
+import hma.sl
 import lang/is.sl
 import lang/foreach.sl
 
@@ -69,13 +70,13 @@ word bw_err 32 + @ end
 word bw_new
     64 max
     let fd cap in
-        cap 48 + alloc
+        cap 48 + halloc
         dup fd !
         dup 8 + over 48 + !
         dup 16 + 0 !
         dup 24 + cap !
         dup 32 + 0 !
-        dup 40 + cap 48 + !
+        dup 40 + 1 !
     end
 end
 must-use
@@ -124,7 +125,7 @@ end
 [* | bw:ptr] -> [*]
 word bw_free
     bw_flush
-    dup 40 + @ dup 0 > if free else 2drop end
+    dup 40 + @ if hfree else drop end
 end
 
 # Appends len bytes.  A piece that does not fit in the free room flushes
@@ -215,9 +216,9 @@ word br_err 40 + @ dup 0 > if drop 0 end end
 word br_new
     16 max
     let fd cap in
-        48 alloc
+        48 halloc
         dup fd !
-        dup 8 + cap alloc !
+        dup 8 + cap halloc !
         dup 16 + 0 !
         dup 24 + 0 !
         dup 32 + cap !
@@ -229,8 +230,7 @@ must-use
 # Frees the reader (the descriptor stays open).
 [* | own br:BufReader] -> [*]
 word br_free
-    dup 8 + @ over 32 + @ free
-    48 free
+    dup 8 + @ hfree hfree
 end
 
 # Reads more input after the buffered bytes: first moves them to the start
@@ -251,11 +251,8 @@ word __br_fill
             end
             # a full buffer grows
             br 24 + @ br 32 + @ == if
-                br 32 + @ 2 * alloc
-                dup br 8 + @ br 24 + @ memcpy 2drop
-                br 8 + @ br 32 + @ free
-                br 8 + swap !
                 br 32 + dup @ 2 * !
+                br 8 + br 8 + @ br 32 + @ hrealloc !
             end
             -4
             while dup -4 == do

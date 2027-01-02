@@ -207,9 +207,9 @@ word __diff_lcs
         rn 0 == if rm for j in j lo + edits DIFF_ADD rot __diff_push edits! end edits ret end
         rm 0 == if rn for j in j lo + edits DIFF_DEL rot __diff_push edits! end edits ret end
         # each line as a number, the same for the same text
-        rn rm + cells alloc
+        rn rm + cells blk_alloc
         16 while dup rn rm + 2 * < do 2 * end
-        dup 24 * alloc
+        dup 24 * blk_alloc0
         let ids slots tab in
             1
             rn for i in
@@ -221,8 +221,8 @@ word __diff_lcs
                 ids rn j + cells + over ! over == if 1 + end
             end
             drop
-            tab slots 24 * free
-            rm 1 + 2 * dup rn 1 + * alloc
+            tab slots 24 * blk_free
+            rm 1 + 2 * dup rn 1 + * blk_alloc0
             let row t in
                 t ids rn ids rn cells + rm __diff_table
                 # walk it from the start
@@ -245,9 +245,9 @@ word __diff_lcs
                         end
                     end
                 end
-                t row rn 1 + * free
+                t row rn 1 + * blk_free
             end
-            ids rn rm + cells free
+            ids rn rm + cells blk_free
         end
         edits
     end
@@ -258,7 +258,7 @@ end
 # removed and added; 0 (nothing appended) when they are more than 1024.
 [*, edits:ptr, a:ptr, b:ptr, lo:int, rn:int | rm:int] -> [*, edits:ptr | ok:bool]
 word __diff_far
-    1024 1 + dup * 8 * dup alloc
+    1024 1 + dup * 8 * dup blk_alloc
     let edits a b lo rn rm size t in
         # Row d of t, from cell d * d: for each diagonal k (-d .. d, at k +
         # d) how many of a's last lines d edits reach at most (and k less
@@ -287,14 +287,14 @@ word __diff_far
                             t d dup * k + d + cells + x !
                             x rn >= x k - rm >= and if
                                 edits a b lo rn rm t d __diff_far_walk edits!
-                                t size free edits 1 ret
+                                t size blk_free edits 1 ret
                             end
                         end
                         2 k+!
                     end
                 end
                 1 d+!
-                d 1024 > if t size free edits 0 ret end
+                d 1024 > if t size blk_free edits 0 ret end
             again
         end
     end

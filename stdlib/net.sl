@@ -21,6 +21,7 @@
 import stdlib.sl
 import core/linux.sl
 import hma.sl
+import blk.sl
 import time.sl
 import lang/short_circuit.sl
 
@@ -777,7 +778,7 @@ end
 # that waits longer fails with -11 (EAGAIN).
 [*, fd:Fd | ms:int] -> [* | err:Err]
 word sock_set_timeout
-    16 alloc
+    16 blk_alloc
     let fd ms tv in
         tv ms 1000 / !
         tv 8 + ms 1000 % 1000 * !
@@ -785,7 +786,7 @@ word sock_set_timeout
         dup 0 >= if
             drop fd SOL_SOCKET SO_SNDTIMEO tv 16 syscall.setsockopt
         end
-        tv 16 free
+        tv 16 blk_free
     end
 end
 

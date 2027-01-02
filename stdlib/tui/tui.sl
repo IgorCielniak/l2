@@ -2509,14 +2509,14 @@ word tui_input_key
                     TUI_INPUT_CHANGED ret
                 end
                 k is? [32..1114111] k 127 != and if
-                    8 alloc
+                    8 blk_alloc
                     let buf in
                         buf k utf8_encode
                         let bn in
                             sb cur buf bn strbuf_insert drop
                             inp cur bn + TuiInput.cur!
                         end
-                        buf 8 free
+                        buf 8 blk_free
                     end
                     TUI_INPUT_CHANGED ret
                 end

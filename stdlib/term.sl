@@ -44,7 +44,7 @@ word term_clear_home "\e[2J\e[H" write_buf end
 [*, row:int | col:int] -> [*]
 word term_goto
     let row col in
-        48 alloc
+        48 blk_alloc
         let b in
             b 27 u8! b 1 + 91 u8!
             b 2 + row 10 0 uint>buf
@@ -52,7 +52,7 @@ word term_goto
             col 10 0 uint>buf
             dup 72 u8! 1 +
             b - b swap write_buf
-            b 48 free
+            b 48 blk_free
         end
     end
 end
@@ -73,14 +73,14 @@ word term_leave term_cursor_show term_alt_screen_off end
 # terminal.
 [* | fd:Fd] -> [*, rows:int | cols:int]
 word term_size
-    8 alloc
+    8 blk_alloc
     let fd ws in
         fd 21523 ws syscall.ioctl 0 == if
             ws u16@ ws 2 + u16@
         else
             0 0
         end
-        ws 8 free
+        ws 8 blk_free
     end
 end
 

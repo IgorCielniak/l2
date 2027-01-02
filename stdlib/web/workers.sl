@@ -108,8 +108,8 @@ end
 # How many processors this process may use.
 [*] -> [* | n:int]
 word __hw_cpus
-    128 alloc let m in
-        defer m 128 free end
+    128 blk_alloc0 let m in
+        defer m 128 blk_free end
         m 128 memzero
         0 128 m syscall.sched_getaffinity 0 <= if 1 ret end
         0 16 for i in m i 8 * + @ popcount + end

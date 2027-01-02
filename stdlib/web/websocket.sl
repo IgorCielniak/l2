@@ -191,8 +191,8 @@ word ws_close
     let w:WebSocket code reason:str in
         w.closed@ if ret end
         reason.len 123 > if EINVAL neg throw end
-        128 alloc let buf in
-            defer buf 128 free end
+        128 blk_alloc let buf in
+            defer buf 128 blk_free end
             buf code be16!
             buf 2 + reason memcpy 2drop
             w _WS_CLOSE buf reason.len 2 + __ws_put

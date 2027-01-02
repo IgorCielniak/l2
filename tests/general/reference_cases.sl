@@ -8,6 +8,7 @@ import compress.sl
 import hash.sl
 import str.sl
 import strbuf.sl
+import encoding.sl
 
 # its numbers, and how many
 [*, name:str | bs:ptr] -> [*]
@@ -78,5 +79,11 @@ word main
     # more digits than 64 bits have
     64 strbuf_new 1 20 strbuf_append_fixed ' ' strbuf_append_char INT_MIN 25 strbuf_append_fixed ' ' strbuf_append_char INT_MAX 19 strbuf_append_fixed
         let sb in sb strbuf_str puts sb strbuf_free end
+
+    # LEB128 of 64 bits and of more
+    "\xff\xff\xff\xff\xff\xff\xff\xff\xff\x01" uleb_decode puti space puti cr
+    "\x80\x80\x80\x80\x80\x80\x80\x80\x80\x02" uleb_decode puti space puti cr
+    "\x80\x80\x80\x80\x80\x80\x80\x80\x80\x7f" sleb_decode puti space puti cr
+    "\x80\x80\x80\x80\x80\x80\x80\x80\x80\x40" sleb_decode puti space puti cr
     0
 end

@@ -989,15 +989,18 @@ end
 # bits.
 [*, addr:ptr | len:int] -> [*, value:int | size:int]
 word uleb_decode
-    0 0 0
-    let a n v shift i in
+    10 min
+    0 0
+    let a n v i in
         while i n < do
             a i + u8@
-            shift 63 > if drop 0 0 ret end
-            dup 127 band shift shl v bor v!
-            7 shift+!
+            dup 127 band i 7 * shl v bor v!
             1 i+!
-            128 band 0 == if v i ret end
+            128 < if
+                # (the tenth byte has one bit of the 64)
+                i 10 == if a 9 + u8@ 1 > if 0 0 ret end end
+                v i ret
+            end
         end
         0 0
     end
@@ -1005,19 +1008,21 @@ end
 wrapping
 
 # The signed LEB128 number at the start of the bytes and how many bytes it
-# takes; size 0 when the bytes end inside it.
+# takes; size 0 when the bytes end inside it or it needs more than 64 bits.
 [*, addr:ptr | len:int] -> [*, value:int | size:int]
 word sleb_decode
+    10 min
     0 0 0
     let a n v shift i in
         while i n < do
             a i + u8@
-            shift 63 > if drop 0 0 ret end
             dup 127 band shift shl v bor v!
             7 shift+!
             1 i+!
             dup 128 band 0 == if
-                64 band shift 64 < and if v -1 shift shl bor v! end
+                # (the tenth byte has the sign: seven bits the same)
+                i 10 == if dup 0 == swap 127 == or if v i else 0 0 end ret end
+                64 band if v -1 shift shl bor v! end
                 v i ret
             end
             drop

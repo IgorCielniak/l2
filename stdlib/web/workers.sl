@@ -530,9 +530,9 @@ word __hw_stop
 end
 
 # Calls the word for each of the signals that comes.
-[*, sig:int | what:ptr( -> )] -> [*]
+[*, fd:Fd | what:ptr( -> )] -> [*]
 word __hw_on
-    swap signalfd_new ignore let what fd:Fd in
+    let fd:Fd what in
         defer fd close ignore end
         begin
             fd await_readable
@@ -598,12 +598,25 @@ word __hw_watch
         end
         # (what it says may have nobody to read it)
         SIGPIPE signal_ignore ignore
-        task-group
-            q( SIGCHLD &__hw_reap __hw_on ) task_start
-            q( SIGHUP &__hw_hup __hw_on ) task_start
-            q( SIGTERM &__hw_stop __hw_on ) task_start
-            q( SIGINT &__hw_stop __hw_on ) task_start
-            q( __hw_begin ) task_start
+        SIGCHLD signalfd_new SIGHUP signalfd_new SIGTERM signalfd_new SIGINT signalfd_new
+        let ended:Fd no_ended hup:Fd no_hup term:Fd no_term interrupt:Fd no_interrupt in
+            # (without one of them no worker would be started again, or nothing end this)
+            no_ended no_hup or no_term or no_interrupt or if
+                "cannot wait for a signal" 0
+                no_ended if no_ended elif no_hup if no_hup elif no_term if no_term else no_interrupt end strerror __hw_say
+                no_ended not if ended close ignore SIGCHLD sig_unblock ignore end
+                no_hup not if hup close ignore SIGHUP sig_unblock ignore end
+                no_term not if term close ignore SIGTERM sig_unblock ignore end
+                no_interrupt not if interrupt close ignore SIGINT sig_unblock ignore end
+                1 ret
+            end
+            task-group
+                q( ended | ended &__hw_reap __hw_on ) task_start
+                q( hup | hup &__hw_hup __hw_on ) task_start
+                q( term | term &__hw_stop __hw_on ) task_start
+                q( interrupt | interrupt &__hw_stop __hw_on ) task_start
+                q( __hw_begin ) task_start
+            end
         end
         m.code@
     end
@@ -614,7 +627,8 @@ end
 word __hw_hup q( __hw_renew ) task_start end
 
 # Serves in `count` processes (0: one a processor) until SIGTERM or SIGINT: the
-# exit code, 1 when an address cannot be opened or no worker starts.
+# exit code, 1 when an address cannot be opened, the signals not be waited for, or no worker
+# starts.
 [*, s:HttpServer | count:int] -> [* | exit_code:int]
 word http_run_workers
     let s:HttpServer count in

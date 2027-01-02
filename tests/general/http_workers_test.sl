@@ -327,3 +327,29 @@ test "a server that cannot start says so with its exit code"
 end
 
 word main 1 arg "serve" streq if serve else run-tests end end
+
+test "no descriptor left for the signals: it says so and does not begin"
+    0 let p in
+        &p 0 syscall.pipe2 0 assert=
+        &p u32@ as Fd &p 4 + u32@ as Fd let r:Fd w:Fd in
+            fork if "no fork" die end let pid in
+                pid 0 == if
+                    w 2 syscall.dup2 drop
+                    # (0, 1, 2, the listener's and two more)
+                    3 2147483647 0 syscall.close_range drop
+                    16 halloc let most in most 6 ! most 8 + 6 ! 7 most syscall.setrlimit drop end
+                    http_server_new let s:HttpServer in
+                        s "127.0.0.1" 0 &answer http_listen
+                        s 1 http_run_workers exit
+                    end
+                end
+                w close ignore
+                r fd_read_all ignore let said:str in
+                    said "http: cannot wait for a signal: Too many open files\n" streq assert-true
+                end
+                r close ignore
+                pid wait_code 1 assert=
+            end
+        end
+    end
+end

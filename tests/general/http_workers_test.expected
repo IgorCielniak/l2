@@ -8,4 +8,5 @@ ok 6 - http workers/a task of the program's own goes on in each of them
 ok 7 - http workers/SIGHUP starts new ones, and the old ones finish first
 ok 8 - http workers/new ones that do not start leave the old ones
 ok 9 - http workers/a server that cannot start says so with its exit code
-1..9
+ok 10 - http workers/no descriptor left for the signals: it says so and does not begin
+1..10

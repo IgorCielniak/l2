@@ -596,8 +596,8 @@ word base64url_encode 1 __b64_encode end
 
 # The bytes the base64 text stands for (either alphabet, with or without
 # = padding), a new string.  ok is 0 for a byte outside the alphabet, a
-# padding in the middle or a lone digit at the end (the string, what came
-# before it, is to be freed then too).
+# padding in the middle or of more than two, or a lone digit at the end (the
+# string, what came before it, is to be freed then too).
 [*, addr:ptr | len:int] -> [*, own addr:ptr, len:int | ok:bool]
 word base64_decode
     let a n in
@@ -605,6 +605,7 @@ word base64_decode
         let sb in
             sb strbuf_data a n __b64_get
             let end_ ok in
+                n 3 >= and-if a n + 3 - u8@ '=' == end if 0 ok! end
                 sb 8 + end_ sb strbuf_data - !
                 sb strbuf_detach ok
             end

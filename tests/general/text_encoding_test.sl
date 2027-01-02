@@ -30,7 +30,7 @@ word main
   "a\\n\\t\\x41\\\"\\\\" str_unescape puti space qf "bad\\q" str_unescape puti space qf "bad\\x4" str_unescape puti space qf cr
   "Hi!" to_hex qf "48692A" from_hex puti space qf "4G" from_hex puti space qf "abc" from_hex puti space qh cr
   "hi!" base64_encode qf "hi" base64_encode qf "h" base64_encode qf "" base64_encode qf 8 strbuf_new 251 strbuf_append_char 255 strbuf_append_char dup strbuf_str base64url_encode qf strbuf_free cr
-  "aGkh" base64_decode puti space qf "aGk=" base64_decode puti space qf "aA" base64_decode puti space qf "-_8" base64_decode puti space qh "a*==" base64_decode puti space qf cr
+  "aGkh" base64_decode puti space qf "aGk=" base64_decode puti space qf "aA" base64_decode puti space qf "-_8" base64_decode puti space qh "a*==" base64_decode puti space qf "aGkaaa==" base64_decode puti space qh "aGka====" base64_decode puti space qh cr
   "a b&c=d/~" url_encode qf "a+b%20c%2F%zz" url_decode puti space qf cr
   16 strbuf_new 0 strbuf_append_uleb 127 strbuf_append_uleb 128 strbuf_append_uleb 624485 strbuf_append_uleb -1 strbuf_append_sleb 63 strbuf_append_sleb -64 strbuf_append_sleb 64 strbuf_append_sleb -123456 strbuf_append_sleb
   dup strbuf_str to_hex qf

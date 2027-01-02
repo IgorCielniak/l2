@@ -13,6 +13,7 @@ l2c's said `(l2c)`).
 - Types are also checked in a word with a call of an unknown effect (a `printf` whose format is no literal) up to that call, and what the call takes at the top: `"x" 5 printf` was not told of. `"a" + "b"` and `for i in 10` get a hint.
 - `-W suspicious` tells of values that `main` leaves under its exit code (`"12" parse_int puti` prints whether it was a number, and leaves the number), and of a loop in `main` that leaves something each round (`[ 1 2 ] foreach x in x puti end`).
 - The address of a global without a type is a `ptr` for the type check: `G puti` is told of, with `G@`.
+- `base64_decode` refuses a text that ends in more than two `=`.
 - `csv.sl`: a row of one empty field is written as `""`, not as an empty line, which other programs pass over.
 - A type that there is not in `global NAME:TYPE` is told at that line, not at the one after it.
 - `web/files.sl` (and `examples/serve`): a link with a `..` in it no longer gives 500 now and then while something on the machine is being renamed.

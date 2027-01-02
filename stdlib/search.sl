@@ -94,6 +94,9 @@ struct SearchIndex
     field near ptr
     field full i64              # the hits that have every term
     field buf ptr               # the last word read (a strbuf)
+    field all ptr               # the words one after another, a 0 before each and at the end
+                                # (a strbuf), to find those with some letters in them at once
+    field starts List(any)      # where each is there
 end
 
 # An empty index.  Free it with search_free.
@@ -104,6 +107,7 @@ word search_new
         16 da_new ix.same!  64 smap_new ix.stop!  8 da_new ix.terms!  64 da_new ix.hits!
         1024 da_new ix.marked!  strlist_new ix.fixed!  strlist_new ix.unknown!  strlist_new ix.near!
         0 ix.full!  32 strbuf_new ix.buf!
+        4096 strbuf_new 0 strbuf_append_char ix.all!  1024 da_new ix.starts!
         ix
     end
 end
@@ -144,7 +148,7 @@ word search_free
         ix.same@ da_len for i in ix.same@ i da_get strs_free end
         ix.same@ da_free  ix.stop@ smap_free  ix.terms@ da_free  ix.hits@ da_free  ix.marked@ da_free
         ix.fixed@ strlist_free  ix.unknown@ strlist_free  ix.near@ strlist_free
-        ix.buf@ strbuf_free  ix hfree
+        ix.buf@ strbuf_free  ix.all@ strbuf_free  ix.starts@ da_free  ix hfree
     end
 end
 
@@ -373,6 +377,8 @@ word __search_word_of
         SearchWord.size halloc as SearchWord let w:SearchWord in
             a n str_copy w.len! w.text!  -1 w.posts!
             ix.words@ w da_push ix.words!
+            ix.starts@ ix.all@ strbuf_len da_push ix.starts!
+            ix.all@ a n strbuf_append 0 strbuf_append_char ix.all!
             w
         end
     end
@@ -487,6 +493,39 @@ end
 #  Searching
 # ---------------------------------------------------------------------------
 
+# The next word of the index, from number i on, that has the text in it, or begins
+# with what follows a 0 that the text begins with; -1 when there is none.
+[*, ix:SearchIndex, addr:ptr, len:int | i:int] -> [* | i:int]
+word __search_with
+    let ix:SearchIndex a n i in
+        i ix.words@ da_len >= if -1 ret end
+        ix.starts@ i da_get 1 - let from in
+            ix.all@ strbuf_data from + ix.all@ strbuf_len from - a n index_of
+            dup 0 < if ret end
+            from +
+        end
+        # (the word that the text's last byte is in)
+        n + 1 - i ix.words@ da_len 1 - let at lo hi in
+            while lo hi < do
+                lo hi + 1 + 2 / let mid in
+                    ix.starts@ mid da_get at <= if mid lo! else mid 1 - hi! end
+                end
+            end
+            lo
+        end
+    end
+end
+
+# A 0 and the text, as a buffer, and how much of it every word that is a form of the
+# text begins with (__search_form?).
+[*, addr:ptr | len:int] -> [*, sb:ptr | len:int]
+word __search_zero
+    let a n in
+        n 2 + strbuf_new 0 strbuf_append_char a n strbuf_append
+        n n 3 >= and-if a n + 1 - u8@ is? ['e' | 'y'] end if 1 - end 1 +
+    end
+end
+
 # How much of the word is left without its ending (windows, copies,
 # searches, splitting, closed): its length when it has none.
 [*, addr:ptr | len:int] -> [* | n:int]
@@ -544,8 +583,10 @@ end
 # at that share of their quality (in hundredths).
 [*, ix:SearchIndex, t:SearchTerm, addr:ptr, len:int | share:int] -> [*]
 word __search_match
-    let ix:SearchIndex t:SearchTerm b m share in
-        ix.words@ da_len for i in
+    2 pick 2 pick __search_zero 0 let ix:SearchIndex t:SearchTerm b m share zero k i in
+        begin
+            ix zero strbuf_data k i __search_with i!
+            i 0 < if break end
             ix.words@ i da_get let w:SearchWord in
                 w.text@ w.len@ b m __search_form? dup if
                     share * 100 / let q in t.matches@ i da_push q da_push t.matches! end
@@ -553,7 +594,9 @@ word __search_match
                     drop
                 end
             end
-        end
+            1 i+!
+        again
+        zero strbuf_free
     end
 end
 
@@ -584,6 +627,37 @@ word __search_match_same
     end
 end
 
+# Adds the index's words that match the term as it was typed.  They have it in them
+# (begin with it, when it is short) or are forms of it without its ending.
+[*, ix:SearchIndex | t:SearchTerm] -> [*]
+word __search_match_term
+    let ix:SearchIndex t:SearchTerm in
+        t.text@ t.len@ let b m in
+            b b m __search_stem dup let n in __search_zero n m < if else drop 0 end end
+            b m __search_zero drop m 3 >= let stem k whole inside in
+                # (the next word of each kind, in the order of the words)
+                0 -2 -2 let i one two in
+                    begin
+                        one -1 != one i < and if
+                            ix whole strbuf_data inside + m 1 + inside - i __search_with one!
+                        end
+                        k if two -1 != two i < and if ix stem strbuf_data k i __search_with two! end else -1 two! end
+                        one 0 < if two elif two 0 < if one else one two min end i!
+                        i 0 < if break end
+                        ix.words@ i da_get let w:SearchWord in
+                            t w.text@ w.len@ __search_quality let q in
+                                q if t.matches@ i da_push q da_push t.matches! end
+                            end
+                        end
+                        1 i+!
+                    again
+                end
+                stem strbuf_free whole strbuf_free
+            end
+        end
+    end
+end
+
 # A term of the query, with the words that match it.
 [*, ix:SearchIndex, addr:ptr | len:int] -> [* | t:SearchTerm]
 word __search_term
@@ -592,13 +666,7 @@ word __search_term
             a n __search_upper? t.upper!
             a n str_copy to_lower! t.len! t.text!
             32 da_new t.matches!  0 t.weight!
-            ix.words@ da_len for i in
-                ix.words@ i da_get let w:SearchWord in
-                    t w.text@ w.len@ __search_quality let q in
-                        q if t.matches@ i da_push q da_push t.matches! end
-                    end
-                end
-            end
+            ix t __search_match_term
             ix t t.text@ t.len@ 68 __search_match_same
             t
         end
@@ -701,12 +769,10 @@ end
 word __search_is_name?
     let ix:SearchIndex a n in
         ix.map@ a n smap_contains? if 1 ret end
-        ix.words@ da_len for i in
-            ix.words@ i da_get let w:SearchWord in
-                w.len@ n > if w.text@ n a n streq if 1 ret end end
-            end
+        a n __search_zero drop let zero in
+            ix zero strbuf_data n 1 + 0 __search_with 0 >=
+            zero strbuf_free
         end
-        0
     end
 end
 

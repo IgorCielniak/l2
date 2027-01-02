@@ -20,6 +20,7 @@ import strbuf.sl
 import dyn_arr.sl
 import arr.sl
 import blk.sl
+import lang/short_circuit.sl
 import lang/is.sl
 import smap.sl
 
@@ -27,13 +28,17 @@ import smap.sl
 [*, ini:ptr, sa:ptr, sn:int, ka:ptr | kn:int] -> [* | entry:ptr]
 word __ini_find
     let ini sa sn ka kn in
-        0 ini da_len for j in
-            j ini swap da_get
-            dup @ over 8 + @ sa sn streq
-            over 16 + @ 2 pick 24 + @ ka kn streq and
-            if nip break end
-            drop
+        ini da_data dup ini da_len cells + let at stop in
+            while at stop < do
+                at @ let e in
+                    # (the lengths first: most entries differ in them)
+                    e 24 + @ kn == and-if e 8 + @ sn == end
+                    and-if e 16 + @ ka kn memeq end and-if e @ sa sn memeq end if e ret end
+                end
+                8 at+!
+            end
         end
+        0
     end
 end
 

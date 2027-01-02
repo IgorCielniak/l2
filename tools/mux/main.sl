@@ -19,6 +19,7 @@ import server.sl
 flags "--no-ct-run-main"
 
 const SIGWINCH 28               # the terminal has another size
+const SIGABRT 6
 
 # Says it and ends.
 [* | text:str] -> [*]
@@ -164,6 +165,19 @@ end
 #  In one process
 # ---------------------------------------------------------------------------
 
+global alone_was                # the terminal's settings, for a crash
+
+# A fault, or a signal that nobody here waits for: the terminal as it was, then the end it is.
+[* | sig:int] -> [*]
+word alone_crashed
+    let sig in
+        1 MUX_TERM_END syscall.write drop
+        0 21506 alone_was@ syscall.ioctl drop
+        sig signal_default ignore sig raise ignore
+    end
+end
+callback void alone_crashed(int sig)
+
 # The terminal and the programs in this process, until the last program ends.
 [*, g:Given | command:str] -> [*]
 word run-alone
@@ -183,6 +197,11 @@ word run-alone
                         cwd str_free
                     end
                     c_ mux_fit
+                    c_ MuxClient.was.addr alone_was!
+                    stack_guard ignore
+                    4 7 8 11 4 for alone_crashed.cb signal_handle_fault ignore end                 # ILL BUS FPE SEGV
+                    SIGABRT SIGALRM SIGUSR1 SIGUSR2 4 for alone_crashed.cb signal_handle ignore end
+                    SIGINT SIGQUIT 2 for loop swap q( c_ | drop c_ as MuxClient "ended by a signal" mux_client_leave ) ev_signal ignore drop end
                     loop SIGWINCH q( c_ | drop c_ as MuxClient mux_tty_size ) ev_signal ignore drop
                     loop SIGTERM q( c_ | drop c_ as MuxClient "ended by a signal" mux_client_leave ) ev_signal ignore drop
                     loop SIGHUP q( c_ | drop c_ as MuxClient "the terminal is gone" mux_client_leave ) ev_signal ignore drop

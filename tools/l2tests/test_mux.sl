@@ -2267,6 +2267,23 @@ test "the terminal goes away: nothing is left"
     end ) on-terminal
 end
 
+test-each "a signal that ends it: the terminal is as it was" ( SIGINT ) ( SIGQUIT ) ( 6 ) ( SIGSEGV )
+    let sig in
+        "--alone" q( sig | let vt:VT master:Fd pid in
+            # (ECHO: off while it draws)
+            64 halloc let settings in
+                master 21505 settings syscall.ioctl 0 assert= settings 12 + u32@ 8 band 0 assert=
+                pid sig kill 0 assert=
+                pid wait_code ignore
+                100 for vt master 20 hears vt vt_alt? not if break end end
+                vt vt_alt? 0 assert=
+                master 21505 settings syscall.ioctl 0 assert= settings 12 + u32@ 8 band 8 assert=
+                settings hfree
+            end
+        end ) on-terminal
+    end
+end
+
 # ---- With a server -----------------------------------------------------------------------
 
 # The program with the arguments (split at spaces), for this test's servers.

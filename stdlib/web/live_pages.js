@@ -19,7 +19,6 @@
     // ---- Changing what is there into what came -------------------------------------------
 
     const keyOf = (n) => (n.nodeType === 1 ? n.id || n.getAttribute("data-key") : null) || null;
-    const alike = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName && keyOf(a) === keyOf(b);
 
     // fresh: another page, on which nothing that was typed or opened stays.
     function morph(from, to, fresh) {
@@ -60,16 +59,20 @@
     const choice = (s) => [...s.querySelectorAll("option[selected]")].map((o) => o.value).join("\n");
 
     function children(from, to, fresh) {
-        const coming = new Set(), had = new Map();
-        for (const n of to.childNodes) if (keyOf(n)) coming.add(keyOf(n));
-        for (const n of from.childNodes) if (keyOf(n)) had.set(keyOf(n), n);
-        let at = from.firstChild;
-        for (const n of [...to.childNodes]) {
-            const key = keyOf(n);
+        const news = [...to.childNodes], keys = news.map(keyOf);
+        let at = from.firstChild, coming = null, had = null;
+        // (most have none with a key)
+        if (keys.some(Boolean)) {
+            coming = new Set(keys.filter(Boolean));
+            had = new Map();
+            for (let n = at; n; n = n.nextSibling) if (keyOf(n)) had.set(keyOf(n), n);
+        }
+        for (let i = 0; i < news.length; i++) {
+            const n = news[i], key = keys[i];
             let old = key ? had.get(key) : at;
             // (one that comes later keeps its element)
-            while (!key && old && keyOf(old) && coming.has(keyOf(old))) old = old.nextSibling;
-            if (old && alike(old, n)) {
+            while (!key && old && coming && coming.has(keyOf(old))) old = old.nextSibling;
+            if (old && old.nodeName === n.nodeName && keyOf(old) === key) {
                 if (old === at) at = at.nextSibling;
                 else from.insertBefore(old, at);
                 morph(old, n, fresh);
@@ -79,7 +82,7 @@
         }
         while (at) {
             const next = at.nextSibling;
-            if (!(keyOf(at) && coming.has(keyOf(at)))) at.remove();
+            if (!(coming && coming.has(keyOf(at)))) at.remove();
             at = next;
         }
     }

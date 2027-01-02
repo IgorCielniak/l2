@@ -22,6 +22,9 @@ end
 [* | fd:any] -> [*]
 word late 100 sleep_ms as Fd "hello" sock_send ignore drop end
 
+[* | port:any] -> [*]
+word late-connect 100 sleep_ms as int INADDR_LOOPBACK swap tcp_connect ignore drop end
+
 const MUCH 2000000
 
 [* | fd:any] -> [*]
@@ -64,6 +67,16 @@ word main
             much MUCH free
         end
         a close ignore b close ignore buf 64 free
+    end
+    INADDR_LOOPBACK 0 4 tcp_listen ignore let l:Fd in
+        l 5000 sock_set_timeout ignore
+        &late-connect l sock_local_port ignore thread_spawn ignore let t in
+            l tcp_accept nip "a connection, error %d\n" printf
+            t thread_join drop t thread_free
+        end
+        l 50 sock_set_timeout ignore
+        l tcp_accept show
+        l close ignore
     end
     0 ticks-every
     0

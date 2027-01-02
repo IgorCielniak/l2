@@ -28,6 +28,8 @@ import lang/short_circuit.sl
 const INADDR_LOOPBACK 2130706433
 const SOL_SOCKET 1
 const SO_REUSEADDR 2
+const SO_RCVTIMEO 20
+const SO_SNDTIMEO 21
 const IPPROTO_IPV6 41
 const IPV6_V6ONLY 26
 # sizeof(struct sockaddr_in6), room for either family
@@ -113,10 +115,17 @@ word tcp_connect
 end
 
 # Waits for the next connection on a listening socket (the new socket
-# closed on exec, as every socket of this file's).
+# closed on exec, as every socket of this file's).  A signal does not break it off.
 [* | fd:Fd] -> [*, client_fd:Fd | err:Err]
 word tcp_accept
-    0 0 SOCK_CLOEXEC syscall.accept4 checked
+    0 let fd since in
+        begin
+            fd 0 0 SOCK_CLOEXEC syscall.accept4
+            dup -4 != if checked ret end
+            drop
+            fd SO_RCVTIMEO &since __sock_goes_on? not if -11 checked ret end
+        again
+    end
 end
 
 # Closes the socket fd, ignoring errors.
@@ -442,7 +451,21 @@ word sock_bind dup sockaddr_len syscall.bind end
 # Connects the socket to the address (for UDP: sets where sock_send goes
 # and from where it receives).
 [*, fd:Fd | sa:ptr] -> [* | err:Err]
-word sock_connect dup sockaddr_len syscall.connect end
+word sock_connect dup sockaddr_len __sock_connect end
+
+# connect with the address's length.  A signal that breaks it off does not end it: the
+# connection goes on being made, and the same call again waits for that.
+[*, fd:Fd, sa:ptr | len:int] -> [* | err:Err]
+word __sock_connect
+    0 let fd sa len since in
+        begin
+            fd sa len syscall.connect
+            dup -4 != if as Err ret end
+            drop
+            fd SO_SNDTIMEO &since __sock_goes_on? not if -115 as Err ret end
+        again
+    end
+end
 
 # Makes the socket accept connections, queueing up to backlog of them.
 [*, fd:Fd | backlog:int] -> [* | err:Err]
@@ -462,12 +485,10 @@ word sock_listen syscall.listen end
 }
 ;
 
-const SO_RCVTIMEO 20
-const SO_SNDTIMEO 21
-
-# Whether a receive (opt: SO_RCVTIMEO) or send (SO_SNDTIMEO) that a signal broke off goes on:
-# the kernel does not begin it again itself on a socket with a time limit.  since is a cell
-# with the time of the first such signal, 0 before it: from it on the limit counts.
+# Whether a receive or accept (opt: SO_RCVTIMEO) or a send or connect (SO_SNDTIMEO) that
+# a signal broke off goes on: the kernel does not begin it again itself on a socket with a
+# time limit.  since is a cell with the time of the first such signal, 0 before it: from it
+# on the limit counts.
 [*, fd:Fd, opt:int | since:ptr] -> [* | bool]
 word __sock_goes_on?
     let fd opt since in
@@ -810,7 +831,7 @@ word unix_connect
         AF_UNIX SOCK_STREAM sock_open ?ret
         a n __unix_sa
         let fd sa in
-            sa if fd sa n 3 + syscall.connect else -36 end
+            sa if fd sa n 3 + __sock_connect else -36 as Err end
             sa hfree
             fd swap __sock_kept
         end

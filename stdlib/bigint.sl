@@ -228,6 +228,28 @@ end
     cmp r14, rdx
     cmovl rdx, r14
     sub r14, rdx
+    sub rdx, 4
+    jl .few
+.four:
+    mov rax, [r10]
+    imul rax, [r11]
+    add rbp, rax
+    mov rax, [r10 + 8]
+    imul rax, [r11 - 8]
+    add rbp, rax
+    mov rax, [r10 + 16]
+    imul rax, [r11 - 16]
+    add rbp, rax
+    mov rax, [r10 + 24]
+    imul rax, [r11 - 24]
+    add rbp, rax
+    add r10, 32
+    sub r11, 32
+    sub rdx, 4
+    jge .four
+.few:
+    add rdx, 4
+    jz .sum
 .product:
     mov rax, [r10]
     imul rax, [r11]
@@ -236,6 +258,7 @@ end
     add rbp, rax
     dec rdx
     jnz .product
+.sum:
     mov rax, rbp
     shr rax, 9
     mov rdx, 0x44b82fa09b5a53      ; (as in __big_mul_row)
@@ -297,6 +320,28 @@ end
     jz .last
 .go:
     xor r15d, r15d
+    sub rdx, 4
+    jl .few
+.four:
+    mov rax, [r10]
+    imul rax, [r11]
+    add r15, rax
+    mov rax, [r10 + 8]
+    imul rax, [r11 - 8]
+    add r15, rax
+    mov rax, [r10 + 16]
+    imul rax, [r11 - 16]
+    add r15, rax
+    mov rax, [r10 + 24]
+    imul rax, [r11 - 24]
+    add r15, rax
+    add r10, 32
+    sub r11, 32
+    sub rdx, 4
+    jge .four
+.few:
+    add rdx, 4
+    jz .sum
 .product:
     mov rax, [r10]
     imul rax, [r11]
@@ -305,6 +350,7 @@ end
     add r15, rax
     dec rdx
     jnz .product
+.sum:
     lea rbp, [rbp + r15*2]
 .reduce:
     mov rax, rbp
@@ -590,9 +636,9 @@ word big_sub
 end
 
 # Below this many limbs in the shorter one, a product is made limb by limb.
-const __BIG_HALVES 40
+const __BIG_HALVES 56
 # From this many on by a transform (up to 12 million: then a coefficient there could be P or more).
-const __BIG_FAR 400
+const __BIG_FAR 500
 
 # Adds the product of the la limbs at a and the lb limbs at b (la >= lb) to
 # the limbs at r: la + lb + 1 of them, all 0 before (the last one 0 after

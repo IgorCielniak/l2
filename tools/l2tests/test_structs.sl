@@ -78,7 +78,7 @@ word main
         d early show d Deep.s.pos.x@ show d Deep.s.next@ Shape.pos.y@ show
         d 1 + 4 + u8@ 0 == show d 6 + i32@ show cr
         d Deep.s.fd@ show d Deep.b@ show d Deep.a@ show cr
-        d Deep.s.w@ d Deep.s.len@ f* 100.0 f* float>int show cr
+        d Deep.s.w@ d Deep.s.len@ as float f* 100.0 f* float>int show cr
         d Deep.s.pos.y.addr d - show d Deep.s.addr d - show d Deep.s.raw.addr d - show
         d Deep.s.raws.addr d - show d Deep.s.pts.addr d - show cr
         Deep.s.pos.y.offset show Deep.s.size show Deep.s.tags.count show Deep.s.tags.size show

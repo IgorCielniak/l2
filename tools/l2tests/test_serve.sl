@@ -527,9 +527,9 @@ test "Ctrl-C lets a transfer end, and SIGTERM again cuts it"
     end
 end
 
-# The server's memory of its own now (pages of files come and go).
+# The server's memory of its own now, in the swap too (pages of files come and go).
 [*] -> [* | kB:int]
-word resident "RssAnon:" status-kb end
+word resident "RssAnon:" status-kb "VmSwap:" status-kb + end
 
 # How many descriptors the server has open.
 [*] -> [* | n:int]

@@ -1454,6 +1454,22 @@ test-each "a percent sign of a format that is not written %% is told of"
     end
 end
 
+# Fewer values than the format, or a word whose effect varies, asks for.
+test-each "a format with more placeholders than values is told how many it wants"
+    ( "1 \"%d %d\" printf" "the text of `printf` at line 4 wants 2 values, and 1 is there" )
+    ( "\"%d\" printf" "wants 1 value, and none is there" )
+    ( "1 \"%s\" printf" "wants 2 cells (a `%s` takes two), and 1 is there" )
+    ( "\"a\" \"%s %d\" sprintf 2drop" "the text of `sprintf` at line 4 wants 3 cells" )
+    ( "printf" "'printf' takes 2 values at least, but none is there" )
+    ( "5 printf" "'printf' takes 2 values at least, but 1 is there" )
+    let body:str told:str in
+        "few.sl" "import stdlib.sl\nimport fmt.sl\n[*] -> [* | int]\nword main " body str_cat " 0 end\n" str_cat write-scratch 2drop
+        scratch l2s-in "few.sl --no-cache --no-artifact" args run
+        code 1 assert=
+        err told assert-contains
+    end
+end
+
 # A call whose effect nobody knows (a format that is no literal): what comes before it is
 # checked, and what the call takes at the top.
 test-each "what stands before a call of an unknown effect is checked"

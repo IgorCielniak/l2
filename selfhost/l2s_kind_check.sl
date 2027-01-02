@@ -717,12 +717,19 @@ word kw-call
     end
 end
 
-# The arguments a word whose effect varies names after its `...`.
+# The arguments a word whose effect varies names after its `...`; told when there are fewer,
+# with what the definition itself is given.
 [*, op:LogOp, sig:Sig | d:int] -> [*]
 word kw-tail
     let o s:Sig d in
         s.ins@ 0xffffffff band
-        let n in d n - kw-nin @ neg >= n 32 <= and if o s d n - n kw-args end end
+        let n in
+            kw-e@ kf-of let own in
+                own 100 >= and-if own as Sig Sig.ins@ SIG-TAIL band 0 == end if
+                    own as Sig Sig.ins@ 0xffffffff band d + 0 max let there in there n < if o 45 n there 0 kw-warn end end
+                end
+            end
+            d n - kw-nin @ neg >= n 32 <= and if o s d n - n kw-args end end
     end
 end
 
@@ -2370,6 +2377,9 @@ word kw-tb-message
                     " value of the format, for %" tb-append y tb-byte ", is " tb-append
                     y 's' == if "a text" elif y is? ['f' | 'e' | 'g' | 'F' | 'E' | 'G'] if "a float" elif y 'c' == if "a character" else "a number" end tb-append
                     ", but gets " tb-append x kw-tb-kind
+                [45] =>
+                    o kw-tb-op " takes " tb-append x tb-dec " values at least, but " tb-append y 0 == if "none is" else y tb-dec y 1 == if " is" else " are" end end tb-append
+                    " there" tb-append
                 [44] =>
                     '`' tb-byte x y tb-append "` in the text of " tb-append o kw-tb-op
                     z if " is a placeholder and takes a value" else " is no placeholder it knows, and is printed as it stands" end tb-append
@@ -2522,7 +2532,7 @@ end
 [* | warning:KindWarning] -> [* | bool]
 word kw-call?
     # (one stored by the `let` itself has no op)
-    let w:KindWarning in w.op@ 0 != w.what@ 2 == or w.what@ is? [1 | 2 | 9 | 10 | 16 | 17 | 19 | 21 | 26 | 28 | 29] and end
+    let w:KindWarning in w.op@ 0 != w.what@ 2 == or w.what@ is? [1 | 2 | 9 | 10 | 16 | 17 | 19 | 21 | 26 | 28 | 29 | 45] and end
 end
 
 global kw-told          # the first definition warnings are told of (the prompt: the input's)

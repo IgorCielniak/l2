@@ -173,6 +173,29 @@ word fx-taker-help
     end
 end
 
+# "; the text of `printf` at line 4 wants 2 values, and 1 is there", when the op is a call
+# with a literal format and there cells stand before it, the text's two with them.
+[*, op:LogOp | there:int] -> [* | told:bool]
+word fx-tb-format
+    2 - let o:LogOp there in
+        there 0 < if 0 ret end
+        fv-n @ for i in
+            i fv-rec let r:FormatCall in
+                r.at@ o.a@ == r.cells@ there > and if
+                    "; the text of `" tb-append o.a@ o.n@ fx-source-name tb-append "` at line " tb-append o.line@ tb-dec
+                    " wants " tb-append r.cells@ tb-dec
+                    0 r.count@ for k in r.args@ k + u8@ 's' == if drop 1 end end let texts in
+                        texts if " cells (a `%s` takes two)" elif r.cells@ 1 == if " value" else " values" end tb-append
+                    end
+                    ", and " tb-append there if there tb-dec else "none" tb-append end there 1 > if " are there" else " is there" end tb-append
+                    1 ret
+                end
+            end
+        end
+        0
+    end
+end
+
 # "; `puts` at line 4 takes more than there is", for the first op that takes from below
 # what the word takes, into ct-tb.
 [*] -> [*]
@@ -180,9 +203,12 @@ word fx-tb-taker
     # (callee-effect has fd-in for the word called)
     fx-lt-ops@ fx-lt-seen @ fx-lt-sdep @ fx-lt-n @ fd-in @ let ops seen sdep n takes in
         ops 0 == if ret end
-        n 1 - 0 max for i in
+        n for i in
             seen i + u8@ if
                 ops i LogOp.[] let o:LogOp in
+                    o sdep i 8 * + @ takes + fx-tb-format if ret end
+                    # (the last one: how deep the stack is after it is not among these)
+                    i 1 + n == if break end
                     # (what it takes, and how deep the stack is after it where that is not known)
                     sdep i 8 * + @
                     o.kind@ 3 == if

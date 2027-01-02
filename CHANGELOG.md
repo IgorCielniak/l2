@@ -31,6 +31,14 @@ l2c's said `(l2c)`).
   `Color.pink` is told which names Color has, and a loop `foreach x in` that leaves the element that x is its place.
 - The compiler tells when a file cannot be written (a full disk) and leaves the old program as it is; `-o DIRECTORY` is an
   error and no longer "built"; a source that starts with a byte-order mark is read; `l2s DIRECTORY` says what is wrong.
+- `--check-memory` reports an index outside of a list (`da_get`, `da_set_at`, `strlist_get`, `arr_get`, `dq_get`, ...): "bad index: 7,
+  but the list has 1 element".
+- A program that crashes says why in a line also without `--crash-handler`: a division by zero, an address near 0, a bad address.
+- `printf` and the like with fewer values than their text has placeholders are told how many it wants, and one without a text
+  is an error.
+- `-W suspicious` (on by default) tells of a small `alloc` that is freed in the same round of a loop: `halloc` takes a hundredth of
+  the time.
+- `-v` on large programs: the count of what is emitted no longer takes time by the square.
 - `l2s` no longer reads a program from stdin: without arguments it prints its help, with options and no file it is an error.
 - A literal format of `printf` and the like with a placeholder there is none of (`%y`, a single `%`), or with `100% sure`, whose
   `% s` takes a value, is warned about: a percent sign is written `%%`.

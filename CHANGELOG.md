@@ -39,6 +39,10 @@ l2c's said `(l2c)`).
   requests cost about half, large answers 40 % less. The clients keep their time limits in a program with a timer's
   signals, and no signal breaks a TLS request off. `multipart_text` takes memory for what comes: forms of small fields
   are read about 11 times as fast. Live pages: a change costs a tenth for those who do not wait for it.
+- lev: pasted text goes in 7 to 18 times as fast, and in large files a change to a definition's name no longer reads
+  everything again. The language server keeps the workspace's symbols until a file changes. `l2 docs` starts a third
+  faster, and `--path` no longer crashes on a file with an empty line above a definition. `l2 db` starts in half the time
+  on large programs, `l2 db --diff` finds the words both have by a map. linedit.sl draws pasted text once.
 - The compiler: files with many words that a macro or a compile-time word makes no longer take time by the square of their
   number: 3,000 `test`s compile in a third of the time, 4,000 words made by a macro in a fifteenth.
 - sqlite/select.sl: sorting takes about a third of the time and ORDER BY with LIMIT about a fifth; long IN lists are looked

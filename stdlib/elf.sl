@@ -1034,7 +1034,7 @@ word elf_word_name
         2dup "w_" starts_with? not if str_copy ret end
         2 - swap 2 + swap
     end
-    0 over 1 + strbuf_new 8 alloc
+    0 over 1 + strbuf_new 0
     let a n at sb seq in
         while at n < do
             a n at __elf_hex2 0
@@ -1047,11 +1047,11 @@ word elf_word_name
                 done_ not b 194 >= and if
                     b __elf_need
                     let need in
-                        a n at b seq need __elf_seq
+                        a n at b &seq need __elf_seq
                         let got follow in
                             got need == if
-                                seq got __elf_utf8? if
-                                    sb seq got strbuf_append sb!
+                                &seq got __elf_utf8? if
+                                    sb &seq got strbuf_append sb!
                                     follow at!
                                     1 done_!
                                 end
@@ -1065,7 +1065,6 @@ word elf_word_name
                 end
             end
         end
-        seq 8 free
         sb strbuf_detach
     end
 end

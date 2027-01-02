@@ -388,7 +388,7 @@ end
 # An entry is E cells of g_ents: its name, its effect, its description (a
 # string of its own, or 0 0), its kind, its file (an index), its line, the
 # offset of its definition's line in the file, whether it is private, and
-# the inputs and outputs its effect counts (-1 when they vary).
+# the inputs and outputs its effect counts (-1 when they vary; ent-count's).
 
 const E 13
 const E_NAME 0
@@ -423,6 +423,19 @@ word nents g_ents @ da_len E / end
 # A field of entry i.
 [*, i:int | field:int] -> [* | any]
 word ent swap E * + g_ents @ swap da_get end
+
+# E_ARGS or E_RETS of entry i, counted when first asked for (-2 until then).
+[*, i:int | field:int] -> [* | n:int]
+word ent-count
+    let i f in
+        i E_ARGS ent -2 == if
+            i E_EFF ent-str effect-counts let nargs nrets in
+                g_ents @ i E * E_ARGS + nargs da_set_at g_ents @ i E * E_RETS + nrets da_set_at
+            end
+        end
+        i f ent
+    end
+end
 
 # A string field (two cells) of entry i.
 [*, i:int | field:int] -> [*, addr:ptr | len:int]
@@ -492,6 +505,8 @@ end
 # names the function before its parenthesis.
 [*, addr:ptr | len:int] -> [*, name:ptr|0, name_len:int | kind:int]
 word def-kind
+    # (the first letters of those words)
+    dup 0 == or-if over u8@ is? ['w' | 'i' | ':' | 'm' | 'b' | 'c' | 'e' | 'g' | 's' | 'v' | 'p'] not end if 2drop 0 0 -1 ret end
     2dup "priority " starts_with? if
         9 - swap 9 + swap
         let s n in
@@ -599,7 +614,10 @@ word parse-block
             s n lines
             let ls in
                 ls strlist_len for j in
-                    j ls swap strlist_get ltrim 1 - swap 1 + swap rtrim
+                    j ls swap strlist_get trim
+                    # (an empty line may stand between)
+                    dup 0 == if 2drop continue end
+                    1 - swap 1 + swap
                     let ca cn in
                         cn 0 > if ca u8@ 32 == if 1 ca+! -1 cn+! end end
                         sb ca cn strbuf_append 10 strbuf_append_char drop
@@ -623,6 +641,33 @@ word one-line-kind?
     is? [K_CONST | K_GLOBAL | K_EXTERN]
 end
 
+global g_imm_at                 # where the next line with `immediate` starts in the file being read
+global g_conly_at               # and the next with `compile-only` (after the text: none)
+
+# The start of the first line from at on that starts with the word, or a place after the text.
+[*, addr:ptr, len:int, at:int, word:ptr | word_len:int] -> [* | at:int]
+word next-mark-line
+    let s n at w wn in
+        begin
+            s n w wn at index_of_from at!
+            at 0 < if n 1 + ret end
+            at while dup 0 > and-if s over + 1 - u8@ dup 32 == swap 9 == or end do 1 - end
+            dup 0 == or-if s over + 1 - u8@ 10 == end if ret end drop
+            1 at+!
+        again
+    end
+end
+
+# The next line of either from the definition at def on.
+[*, addr:ptr, len:int | def:int] -> [* | at:int]
+word next-ct-mark
+    let s n def in
+        g_imm_at @ def < if s n def "immediate" next-mark-line g_imm_at! end
+        g_conly_at @ def < if s n def "compile-only" next-mark-line g_conly_at! end
+        g_imm_at @ g_conly_at @ min
+    end
+end
+
 # Whether a word's definition is followed by `immediate` or
 # `compile-only` (the line after its end).
 [*, fi:int, def:int | kind:int] -> [* | bool]
@@ -631,6 +676,11 @@ word ct-word?
         kind K_WORD != kind K_INLINE != and if 0 ret end
         g_texts@ fi strlist_get
         let s n in
+            # (most have another word before the next one)
+            s n def next-ct-mark let mark in
+                mark n > if 0 ret end
+                s n "\nword " def index_of_from dup 0 >= swap mark < and if 0 ret end
+            end
             s n s n def kind def-end 1 + line-span trim
             let a m in
                 a m "immediate" starts_with? a m "compile-only" starts_with? or
@@ -664,13 +714,10 @@ word add-entry
         let ea en da_ dn in
             dn 0 == kind one-line-kind? and if fi def tail-comment dn! da_! end
             en 0 == dn 0 == and if ret end
-            ea en effect-counts
-            let nargs nrets in
-                g_ents @ na da_push nn da_push ea da_push en da_push da_ da_push dn da_push
-                kind da_push fi da_push line da_push def da_push
-                na nn "__" starts_with? da_push nargs da_push nrets da_push
-                g_ents!
-            end
+            g_ents @ na da_push nn da_push ea da_push en da_push da_ da_push dn da_push
+            kind da_push fi da_push line da_push def da_push
+            na nn "__" starts_with? da_push -2 da_push -2 da_push
+            g_ents!
         end
     end
 end
@@ -681,6 +728,7 @@ word scan-file
     g_texts@ over strlist_get
     0 1 -1
     let fi s n at lno cstart in
+        -1 g_imm_at! -1 g_conly_at!
         while at n < do
             s at + n at - 10 index_of_byte dup 0 < if drop n at - end
             let ll in
@@ -973,8 +1021,8 @@ global g_frets                  # -1 any, else the outputs
 word ent-kept?
     let i in
         i E_PRIV ent g_all @ not and if 0 ret end
-        g_fargs @ 0 >= if i E_ARGS ent g_fargs @ != if 0 ret end end
-        g_frets @ 0 >= if i E_RETS ent g_frets @ != if 0 ret end end
+        g_fargs @ 0 >= if i E_ARGS ent-count g_fargs @ != if 0 ret end end
+        g_frets @ 0 >= if i E_RETS ent-count g_frets @ != if 0 ret end end
         g_fon@ i E_FILE ent da_get
     end
 end
@@ -2481,7 +2529,7 @@ word lib-detail
         "Kind" i E_KIND ent kind-label vadd2
         "Stack effect" i E_EFF ent-str dup 0 == if 2drop "(none)" end vadd2
         i E_EFF ent-str nip 0 > if
-            i E_ARGS ent i E_RETS ent counts-text
+            i E_ARGS ent-count i E_RETS ent-count counts-text
             let ca cn in "Cells" ca cn vadd2 ca cn str_free end
         end
         64 strbuf_new i E_FILE ent file-rel strbuf_append 58 strbuf_append_char i E_LINE ent strbuf_append_int

@@ -1102,6 +1102,13 @@ test "l2docs: the kinds (kind:, the kind bar)"
     out "kind:ct" assert-contains
 end
 
+test "l2docs --path: the words of a directory's files too"
+    "--path PATH kind:ct" "PATH" "tools" root-path replace l2docs ok
+    out "deque_new " contains? 0 assert=
+    "--path PATH df-words" "PATH" "tools" root-path replace l2docs ok
+    out "df-words " starts_with? 1 assert=
+end
+
 test "l2docs: fuzzy names, the search history, every tab at once"
     # (no name holds strcat: str_cat holds its letters in order)
     "strcat" l2docs ok

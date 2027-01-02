@@ -1678,8 +1678,8 @@ word __http_signal
 end
 
 # Serves until SIGTERM or SIGINT comes, or a handler calls http_stop, and the
-# answers under way are out: 0, or 1 when an address could not be opened (that
-# is said on stderr).  A second signal cuts what is still open.
+# answers under way are out: 0, or 1 when an address could not be opened or the
+# signals not be waited for (that is said on stderr).  A second signal cuts what is still open.
 [* | s:HttpServer] -> [* | exit_code:int]
 word http_run
     let s:HttpServer in
@@ -1693,7 +1693,13 @@ word http_run
             end
         end
         SIGPIPE signal_ignore ignore
-        SIGTERM signalfd_new ignore SIGINT signalfd_new ignore let term:Fd interrupt:Fd in
+        SIGTERM signalfd_new SIGINT signalfd_new let term:Fd no_term interrupt:Fd no_interrupt in
+            no_term no_interrupt or if
+                "http_server: cannot wait for a signal: " ewrite_buf no_term if no_term else no_interrupt end strerror eputs
+                no_term not if term close ignore SIGTERM sig_unblock ignore end
+                no_interrupt not if interrupt close ignore SIGINT sig_unblock ignore end
+                1 ret
+            end
             task-group
                 async_epoll
                 q( term | term __http_signal ) task_start

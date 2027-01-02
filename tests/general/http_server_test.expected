@@ -29,4 +29,5 @@ ok 27 - http server's limits/connections from one address
 ok 28 - http server's limits/requests from one address over time
 ok 29 - http server's limits/when all are taken, one between two requests makes room
 ok 30 - http server's limits/error pages of one's own
-1..30
+ok 31 - http server's limits/no descriptor left for the signals that end it: it does not begin
+1..31

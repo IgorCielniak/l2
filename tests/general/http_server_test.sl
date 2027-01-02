@@ -471,3 +471,19 @@ test "error pages of one's own"
     "BAD\r\n\r\n" ask "own 400" ends_with? assert-true
     served 0 assert=
 end
+
+test "no descriptor left for the signals that end it: it does not begin"
+    http_server_new let s:HttpServer in
+        s "127.0.0.1" 0 &answer http_listen
+        fork if "no fork" die end let pid in
+            pid 0 == if
+                "/dev/null\0" drop 1 0 syscall.open 2 syscall.dup2 drop
+                # (0, 1, 2, the listener's and one more)
+                3 2147483647 0 syscall.close_range drop
+                16 halloc let most in most 5 ! most 8 + 5 ! 7 most syscall.setrlimit drop end
+                s http_run exit
+            end
+            pid wait_code 1 assert=
+        end
+    end
+end

@@ -2,7 +2,7 @@ import stdlib.sl
 import sortedmap.sl
 import rand.sl
 
-# The skip-list sorted map: set / get / has / del, replacing values, ordered
+# The sorted map: set / get / has / del, replacing values, ordered
 # iteration after inserting in random order, deleting half, the searches
 # (lower, upper, floor, first, last), a custom (descending) order, clear.
 

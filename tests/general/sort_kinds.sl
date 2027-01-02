@@ -8,7 +8,6 @@ import hash.sl
 import lang/gvars.sl
 global R
 global A
-global B
 [* | n:int] -> [*]
 word check-sort
     let n in
@@ -60,7 +59,7 @@ wrapping
 
 word main
     RNG_SIZE alloc 7 xs64_init R!
-    400000 alloc dup A! B!
+    400000 alloc A!
     0 4000 for t in
         t 200 % 0 == if R @ 20000 rng_below elif t 3 % if R @ 70 rng_below else R @ 600 rng_below end
         let n in
@@ -77,5 +76,6 @@ word main
     end
     putu cr
     searches
+    R @ RNG_SIZE free  A @ 400000 free
     0
 end

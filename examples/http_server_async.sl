@@ -147,14 +147,14 @@ word handle_request
     end
 end
 
-# Serves one connection: reads its request, answers it, closes it.
+# Serves one connection: reads its request and answers it.
 [* | fd:Fd] -> [*]
 word serve_client
     let fd in
         Conn.size halloc Conn{ fd: fd  request: REQ_CAP http_request_new  body: 1 as bool }
         let c:Conn in
             1 open_conns+!
-            defer fd sock_close c.request@ http_request_free c hfree -1 open_conns+! end
+            defer c.request@ http_request_free c hfree -1 open_conns+! end
             c.request@ fd http_read_async if c handle_request
             elif c.request@ http_raw nip if
                 # (no request line; one that sent nothing gets no answer)
@@ -169,6 +169,8 @@ end
 [* | fd:Fd] -> [*]
 word client_task
     let fd in
+        # (here, as the group itself cannot begin when no descriptor is left for its clock)
+        defer fd sock_close end
         try
             CLIENT_MS task-group-ms fd serve_client end
         catch

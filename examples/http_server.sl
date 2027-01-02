@@ -28,6 +28,7 @@ import web/client.sl
 import process.sl
 import str.sl
 import strbuf.sl
+import time.sl
 
 const DEFAULT_PORT 8080
 const BACKLOG 4096
@@ -146,7 +147,7 @@ end
 word serve
     let s:Server listener in
         while s.running@ do
-            listener tcp_accept if drop continue end
+            listener tcp_accept if drop 100 sleep_ms continue end    # (no descriptor is left, say)
             let fd in
                 fd SILENCE_MS sock_set_timeout ignore
                 s fd handle

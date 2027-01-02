@@ -197,6 +197,18 @@ test-each "an answer that breaks off is an error, and one that is whole need not
     end
 end
 
+test-each "what only announces an answer is passed over"
+    ( "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello" 1 5 0 )
+    ( "HTTP/1.1 103 Early Hints\r\nLink: </a.css>\r\n\r\nHTTP/1.1 102 Processing\r\n\r\nHTTP/1.1 200 OK\r\n\r\nhello" 0 5 0 )
+    ( "HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nhello" 0 0 -104 )
+    ( "HTTP/1.1 100 Continue\r\n\r\n" 0 0 -71 )
+    ( "HTTP/1.1 100 Conti" 0 0 -104 )
+    ( "HTTP/1.1 100 Continue\r\n\r\n" 1 0 -11 )
+    let text:str stays want_n want in
+        text stays answered_with let n err in n want_n assert= err want assert= end
+    end
+end
+
 test "a host that does not take the connection is waited for no longer than said"
     INADDR_LOOPBACK 0 0 tcp_listen 0 assert= let l:Fd in
         defer l sock_close end

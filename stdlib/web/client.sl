@@ -517,6 +517,30 @@ word _http_whole
     end
 end
 
+# The heads at the beginning that only announce a response (100 Continue, 103 Early Hints) taken
+# out of what came; 101 is a response.
+[* | sb:ptr] -> [*]
+word _http_pass_over
+    let sb in
+        begin
+            sb strbuf_str let text:str in
+                text.len 12 < if ret end
+                text.ptr 5 "HTTP/" streq not if ret end
+                text.ptr text.len __HTTP_HEAD_MOST min ' ' index_of_byte 1 + let at in
+                    at 0 == at 3 + text.len > or if ret end
+                    text.ptr at + u8@ '1' != if ret end
+                    text.ptr at + 3 "101" streq if ret end
+                end
+                text.ptr text.len __HTTP_HEAD_MOST min __http_head_end let head in
+                    head 0 < if ret end
+                    text.ptr dup head + text.len head - memmove
+                    sb 8 + head neg +!
+                end
+            end
+        again
+    end
+end
+
 # A response from the bytes read (which it takes over).  The error is -EPROTO
 # (the bytes freed) when they do not start with a status line.
 [*, own addr:ptr | len:int] -> [*, own resp:ptr|0 | err:Err]
@@ -626,6 +650,7 @@ word _http_receive
             fd sb strbuf_data sb strbuf_len + sb strbuf_cap sb strbuf_len - sock_recv let n err in
                 err n 0 == or if sb strbuf_detach err ret end
                 sb 8 + n +!
+                sb _http_pass_over
                 m sb strbuf_str _http_whole 1 == if sb strbuf_detach 0 ret end
             end
         again

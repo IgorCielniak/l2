@@ -343,7 +343,7 @@ word serve
   MAX_HEAD http_request_new
   let server req in
     begin
-      server tcp_accept if drop continue end
+      server tcp_accept if drop 100 sleep_ms continue end
       let fd in
         fd 5000 sock_set_timeout ignore       # a client that says nothing
         req fd handle
@@ -354,10 +354,11 @@ word serve
 end
 ```
 
-Two details matter in any server. `sock_set_timeout` gives up on a client that connects and
-stays silent. Without it, one such client would stop the server for all others. And `main`
-calls `SIGPIPE signal_ignore`. Otherwise a write to a client that has gone would end the
-program.
+Three details matter in any server. When `tcp_accept` fails, for want of a descriptor say, the next
+call fails at once too: the pause keeps the loop from using a whole processor. `sock_set_timeout`
+gives up on a client that connects and stays silent. Without it, one such client would stop the
+server for all others. And `main` calls `SIGPIPE signal_ignore`. Otherwise a write to a client that
+has gone would end the program.
 
 ### Try it: which page
 

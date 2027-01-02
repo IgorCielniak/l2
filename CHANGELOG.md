@@ -49,6 +49,17 @@ l2c's said `(l2c)`).
 - `l2 db --fail` tells of a rename that failed and of a close that lost what was written.
 - New: `l2 prof --grow WORD FILE` tells how a word's time grows with its input (not at all, with its length, with the square,
   each one more twice as long ...): texts of many kinds and numbers, each time twice as large, made from the types in its effect.
+- `http_get`, `http_fetch`, `https_ask`: an answer that breaks off is an error (-ECONNRESET, -EAGAIN when it stops coming)
+  and no longer a shorter body; a whole answer is not waited behind when the server keeps the connection open; connecting
+  has the time limit too (-ETIMEDOUT); an answer that only announces the real one (100, 103) is passed over.
+- `web/workers.sl`: a worker that cannot be started (no descriptors, processes or memory) is tried again each second.
+- `http_run`: gives 1 and says so when no descriptor is left for SIGTERM and SIGINT.
+- `async_process.sl`: `process_write` to a program that reads no more gives 0 and does not end the caller; `process_end`
+  kills a program that has not ended 5 seconds after SIGTERM.
+- `linedit.sl` (`l2 db`, the repl): a signal that ends the program at the prompt gives the terminal back first.
+- `l2 mux`: a server out of descriptors does not spin; `new-session`, `new-window`, `split-window` and `respawn-pane` say
+  when the program cannot be started (exit 1). `--alone` gives the terminal back when a signal or a fault ends it.
+- `l2 dbview`: a table that could not be read for an error of the system is "unread", not "damaged".
 - bigint.sl: products of very long numbers by a transform: a million digits times a million in 42 ms instead of 577,
   quotients 4 times faster; 1,000 to 100,000 digits 1.2 to 4.5 times faster.
 - decimal.sl: long decimals are aligned, rounded and divided 8 to 19 times faster.

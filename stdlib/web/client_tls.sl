@@ -94,6 +94,7 @@ word __https_read
                     sb strbuf_detach err 0 == if 0 elif err TLS_WANT_READ == err TLS_WANT_WRITE == or if EAGAIN neg as Err else ECONNRESET neg as Err end ret
                 end
                 sb 8 + n +!  monotonic_ns from!
+                sb _http_pass_over
                 m sb strbuf_str _http_whole 1 == if sb strbuf_detach 0 ret end
             end
         again

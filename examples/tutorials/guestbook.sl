@@ -18,6 +18,7 @@ import net.sl
 import web/client.sl
 import process.sl
 import errno.sl
+import time.sl
 import lang/gvars.sl
 
 const MAX_HEAD 8192         # the longest request line and headers
@@ -84,7 +85,7 @@ word serve
   MAX_HEAD http_request_new
   let server req in
     begin
-      server tcp_accept if drop continue end
+      server tcp_accept if drop 100 sleep_ms continue end
       let fd in
         fd 5000 sock_set_timeout ignore       # a client that says nothing
         req fd handle

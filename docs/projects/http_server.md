@@ -37,6 +37,7 @@ import lang/fill.sl
 import web/client.sl
 import str.sl
 import strbuf.sl
+import time.sl
 
 const REQ_CAP 8192
 
@@ -596,7 +597,8 @@ end
 <summary>Hints</summary>
 
 1. `while s.running@ do`, and in it `listener tcp_accept`.
-2. With an error there is no connection: `if drop continue end`, and after it `let fd in`.
+2. With an error there is no connection: `if drop 100 sleep_ms continue end`, and after it `let fd in`. The
+   pause is for an error that lasts: with no descriptor left, the loop would go round without a stop.
 3. Then `fd SILENCE_MS sock_set_timeout ignore`, `s fd handle`, and `fd sock_close`.
 
 </details>
@@ -610,7 +612,7 @@ end
 word serve
     let s:Server listener in
         while s.running@ do
-            listener tcp_accept if drop continue end
+            listener tcp_accept if drop 100 sleep_ms continue end
             let fd in
                 fd SILENCE_MS sock_set_timeout ignore
                 s fd handle

@@ -14,5 +14,11 @@ ok 12 - https client/an answer that breaks off is an error, and one that is whol
 ok 13 - https client/an answer that breaks off is an error, and one that is whole need not end ("\r\nhello" 1 0 -11)
 ok 14 - https client/an answer that breaks off is an error, and one that is whole need not end ("Content-Length: 5\r\n\r\nhello" 1 5 0)
 ok 15 - https client/an answer that breaks off is an error, and one that is whole need not end ("Transfer-Encoding: chunked\r\n\r\n7\r\nhello\r\n\r\n0\r\n\r\n" 1 7 0)
-ok 16 - https client/a host that does not take the connection is waited for no longer than said
-1..16
+ok 16 - https client/what only announces an answer is passed over ("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello" 1 5 0)
+ok 17 - https client/what only announces an answer is passed over ("HTTP/1.1 103 Early Hints\r\nLink: </a.css>\r\n\r\nHTTP/1.1 102 Processing\r\n\r\nHTTP/1.1 200 OK\r\n\r\nhello" 0 5 0)
+ok 18 - https client/what only announces an answer is passed over ("HTTP/1.1 103 Early Hints\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nhello" 0 0 -104)
+ok 19 - https client/what only announces an answer is passed over ("HTTP/1.1 100 Continue\r\n\r\n" 0 0 -71)
+ok 20 - https client/what only announces an answer is passed over ("HTTP/1.1 100 Conti" 0 0 -104)
+ok 21 - https client/what only announces an answer is passed over ("HTTP/1.1 100 Continue\r\n\r\n" 1 0 -11)
+ok 22 - https client/a host that does not take the connection is waited for no longer than said
+1..22

@@ -794,10 +794,12 @@ struct ToldName
     field file_len int
 end
 
-# Whether the name is told already, or the import that it lacks is.
+# Whether the name is told already, or the import that it lacks is, or it is a mark
+# (`,`, or the `)` of a `(` that is told).
 [*, told:ToldName, n:int | r:Ref] -> [* | bool]
 word name-told?
     let told:ToldName n r:Ref in
+        n 0 > and-if r.name_len@ 1 == end and-if ")}],;:" r.name@ u8@ byte-in? end if 1 ret end
         r.name@ r.name_len@ std-lacks let fa fn in
             n for i in
                 told i ToldName.[] let t:ToldName in

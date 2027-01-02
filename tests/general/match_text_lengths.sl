@@ -105,5 +105,6 @@ word main
     "żółć€ßéüżół" 33 one
     "żółć€ßéüżółć€ß" 34 one
     found @ wrong @ "%d found, %d wrong\n" printf
+    page @ 8192 free
     0
 end

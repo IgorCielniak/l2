@@ -153,6 +153,7 @@ struct Fuzz
     field failures i64
     field known ptr         # signatures of the failures told (--all)
     field odd i64           # failures that did not come again
+    field late i64          # runs that took too long, once only
     field shown i64         # when the last line about the progress was written
 end
 
@@ -1451,8 +1452,11 @@ word _fz_take
     let f:Fuzz sig in
         f sig _fz_seen_before? if ret end
         f.vs@ f.found@ f.cur@ vals_copy
-        f.sh@ FuzzShared.throws@ f.limit@ monotonic_ns 0 let throws limit t0 hang in
+        # (_fz_failed wrote what this one was)
+        f.sh@ FuzzShared.kind@ FUZZ_HANG == f.sh@ FuzzShared.throws@ f.limit@ monotonic_ns 0 let late throws limit t0 hang in
             f f.found@ _fz_try let sig2 in
+                # (the time is real time: another program may have had the processor)
+                sig2 0 == late and if 1 f.late+! ret end
                 sig2 0 == if
                     f.vs@ f.lost@ f.found@ vals_copy 1 f.odd+! ret
                 end
@@ -1511,6 +1515,9 @@ word _fz_summary
             sh.slowest@ 20000000 > if
                 "  the slowest run took " write_buf sh.slowest@ 1000000 / puti " ms:\n\n    " write_buf
                 f.vs@ f.found@ f.slow@ vals_copy f.vs@ f.found@ vals_build f _fz_source f.vs@ vals_close puts "" puts
+            end
+            f.late@ if
+                "  " write_buf f.late@ puti " of the runs took longer than " write_buf f.limit@ puti " ms, and the same input once more did not (is the machine busy? --limit MS gives more time)" puts
             end
             f.odd@ if
                 "  " write_buf f.odd@ puti " of the runs failed, and the same input alone did not: the word keeps something from call to call. One of them:\n" write_buf

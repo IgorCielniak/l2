@@ -488,6 +488,25 @@ word hab-global
     "global" find-name if "" else "a variable is written `global NAME`: add `import lang/gvars.sl`" end
 end
 
+# The language's word that this one is in capitals ("": none).
+[*, a:ptr | n:int] -> [*, word:ptr | n:int]
+word hab-small
+    let a n in
+        n 1 < if "" ret end
+        a u8@ is? ['A'..'Z'] not if "" ret end
+        "word inline import const struct macro global end if else elif for while do begin again let in match ret break continue try catch defer "
+        let w wn in
+            while wn 0 > do
+                w wn ' ' index_of_byte let k in
+                    a n w k lc-is? if w k ret end
+                    k 1 + w+! k 1 + neg wn+!
+                end
+            end
+        end
+        ""
+    end
+end
+
 # The same for what stands outside a definition.
 [*, a:ptr | n:int] -> [*, help:str | fix:str]
 word hab-form
@@ -504,14 +523,15 @@ word hab-form
             ["create" | "buffer:" | "allot"] => "room for bytes is `sized_global NAME BYTES`, for one value `global NAME` (`import lang/gvars.sl`)" ""
             ["="] => "a constant is written `const N 5`; a global is 0 at first, and is set in a word: `5 n!`" ""
             ["print" | "println" | "echo" | "if" | "while" | "return"] => "what a program does stands in a word, and it starts in `main`: `word main ... end`" ""
-            ["include"] => "" "import"
+            ["include" | "use" | "using" | "from"] => "" "import"
+            [";"] => "an import, a const and a global end with their line: no `;` there" ""
             ["require"] => "" "import"
             ["("] => "a comment goes from `#` to the end of its line; what a word takes and leaves is written above it: `[* | n:int] -> [* | r:int]`" ""
             ["//"] => "a comment goes from `#` to the end of its line" "#"
             ["\\"] => "a comment goes from `#` to the end of its line" "#"
             ["--"] => "a comment goes from `#` to the end of its line" "#"
             ["/*"] => "a comment goes from `#` to the end of its line" ""
-            [_] => "" ""
+            [_] => a n hab-small dup if "L2's words are written in small letters" 2swap else 2drop "" "" end
         end
     end
 end
@@ -1087,6 +1107,59 @@ word hab-length
     end
 end
 
+# The operator another language writes between its two values that begins there: its length
+# (0: none) and what it is here.
+[*, a:ptr | n:int] -> [*, n:int, op:ptr | op-n:int]
+word hab-operator
+    let a n in
+        n 1 > if
+            a 2 match
+                ["=="] => 2 "==" ret  ["!="] => 2 "!=" ret  ["<="] => 2 "<=" ret  [">="] => 2 ">=" ret
+                ["&&"] => 2 "and" ret  ["||"] => 2 "or" ret  ["<<"] => 2 "shl" ret  [">>"] => 2 "shr" ret
+                ["**"] => 2 "ipow" ret  ["//"] => 2 "/" ret
+                [_] =>
+            end
+        end
+        a 1 match
+            ["+"] => 1 "+" ["-"] => 1 "-" ["*"] => 1 "*" ["/"] => 1 "/" ["%"] => 1 "%" ["<"] => 1 "<" [">"] => 1 ">"
+            ["&"] => 1 "band" ["|"] => 1 "bor" ["^"] => 1 "bxor" ["="] => 1 "=" [_] => 0 ""
+        end
+    end
+end
+
+# A number, a word or a name of a `let`.
+[*, a:ptr | n:int] -> [* | bool]
+word hab-value?
+    let a n in n 0 <= if 0 elif a n num-text? if 1 elif a n find-name if 1 else a n hab-ended 0 != end end
+end
+
+# `x*2`: what stands between blanks is one word here.
+[*, a:ptr, n:int, line:int | col:int] -> [* | told:bool]
+word hab-infix
+    let a n line col in
+        n 1 - for i in
+            i 0 == if continue end
+            a i + n i - hab-operator let on op opn in
+                on 0 == or-if a i hab-value? not end or-if a i + on + n i - on - hab-value? not end if continue end
+                a i + on + n i - on - let b bn in
+                    ct-tb-n @ let s in
+                        op opn "=" s= if b bn tb-append ' ' tb-byte a i tb-append '!' tb-byte
+                        else a i tb-append ' ' tb-byte b bn tb-append ' ' tb-byte op opn tb-append end
+                        s tb-take str-text
+                    end
+                end
+                let r rn in
+                    ct-tb-n @ let s in
+                        "words have blanks between them, and what one takes stands before it: `" tb-append r rn tb-append '`' tb-byte
+                        s tb-take str-text r rn line col a n cp-count hab-tell ret
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
 # A name that was defined with a `:` or the like at its end: `const N: 5`.
 [*, a:ptr | n:int] -> [* | told:bool]
 word hab-glued
@@ -1132,6 +1205,13 @@ word hab-help
         end
         a n hab-length if 1 ret end
         a n hab-glued if 1 ret end
+        a n line col hab-infix if 1 ret end
+        # (typographic quotes)
+        n 2 > and-if a u8@ 0xe2 == end and-if a 1 + u8@ 0x80 == end and-if a 2 + u8@ is? [0x98..0x9f] end if "a text stands in plain quotes: `\"text\"`" help+ 1 ret end
+        n 1 > and-if a u8@ '!' == end and-if a 1 + n 1 - hab-value? end if
+            ct-tb-n @ let s in a 1 + n 1 - tb-append " not" tb-append s tb-take str-text "" 2swap line col n hab-tell ret end
+        end
+        a n hab-small dup if "L2's words are written in small letters" 2swap line col n hab-tell ret end 2drop
         a n "." s= if line col hab-dot if 1 ret end end
         a n "&" s= if line col hab-and? if "" "and" line col 2 hab-tell ret end end
         a n "-!" s= if "`+!` adds to the cell at an address: `ADDR n neg +!` takes from it; a local or a global is taken from by its name, `1 n-!`" "" line col 2 hab-tell ret end

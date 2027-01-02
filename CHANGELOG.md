@@ -61,7 +61,8 @@ l2c's said `(l2c)`).
   when the program cannot be started (exit 1). `--alone` gives the terminal back when a signal or a fault ends it.
 - `l2 dbview`: a table that could not be read for an error of the system is "unread", not "damaged".
 - `a[0]` is warned about (-W suspicious): it begins a new list, an element is `a 0 arr_get`. Answers to `$ff`, `[char]`,
-  `/mod`, `s.length`, `not=`, `const N: 5`, `global n = 5`, `create`, `x &`, `?:` and `{ code }`.
+  `/mod`, `s.length`, `not=`, `const N: 5`, `global n = 5`, `create`, `x &`, `?:` and `{ code }` too, to
+  words without blanks between them (`x*2` is `x 2 *`), `!x`, typographic quotes, capitals, `use` and `import str.sl;`.
 - Unknown `-!`, `-=`, `++`, `--`, `*=` and the like are answered with what is written here (`1 n-!`, `ADDR n neg +!`).
 - bigint.sl: products of very long numbers by a transform: a million digits times a million in 42 ms instead of 577,
   quotients 4 times faster; 1,000 to 100,000 digits 1.2 to 4.5 times faster.

@@ -19,6 +19,11 @@ l2c's said `(l2c)`).
 - `bigint.sl`: products take about a third of the time, `big_divmod` half.
 - A `match` on texts compares four bytes at a time with what it looks for in normal builds too (as -O3 does): some 15 %
   faster.
+- regex.sl: long searches are many times faster: a regex that has searched about 2 KB is looked at once for what every
+  match must have and where it can start.
+- fs.sl: `listdir`, `rm_tree`, `file_read`, `path_normalize` and `mkdir_p` are faster, with fewer system calls;
+  compress.sl unpacks about 25 % faster, SHA-256 is about 20 % and SHA-1 about 33 % faster; search.sl finds what is rare
+  faster; elf.sl reads a large program's debug information four times faster.
 - Floats are written and read in about 0.1 us whatever their exponent (`%.17g` of a far one took 5 us); every digit is
   still the right one.
 - JSON parses about twice as fast, TOML 1.5 times; removing all keys of a large object is no longer quadratic.

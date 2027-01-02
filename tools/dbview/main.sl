@@ -50,7 +50,7 @@ struct Item
     field t SqTable*
     field ix SqIndex*           # 0: it is the table
     field set DbvSet*           # its rows being counted
-    field count i64             # -1: not known yet, -2: it has none, -3: damaged
+    field count i64             # -1: not known yet, -2: it has none, -3: damaged, -4: it could not be read
 end
 
 # The rows of a table, all of them or some, and how they are looked at.
@@ -262,6 +262,7 @@ word item-cell
                         [-1] => sb "..." strbuf_append
                         [-2] => sb
                         [-3] => sb "damaged" strbuf_append
+                        [-4] => sb "unread" strbuf_append
                         [_] => sb it.count@ add-count
                     end
                 [3] => it.ix@ it.t@ sq_column_count or if sb row col app item-value strbuf_append_int else sb end
@@ -344,7 +345,9 @@ word count-items
                             end
                         catch let err in
                             err busy-error? if err throw end
-                            err err_free -3 it.count!
+                            # (an error of the system says nothing about the file)
+                            err err_code -1000 > if app app err error-text say -4 else -3 end it.count!
+                            err err_free
                             it.set@ if it.set@ dbv_set_free 0 it.set! end
                         end end
                     end

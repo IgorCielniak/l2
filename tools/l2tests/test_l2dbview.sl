@@ -710,6 +710,22 @@ end
 
 const HURT "\rllll\r]\e=oGn|j\rlllllsGssS&ser\r/9\rnN|jj\rG=\rs\eg3\riYy|jjjjjjj\rlsgb\r=oG|jjjjjjjj\ros\r|3\rjll\re^Uselect * from user u join city c on u.city=c.id order by 3\t\r|3^Uselect city, count(*), max(note) from user where score>3 group by 1\r\r|jjj\rllsG=/x\r|G\ro\r\es"
 
+global __dbv_fail               # l2fail's path, once it is built
+
+test "a table that could not be read for now is not called damaged"
+    shop
+    0 let unread in
+        30 60 range n in
+            __dbv_fail "l2fail" _sup_tool dup strlen cmd_new n "%d:EIO" sprintf let which:str in which cmd_arg which str_free end
+            __dbv_tool "l2dbview" _sup_tool dup strlen cmd_arg
+            "--screen" cmd_arg "20x90" cmd_arg "shop.db" cmd_arg scratch cmd_cwd 60000 cmd_timeout run
+            out "damaged" assert-not-contains
+            out "unread" contains? if out ": Input/output error" assert-contains 1 unread+! end
+        end
+        unread assert-true
+    end
+end
+
 test-each "damaged files: a message, no crash" ( 1 ) ( 2 ) ( 3 ) ( 4 )
     let seed in
         shop

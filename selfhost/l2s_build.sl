@@ -2219,13 +2219,12 @@ word write-output
                             " && nasm -f elf64 --before '%use smartalign' --before 'alignmode p6' -o" tb-append
                             input-stem ".o.tmp" tb-quoted2 input-stem ".asm" tb-quoted2 ")" tb-append
                         end
-                        " >&2 && mv" tb-append op dup strlen ".tmp" tb-quoted2 op dup strlen tb-quoted
+                        # (what it says is kept, to tell an error at its place in the source)
+                        " 2>" tb-append op dup strlen ".said" tb-quoted2
+                        " && mv" tb-append op dup strlen ".tmp" tb-quoted2 op dup strlen tb-quoted
                         ct-tb s + ct-tb-n @ s - sh-run
                         ct-tb-n s !
-                        0 != if
-                            # (the tool's own message said, then l2s's)
-                            2 "[error] command failed\n" write-all 1 exit
-                        end
+                        0 != let failed in ap ".o.said" temp-path failed nasm-said end
                     end
                     op dup strlen nm-drop
                     tr-out "assemble (nasm)" now-ns vb-t0 @ - v1-line

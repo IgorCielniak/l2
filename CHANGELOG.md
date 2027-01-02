@@ -60,6 +60,9 @@ l2c's said `(l2c)`).
   written over in place gets its old text back when that fails.
 - `l2 top --record` says why the last minute was not written, with exit code 1.
 - examples/snake.sl gives the terminal back when a signal ends it.
+- A mistake in an `:asm` body (a symbol that is none, a wrong instruction or operand) is told at its place in the
+  source, not by the line of the assembly written from it; a mistyped instruction that stands alone (`syscal`) is
+  warned about there, as it is taken for a label.
 - Fixed: `l2s X.sl -o OUT` said "up to date" when another file had been put in OUT's place.
 - `http_get`, `http_fetch`, `https_ask`: an answer that breaks off is an error (-ECONNRESET, -EAGAIN when it stops coming)
   and no longer a shorter body; a whole answer is not waited behind when the server keeps the connection open; connecting

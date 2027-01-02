@@ -225,8 +225,49 @@ test "the assembler failing"
 word main 1 bad drop 0 end\n" write-scratch 2drop
     "bad.sl --no-cache -o bad" comp-cmd "L2_BACKEND" "nasm" cmd_env run
     rc 1 assert=
-    err "[error] command failed" assert-contains
+    err "error[parser-asm-invalid]: " assert-contains
+    err "bad.sl:3:5\n" assert-contains
     out+err "Traceback" assert-not-contains
+end
+
+# A mistake in an :asm body: told at its place in the source, not by the line of the
+# assembly written from it; what the object file of an earlier build says is not needed.
+test-each "a mistake in an :asm body is told at its place"
+    ( "jmp nowhere" "'nowhere' is no label, register or symbol" "6:9" )
+    ( "jmp .near" "'.near' is no label, register or symbol" "6:9" )
+    ( "mov rax, rbxx ; rbxx" "'rbxx' is no label, register or symbol" "6:14" )
+    ( "movv rax, 1" "'movv' is no instruction" "6:5" )
+    ( "mov eax, rbx" "invalid combination of opcode and operands" "6:5" )
+    ( "add [rax], 1" "operation size not specified" "6:5" )
+    let b bn m mn at atn in
+        "nasm" have? not if "nasm is needed" skip-test end
+        "bad.sl" "import stdlib.sl\n[*] -> [*]\n:asm bad {\n  .start: ; here\n\n    " b bn str_cat "\n    ret\n}\n;\nword main bad 0 end\n" str_cat write-scratch 2drop
+        "bad.sl --no-cache -o bad" cli
+        rc 1 assert=
+        err "error[parser-asm-invalid]: " m mn str_cat "\n" str_cat assert-contains
+        err "bad.sl:" at atn str_cat "\n" str_cat assert-contains
+        err "command failed" assert-not-contains
+    end
+end
+
+test-each "and so without nasm on PATH"
+    ( "jmp .near" "'.near' is no label, register or symbol\n" "4:9" )
+    ( "mov eax, rbx" "invalid combination of opcode and operands (mov eax, rbx); nasm, which would build it instead, is not on PATH\n" "4:5" )
+    let b bn m mn at atn in
+        "bad.sl" "import stdlib.sl\n[*] -> [*]\n:asm bad {\n    " b bn str_cat "\n}\n;\nword main bad 0 end\n" str_cat write-scratch 2drop
+        "bad.sl --no-cache -o bad" comp-cmd "PATH" "/nowhere" cmd_env run
+        rc 1 assert=
+        err "error[parser-asm-invalid]: " m mn str_cat assert-contains
+        err "bad.sl:" at atn str_cat "\n" str_cat assert-contains
+    end
+end
+
+test "a mistyped instruction that stands alone is taken for a label, with a warning"
+    "nasm" have? not if "nasm is needed" skip-test end
+    "alone.sl" "import stdlib.sl\n[*] -> [*]\n:asm alone { syscal } ;\nword main alone 0 end\n" write-scratch 2drop
+    "alone.sl --no-cache -o alone" cli ok
+    err "warning[parser-asm-invalid]: 'syscal' is no instruction and was taken for a label (one is written `syscal:`)\n" assert-contains
+    err "alone.sl:3:14\n" assert-contains
 end
 
 # nasm or ld not on PATH: `[error] failed to exec TOOL`, then `[error]

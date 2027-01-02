@@ -1060,7 +1060,8 @@ test-each "an instruction NASM refuses, without nasm: the reason"
             "--temp-dir" cmd_arg scratch cmd_arg "PATH" scratch cmd_env run
         end
         code 1 assert=
-        err "[error] backend native: " why whyn str_cat assert-contains
+        # (at the instruction's place, when the reason has the instruction)
+        err "[error] backend native: " why whyn str_cat contains? err "error[parser-asm-invalid]: " why whyn str_cat contains? or assert-true
         err ins insn assert-contains
         err "; nasm, which would build it instead, is not on PATH\n" assert-contains
     end

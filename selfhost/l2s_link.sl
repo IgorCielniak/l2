@@ -216,6 +216,7 @@ word oa-step
             # (no nasm to fall back on: why the own assembler cannot build
             # it, not only that nasm is missing)
             "nasm" tool-on-path? not if
+                ra rn own-asm-said
                 ct-tb-n @
                 let s in
                     "[error] backend native: " tb-append ra rn tb-append

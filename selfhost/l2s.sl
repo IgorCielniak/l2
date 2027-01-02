@@ -207,6 +207,7 @@ import l2s_dwarf.sl             # macros and locals in the debug information
 import l2s_crash.sl             # --crash-handler
 import l2s_header.sl            # --emit-header
 import l2s_live.sl              # --live
+import l2s_asm_told.sl          # a mistake in an :asm body, told at its place in the source
 import l2s_build.sl             # the build cache, modules, nasm in parts, --build, --time-report
 
 # ==== Tools: what people start ======================================================

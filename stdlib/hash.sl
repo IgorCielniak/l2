@@ -1050,7 +1050,7 @@ end
     movdqa xmm4, xmm3
     paddd xmm4, xmm7
     movdqu [rsp + 112], xmm4
-    mov ecx, 128              ; from word 32 on: rol(t-6 ^ t-16 ^ t-28 ^ t-32, 2)
+    mov ecx, 128              ; from the 33rd word on: rol(t-6 ^ t-16 ^ t-28 ^ t-32, 2)
 .expand1:
     shufpd xmm2, xmm3, 1
     movdqu xmm4, [rsp + rcx + 256]

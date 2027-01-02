@@ -20,7 +20,9 @@ word run
             defs i list-get ct-def-tree let tree in
                 tree nil? not if
                     tree tree-nodes let nodes in
-                        nodes list-length for k in defs i list-get nodes k list-get check end
+                        nodes list-length for k in
+                            nodes k list-get dup node-op "if" string-equal? if defs i list-get swap check else drop end
+                        end
                     end
                 end
             end
@@ -29,10 +31,10 @@ word run
 end
 compile-only
 
+# An if of the definition.
 [*, def:any | node:any] -> [*]
 word check
     let d n in
-        n "if" node-op-is? not if ret end
         n "parts" map-get not if drop ret end
         let parts in
             parts list-length for i in

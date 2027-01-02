@@ -45,12 +45,14 @@ compile-only
 [* | nodes:any] -> [*]
 word check
     let nodes in
-        nodes list-length for i in
-            nodes i list-get let n in n node-op "if" string-equal? if n empty-elif end end
-        end
-        nodes list-length 1 - 0 max for i in
-            nodes i list-get nodes i 1 + list-get let chain next in
-                chain node-op "if" string-equal? and-if next node-op "if" string-equal? end if chain next pair end
+        list-new let ifs in
+            nodes list-length for i in
+                nodes i list-get dup node-op "if" string-equal? if empty-elif ifs i list-append drop else drop end
+            end
+            ifs list-length 1 - 0 max for k in
+                ifs k list-get let i in
+                    ifs k 1 + list-get i 1 + == if nodes i list-get nodes i 1 + list-get pair end
+                end
             end
         end
     end

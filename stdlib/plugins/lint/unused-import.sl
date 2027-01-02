@@ -17,8 +17,8 @@ import ../../lang/short_circuit.sl
 [* | defs:any] -> [*]
 word run
     drop
-    ct-program-imports defined-names kept-files map-new own-files
-    let imports names kept words own in
+    ct-program-imports defined-names kept-files map-new own-files map-new
+    let imports names kept words own marks in
         imports imports-of let edges in
             imports list-length for i in
                 imports i list-get let g in
@@ -27,7 +27,7 @@ word run
                         let f in
                             names f map-has? not if continue end
                             words f map-has? not if words f f ct-file-words map-set drop end
-                            g "resolved" map-get drop makes-marks? if continue end
+                            marks g "resolved" map-get drop makes-marks? if continue end
                             edges g "resolved" map-get drop reached
                             let files in files words f map-get drop names import-used? files kept any-in? or
                                 or-if edges files names words own needed-elsewhere? end
@@ -112,8 +112,13 @@ word kept-files
 end
 compile-only
 
-[* | file:any] -> [* | bool]
-word makes-marks? ct-file-words "ct-modifier-define" map-has? end
+# The file defines a mark (known: the answers for the files before, by file).
+[*, known:any | file:any] -> [* | bool]
+word makes-marks?
+    let known f in
+        known f map-get not if drop f ct-file-words "ct-modifier-define" map-has? known f 2 pick map-set drop end
+    end
+end
 compile-only
 
 [*, files:any | map:any] -> [* | bool]

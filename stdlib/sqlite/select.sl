@@ -44,6 +44,11 @@
 # is a query of its own (n.inner@); it is answered again only when a value it
 # takes from the outer one has changed.
 #
+# Three and more tables are read in another order than they are written in when that
+# is likely much shorter (__sqs_best_order), and rows that no ORDER BY asks for an order
+# of come as they are found.  Rows are sorted by digits of a number for each (__sqs_sort);
+# with a LIMIT those that come after the last one wanted so far are left out at once.
+#
 # Errors are thrown: SQ_WRONG_STATEMENT for the statement, else those of
 # sqlite.sl.
 

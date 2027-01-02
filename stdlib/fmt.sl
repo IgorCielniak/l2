@@ -147,7 +147,14 @@ end
 word fmt_cells
     0 0 let fa fl i n in
         while i fl < do
-            fa i + u8@ 37 == if
+            fa i + u8@ 37 != if 1 i+! continue end
+            # (a plain %d or %s, as most are, at once)
+            i 1 + fl < if fa i 1 + + u8@ else 0 end
+            dup 'd' == if
+                drop 1 n+! 2 i+!
+            elif 's' == if
+                2 n+! 2 i+!
+            else
                 fa fl i 1 + __fmt_parse
                 let next conv opts width prec in
                     next i!
@@ -155,8 +162,6 @@ word fmt_cells
                     prec -2 == if 1 n+! end
                     conv __fmt_conv_cells n+!
                 end
-            else
-                1 i+!
             end
         end
         n

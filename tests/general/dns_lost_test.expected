@@ -1,0 +1,6 @@
+TAP version 13
+ok 1 - the first query gets no answer, the second one does
+ok 2 - it is asked three times in the time given, no longer
+ok 3 - nobody listens there: told at once
+ok 4 - over TCP, a connection that is not made has the time limit too
+1..4

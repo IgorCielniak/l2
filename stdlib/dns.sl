@@ -7,10 +7,13 @@
 #   SOCKADDR_SIZE halloc
 #   "example.com" 443 2 pick dns_resolve_sa    # 1 0: an address in the sockaddr
 #
-# dns_resolve looks in /etc/hosts first, then sends one query to the first
-# nameserver of /etc/resolv.conf (127.0.0.1 when there is none, as the C
-# library does) and waits up to DNS_TIMEOUT_MS for the answer;
-# dns_resolve_with takes the server and the time.  Only replies from the
+# dns_resolve looks in /etc/hosts first, then asks the nameservers of
+# /etc/resolv.conf (the first three; 127.0.0.1 when there is none, as the C
+# library does) and waits up to DNS_TIMEOUT_MS in all for the answer;
+# dns_resolve_with takes one server and the time.  A query or an answer may get
+# lost: a server that says nothing is asked again, or the next one is, and the
+# first answer of any of them is taken.  One that fails or that nobody listens at
+# is passed over.  Only replies from the
 # server, with the query's id, are taken.  A reply truncated to fit a UDP
 # datagram is asked again over TCP (dns_resolve_tcp).
 # Addresses are copied in network order: 4 bytes for A records (read one
@@ -318,13 +321,12 @@ end
 [* | byte:int] -> [* | bool]
 word __dns_blank? is? [32 | 9 | 13] end
 
-# Reads the first usable "nameserver ADDRESS" line of resolv.conf text
-# into sa (port 53; an IPv6 zone such as %eth0 is left out): 1, or 0 when
-# there is none.
-[*, text_addr:ptr, text_len:int | sa:ptr] -> [* | found:bool]
-word dns_server_parse
-    0 0
-    let s n sa i found in
+# The next usable "nameserver ADDRESS" line of resolv.conf text from i on, into
+# sa: where the line after it begins, and 1, or 0 when there is none.
+[*, text_addr:ptr, text_len:int, i:int | sa:ptr] -> [*, next:int | found:bool]
+word __dns_server_next
+    0
+    let s n i sa found in
         while found 0 == i n < and do
             while i n < and-if s i + u8@ __dns_blank? end do 1 i+! end
             i
@@ -349,7 +351,28 @@ word dns_server_parse
                 e 1 + i!
             end
         end
-        found
+        i found
+    end
+end
+
+# Reads the first usable "nameserver ADDRESS" line of resolv.conf text
+# into sa (port 53; an IPv6 zone such as %eth0 is left out): 1, or 0 when
+# there is none.
+[*, text_addr:ptr, text_len:int | sa:ptr] -> [* | found:bool]
+word dns_server_parse 0 swap __dns_server_next nip end
+
+const __DNS_SERVERS 3           # so many of resolv.conf are asked, as the C library does
+
+# The nameservers of /etc/resolv.conf, one socket address after the other (room for max),
+# and how many; 0 when the file has none or cannot be read.
+[*, sas:ptr | max:int] -> [* | n:int]
+word __dns_servers
+    8192 alloc 0 0 0
+    let sas max buf n i got in
+        "/etc/resolv.conf" buf 8192 file_read_into ignore n!
+        while got max < and-if buf n i sas got SOCKADDR_SIZE * + __dns_server_next swap i! end do 1 got+! end
+        buf 8192 free
+        got
     end
 end
 
@@ -357,12 +380,9 @@ end
 # file has none or cannot be read (0).
 [* | sa:ptr] -> [* | found:bool]
 word dns_default_server
-    8192 alloc
-    let sa buf in
-        "/etc/resolv.conf" buf 8192 file_read_into ignore
-        buf swap sa dns_server_parse
+    let sa in
+        sa 1 __dns_servers
         dup 0 == if sa "127.0.0.1" DNS_PORT sockaddr_ip! drop end
-        buf 8192 free
     end
 end
 
@@ -479,39 +499,118 @@ word dns_tcp_response_recv
     end
 end
 
-# Asks the server at sa over TCP, as dns_resolve_with does over UDP (the
-# connection is made as the system makes it; the answer is waited for up
-# to timeout_ms).
+# An error of a socket with a time limit: DNS's when the time is up.
+[* | err:Err] -> [* | err:Err]
+word __dns_time_up dup is? [-11 | -110 | -115] if drop DNS_E_TIMEOUT as Err end end
+
+# Asks the server at sa over TCP, as dns_resolve_with does over UDP; the
+# connection, the query and the answer may take up to timeout_ms in all.
 [*, name_addr:ptr, name_len:int, qtype:int, sa:ptr, out:ptr, max:int | timeout_ms:int] -> [*, n:int | err:Err]
 word dns_resolve_tcp
-    let na nl qtype sa out max ms in
-        sa tcp_connect_sa ?ret
+    monotonic_ns
+    let na nl qtype sa out most ms t0 in
+        ms 0 <= if DNS_E_TIMEOUT fail-ret end
+        sa sockaddr_family SOCK_STREAM sock_open ?ret
         __dns_random16
-        let fd id in
-            fd id na nl qtype dns_tcp_query_send
-            dup if 0 swap else drop fd id qtype out max ms dns_tcp_response_recv end
-            fd sock_close
+        let fd:Fd id in
+            defer fd close ignore end
+            fd ms sock_set_timeout ?ret
+            fd sa sock_connect __dns_time_up ?ret
+            fd id na nl qtype dns_tcp_query_send __dns_time_up ?ret
+            fd id qtype out most ms t0 elapsed_ms - 1 max dns_tcp_response_recv
         end
     end
 end
 
+# The n servers at sas (one socket address after the other) are asked in turn, each
+# at least twice, one alone three times, and the time shared by these tries.
+# What a server says late counts too.  One that fails is not asked again,
+# and the next one is asked at once: its error is the result when all have failed.
+[*, name_addr:ptr, name_len:int, qtype:int, sas:ptr, n:int, out:ptr, max:int | timeout_ms:int] -> [*, n:int | err:Err]
+word __dns_ask
+    DNS_MSG_SIZE 2 * halloc __DNS_SERVERS 8 * halloc monotonic_ns __dns_random16 0 0 DNS_E_TIMEOUT as Err
+    let na nl qtype sas n out most ms buf fds t0 id failed until why:Err in
+        defer
+            n for j in fds j 8 * + i32@ dup 0 >= if as Fd close ignore else drop end end
+            fds hfree buf hfree
+        end
+        # (pollfds; poll passes over a negative descriptor)
+        __DNS_SERVERS for j in fds j 8 * + 0x1ffffffff ! end
+        buf id na nl qtype dns_query_build ?ret
+        n 1 == if 3 else n 2 * end
+        let qn tries in
+            tries for k in
+                k n % let i in
+                    failed i shr 1 band not if
+                        sas i SOCKADDR_SIZE * + fds i 8 * + buf qn __dns_ask_one
+                        dup if why! failed 1 i shl bor failed! else drop end
+                    end
+                    monotonic_ns ms t0 elapsed_ms - 0 max 1000000 * tries k - / + until!
+                    # until the time of this try is up, or its server has failed
+                    while failed i shr 1 band not and-if until monotonic_ns - 0 > end do
+                        fds n until monotonic_ns - 0 max 999999 + 1000000 / syscall.poll
+                        dup 0 < over -4 != and if as Err fail-ret end
+                        0 > if
+                            n for j in
+                                fds j 8 * + 6 + u16@ if
+                                    fds j 8 * + i32@ as Fd buf DNS_MSG_SIZE + id qtype out most __dns_take
+                                    let got err:Err in
+                                        # (-11: nothing for us)
+                                        err 0 == err DNS_E_NXDOMAIN == or if got err ret end
+                                        err DNS_E_TRUNCATED == if
+                                            na nl qtype sas j SOCKADDR_SIZE * + out most ms t0 elapsed_ms - dns_resolve_tcp ret
+                                        end
+                                        err -11 != if
+                                            err why! failed 1 j shl bor failed!
+                                            fds j 8 * + i32@ as Fd close ignore fds j 8 * + 0x1ffffffff !
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    failed 1 n shl 1 - == if why fail-ret end
+                end
+            end
+        end
+        DNS_E_TIMEOUT fail-ret
+    end
+end
+
+# Sends the query to the server at sa; its pollfd gets a socket the first time, connected, so
+# that it takes only what this server sends, and tells when nobody listens there.
+[*, sa:ptr, pfd:ptr, query:ptr | len:int] -> [* | err:Err]
+word __dns_ask_one
+    let sa pfd query len in
+        pfd i32@ 0 < if
+            sa sockaddr_family SOCK_DGRAM SOCK_NONBLOCK bor sock_open
+            dup if nip ret end drop
+            let fd:Fd in
+                pfd fd as int 0xffffffff band 1 32 shl bor !
+                fd sa sock_connect ?ret
+            end
+        end
+        pfd i32@ as Fd query len sock_send nip
+    end
+end
+
+# An answer that came from a server: as dns_answers; -11 when it is none to this query.
+[*, fd:Fd, buf:ptr, id:int, qtype:int, out:ptr | max:int] -> [*, n:int | err:Err]
+word __dns_take
+    let fd:Fd buf id qtype out max in
+        fd buf DNS_MSG_SIZE sock_recv ?ret
+        buf swap id qtype out max dns_answers
+        dup DNS_E_ID == if drop -11 as Err end
+    end
+end
+
 # Asks the server at sa for the name's records of qtype, waiting up to
-# timeout_ms (again over TCP when the answer came truncated): as
+# timeout_ms in all, in which it is asked three times while no answer comes
+# (and over TCP when the answer came truncated): as
 # dns_answers.  The error may be DNS_E_TIMEOUT or DNS_E_NAME, too.
 [*, name_addr:ptr, name_len:int, qtype:int, sa:ptr, out:ptr, max:int | timeout_ms:int] -> [*, n:int | err:Err]
 word dns_resolve_with
-    let na nl qtype sa out max ms in
-        sa sockaddr_family SOCK_DGRAM sock_open ?ret
-        __dns_random16
-        let fd id in
-            fd sa id na nl qtype dns_query_send
-            dup if 0 swap else drop fd sa id qtype out max ms dns_response_recv end
-            fd sock_close
-        end
-        dup DNS_E_TRUNCATED == if
-            2drop na nl qtype sa out max ms dns_resolve_tcp
-        end
-    end
+    let na nl qtype sa out max ms in na nl qtype sa 1 out max ms __dns_ask end
 end
 
 # ---------------------------------------------------------------------------
@@ -617,18 +716,19 @@ word dns_hosts_lookup
     end
 end
 
-# The name's addresses in /etc/hosts (dns_hosts_lookup), or else
-# dns_resolve_with the nameserver of /etc/resolv.conf and DNS_TIMEOUT_MS.
+# The name's addresses in /etc/hosts (dns_hosts_lookup), or else what the
+# nameservers of /etc/resolv.conf answer within DNS_TIMEOUT_MS.
 [*, name_addr:ptr, name_len:int, qtype:int, out:ptr | max:int] -> [*, n:int | err:Err]
 word dns_resolve
-    SOCKADDR_SIZE halloc
-    let na nl qtype out max sa in
+    let na nl qtype out max in
         na nl qtype out max dns_hosts_lookup
-        dup 0 == if
-            drop sa dns_default_server drop
-            na nl qtype sa out max DNS_TIMEOUT_MS dns_resolve_with
-        else 0 end
-        sa hfree
+        dup if 0 ret end drop
+        SOCKADDR_SIZE __DNS_SERVERS * halloc let sas in
+            defer sas hfree end
+            sas __DNS_SERVERS __dns_servers
+            dup 0 == if drop sas "127.0.0.1" DNS_PORT sockaddr_ip! drop 1 end
+            let n in na nl qtype sas n out max DNS_TIMEOUT_MS __dns_ask end
+        end
     end
 end
 

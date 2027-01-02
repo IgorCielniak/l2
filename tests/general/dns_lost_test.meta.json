@@ -1,0 +1,9 @@
+{
+  "description": "dns.sl when a query gets lost, nobody listens or no connection is made: asked again, and within its time",
+  "env": {
+    "L2TEST_OPTS": "--format tap -j 4"
+  },
+  "skip_flags": {
+    "--leak-check": "the runner of test.sl keeps its lists until the program ends"
+  }
+}

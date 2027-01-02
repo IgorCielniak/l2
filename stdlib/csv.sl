@@ -24,23 +24,65 @@ import lang/short_circuit.sl
 # return (len when there is none).
 [*, addr:ptr:rsi, len:int:rcx | sep:int:rdx] -> [* | n:int:rax]
 :asm __csv_run {
-    ; rax the place, edi its byte: most are over 13, so two tests each
+    ; 16 bytes at a time: xmm1 holds the separator, xmm2 newlines, xmm3 carriage
+    ; returns; the block may go past the bytes, but not into the next page
     xor eax, eax
-    jmp .check
+    test rcx, rcx
+    jle .done
+    movzx edi, dl
+    imul edi, edi, 0x01010101
+    movd xmm1, edi
+    pshufd xmm1, xmm1, 0
+    mov edi, 0x0a0a0a0a
+    movd xmm2, edi
+    pshufd xmm2, xmm2, 0
+    mov edi, 0x0d0d0d0d
+    movd xmm3, edi
+    pshufd xmm3, xmm3, 0
+.block:
+    lea r8, [rsi + rax]
+    mov edi, r8d
+    and edi, 4095
+    cmp edi, 4080
+    ja .edge
+.load:
+    movdqu xmm0, [r8]
+    movdqa xmm4, xmm0
+    pcmpeqb xmm4, xmm1
+    movdqa xmm5, xmm0
+    pcmpeqb xmm5, xmm2
+    pcmpeqb xmm0, xmm3
+    por xmm4, xmm5
+    por xmm0, xmm4
+    pmovmskb edi, xmm0
+    test edi, edi
+    jnz .found
+    add rax, 16
+    cmp rax, rcx
+    jb .block
+    mov rax, rcx
+    jmp .done
+.found:
+    bsf edi, edi
+    add rax, rdi
+    cmp rax, rcx
+    cmova rax, rcx
+    jmp .done
+.edge:
+    lea rdi, [rcx - 16]
+    cmp rax, rdi
+    jle .load
 .byte:
     movzx edi, byte [rsi + rax]
-    cmp rdi, rdx
-    je .done
-    cmp edi, 13
-    ja .next
+    cmp dil, dl
     je .done
     cmp edi, 10
     je .done
-.next:
+    cmp edi, 13
+    je .done
     inc rax
-.check:
     cmp rax, rcx
-    jl .byte
+    jb .byte
 .done:
 }
 ;
@@ -108,7 +150,8 @@ word csv_parse_sep
                             i 1 + n < if a i + 1 + u8@ 10 == if 1 i+! end end
                         end
                         rows row da_push rows!
-                        strlist_new row!
+                        # (room for as many fields as this one has)
+                        row da_len da_new row!
                     end
                     1 i+!
                 end

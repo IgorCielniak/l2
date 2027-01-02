@@ -60,6 +60,9 @@ const PAGES [
     Page{ path: "/" show: &front at: Point{ x: 1 y: 2 z: 0 } tags: [ 4 5 ] }
     Page{ path: "/help" show: &help next: ONE at: ORIGIN names: [ "q" "rs" ] }
 ]
+# (a list that is a const, in others)
+const WITH_LIST Page{ path: "" show: &front tags: DAYS at: ORIGIN }
+const LISTS [ DAYS NAMES DAYS ]
 
 # compile-time code reads them too
 [*] -> [*]
@@ -93,5 +96,7 @@ word main
         g.names@ dup if 24 + str@ puts else drop end
     end end
     ONE Page.mark@ dup strlen puts
+    WITH_LIST Page.tags@ DAYS == puti cr
+    LISTS 8 + @ DAYS == LISTS 16 + @ NAMES == and LISTS 24 + @ DAYS == and puti cr
     0
 end

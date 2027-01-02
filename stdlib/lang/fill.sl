@@ -341,7 +341,20 @@ compile-only
 #
 # `const NAME VALUE` is made a word of compile-time code that leaves the value, run at once;
 # what it left is then written as the program's data.  The addresses in it are known by
-# the rooms they are in: "fill.rooms", a list of {at type label name}.
+# what the store has for them: "fill.room ADDRESS", a room for a struct, {type label};
+# "fill.text NUMBER ADDRESS", the length of a text in the const of that number
+# ("fill.number"); and "fill.const NAME", the address of the room a const is.
+
+# An address's key in the store.
+[*, kind:any | at:any] -> [* | key:any]
+word __fl-key int>string string-append end
+compile-only
+
+[* | at:any] -> [* | key:any]
+word __fl-text-key
+    "fill.text " "fill.number" ct-store-get drop __fl-key " " string-append swap __fl-key
+end
+compile-only
 
 # Room for a struct of a const, its bytes 0.
 [*, size:int | type:any] -> [* | p:ptr]
@@ -349,8 +362,7 @@ word _fl-room
     let size type in
         size alloc let p in
             p size 0 memset
-            "fill.rooms" "fill.rooms" list-new ct-store-get-or
-            map-new "at" p map-set "type" type map-set list-append ct-store-set
+            "fill.room " p __fl-key map-new "type" type map-set ct-store-set
             p
         end
     end
@@ -365,7 +377,7 @@ word __fl-two end
 [* | text:any] -> [*, a:ptr | n:int]
 word _fl-cells
     __fl-two let a n in
-        "fill.texts" "fill.texts" list-new ct-store-get-or map-new "at" a map-set "bytes" n map-set list-append ct-store-set
+        a __fl-text-key n ct-store-set
         a n
     end
 end
@@ -374,14 +386,7 @@ compile-only
 # A const of this kind named in another: its room, the same bytes.
 [* | name:any] -> [* | p:ptr]
 word _fl-known
-    "fill.rooms" list-new ct-store-get-or let name rooms in
-        rooms list-length for i in
-            rooms i list-get let r in
-                r "name" map-has? and-if r "name" __fl-get name string-equal? end if r "at" __fl-get ret end
-            end
-        end
-        0
-    end
+    "fill.const " swap string-append 0 ct-store-get-or
 end
 compile-only
 
@@ -467,38 +472,38 @@ word __fl-address?
 end
 compile-only
 
+# Whether the type is a list's.
+[* | type:any] -> [* | bool]
+word __fl-list? dup nil? if drop 0 else dup "Arr" string-equal? swap "Arr(" string-starts-with? or end end
+compile-only
+
 # A cell as an operand of `dq`: a number, or the label of what it is the address of.
 [*, data:any, v:any, type:any | what:any] -> [* | operand:any]
 word __fl-cell
     let d v type what in
         v 0 == if "0" ret end
-        "fill.rooms" list-new ct-store-get-or let rooms in
-            rooms list-length for i in
-                rooms i list-get let r in
-                    r "at" __fl-get v == if
-                        r "label" map-has? if d "address?" 1 map-set drop r "label" __fl-get ret end
-                        d __fl-label let label in
-                            r "label" label map-set drop "fill.rooms" rooms ct-store-set
-                            d "queue" __fl-get map-new "at" v map-set "label" label map-set "type" r "type" __fl-get map-set list-append drop
-                            label ret
-                        end
+        # (no address is that small)
+        v 4096 u< not if
+            "fill.room " v __fl-key ct-store-get let r found in
+                found if
+                    r "label" map-has? if d "address?" 1 map-set drop r "label" __fl-get ret end
+                    d __fl-label let label in
+                        "fill.room " v __fl-key r "label" label map-set ct-store-set
+                        d "queue" __fl-get map-new "at" v map-set "label" label map-set "type" r "type" __fl-get map-set list-append drop
+                        label ret
+                    end
+                end
+            end
+            v __fl-text-key ct-store-get let bytes found in
+                found if
+                    d __fl-label let label in
+                        d "queue" __fl-get map-new "at" v map-set "label" label map-set "bytes" bytes map-set list-append drop
+                        label ret
                     end
                 end
             end
         end
-        "fill.texts" list-new ct-store-get-or let texts in
-            texts list-length for i in
-                texts i list-get let r in
-                    r "at" __fl-get v == if
-                        d __fl-label let label in
-                            d "queue" __fl-get map-new "at" v map-set "label" label map-set "bytes" r "bytes" __fl-get map-set list-append drop
-                            label ret
-                        end
-                    end
-                end
-            end
-        end
-        type nil? not and-if type "Arr" string-equal? type "Arr(" string-starts-with? or end if
+        type __fl-list? if
             d __fl-label let label in
                 d "queue" __fl-get map-new "at" v map-set "label" label map-set "list" type "Arr" string-equal? if "" else type 4 -1 string-slice end map-set list-append drop
                 label ret
@@ -624,12 +629,10 @@ word __fl-made
             name at __fl-data let d in
                 d v type nil "'" name "'" __fl-join __fl-cell drop
                 d __fl-rest
-                "fill.rooms" list-new ct-store-get-or let rooms in
-                    rooms list-length for i in
-                        rooms i list-get dup "at" __fl-get v == if "name" name map-set end drop
-                    end
-                    # (the rooms of the structs under it are known by it alone)
-                    "fill.rooms" rooms ct-store-set
+                type __fl-list? if "fill.room " v __fl-key map-new "type" type map-set "label" name gvars-label map-set ct-store-set end
+                # (the rooms of the structs under it are known by it alone)
+                "fill.room " v __fl-key ct-store-has? and-if "fill.const " name string-append ct-store-has? not end if
+                    "fill.const " name string-append v ct-store-set
                 end
                 nil d "address?" map-has? if "section .data.rel.ro\n" else "section .rodata\n" end d "lines" __fl-get "\n" string-join "\nsection .data" __fl-join ct-output-append-data
                 name type nil? if "ptr" else type end d __fl-accessor
@@ -692,7 +695,7 @@ word _fl-const
             end
             value swap list-extend at close token-with-lexeme list-append drop
         end
-        "fill.name" at ct-store-set "fill.texts" list-new ct-store-set
+        "fill.name" at ct-store-set "fill.number" "fill.number" 0 ct-store-get-or 1 + ct-store-set
         "fill.type" first token-lexeme "[" string-equal? if value __fl-list-type else first token-lexeme end ct-store-set
         nil "_fixed." at token-lexeme __fl-join let fixed in
             list-new "word" at __fl-add nil fixed " nil" __fl-join at __fl-add

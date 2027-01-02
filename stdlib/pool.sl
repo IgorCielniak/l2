@@ -11,7 +11,7 @@
 # first.  New objects are carved from chunks (blk.sl's blocks; alloc's in an
 # arena-scope that takes alloc), made as needed and freed only by pool_free:
 # the first holds about 32 objects (at least 4096 bytes), each later one is twice
-# the size of the one before, up to 4 MiB (so a pool of n objects has O(log n)
+# the size of the one before, up to 1 MiB (so a pool of n objects has O(log n)
 # chunks, not n / 32).
 # Objects are 8-byte aligned; their size is rounded up to a multiple of 8
 # (at least 8).
@@ -33,7 +33,7 @@ import stdlib.sl
 import blk.sl
 
 # The largest chunk made for a pool of small objects.
-const __POOL_BIG 4194304
+const __POOL_BIG 1048576
 
 # A chunk of size bytes: blk.sl's, or alloc's in an arena-scope that takes it.
 [*, size:int | prev:ptr] -> [* | chunk:ptr]
@@ -74,7 +74,7 @@ word pool_len 40 + @ end
 word pool_object_size 8 + @ end
 
 # Starts a new chunk to carve objects from; the one after it is twice as
-# large (up to 4 MiB, or this one's size when that is larger).
+# large (up to 1 MiB, or this one's size when that is larger).
 [* | pool:ptr] -> [*]
 word __pool_grow
     let p in

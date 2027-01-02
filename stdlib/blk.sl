@@ -80,20 +80,10 @@ word blk_realloc
 end allocator blocks
 must-use
 elsedef
-# From this size on the kernel is asked for huge pages for a mapping: a page at a time
-# is most of the time that filling fresh memory takes.
-const __BLK_HUGE 4194304
-
-[*, ptr | size:int] -> [*]
-word __blk_huge 14 syscall.madvise drop end noinline    # MADV_HUGEPAGE
-
 # A block of size bytes, its contents undefined (zeroed when it is a mapping).
 [* | size:int] -> [* | own ptr]
 word blk_alloc
-    dup blk_big? if
-        dup __BLK_HUGE < if map_alloc ret end
-        dup map_alloc tuck swap __blk_huge
-    else halloc end
+    dup blk_big? if map_alloc else halloc end
 end allocator blocks
 must-use
 
@@ -117,9 +107,7 @@ end allocator blocks
 word blk_realloc
     let p old new in
         old blk_big? new blk_big? and if
-            p old new map_realloc
-            new __BLK_HUGE >= old __BLK_HUGE < and if dup new __blk_huge end
-            ret
+            p old new map_realloc ret
         end
         old blk_big? not new blk_big? not and if
             p new hrealloc ret
@@ -132,37 +120,16 @@ end allocator blocks
 must-use
 endif
 
-# A zeroed block for a table whose slots are used in no order (a hash map's), to
-# free with blk_free: for one of 2 MiB or more the kernel is asked for huge pages, for
-# a smaller mapping for all its pages at once, as every part of it is soon used (a page
-# at a time is most of the time it takes to fill it).
-[* | size:int] -> [* | own ptr]
+# A zeroed block for a table that used entries (of any order, as a hash map's) are put in
+# at once, out of cap slots, to free with blk_free.  Of a mapping the kernel is asked for
+# all the pages together when each will get an entry: one at a time they take most of the
+# time that filling it does.
+[*, size:int, used:int | cap:int] -> [* | own ptr]
 word _blk_alloc_table
-    dup 2097152 < if
-        dup blk_alloc0
-        over blk_big? if dup 2 pick 23 syscall.madvise drop end    # MADV_POPULATE_WRITE
-        nip ret
+    swap 8 * <= let size filled in
+        size blk_alloc0
+        filled size blk_big? and if dup size 23 syscall.madvise drop end    # MADV_POPULATE_WRITE
     end
-ifdef __L2_CHECK_MEMORY
-    blk_alloc0
-elsedef
-ifdef __L2_HEAP_PROFILE
-    blk_alloc0
-elsedef
-    # (2 MiB too much, and what is before and after the whole huge pages given back)
-    dup 2097152 + try_alloc dup 0 == if drop blk_alloc0 ret end
-    let size at in
-        at 2097151 + -2097152 band let p in
-            p at - if at p at - munmap drop end
-            p size + 4095 + -4096 band let end_ in
-                end_ at size + 2097152 + 4095 + -4096 band over - munmap drop
-            end
-            p size 14 syscall.madvise drop      # MADV_HUGEPAGE
-            p
-        end
-    end
-endif
-endif
 end allocator blocks
 must-use
 

@@ -48,9 +48,9 @@ word smap_len @ end
 [* | sm:Map(str v)] -> [* | bool]
 word smap_empty? @ 0 == end
 
-# cap empty slots.
-[*, cap:int | alloc:bool] -> [* | slots:ptr]
-word __smap_slots swap 32 * swap if alloc else _blk_alloc_table end end
+# cap empty slots, which used entries are put in at once.
+[*, used:int, cap:int | alloc:bool] -> [* | slots:ptr]
+word __smap_slots if nip 32 * alloc else dup 32 * -rot _blk_alloc_table end end
 
 # The bytes of a map's record.
 [* | owned:bool] -> [* | bytes:int]
@@ -66,7 +66,7 @@ word __smap_new
         owned if dup 48 + _KS_SIZE memzero end
         dup 0 !
         dup 8 + cap !
-        dup 16 + cap scope __smap_slots !
+        dup 16 + 0 cap scope __smap_slots !
         dup 24 + 0 !
         dup 32 + owned !
         dup 40 + scope !
@@ -130,7 +130,7 @@ wrapping
 [*, sm:Map(str v) | cap:int] -> [*]
 word __smap_resize
     let sm cap in
-        sm 16 + @ sm 8 + @ cap sm 40 + @ __smap_slots
+        sm 16 + @ sm 8 + @ sm @ cap sm 40 + @ __smap_slots
         let old ocap new in
             old ocap new cap __smap_move
             sm 8 + cap !

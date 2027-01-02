@@ -126,9 +126,9 @@ word sset_value! swap 24 + swap ! end
 [* | slot:ptr] -> [*, addr:ptr | len:int]
 word sset_slot_str dup 8 + @ swap 16 + @ end
 
-# cap empty slots.
-[* | cap:int] -> [* | addr:ptr]
-word __sset_alloc_slots 32 * _blk_alloc_table end
+# cap empty slots, which used members are put in at once.
+[*, used:int | cap:int] -> [* | addr:ptr]
+word __sset_alloc_slots dup 32 * -rot _blk_alloc_table end
 
 # An empty set; the capacity is a power of two, at least 8.
 [* | cap_hint:int] -> [* | own set:Set(str)]
@@ -140,7 +140,7 @@ word sset_new
         dup 0 !
         dup 32 + _KS_SIZE memzero
         dup 8 + cap !
-        dup 16 + cap __sset_alloc_slots !
+        dup 16 + 0 cap __sset_alloc_slots !
         dup 24 + 0 !
     end
 end
@@ -191,7 +191,7 @@ wrapping
 [*, set:Set(str) | cap:int] -> [*]
 word __sset_resize
     let s cap in
-        s __sset_slots s 8 + @ cap __sset_alloc_slots
+        s __sset_slots s 8 + @ s @ cap __sset_alloc_slots
         let old oldcap new in
             old oldcap new cap __sset_move
             s 16 + new !

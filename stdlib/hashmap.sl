@@ -54,12 +54,12 @@ word hm_flags 32 + @ end
 
 # ── Constructor / Destructor ──────────────────────────────────
 
-# The arrays of cap slots, the flags zeroed.
-[*, cap:int | A:ptr] -> [* | keys:ptr]
+# The arrays of cap slots, the flags zeroed, for used entries put in them at once.
+[*, cap:int, used:int | A:ptr] -> [* | keys:ptr]
 word __hm_arrays
-    over 17 * let cap a bytes in
+    2 pick 17 * let cap used a bytes in
         # (a mapping is zeroed as it is)
-        a not bytes blk_big? and if bytes _blk_alloc_table ret end
+        a not bytes blk_big? and if bytes used cap _blk_alloc_table ret end
         a bytes a_alloc
         dup cap 16 * + cap memzero
     end
@@ -88,7 +88,7 @@ word hm_new_in
     swap let cap a in
         a 56 a_alloc0
         dup 48 + a !
-        cap a __hm_arrays
+        cap 0 a __hm_arrays
         cap __hm_set_arrays
     end
 end
@@ -100,7 +100,7 @@ word hm_new
     dup 8 < if drop 8 end
     1 while 2dup swap < do 2 * end nip
     56 halloc dup 56 memzero
-    over 0 __hm_arrays rot __hm_set_arrays
+    over 0 0 __hm_arrays rot __hm_set_arrays
 end
 must-use
 
@@ -259,7 +259,7 @@ end
 word __hm_resize
     over hm_keys 2 pick hm_cap
     let hm cap old ocap in
-        hm cap hm hm_allocator __hm_arrays cap __hm_set_arrays
+        hm cap hm hm_len hm hm_allocator __hm_arrays cap __hm_set_arrays
         dup 0 !  40 + 0 !
         hm old ocap __hm_move
         hm hm_allocator old ocap 17 * a_free
@@ -346,7 +346,7 @@ end
 [*, hm:Map(k v) | cap:int] -> [*]
 word _hm_renew
     let hm cap in
-        hm cap hm hm_allocator __hm_arrays cap __hm_set_arrays
+        hm cap 0 hm hm_allocator __hm_arrays cap __hm_set_arrays
         dup 0 ! 40 + 0 !
     end
 end

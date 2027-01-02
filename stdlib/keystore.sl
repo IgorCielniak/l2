@@ -22,13 +22,13 @@ const _KS_SIZE 40
 [* | len:int] -> [* | size:int]
 inline word __ks_room 8 + -8 band end
 
-# A chunk twice as large as the last one, 64 KiB at most; the first has room for the
-# longest copy that is cut from one (248 bytes after its first cell).
-[* | ks:ptr] -> [*]
+# A chunk with room for a copy of size bytes: half as large again as the last one, 64 KiB at
+# most; the first one is small, as many tables have few keys.
+[*, ks:ptr | size:int] -> [*]
 word __ks_grow
-    let ks in
-        ks @ dup if ks 16 + @ swap - 2 * 65536 min else drop 256 end
-        dup halloc let size chunk in
+    8 + let ks size in
+        ks @ dup if ks 16 + @ swap - dup 1 shr + 15 + -16 band 65536 min else drop 64 end size max size!
+        size halloc let chunk in
             chunk ks @ !
             ks chunk !
             ks 8 + chunk 8 + !
@@ -53,7 +53,7 @@ word _ks_add
                 drop
             end
             to not if
-                ks 8 + @ size + ks 16 + @ u> if ks __ks_grow end
+                ks 8 + @ size + ks 16 + @ u> if ks size __ks_grow end
                 ks 8 + @ to!
                 ks 8 + size +!
             end

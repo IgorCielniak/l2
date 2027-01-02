@@ -2491,7 +2491,7 @@ word expand-inline-read
             e lab-check
             ctl-base ocb ! rw-off orw ! osn rw-in
             lab-x olx ! lab-n oln ! lab-floor olf !
-            tok-count otc !
+            tok-count otc ! 0 kd-as-at!
             cix 0 >= if
                 rc-flush
                 cix

@@ -1118,7 +1118,7 @@ word o-stmt
             [S_RETHROW] =>
                 c-pure @ if bad end
                 n nx seen? need
-                n nx o-name " rethrow" o
+                n nx o-name " 65535 min rethrow" o
             [S_ARENA] =>
                 c-pure @ if bad end
                 "arena-scope " o n 0 kid o-expr " " o
@@ -1797,7 +1797,7 @@ word run-stmt
             [S_THROW] =>
                 n 0 kid run-expr r-st @ if drop ret end
                 1023 band 1 + r-v! R_THROW r-st!
-            [S_RETHROW] => n nx r-var @ r-v! R_THROW r-st!
+            [S_RETHROW] => n nx r-var @ 65535 min r-v! R_THROW r-st!
             [S_ARENA] =>
                 r-arena @ r-nd @
                 let ar nd0 in

@@ -293,6 +293,9 @@ struct SqTable
     field problem str           # not "": why its statement could not be read
     field uniques List(SqIndex) # (a da of SqIndexes: the keys and UNIQUEs, in their order)
     field stale i64             # (1: the schema was read anew since)
+    field about i64             # (one more than the rows it had when they were counted last,
+    field about_for i64         # and for how many questions that is still good enough)
+    field named SqTable*        # (the next whose name has the same number)
 end
 
 # A column of an index.
@@ -317,6 +320,7 @@ struct SqIndex
     field computed i64          # it is on an expression
     field problem str
     field stale i64
+    field named SqIndex*        # (the next whose name has the same number)
 end
 
 [* | t:SqTable] -> [* | n:int]

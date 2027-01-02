@@ -136,6 +136,8 @@ struct Sqlite
     field wal i64               # 1: it is in WAL mode
     field tables List(SqTable)  # a da of SqTables
     # the rest is the library's own
+    field tables_named SqTable* 256     # the first of those whose names have a number (_sq_name_place)
+    field indexes_named SqIndex* 256
     field holds i64
     field locked i64            # 1: it has the read lock
     field arena ptr
@@ -915,8 +917,10 @@ word __sq_wal_scan
         db.wal_seen.addr 48 memzero
         db __sq_wal_open not if ret end
         db.page_size@ 24 + 16 da_new let size pending in
-            64 halloc size blk_alloc let head buf in
-                defer head hfree buf size blk_free pending da_free end
+            # (many frames are read at once)
+            db.wal_fd@ 0 2 seek ignore 32 - size max 131072 size max min size / size * let room in
+            64 halloc room blk_alloc let head bufs in
+                defer head hfree bufs room blk_free pending da_free end
                 begin
                     db.frames@ hm_clear drop  pending da_clear drop
                     0 0 0 let a b big in
@@ -926,9 +930,12 @@ word __sq_wal_scan
                         head 24 big 0 0 __sq_wal_sum b! a!
                         head 24 + be32@ a == head 28 + be32@ b == and not if ret end
                         head 8 + be32@ db.page_size@ != if db "its WAL file has pages of another size" str_copy _sq_damaged end
-                        1 let frame in
+                        1 bufs 0 let frame buf left in
                             begin
-                                db.wal_fd@ buf size frame 1 - size * 32 + _sq_pread size < if break end
+                                left size < if
+                                    bufs buf!  db.wal_fd@ buf room frame 1 - size * 32 + _sq_pread left!
+                                    left size < if break end
+                                end
                                 buf 8 + head 16 + 8 memeq not if break end
                                 buf 8 big a b __sq_wal_sum b! a!
                                 buf 24 + db.page_size@ big a b __sq_wal_sum b! a!
@@ -943,14 +950,14 @@ word __sq_wal_scan
                                         count db.pages!
                                     end
                                 end
-                                1 frame+!
+                                1 frame+!  size buf+!  size neg left+!
                             again
                         end
                     end
                     # (one that writes may have begun it anew meanwhile)
                     db.wal_fd@ head 32 + 32 0 _sq_pread 32 == and-if head head 32 + 32 memeq end if ret end
                 again
-            end
+            end end
         end
     end
 end
@@ -1597,9 +1604,10 @@ end
 [*, c:SqRows | slot:int] -> [* | there:bool]
 word _sq_field over SqRows.value.addr as SqValue _sq_field_to end
 
-[*, c:SqRows, slot:int | to:SqValue] -> [* | there:bool]
-word _sq_field_to
-    let c:SqRows slot to:SqValue in
+# Finds where value number slot of the record is; 0 when the record has fewer.
+[*, c:SqRows | slot:int] -> [* | there:bool]
+word __sq_field_find
+    let c:SqRows slot in
         c.head_end@ 0 == if
             c.rec@ _sq_varint c.rec@ - c.head_at! let n in
                 n c.total@ u> n c.head_at@ < or if c "a row's header is longer than the row" _sq_row_damaged end
@@ -1624,6 +1632,15 @@ word _sq_field_to
             end
             c.parsed@ slot <= if 0 ret end
         end
+        1
+    end
+end
+
+# Reads value number slot of the record; 0 when the record has fewer.
+[*, c:SqRows, slot:int | to:SqValue] -> [* | there:bool]
+word _sq_field_to
+    let c:SqRows slot to:SqValue in
+        c.parsed@ slot <= if c slot __sq_field_find not if 0 ret end end
         c.types@ slot 8 * + @ c.places@ slot 8 * + @ let t at in
             t _sq_size_of let n in
                 n at + c.have@ > if c t 12 >= c.want@ and if n c.want@ min else n end at + _sq_load end
@@ -2795,6 +2812,25 @@ word _sq_slot_to
     end
 end
 
+# The same for what the value is, without its bytes (v is 0 then): a blob's
+# length, and a text's when only its kind is wanted.  A long row is not read for that.
+[*, c:SqRows, slot:int, to:SqValue | kind_only:bool] -> [* | there:bool]
+word _sq_slot_look
+    let c:SqRows slot to:SqValue kind_only in
+        c slot 1 shr __sq_field_find not if 0 ret end
+        c.types@ slot 1 shr 8 * + @ let t in
+            t 12 >= t 1 band kind_only not and not and if
+                t 1 band if SqKind.text else SqKind.blob end to.kind!  0 to.v!  t _sq_size_of to.n!  1 ret
+            end
+            # (a double can be none, that is NULL)
+            kind_only t 7 != and if
+                t 0 == if SqKind.null elif slot 1 band if SqKind.real else SqKind.int end to.kind!  0 to.v!  0 to.n!  1 ret
+            end
+        end
+        c slot to _sq_slot_to
+    end
+end
+
 # What the value in the column is: SqKind.null, int, real, text or blob.
 [*, c:SqRows | col:int] -> [* | kind:SqKind]
 word sq_kind
@@ -2937,12 +2973,35 @@ end
 #  The tables of the file
 # ---------------------------------------------------------------------------
 
+# A number below 256 of the name, the same in either case.
+[*, p:ptr | n:int] -> [* | place:int]
+word __sq_name_place
+    0 let p n h in
+        n for p u8@ 32 bor h 31 * + h! 1 p+! end
+        h dup 8 shr bxor 255 band
+    end
+end
+wrapping
+
+# The table is one of the file's from now on.
+[*, db:Sqlite | t:SqTable] -> [*]
+word _sq_table_known
+    let db:Sqlite t:SqTable in
+        db.tables@ t da_push db.tables!
+        # (at the end: of two with a name the first is found)
+        db.tables_named.addr t.name@ __sq_name_place 8 * + let at in
+            while at @ do at @ as SqTable SqTable.named.addr at! end
+            at t !
+        end
+    end
+end
+
 # The table with that name, or 0.
 [*, db:Sqlite | name:str] -> [* | t:SqTable]
 word _sq_named
     let db:Sqlite name:str in
-        db.tables@ da_len for i in
-            db.tables@ i da_get let t:SqTable in t.name@ name streq_ci if t ret end end
+        db.tables_named.addr name __sq_name_place 8 * + @ as SqTable let t:SqTable in
+            while t do t.name@ name streq_ci if t ret end t.named@ t! end
         end
         name "sqlite_schema" streq_ci name "sqlite_master" streq_ci or if db.schema@ else 0 as SqTable end
     end
@@ -2952,6 +3011,10 @@ end
 word _sq_index_named
     let db:Sqlite name:str in
         db.near@ if db.near@ SqIndex.name@ name streq if db.near@ ret end end
+        db.indexes_named.addr name __sq_name_place 8 * + @ as SqIndex let ix:SqIndex in
+            while ix do ix.name@ name streq_ci if ix db.near! ix ret end ix.named@ ix! end
+        end
+        # (one that a damaged file lists twice has the later name)
         db.tables@ da_len for i in
             db.tables@ i da_get let t:SqTable in
                 t sq_index_count for j in
@@ -2975,7 +3038,7 @@ word __sq_add_table
                 db.arena@ c 1 sq_text arena_strdup t.name!
                 t.key@ if t.key@ t.root@ SqIndex.root! end
                 t.uniques@ da_len for i in t.uniques@ i da_get t SqIndex.table! end
-                db.tables@ t da_push db.tables!
+                db t _sq_table_known
             end
         end
     end
@@ -3007,6 +3070,11 @@ word __sq_add_index
                 c 3 sq_int ix.root!
                 db.arena@ name arena_strdup ix.name!
                 t.indexes@ ix da_push t.indexes!
+                t sq_index_count 1 - for j in t j sq_index_at ix == if ret end end
+                db.indexes_named.addr ix.name@ __sq_name_place 8 * + let at in
+                    while at @ do at @ as SqIndex SqIndex.named.addr at! end
+                    at ix !
+                end
             end
         end
     end
@@ -3035,6 +3103,7 @@ word _sq_tables_read
             end
             db.schemas@ db.tables@ da_push db.arena@ da_push db.schemas!
         end
+        db.tables_named.addr 2048 memzero  db.indexes_named.addr 2048 memzero
         16 da_new db.tables!  8192 arena_new_heap db.arena!  0 db.cookie!
         db.pages@ 0 == if ret end
         2 for pass in

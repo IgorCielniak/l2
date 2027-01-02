@@ -332,6 +332,30 @@ test "an index of a column that is newer than the rows"
     end
 end
 
+test "many tables and indexes are found by their names, in either case"
+    "many.db" made let db:Sqlite in
+        db sq-transaction
+            120 for i in
+                db i i "CREATE TABLE Table_%d(a INT UNIQUE, b INT DEFAULT %d)" sprintf sq_define drop
+                db i i "CREATE INDEX By_%d ON table_%d(b, a)" sprintf sq_define drop
+            end
+        end
+        120 for i in
+            i "tABLE_%d" sprintf let name:str in
+                db name sq_table SqTable.name@ name streq_ci assert-true
+                db name sq_has_table? assert-true
+                db i "bY_%d" sprintf sq_index let ix:SqIndex in ix.table@ db name sq_table assert= end
+                db i "sqlite_autoindex_Table_%d_1" sprintf sq_index let ix:SqIndex in ix.table@ db name sq_table assert= end
+            end
+        end
+        db "table_7" sq_drop_table
+        db "Table_7" sq_has_table? assert-false
+        0 try db "By_7" sq_index drop catch caught end SQ_NOT_FOUND assert=
+        db "By_77" sq_index SqIndex.name@ "By_77" assert-str=
+        db sq_close
+    end
+end
+
 test-each "a column added to a table that has rows, as sqlite3 adds it"
     ( "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT)" "c INT" "" )
     ( "CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT)" "c INT NOT NULL DEFAULT 7" "7" )

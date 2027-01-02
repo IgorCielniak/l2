@@ -699,7 +699,7 @@ word _sqd_declare
             ar ar create arena_strdup 4 _sq_table_read let t:SqTable in
                 db t.db!
                 db.tables@ 0 == if 8 da_new db.tables! end
-                db.tables@ t da_push db.tables!
+                db t _sq_table_known
             end
         end
     end

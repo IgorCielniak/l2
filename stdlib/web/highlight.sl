@@ -724,15 +724,66 @@ word __hl_failed
     end
 end
 
+# The first place from i on that has one of the four bytes of `stops`, or one of the last
+# 15 before n.
+[*, text:ptr:rsi, i:int:rcx, n:int:rdx | stops:int:r8] -> [* | i:int:rcx]
+:asm __hl_to_stop {
+    movd xmm1, r8d
+    punpcklbw xmm1, xmm1           ; each byte twice, then these pairs four and eight times
+    punpcklwd xmm1, xmm1
+    pshufd xmm2, xmm1, 0x55
+    pshufd xmm3, xmm1, 0xaa
+    pshufd xmm4, xmm1, 0xff
+    pshufd xmm1, xmm1, 0
+.block:
+    lea rax, [rcx + 16]
+    cmp rax, rdx
+    jg .end
+    movdqu xmm0, [rsi + rcx]
+    movdqa xmm5, xmm0
+    movdqa xmm6, xmm0
+    movdqa xmm7, xmm0
+    pcmpeqb xmm0, xmm1
+    pcmpeqb xmm5, xmm2
+    pcmpeqb xmm6, xmm3
+    pcmpeqb xmm7, xmm4
+    por xmm0, xmm5
+    por xmm6, xmm7
+    por xmm0, xmm6
+    pmovmskb eax, xmm0
+    add rcx, 16
+    test eax, eax
+    jz .block
+    bsf eax, eax
+    lea rcx, [rcx + rax - 16]
+.end:
+}
+;
+
+# The bytes that matter in what the rule opened, four of them for __hl_to_stop (less: one is
+# there more than once); 0 when they are more.
+[*, flags:int, c0:int, h0:int | r:__HlRule] -> [* | stops:int]
+word __hl_stops
+    let flags c0 h0 r:__HlRule in
+        flags __HL_NESTED band h0 256 < and if 0 ret end
+        c0
+        flags __HL_ESCAPE band if '\\' else c0 end 8 shl bor
+        r.kind@ __HL_QUOTE == if 10 else c0 end 16 shl bor
+        flags __HL_NESTED band if r.open@ 255 band elif h0 256 < if h0 else c0 end 24 shl bor
+    end
+end
+
 # The end of what the rule opened, looked for from i on: behind its close, or
 # where its line or the text ends.  closed says whether it is the close.
 # When code starts in it, that is where it does, and the string waits for the code's end.
 [*, s:__Hl, r:__HlRule | i:int] -> [*, end:int | closed:bool]
 word __hl_close
     let s:__Hl r:__HlRule i in
-        s.text@ s.end@ r.flags@ r.close@ 255 band r.hole_len@ if r.hole@ 255 band else 256 end 1
-        let t n flags c0 h0 depth in
+        s.text@ s.end@ r.flags@ r.close@ 255 band r.hole_len@ if r.hole@ 255 band else 256 end 1 0
+        let t n flags c0 h0 depth stops in
+            flags c0 h0 r __hl_stops stops!
             while i n < do
+                stops if t i n stops __hl_to_stop i! end
                 t i + u8@ let c in
                     c c0 == and-if s i r.close@ r.close_len@ __hl_at? end if
                         i r.close_len@ + let j in

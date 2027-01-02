@@ -676,6 +676,39 @@ word run-lints
     lint-held @ lint-held 0 ! lint-tell
 end
 
+# Whether the name is read as a number or a text wherever it stands.
+[*, name:ptr | n:int] -> [* | bool]
+word reads-as-literal?
+    let a n in
+        n 0 == if 0 ret end
+        a u8@ let c in
+            c '"' == n 1 > and if 1 ret end
+            c '\'' == n 2 > and and-if a n + 1 - u8@ '\'' == end if 1 ret end
+            c '-' == n 1 > and if a 1 + u8@ c! end
+            c '0' < c '9' > or if 0 ret end
+        end
+        tok @ tok-len @ let ta tn in
+            tok a ! tok-len n !
+            parse-number? nip parse-float nip or
+            tok ta ! tok-len tn !
+        end
+    end
+end
+
+# A word named so is never called.
+[* | entry:Entry] -> [*]
+word lint-literal-name
+    dup lw-rec let e:Entry r:Def in
+        e.name@ e.name_len@ reads-as-literal? not if ret end
+        ct-tb-n @ let s in
+            "'" tb-append e.name@ e.name_len@ tb-append "' is read as " tb-append
+            e.name@ u8@ dup '"' == if drop "a text" else '\'' == if "a character" else "a number" end end tb-append
+            " wherever it stands: nothing can use what is named so" tb-append
+            "suspicious" s tb-take str-text r.file@ r.line@ r lw-col e.name_len@ lint-report
+        end
+    end
+end
+
 # The ones that are l2s's own.
 [*] -> [*]
 word own-lints
@@ -685,6 +718,7 @@ word own-lints
             dict i Entry.[]
             let e in
                 e Entry.before@ 0 == if
+                    lint-on @ 1024 band and-if e lw-rec Def.file@ dup if own-file? end end if e lint-literal-name end
                     e Entry.name@ e Entry.name_len@ find-name
                     let s in
                         s and-if s lint-own? end if s lint-word end

@@ -296,6 +296,7 @@ local as it was, that number, a byte that was read, a block of 16 bytes) and tel
 | an `if` with nothing in it | `n 1 > if end` (a comment inside says that it is meant) |
 | work for nothing | `a b + drop`, a local that is set and never read, set again before it was read, `n n!` |
 | what `main` leaves under its exit code | `"12" parse_int puti 0`: 1 is printed, the 12 stays; `5 for i in i end`: each round leaves one (a `main` with an effect above it is held to that) |
+| a name that is read as something else | `word 5 end`, `global 1.5`: 5 is the number wherever it stands |
 | code that is never reached | `7 ret 8 puti`, what follows `begin … again` with no `break` in it |
 | a loop that cannot end | `while i n < do i puti end` |
 | memory | 8 bytes written at 16 of a block of 16, a read of what `halloc` gave before anything was written there, `4096 alloc` freed as 8 bytes |

@@ -255,6 +255,29 @@ word t 144 halloc let st in \"/tmp\" drop st syscall.stat 0 == if st 8 + @ else 
 word t 4096 alloc let p in p 0 ! p 4096 free end end" silent
 end
 
+test "a name that is read as a number or a text"
+    "suspicious" "import lang/gvars.sl
+global 5
+[*] -> [* | n:int]
+word 0x1f 31 end
+macro -1.5 1 ;
+[*] -> [* | n:int]
+word 'a' 97 end"
+    told "3:8 '5' is read as a number wherever it stands: nothing can use what is named so
+5:1 '0x1f' is read as a number wherever it stands: nothing can use what is named so
+6:1 '-1.5' is read as a number wherever it stands: nothing can use what is named so
+8:1 ''a'' is read as a character wherever it stands: nothing can use what is named so
+" assert-str=
+    "[* | n:int] -> [* | n:int]
+word 2more 2 + end
+[* | n:int] -> [* | n:int]
+word -1? -1 == if 1 else 0 end end
+struct Pair
+    field 1 int
+    field 2 int
+end" silent
+end
+
 test "code that is never reached"
     "suspicious" "[* | n:int] -> [* | r:int]
 word t 2 == if 7 ret 8 puti end 1 end"

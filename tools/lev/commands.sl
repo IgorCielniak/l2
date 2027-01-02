@@ -338,10 +338,14 @@ word buf-write
         g_bang @ not tb tb_changed_on_disk? and tb tb_path is_file? and if
             tb tb_path "the file changed on disk since it was read: " 2swap str_cat " (:w! writes over it, :e! reads it)" str_cat say-err-str 0 ret
         end
+        g_bang @ not b.unread@ and if
+            tb tb_path "not written: what the file has could not be read: " 2swap str_cat " (:w! writes over it, :e! reads it)" str_cat say-err-str 0 ret
+        end
         tb text-ended
         tb tb_cut? if tb tb_path "not written: the file was cut shorter, a part of the text is gone: " 2swap str_cat say-err-str 0 ret end
         b text-save dup if tb tb_path rot write-err 0 ret end
         drop
+        0 b.unread!
         # (git asked again: its index may have changed meanwhile)
         g_bufs@ da_len for j in j g_bufs@ swap da_get dup Buf.tb@ tb == if git-forget else drop end end
         1
@@ -1001,7 +1005,7 @@ word ex-recover
 end command "recover"
 
 # The buffer's file read again (its changes dropped), the current
-# window's cursor kept on its line.
+# window's cursor kept on its line.  A file that cannot be read: said, b.unread set.
 [* | buf:Buf] -> [*]
 word buf-reload
     let b:Buf in
@@ -1010,7 +1014,16 @@ word buf-reload
             # (in a large file whose lines before it were not counted the cursor
             # stays at its byte)
             b large? if b.tb@ pos tb_true_line l! end
-            b a n text-open ignore buf-retext
+            a n text-open let tb err in
+                # (the text stays when the file is there and cannot be read)
+                err 0 < err -2 != and b.unread!
+                b.unread@ if
+                    tb tb_free
+                    "cannot read " a n str_cat ": " str_cat err strerror str_cat say-err-str
+                    a n str_free ret
+                end
+                b tb buf-retext
+            end
             0 b.big_said!
             a n str_free
             b cbuf == if
@@ -1029,12 +1042,13 @@ word disk-check
     let b:Buf in
         b 0 == if ret end
         b term? b dir? or if ret end
-        b.tb@ tb_changed_on_disk? not if ret end
+        b.tb@ tb_changed_on_disk? not b.unread@ or if ret end
         b.tb@ tb_path is_file? not if ret end
         b.tb@ tb_modified? if
             b buf-name "the file changed on disk: " 2swap str_cat " (:e! reads it, :w! writes over it)" str_cat say-err-str ret
         end
         b buf-reload
+        b.unread@ if ret end
         b buf-name "read again (it changed on disk): " 2swap str_cat say-str
     end
 end

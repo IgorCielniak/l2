@@ -345,6 +345,26 @@ test "registers: \"0, \"_, \"A-\"Z, \"x in visual mode, the clipboard (between l
     "x\nfoo\nFoo\n" ":set ic scs\r\n/Foo\r\nx" "x\nfoo\noo\n" edits
 end
 
+test "a file that is there and cannot be read: :w does not put an empty text in its place"
+    "u.txt" "kept\n" write-scratch 2drop "chmod 0 u.txt; cat u.txt" sh
+    # (root reads it all the same)
+    code 0 != if
+        "e.txt" "one\n" ":e u.txt\rinew^[:w\r" "6x120" lev
+        last-row "not written: what the file has could not be read: " assert-starts-with
+        "chmod 600 u.txt; cat u.txt; chmod 0 u.txt" sh out "kept\n" assert-str=
+        # (it is again, and it is written over when that is wanted)
+        "e.txt" "one\n" ":e u.txt\r:1!sh -c 'chmod 600 u.txt; cat'\r:e!\rinew^[:w\r" "6x120" lev
+        "u.txt" read-scratch "newkept\n" assert-str=
+        "chmod 0 u.txt" sh
+        "e.txt" "one\n" ":e u.txt\rinew^[:w!\r" "6x120" lev
+        "chmod 600 u.txt; cat u.txt" sh out "new\n" assert-str=
+        # (read before, not any more: its text stays)
+        "e.txt" "one\n" ":1!sh -c 'chmod 0 e.txt; cat'\ru:e!\r" "6x120" lev
+        last-row "cannot read e.txt: Permission denied" assert-str= out " 1 one" assert-contains
+        "chmod 600 e.txt" sh
+    end
+end
+
 test "the clipboard's file cannot be written: said, and the register has the text"
     "state/lev/clipboard/x" scratch-path mkdir_p ignore
     "e.txt" "ab\n" "\"+yy\"+p:w\r\"+yy" "6x200" lev

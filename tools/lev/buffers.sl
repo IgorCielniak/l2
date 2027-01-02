@@ -254,7 +254,7 @@ word buf-new
         0 b.term! 0 b.name! 0 b.namen! 0 b.seen! 0 b.folds!
         0 b.dir! 0 b.dirn! 0 b.lastpos! -1 b.lastins! -1 b.rec_seq! 0 b.rec_on! 0 b.ro!
         0 b.git_base! 0 b.git_basen! 0 b.git_state! 0 b.git_signs! -1 b.git_chg!
-        0 b.lsp! 0 b.big_said!
+        0 b.lsp! 0 b.big_said! 0 b.unread!
         b buf-listen
         g_bufs b push
         b
@@ -450,6 +450,8 @@ word buf-open
             1 g_msg_err!
         end
         tb buf-new
+        # (:w would put what is typed now in the place of what the file has)
+        dup err 0 < err -2 != and Buf.unread!
     end
 end
 

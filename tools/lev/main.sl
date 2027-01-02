@@ -361,6 +361,7 @@ struct Buf
     field git_seq               # and the change it was at itself
     field lsp                   # its document in a language server (an Ldoc; 0: none)
     field big_said              # 1: that its file changed on disk was said; 2: that it was cut
+    field unread                # 1: its file is there and could not be read (:w refused, :w! writes)
 end
 
 const GS_ADD 1                  # the line added

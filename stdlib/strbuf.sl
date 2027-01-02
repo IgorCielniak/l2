@@ -335,11 +335,25 @@ end
 }
 ;
 
+# Writes the low n (0 to 8) bytes of x at dst, the highest first, and 8 bytes in all.
+[*, dst:ptr:rdi, x:int:rax | n:int:rcx] -> [*]
+:asm __be_put {
+    neg ecx
+    lea ecx, [rcx*8 + 64]
+    shl rax, cl
+    bswap rax
+    mov [rdi], rax
+}
+;
+
 # Appends the low nbytes (1 to 8) bytes of x, the highest first.
 [*, sb:ptr, x:int | nbytes:int] -> [* | sb:ptr]
 word strbuf_append_be
     let sb x k in
-        sb k for x r@ 1 - 8 * shr 255 band strbuf_append_char end
+        k 0 max 8 min k!
+        sb 8 strbuf_reserve
+        dup strbuf_data over strbuf_len + x k __be_put
+        dup 8 + over strbuf_len k + !
     end
 end
 

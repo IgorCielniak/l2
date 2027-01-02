@@ -41,7 +41,7 @@ word __strs_copy
     let sl s:str in
         sl da_allocator 0 == if s str_copy ret end
         sl da_allocator s.len 1 + a_alloc let p in
-            p s memcpy 2drop  p s.len + 0 u8!
+            p s memcpy 2drop p s.len + 0 u8!
             p s.len
         end
     end
@@ -108,7 +108,9 @@ word strs_take_at
         sl
         i sl strlist_len u< not if 0 as ptr 0 ret end
         sl i strlist_get
-        sl as List(any) dup i 2 * da_remove 2drop i 2 * da_remove 2drop
+        # (its two cells at once)
+        sl as List(any) da_data i 16 * + dup 16 + sl strlist_len 1 - i - 16 * memmove
+        sl -2 +!
     end
 end
 

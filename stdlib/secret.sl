@@ -30,19 +30,31 @@ import hma.sl
     cmp rdx, rcx
     jne .done
     xor r8d, r8d                   ; the bits in which they differ
-    test rcx, rcx
+    sub rcx, 8
+    jl .few
+.cell:
+    mov rdx, [rsi]
+    xor rdx, [rdi]
+    or r8, rdx
+    add rsi, 8
+    add rdi, 8
+    sub rcx, 8
+    jge .cell
+.few:
+    add rcx, 8
     jle .read
 .byte:
     movzx edx, byte [rsi]
     xor dl, [rdi]
-    or r8d, edx
+    movzx edx, dl
+    or r8, rdx
     inc rsi
     inc rdi
     dec rcx
     jnz .byte
 .read:
     ; (no jump on the result)
-    cmp r8d, 1
+    cmp r8, 1
     adc eax, 0
 .done:
 }

@@ -39,7 +39,7 @@ word scan_word
     scan_space let s:str in
         0 let i in
             while i s.len < and-if s.ptr i + u8@ ' ' > end do 1 i+! end
-            s.ptr i  s.ptr i + s.len i -
+            s.ptr i s.ptr i + s.len i -
         end
     end
 end
@@ -56,7 +56,7 @@ word scan_int
     let s:str in
         s scan_space 0 0 let t:str minus n in
             t.len if t.ptr u8@ let sign in
-                sign is? ['-' | '+'] if sign '-' == minus!  t.ptr 1 + t.len 1 - t! end
+                sign is? ['-' | '+'] if sign '-' == minus! t.ptr 1 + t.len 1 - t! end
             end end
             t.len and-if t.ptr u8@ '0' - 10 u< end not if 0 s 0 ret end
             while t.len and-if t.ptr u8@ '0' - 10 u< end do
@@ -79,14 +79,46 @@ word scan_line
     end
 end
 
+# How many bytes stand before the first that is one of stop's (all of them when there
+# is none).
+[*, s:ptr:rsi, len:int:rcx, stop:ptr:rdi | stop_len:int:rdx] -> [* | n:int:rax]
+:asm __scan_head {
+    ; a bit for each byte of stop, 256 on the stack
+    sub rsp, 32
+    pxor xmm0, xmm0
+    movdqu [rsp], xmm0
+    movdqu [rsp + 16], xmm0
+    jmp .mark
+.marks:
+    movzx eax, byte [rdi + rdx]
+    bts [rsp], eax
+.mark:
+    dec rdx
+    jns .marks
+    xor eax, eax
+.byte:
+    cmp rax, rcx
+    jge .done
+    movzx r8d, byte [rsi + rax]
+    mov r9d, r8d
+    shr r9d, 5
+    mov r9d, [rsp + r9*4]
+    bt r9d, r8d
+    jc .done
+    inc rax
+    jmp .byte
+.done:
+    add rsp, 32
+}
+;
+
 # What stands before the first byte that is one of stop's, and the rest, that
 # byte first (the whole text and "" when there is none).
 [*, s:str | stop:str] -> [*, head:str | rest:str]
 word scan_until
     let s:str stop:str in
-        0 let i in
-            while i s.len < and-if stop s.ptr i + u8@ index_of_byte 0 < end do 1 i+! end
-            s.ptr i  s.ptr i + s.len i -
+        s stop __scan_head let i in
+            s.ptr i s.ptr i + s.len i -
         end
     end
 end

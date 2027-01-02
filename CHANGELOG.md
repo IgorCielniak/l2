@@ -31,6 +31,14 @@ l2c's said `(l2c)`).
   `Color.pink` is told which names Color has, and a loop `foreach x in` that leaves the element that x is its place.
 - The compiler tells when a file cannot be written (a full disk) and leaves the old program as it is; `-o DIRECTORY` is an
   error and no longer "built"; a source that starts with a byte-order mark is read; `l2s DIRECTORY` says what is wrong.
+- ini.sl: two sections whose names have the same length no longer become one.
+- bitset.sl: `bitset_intersect` and `bitset_union` are right for sets of different sizes.
+- math.sl: `div_ceil` and `div_round` are right up to the ends of 64 bits; mt.sl: `mt_randrange` and `mt_randint` take ranges of 2^63
+  numbers and more; float.sl: `fpow` is exact to the last places for large and negative whole exponents, and right for a negative
+  base with an exponent of 2^31 or more.
+- compress.sl: `gunzip` checks the header's CRC and refuses reserved flags; encoding.sl: LEB128 numbers of more than 64 bits are
+  refused in the tenth byte too; strbuf.sl: `strbuf_append_fixed` with 20 decimals and more; str.sl: `edit_distance` never gives
+  more than limit + 1.
 - New: `l2 prof --grow WORD FILE` tells how a word's time grows with its input (not at all, with its length, with the square,
   each one more twice as long ...): texts of many kinds and numbers, each time twice as large, made from the types in its effect.
 - New: `l2 compare FILE WORD -- PROGRAM` looks for an input for which a word does not do what another program does, and makes it

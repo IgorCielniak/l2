@@ -49,6 +49,14 @@ l2c's said `(l2c)`).
 - `l2 db --fail` tells of a rename that failed and of a close that lost what was written.
 - New: `l2 prof --grow WORD FILE` tells how a word's time grows with its input (not at all, with its length, with the square,
   each one more twice as long ...): texts of many kinds and numbers, each time twice as large, made from the types in its effect.
+- bigint.sl: products of very long numbers by a transform: a million digits times a million in 42 ms instead of 577,
+  quotients 4 times faster; 1,000 to 100,000 digits 1.2 to 4.5 times faster.
+- decimal.sl: long decimals are aligned, rounded and divided 8 to 19 times faster.
+- regex.sl: `(?<=text)` at the beginning, `(?=...)` at the end and long repeats such as `.{100,}` are searched for 2.5 to
+  180 times faster in long texts.
+- diff.sl: texts with many equal lines are compared 3 to 6 times faster.
+- ini.sl: `ini_get` is 2.5 to 3.5 times faster in a file of a thousand keys.
+- web/highlight.sl: files with many comments are coloured in about five sixths of the time.
 - A word of yours that takes the place of one of the standard library: the notice says that the library's own code calls
   yours from then on, and marks the name.
 - Fixed: `fork` in a program with threads: the child waited forever for the heap's lock when another thread held it at

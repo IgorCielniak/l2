@@ -9,6 +9,7 @@ import argparse.sl
 import arr.sl
 import async.sl
 import async_process.sl
+import atomic.sl
 import bigint.sl
 import bitset.sl
 import blk.sl

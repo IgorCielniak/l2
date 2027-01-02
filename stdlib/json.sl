@@ -63,6 +63,7 @@
 # key length, value node.
 
 import stdlib.sl
+import atomic.sl
 import hma.sl
 import arena.sl
 import strbuf.sl
@@ -220,15 +221,6 @@ end
 # 1 while a thread makes an index.
 global __json_making
 
-# When the cell holds the first value, stores the second there and leaves 1; else 0.
-[*, cell:ptr:rdi, was:int:rax | new:int:rcx] -> [* | done:bool:rax]
-:asm __json_cas {
-    lock cmpxchg [rdi], rcx
-    sete al
-    movzx eax, al
-}
-;
-
 # Zeroed memory for an object's index.
 [*, o:ptr | bytes:int] -> [* | addr:ptr]
 word __json_ialloc
@@ -290,7 +282,7 @@ word __json_ix_build
                         o it @ it 8 + @ tb __json_ix_get 0 == if tb o i __json_ix_put end
                     end
                 end
-                o 40 + tb !
+                o 40 + tb atomic_store
             end
         end
     end
@@ -302,14 +294,14 @@ word __json_find
     let n p k in
         n json_type JSON_OBJECT != if 0 ret end
         n 16 + @ 8 > if
-            n 40 + @ let tb in
+            n 40 + atomic_load let tb in
                 tb 3 > if n p k tb __json_ix_get ret end
                 tb 3 < if
-                    n 40 + tb dup 1 + __json_cas drop
-                elif __json_making 0 1 __json_cas if
-                    n 40 + @ 3 == if n __json_ix_build end
-                    __json_making 0 !
-                    n p k n 40 + @ __json_ix_get ret
+                    n 40 + tb dup 1 + atomic_cas drop
+                elif __json_making 0 1 atomic_cas if
+                    n 40 + atomic_load 3 == if n __json_ix_build end
+                    __json_making 0 atomic_store
+                    n p k n 40 + atomic_load __json_ix_get ret
                 end
             end
         end

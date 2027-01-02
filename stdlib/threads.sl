@@ -96,6 +96,7 @@
 #               above an empty stack, which must not be another mapping)
 
 import stdlib.sl
+import atomic.sl
 import core/linux.sl
 import hma.sl
 import errno.sl
@@ -111,68 +112,6 @@ const __THREAD_CLONE_FLAGS 3477248
 
 const FUTEX_WAIT_PRIVATE 128
 const FUTEX_WAKE_PRIVATE 129
-
-# ---------------------------------------------------------------------------
-#  Atomics
-# ---------------------------------------------------------------------------
-
-# Reads the cell at addr (an aligned load: atomic, and not reordered with
-# later loads and stores).
-[* | addr:ptr:rax] -> [* | any:rax]
-:asm atomic_load { mov rax, [rax] }
-;
-
-# Writes x to the cell at addr, ordered with every load and store around
-# it (xchg).
-[*, addr:ptr:rdi | x:any:rax] -> [*]
-:asm atomic_store { xchg [rdi], rax }
-;
-
-# Adds n to the cell at addr (lock xadd); the value before.
-[*, addr:ptr:rdi | n:int:rax] -> [* | old:int:rax]
-:asm atomic_add { lock xadd [rdi], rax }
-;
-
-# Subtracts n from the cell at addr; the value before.
-[*, addr:ptr:rdi | n:int:rax] -> [* | old:int:rax]
-:asm atomic_sub {
-    neg rax
-    lock xadd [rdi], rax
-}
-;
-
-# Stores x in the cell at addr; the value it replaced.
-[*, addr:ptr:rdi | n:int:rax] -> [* | old:any:rax]
-:asm atomic_xchg { xchg [rdi], rax }
-;
-
-# When the cell at addr holds expected, stores new there and leaves 1;
-# else leaves 0 and the cell unchanged (lock cmpxchg).
-[*, addr:ptr:rdi, expected:any:rax | new:any:rcx] -> [* | bool:rax]
-:asm atomic_cas {
-    lock cmpxchg [rdi], rcx
-    sete al
-    movzx eax, al
-}
-;
-
-# atomic_cas that leaves the value the cell held: expected when new was
-# stored.
-[*, addr:ptr:rdi, expected:a:rax | new:any:rcx] -> [* | expected:a]
-:asm atomic_cmpxchg {
-    lock cmpxchg [rdi], rcx
-}
-;
-
-# A full memory barrier (mfence): no load or store moves across it.
-[*] -> [*]
-:asm atomic_fence { mfence }
-;
-
-# A hint for spin-wait loops (pause).
-[*] -> [*]
-:asm cpu_pause { pause }
-;
 
 # ---------------------------------------------------------------------------
 #  Futexes: the kernel's wait queues on a 32-bit value

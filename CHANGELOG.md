@@ -19,6 +19,11 @@ l2c's said `(l2c)`).
 - `bigint.sl`: products take about a third of the time, `big_divmod` half.
 - A `match` on texts compares four bytes at a time with what it looks for in normal builds too (as -O3 does): some 15 %
   faster.
+- atomic.sl: `atomic_load`, `atomic_cas` and the others, without the rest of threads.sl (which still has them).
+- **Large texts are edited as fast as small ones**: an edit, an undo or a line's place in text.sl no longer slows with the
+  number of edits before it. `diff_lines` of thousands of changed lines is 10 to 20 times faster, `fuzzy_order` about 3
+  times; `contains_ci?`, `glob_match?` and `utf8_offset` read 16 bytes at a time; base32 is 5 to 8 times faster;
+  `str_repeat`, `pad_left` and `pad_right` take half the time or less.
 - `l2 fuzz`: a run that took too long once, and not with the same input again, is counted as that and no longer as a
   failure of the word (on a busy machine it was).
 - fn.sl beside containers.sl, quot.sl and types with parts: `q( ... )` and `List(int)` are no longer taken for calls (a

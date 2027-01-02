@@ -485,6 +485,8 @@ word dec_parse
         end
     end
 end
+# (19 digits are more than a cell holds: they are read again, one by one)
+wrapping
 
 # Its text, as a new string (free it with str_free): all its digits, those of
 # the scale after the point, no exponent: -0.50, 12, 1000.00.

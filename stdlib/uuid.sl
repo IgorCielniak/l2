@@ -7,8 +7,7 @@
 # A UUID is 16 bytes; its text is 36: 8-4-4-4-12 lowercase hex digits.
 
 import stdlib.sl
-import strbuf.sl
-import lang/is.sl
+import encoding.sl
 
 # Writes a random UUID (version 4, variant 1) as 16 bytes at buf, from
 # the kernel's random numbers.
@@ -22,18 +21,16 @@ end
 # The 16 bytes as UUID text, a new string (free it with str_free).
 [* | bytes:ptr] -> [*, own addr:ptr | len:int]
 word uuid_format
-    36 strbuf_new swap
-    16 for
-        16 r@ -
-        dup is? [4 | 6 | 8 | 10] if
-            rot 45 strbuf_append_char -rot
-        end
-        over + u8@
-        rot over 4 shr hex_char strbuf_append_char
-        swap 15 band hex_char strbuf_append_char
-        swap
+    37 halloc let p in
+        # the digits at the end, then each group to its place, the first first
+        16 p 4 + hex_encode 2drop
+        p p 4 + @ !
+        p 8 + 45 u8! p 9 + p 12 + u32@ u32!
+        p 13 + 45 u8! p 14 + p 16 + u32@ u32!
+        p 18 + 45 u8! p 19 + p 20 + u32@ u32!
+        p 23 + 45 u8! p 36 + 0 u8!
+        p 36
     end
-    drop strbuf_detach
 end
 
 # A random UUID's text, a new string (free it with str_free).
@@ -49,20 +46,14 @@ end
 word uuid_parse
     let a n buf in
         n 36 != if 0 ret end
-        0 0
-        let i k in
-            begin
-                i 36 >= if 1 ret end
-                i is? [8 | 13 | 18 | 23] if
-                    a i + u8@ 45 != if 0 ret end
-                    1 i+!
-                    continue
-                end
-                a i + u8@ hex_digit_value a i + 1 + u8@ hex_digit_value
-                2dup bor 0 < if 2drop 0 ret end
-                swap 4 shl bor buf k + swap u8!
-                2 i+! 1 k+!
-            again
-        end
+        a 8 buf hex_decode nip nip not if 0 ret end
+        a 8 + u8@ 45 != if 0 ret end
+        a 9 + 4 buf 4 + hex_decode nip nip not if 0 ret end
+        a 13 + u8@ 45 != if 0 ret end
+        a 14 + 4 buf 6 + hex_decode nip nip not if 0 ret end
+        a 18 + u8@ 45 != if 0 ret end
+        a 19 + 4 buf 8 + hex_decode nip nip not if 0 ret end
+        a 23 + u8@ 45 != if 0 ret end
+        a 24 + 12 buf 10 + hex_decode nip nip
     end
 end

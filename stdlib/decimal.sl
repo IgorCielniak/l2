@@ -397,6 +397,12 @@ must-use
 word dec_trim
     let d:Dec in
         d dec_scale let s in
+            d __dec_small? if
+                d __dec_val let v in
+                    while s 0 > and-if v 10 % 0 == end do v 10 / v! -1 s+! end
+                    v s dec_new ret
+                end
+            end
             d dec_to_str let a n in
                 0 while dup s < a n + 1 - 2 pick - u8@ '0' == and do 1 + end
                 a n str_free
@@ -437,6 +443,23 @@ word dec_parse
     let a n in
         n 0 > and-if a u8@ '-' == end
         n 0 > and-if a u8@ is? ['-' | '+'] end if 1 a+! -1 n+! end
+        # (up to 18 digits with no exponent, as most are, at once)
+        n 1 - 19 u< if
+            0 -1 n let v frac i in
+                while i 0 > do
+                    a n + i - u8@ '0' - let k in
+                        k 10 u< if v 10 * k + v!
+                        elif k '.' '0' - == frac 0 < and if i 1 - frac!
+                        else break end
+                    end
+                    -1 i+!
+                end
+                i 0 == n frac 0 < if 19 < else 1 > end and if
+                    if v neg v! end
+                    v frac 0 max dec_new 1 ret
+                end
+            end
+        end
         # (the digits put together; the first of them gives way to a -)
         n 1 + halloc 1 0 0 0
         let minus digits len point frac e in

@@ -1,7 +1,7 @@
 # keystore - where smap.sl and set.sl keep the copies of their keys
 #
 # A copy is NUL-terminated and stays where it is until it is dropped.  The copies of up
-# to 255 bytes are cut from a few chunks (hma.sl), all freed at once with the table; the
+# to 247 bytes are cut from a few chunks (hma.sl), all freed at once with the table; the
 # place of a dropped one is taken by the next of about its length.  A longer one is a
 # block of its own, which the table frees.
 #
@@ -9,7 +9,7 @@
 #   [ks +  0]  the newest chunk (its first cell: the one before)
 #   [ks +  8]  the next free byte in it
 #   [ks + 16]  its end
-#   [ks + 24]  0, or the dropped places by their size: 32 cells, for 8, 16, ... 256
+#   [ks + 24]  0, or the dropped places by their size: 31 cells, for 8, 16, ... 248
 #              bytes, each the first of a list linked through its places' first cells
 #   [ks + 32]  how many copies have a block of their own
 
@@ -22,7 +22,8 @@ const _KS_SIZE 40
 [* | len:int] -> [* | size:int]
 inline word __ks_room 8 + -8 band end
 
-# A chunk twice as large as the last one, 64 KiB at most.
+# A chunk twice as large as the last one, 64 KiB at most; the first has room for the
+# longest copy that is cut from one (248 bytes after its first cell).
 [* | ks:ptr] -> [*]
 word __ks_grow
     let ks in
@@ -41,7 +42,7 @@ end noinline
 word _ks_add
     dup __ks_room 0
     let ks a n size to in
-        size 256 > if
+        size 248 > if
             size halloc to!
             ks 32 + 1 +!
         else
@@ -67,11 +68,11 @@ end
 word _ks_drop
     __ks_room
     let ks p size in
-        size 256 > if
+        size 248 > if
             p hfree
             ks 32 + -1 +!
         else
-            ks 24 + @ 0 == if 256 halloc dup 256 memzero ks 24 + swap ! end
+            ks 24 + @ 0 == if 248 halloc dup 248 memzero ks 24 + swap ! end
             ks 24 + @ size + 8 - let list in
                 p list @ !
                 list p !
@@ -82,7 +83,7 @@ end
 
 # 1 when the copy of a string of len has a block of its own.
 [* | len:int] -> [* | bool]
-inline word _ks_own_block? 255 > end
+inline word _ks_own_block? 247 > end
 
 # Frees every copy but those with a block of their own; the store is empty then.
 [* | ks:ptr] -> [*]

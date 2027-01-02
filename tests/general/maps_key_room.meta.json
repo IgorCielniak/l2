@@ -1,0 +1,4 @@
+{
+  "description": "smap, sset: the copies of keys of every length near the limit of a chunk stay within their blocks",
+  "compile_args": ["--check-memory"]
+}

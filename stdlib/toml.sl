@@ -23,13 +23,12 @@ import stdlib.sl
 import str.sl
 import strbuf.sl
 import dyn_arr.sl
-import hashmap.sl
 import json.sl
 import lang/is.sl
 import lang/short_circuit.sl
 
-# How a table came to be: what may still be added to it.  None of these: written in braces or
-# brackets, which is all of it.
+# How a table came to be: what may still be added to it, in its node's type cell from bit 12 on.
+# None of these: written in braces or brackets, which is all of it.
 const __TOML_PASSED 1       # by a header below it: a header of its own may come
 const __TOML_HEADER 2       # by its own header
 const __TOML_DOTTED 3       # by a key with dots
@@ -42,7 +41,7 @@ struct __Toml
     field why ptr               # what is wrong, 0 so far
     field why_len int
     field depth int             # arrays and braces open
-    field tables ptr            # Map(int int): a node -> how it came to be
+    field room ptr              # a strbuf that numbers and dates are put together in
     field made ptr              # List(int): the strbufs of texts that stand otherwise in the file
 end
 
@@ -66,6 +65,75 @@ end
 
 [*, p:ptr | n:int] -> [*]
 inline word __toml_skip let p:__Toml n in p.at@ n + p.at! end end
+
+# What is left of the text from the place reached on.
+[* | p:ptr] -> [* | s:str]
+inline word __toml_rest let p:__Toml in p.text@ p.at@ + p.len@ p.at@ - end end
+
+# How many of the bytes come before the first that is neither a letter, a digit from `low`'s
+# bits, nor a _: low has a bit for each byte below 64 that counts.
+[*, addr:ptr:rsi, len:int:rcx | low:int:rdx] -> [* | n:int:rax]
+:asm __toml_run {
+    xor eax, eax
+    mov r8, 0x07fffffe87fffffe     ; the bits of A to Z, _ and a to z, less 64
+.next:
+    cmp rax, rcx
+    jge .done
+    movzx edi, byte [rsi + rax]
+    cmp edi, 64
+    jb .low
+    test edi, 128
+    jnz .done
+    bt r8, rdi
+    jnc .done
+    inc rax
+    jmp .next
+.low:
+    bt rdx, rdi
+    jnc .done
+    inc rax
+    jmp .next
+.done:
+}
+;
+
+# How many of the bytes are ASCII's other than control characters, or tabs or newlines: a part
+# of these, up to the first other one or close to it.
+[*, addr:ptr:rsi | len:int:rcx] -> [* | n:int:rax]
+:asm __toml_ascii_run {
+    xor eax, eax
+    mov edx, 0x1f1f1f1f
+    movd xmm1, edx
+    pshufd xmm1, xmm1, 0
+    mov edx, 0x0a0a0a0a
+    movd xmm2, edx
+    pshufd xmm2, xmm2, 0
+    mov edx, 0x7f7f7f7f
+    movd xmm3, edx
+    pshufd xmm3, xmm3, 0
+    sub rcx, 16
+.block:
+    cmp rax, rcx
+    jg .done
+    movdqu xmm0, [rsi + rax]
+    movdqa xmm4, xmm0
+    pcmpeqb xmm4, xmm3
+    movdqa xmm5, xmm0
+    pcmpeqb xmm5, xmm2
+    pcmpgtb xmm0, xmm1             ; (bytes from 128 on are below 0)
+    por xmm0, xmm5
+    pandn xmm4, xmm0
+    pmovmskb edx, xmm4
+    xor edx, 0xffff
+    jnz .found
+    add rax, 16
+    jmp .block
+.found:
+    bsf edx, edx
+    add rax, rdx
+.done:
+}
+;
 
 # The line ends here: how many bytes its end has (0: no end).
 [* | p:ptr] -> [* | n:int]
@@ -98,7 +166,12 @@ end
 word __toml_comment
     let p in
         p 0 __toml_at '#' != if ret end
-        while p 0 __toml_at 0 >= and-if p __toml_line_end 0 == end do p 1 __toml_skip end
+        p __toml_rest let s:str in
+            s 10 index_of_byte let n in
+                n 0 < if s.len n! elif s.ptr n + 1 - u8@ 13 == if -1 n+! end
+                p n __toml_skip
+            end
+        end
     end
 end
 
@@ -106,7 +179,9 @@ end
 [* | p:ptr] -> [* | ok:bool]
 word __toml_bytes_ok?
     let p:__Toml in
-        while p.at@ p.len@ < do
+        begin
+            p p __toml_rest __toml_ascii_run __toml_skip
+            p.at@ p.len@ >= if break end
             p 0 __toml_at let b in
                 b 128 < if
                     b 32 < b 127 == or if
@@ -122,7 +197,7 @@ word __toml_bytes_ok?
                     end
                 end
             end
-        end
+        again
         0 p.at!
         1
     end
@@ -218,6 +293,15 @@ word __toml_text
             end
             p.at@ start!
             begin
+                # (up to the next byte that may mean something)
+                quote '"' == if
+                    p __toml_rest let s:str in
+                        s _plain_len let n in
+                            sb n 0 > and if sb s.ptr n strbuf_append drop end
+                            p n __toml_skip
+                        end
+                    end
+                end
                 p 0 __toml_at let c in
                     c 0 < if p "a text with no end" __toml_fail "" rot ret end
                     c quote == if
@@ -252,10 +336,10 @@ end
 word __toml_key
     let p:__Toml in
         p 0 __toml_at is? ['"' | '\''] if p 0 __toml_text ret end
-        p.at@ let from in
-            while p 0 __toml_at is? ['a'..'z' | 'A'..'Z' | '0'..'9' | '_' | '-'] do p 1 __toml_skip end
-            p.at@ from == if p "a key belongs here" __toml_fail "" rot ret end
-            p.text@ from + p.at@ from - 1
+        p __toml_rest over swap 0x03ff200000000000 __toml_run let n in          # (-, 0 to 9)
+            n 0 == if drop p "a key belongs here" __toml_fail "" rot ret end
+            p n __toml_skip
+            n 1
         end
     end
 end
@@ -324,11 +408,11 @@ word __toml_time
     end
 end
 
-# The date, the time or both that the text is, as a node; 0 when it is none.
-[*, a:ptr | n:int] -> [* | node:ptr|0]
+# The date, the time or both that the text is, as a node; 0 when it is none.  (sb: an empty
+# strbuf to work in.)
+[*, a:ptr, n:int | sb:ptr] -> [* | node:ptr|0]
 word __toml_date
-    40 strbuf_new let a n sb in
-        defer sb strbuf_free end
+    let a n sb in
         a n __toml_day let day in
             day if
                 sb a 10 strbuf_append drop
@@ -416,11 +500,11 @@ word __toml_based
     end
 end
 
-# The number that the text is: a node, or 0 when it is none or (large) does not fit.
-[*, a:ptr | n:int] -> [*, node:ptr|0 | large:bool]
+# The number that the text is: a node, or 0 when it is none or (large) does not fit.  (sb: as
+# __toml_date's.)
+[*, a:ptr, n:int | sb:ptr] -> [*, node:ptr|0 | large:bool]
 word __toml_number
-    32 strbuf_new 0 let a n sb i in
-        defer sb strbuf_free end
+    0 let a n sb i in
         n 0 == if 0 0 ret end
         n 2 > and-if a u8@ '0' == end if
             a 1 + u8@ match ['x'] => 4 ['o'] => 3 ['b'] => 1 [_] => 0 end
@@ -454,6 +538,23 @@ word __toml_number
     end
 end
 
+# An integer of up to 18 digits with nothing but a - before them; ok 0 for any other text.
+[* | s:str] -> [*, value:int | ok:bool]
+word __toml_short
+    0 0 let s:str value minus in
+        s.len 1 > and-if s.ptr u8@ '-' == end if 1 minus! s.ptr 1 + s.ptr! s.len 1 - s.len! end
+        s.len 1 - 18 u>= if 0 0 ret end
+        s.ptr u8@ '0' == s.len 1 > and if 0 0 ret end
+        s.len for i in
+            s.ptr i + u8@ '0' - let digit in
+                digit 10 u>= if 0 0 ret end
+                value 10 * digit + value!
+            end
+        end
+        minus if 0 value - else value end 1
+    end
+end
+
 # ---------------------------------------------------------------------------
 #  Values
 # ---------------------------------------------------------------------------
@@ -464,7 +565,7 @@ word __toml_plain
     let p:__Toml in
         p.at@ let from in
             begin
-                while p 0 __toml_at is? ['a'..'z' | 'A'..'Z' | '0'..'9' | '_' | '-' | '+' | '.' | ':'] do p 1 __toml_skip end
+                p p __toml_rest 0x07ff680000000000 __toml_run __toml_skip        # (+, -, ., 0 to 9, :)
                 # (a date and a time may have a blank between them)
                 p.at@ from - 10 == p 0 __toml_at ' ' == and if
                     p 1 __toml_at is_digit? p 2 __toml_at is_digit? and p 3 __toml_at ':' == and if p 1 __toml_skip continue end
@@ -472,13 +573,14 @@ word __toml_plain
                 break
             again
             p.text@ from + p.at@ from - let s:str in
+                s __toml_short if json_new_int ret end drop
                 s.len 0 == if p "a value belongs here" __toml_fail ret end
                 s "true" streq if 1 json_new_bool ret end
                 s "false" streq if 0 json_new_bool ret end
                 s.len 5 >= and-if s.ptr 4 + u8@ '-' == s.ptr u8@ is_digit? and s.ptr 2 + u8@ ':' == or end if
-                    s __toml_date dup 0 == if drop from p.at! p "no such date or time" __toml_fail end ret
+                    s p.room@ strbuf_reset __toml_date dup 0 == if drop from p.at! p "no such date or time" __toml_fail end ret
                 end
-                s __toml_number let node large in
+                s p.room@ strbuf_reset __toml_number let node large in
                     node if node ret end
                     from p.at!
                     p large if "an integer that does not fit in 64 bits" else "no text, number, date or true or false" end __toml_fail
@@ -553,18 +655,18 @@ end
 # ---------------------------------------------------------------------------
 
 # How the node came to be, 0 when it is all there.
-[*, p:ptr | node:ptr] -> [* | how:int]
-word __toml_how let p:__Toml node in p.tables@ node hm_find drop end end
+[* | node:ptr] -> [* | how:int]
+inline word __toml_how @ 12 shr end
 
-[*, p:ptr, node:ptr | how:int] -> [*]
-word __toml_how! let p:__Toml node how in p.tables@ node how hm_set drop end end
+[*, node:ptr | how:int] -> [*]
+inline word __toml_how! let node how in node node @ 4095 band how 12 shl bor ! end end
 
 # A new table under the key.
 [*, p:ptr, table:ptr, key:str | how:int] -> [* | new:ptr]
 word __toml_new
     json_new_object let p table key:str how new in
         table key new json_set drop
-        p new how __toml_how!
+        new how __toml_how!
         new
     end
 end
@@ -580,7 +682,7 @@ word __toml_pair
                 table key json_get let there in
                     p 0 __toml_at '.' == if
                         there 0 == if p table key __TOML_DOTTED __toml_new table!
-                        elif there json_type JSON_OBJECT == and-if p there __toml_how __TOML_DOTTED == end if there table!
+                        elif there json_type JSON_OBJECT == and-if there __toml_how __TOML_DOTTED == end if there table!
                         else p "the key's table is defined elsewhere, or is none" __toml_fail ret end
                         p 1 __toml_skip p __toml_blanks
                         continue
@@ -605,7 +707,7 @@ word __toml_through
     let p table key:str in
         table key json_get let there in
             there 0 == if p table key __TOML_PASSED __toml_new ret end
-            p there __toml_how let how in
+            there __toml_how let how in
                 how __TOML_TABLES == if there there json_len 1 - json_at ret end
                 how if there ret end
             end
@@ -637,16 +739,16 @@ word __toml_header
                         there 0 == if
                             json_new_array there!
                             table key there json_set drop
-                            p there __TOML_TABLES __toml_how!
+                            there __TOML_TABLES __toml_how!
                         end
-                        p there __toml_how __TOML_TABLES != if p "the key is there already, and is no array of tables" __toml_fail ret end
+                        there __toml_how __TOML_TABLES != if p "the key is there already, and is no array of tables" __toml_fail ret end
                         json_new_object let new in
                             there new json_push drop
-                            p new __TOML_HEADER __toml_how!
+                            new __TOML_HEADER __toml_how!
                             new table!
                         end
                     elif there 0 == if p table key __TOML_HEADER __toml_new table!
-                    elif p there __toml_how __TOML_PASSED == if p there __TOML_HEADER __toml_how! there table!
+                    elif there __toml_how __TOML_PASSED == if there __TOML_HEADER __toml_how! there table!
                     else p "the table is defined already" __toml_fail ret end
                 end
                 p many if 2 else 1 end __toml_skip
@@ -684,12 +786,12 @@ word toml_parse
     __Toml.size halloc json_new_object let text:str p:__Toml doc in
         p __Toml.size memzero
         text.ptr p.text! text.len p.len!
-        16 hm_new p.tables! 4 da_new p.made!
+        4 da_new p.made! 64 strbuf_new p.room!
         p doc __toml_lines not if doc json_free 0 doc! end
         p.why@ p.why_len@ p.at@ text __toml_report
-        p.tables@ hm_free
         p.made@ da_len for i in p.made@ i da_get strbuf_free end
         p.made@ da_free
+        p.room@ strbuf_free
         p hfree
         doc
     end

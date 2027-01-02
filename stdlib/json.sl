@@ -53,7 +53,7 @@
 # Node layout (32 bytes, more for a string's or number's text; 16 for the
 # parser's nulls, bools and ints):
 #   [node + 0]   type, + 256 for a node in an arena, + 512 for the root
-#                owning it
+#                owning it (the bits from 4096 on are toml.sl's)
 #   [node + 8]   bool or int value; string or number text; items address
 #   [node + 16]  text length; number of items
 #   [node + 24]  items capacity

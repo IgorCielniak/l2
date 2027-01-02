@@ -165,9 +165,12 @@ word futex_wait swap __sync_at swap __futex_wait end
 [* | bytes:int] -> [* | bytes:int]
 word __thread_pages 4096 max 4095 + -4096 band end
 
-# Makes the page at addr inaccessible.
+# Makes the page at addr of a new mapping inaccessible (as gen.sl's _guard_page:
+# MADV_GUARD_INSTALL of Linux 6.13, which leaves it one mapping, or mprotect).
 [* | addr:ptr] -> [*]
-word __thread_guard 4096 PROT_NONE syscall.mprotect drop end
+word __thread_guard
+    CT not and-if dup 4096 102 syscall.madvise 0 == end if drop else 4096 PROT_NONE syscall.mprotect drop end
+end
 
 # Starts the thread of block t: clone(2) onto its native stack, where the
 # child sets up its alternate signal stack, switches to its data and
@@ -844,7 +847,8 @@ word thread_puti >r "" r> thread_putsi end
 # chan_put waits while it is full, chan_get while it is empty.  After
 # chan_close, puts fail and gets drain what is left, then fail.
 #
-# Layout (64 bytes, then the queue):
+# Layout (64 bytes, then the mutex and the two conditions, each in a cache line of its
+# own, then the queue):
 #   [ch +  0]  the mutex           [ch + 32]  the queue's size
 #   [ch +  8]  "not empty"         [ch + 40]  the index of the first cell
 #   [ch + 16]  "not full"          [ch + 48]  the number of cells in it
@@ -877,12 +881,12 @@ end
 [* | cap:int] -> [* | own ch:ptr]
 word chan_new
     1 max
-    dup 8 * 64 + map_alloc
+    dup 8 * 256 + map_alloc
     let cap ch in
-        ch mutex_new !
-        ch 8 + cond_new !
-        ch 16 + cond_new !
-        ch 24 + ch 64 + !
+        ch 64 + mutex_init ch ch 64 + !
+        ch 128 + cond_init ch 8 + ch 128 + !
+        ch 192 + cond_init ch 16 + ch 192 + !
+        ch 24 + ch 256 + !
         ch 32 + cap !
         ch
     end
@@ -965,10 +969,7 @@ end
 [* | own ch:ptr] -> [*]
 word chan_free
     let ch in
-        ch @ mutex_free
-        ch 8 + @ cond_free
-        ch 16 + @ cond_free
-        ch ch 32 + @ 8 * 64 + map_free
+        ch ch 32 + @ 8 * 256 + map_free
     end
 end
 

@@ -328,6 +328,9 @@ end
 test-each "what main leaves under its exit code"
     ( "word main 1 2 3 drop 4 puti 0 end" "left.sl:3:11" "'main' ends with 2 values under its exit code, and nothing takes them: the first is on the stack from here on" )
     ( "word main\n    \"12\" parse_int puti\n    0\nend" "left.sl:4:5" "'main' ends with 1 value under its exit code, and nothing takes it: it is on the stack from here on" )
+    ( "word main 5 for i in i end 0 end" "left.sl:3:19" "each round of this loop leaves 1 value on the stack, and nothing takes it" )
+    ( "import lang/foreach.sl\nimport arr.sl\nword main [ 1 2 ] foreach x in x puti end 0 end" "left.sl:5:19" "`foreach let x in ... end end` names the element" )
+    ( "word main 5 let n in n for i in i end n for puti end end 0 end" "" "" ) ( "word main 5 for i in i end 5 for puti end 0 end" "" "" )
     ( "word main 1 2 drop drop 0 end" "" "" ) ( "word main 5 end" "" "" ) ( "word main 1 puti end" "" "" )
     ( "word main 5 begin dup 0 == if break end 1 - again drop 0 end" "" "" )
     ( "[*] -> [*, int | int]\nword main 1 0 end" "" "" )
@@ -335,7 +338,7 @@ test-each "what main leaves under its exit code"
     let text:str at:str told:str in
         "left.sl" "import stdlib.sl\nimport str.sl\n" text str_cat "\n" str_cat write-scratch 2drop
         scratch l2s-in "left.sl --no-cache --check" args run
-        told.len if err told assert-contains err at assert-contains else err "exit code" contains? 0 assert= end
+        told.len if err told assert-contains err at assert-contains else err "warning-suspicious" contains? 0 assert= err "error[" contains? 0 assert= end
     end
 end
 

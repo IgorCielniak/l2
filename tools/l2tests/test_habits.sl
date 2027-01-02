@@ -543,7 +543,12 @@ test-each "the `end` that is missing, or one too many, is named"
     end
 end
 
-test-each "two texts with a +, and own in a let, are answered"
+test-each "two texts with a +, own in a let, a list's element and more are answered"
+    ( "word main 10 for let i in i puti end end 0 end" "a `for` names its counter itself: `10 for i in ... end`" )
+    ( "word main \"abc\" len puti 0 end" "a text has its length on top (`\"abc\" nip`); `arr_len` is a list's" )
+    ( "word main \"a\" read_file puts 0 end" "`\"a.txt\" file_read` gives the text and an error (`import fs.sl`)" )
+    ( "import fs.sl\nword main \"a\" file_read puts 0 end" "'puts' takes len:int, but gets an Err; a word that can fail leaves an error on top: `?ret` or `?fail`" )
+    ( "import arr.sl\nword main [ 1 2 ] let l in l 0 [] puti end 0 end" "`[ ]` is a new list with nothing in it: `l 0 arr_get` reads an element" )
     ( "word main \"a\" + \"b\" puts 0 end" "'+' has the address and the length of one text: two texts are joined by `\"a\" \"b\" str_cat`" )
     ( "word main for i in 10 i puti end 0 end" "the stack is empty when the program starts; the count stands before the `for`: `10 for i in ... end`" )
     ( "word main \"a\" \"b\" + puts 0 end" "`+` adds numbers, two texts are joined by `str_cat`" )

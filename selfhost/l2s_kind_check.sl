@@ -2135,7 +2135,7 @@ word kw-tb-value
     end
 end
 
-# What to write where one of the two kinds is a quotation's.
+# What to write where one of the two kinds is a quotation's, or an error came.
 [*, asked:int | got:int] -> [*]
 word kw-tb-hint
     let k g in
@@ -2143,6 +2143,8 @@ word kw-tb-hint
             "; a quotation is `q( CODE )` or `&WORD quot`" tb-append
         elif g kd-name kd-quot? k K-CODE == and if
             "; it wants a word's address (`&WORD`), and qcall runs a quotation" tb-append
+        elif g err-kind? if
+            "; a word that can fail leaves an error on top: `?ret` or `?fail` after it hands that on, `ignore` leaves it out" tb-append
         end
     end
 end
@@ -2170,12 +2172,15 @@ word kw-tb-got
 end
 
 # `"a" "b" + puts`: what is left of two texts when a + joined the address and the length of the
-# second, a length where an address belongs.
+# second, a length where an address belongs. `l 0 []`: a new list where an element was meant.
 [*, op:LogOp | got:int] -> [*]
 word kw-tb-joined
     let o:LogOp c in
         c 0xffffff band K-STR 1 16 shl bor == and-if o lg-buf > end and-if o LogOp.size - as LogOp let p:LogOp in p.kind@ 3 == and-if p.a@ p.n@ "+" s= end end end if
             "; `+` adds numbers, two texts are joined by `str_cat` (str.sl)" tb-append
+        end
+        o lg-buf - LogOp.size 2 * >= and-if o LogOp.size - LogOp.kind@ 14 == end and-if o LogOp.size 2 * - LogOp.kind@ 13 == end if
+            "; `[ ]` is a new list with nothing in it: `l 0 arr_get` reads an element" tb-append
         end
     end
 end
@@ -2565,7 +2570,8 @@ word cp-begin
                             end
                             1 pc+!
                         end
-                        pc 1 + r.op!
+                        # (past where the walk stops: not seen)
+                        kw-stop @ and-if pc kw-stop @ >= end if 0 else pc 1 + end r.op!
                     end
                 end
             end

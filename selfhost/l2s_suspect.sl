@@ -1494,6 +1494,30 @@ word su-check-left
     end
 end
 
+# A loop of main's that leaves something each round, and nothing takes it. (A main with an
+# effect is held to that, and where one loop takes cells it may be what another left.)
+[*, us:UnevenLoops, entry:Entry, ops:LogOp, n:int | left:int] -> [*]
+word uneven-main
+    let us:UnevenLoops e:Entry ops n left in
+        lint-on @ 1024 band and-if e.name@ e.name_len@ "main" s= e mz-own? and end not if ret end
+        e fx-decl fd-hi @ fd-ho @ and if ret end
+        us.n@ for i in us.loops.addr i UnevenLoop.[] UnevenLoop.net@ 0 <= if ret end end
+        us.counted@ us.over.net@ 0 <= left 1 <= or and if ret end
+        n for i in ops i LogOp.[] let o:LogOp in o.kind@ 3 == if o.a@ o.n@ "depth" s= if ret end end end end
+        us.n@ if us.loops.addr else us.over.addr end let l:UnevenLoop in
+            ops l.head@ LogOp.[] l.head@ 0 > if dup LogOp.size - LogOp.kind@ 7 == if LogOp.size - end end let o:LogOp in
+                o nr-token let t tn in
+                    su-begin
+                    "each round of this loop leaves " tb-append l.net@ tb-dec l.net@ 1 == if " value" else " values" end tb-append " on the stack, and nothing takes " tb-append
+                    l.net@ 1 == if "it" else "them" end tb-append
+                    t tn "foreach" s= if "; `foreach let x in ... end end` names the element, `foreach i in ... end` only its number" tb-append end
+                    "suspicious" o tn 1 max lint-at-op
+                end
+            end
+        end
+    end
+end
+
 # The definition kd-walk was given.
 [*] -> [*]
 word su-walk

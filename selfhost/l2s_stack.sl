@@ -925,6 +925,7 @@ end
 struct UnevenLoops
     field n int
     field counted int       # one with a known number of rounds (not in the list)
+    field over UnevenLoop   # that one, the first when there are more
     field loops UnevenLoop 16
 end
 
@@ -1416,6 +1417,7 @@ word fx-follow-ops
                                                                 let count known in
                                                                     known if
                                                                         count 0 <= if break end
+                                                                        us.counted@ not if t us.over.head! depth start - us.over.net! pc us.over.last! end
                                                                         1 us.counted!
                                                                         start depth start - count * + depth!
                                                                         depth 0 < if 0 depth &nk &need fx-reach end
@@ -1541,10 +1543,12 @@ word fx-follow-ops
                             e and-if e fx-decl ct not fd-hi @ fd-ho @ and or end if
                                 note if e note fx-problem else us e ops n ex nex sdep nk if need else -1 end uneven-check end
                             end
+                            note not e 0 != and ct not and fv-seeing @ not and if us e ops n 0 uneven-main end
                             # (what the first round takes is known)
-                            note 0 == e 0 != and ct not and nk need 0 > and and if e ops n seen sdep need fx-empty end
+                            note 0 == e 0 != and ct not and nk need 0 > and and if us e ops n seen sdep need fx-empty end
                             0 0 -1 ret
                         end
+                        us.counted@ note not and nex 1 == and e 0 != and ct not and fv-seeing @ not and if us e ops n ex PathExit.depth@ uneven-main end
                         us.counted@ ct and if e and-if e fx-decl fd-hi @ fd-ho @ and end not if 0 0 -1 ret end end
                         note 0 == nex 1 > and vary not and if
                             # (sorted by depth)
@@ -1583,7 +1587,7 @@ word fx-follow-ops
                             end
                         end
                         note if e if e note fx-problem end 0 0 -1 ret end
-                        e and-if nk need 0 > and end if e ops n seen sdep need fx-empty end
+                        e and-if nk need 0 > and end if 0 as UnevenLoops e ops n seen sdep need fx-empty end
                         nex 0 == if 2 0 -1 ret end
                         nex 1 == if
                             e if
@@ -1654,9 +1658,10 @@ end
 # A main without an effect that takes cells: the stack is empty when
 # the program starts.  A call that takes them before the first branch is the
 # call check's to tell.
-[*, entry:Entry, ops:LogOp, n:int, seen:ptr, sdep:ptr | need:int] -> [*]
+# (us: the loops that change the depth, 0 when there are none: what one leaves the op may take)
+[*, us:UnevenLoops, entry:Entry, ops:LogOp, n:int, seen:ptr, sdep:ptr | need:int] -> [*]
 word fx-empty
-    let e:Entry ops n seen sdep need in
+    let us:UnevenLoops e:Entry ops n seen sdep need in
         e.name@ e.name_len@ "main" s= e ct-def? not and if fx-evals? if ret end else ret end
         e fx-decl
         fd-hi @ fd-ho @ and if ret end
@@ -1667,6 +1672,7 @@ word fx-empty
                 ops at LogOp.[] fx-call-checked? not if 0 plain! end
                 1 at+!
             end
+            us if us.n@ for i in us.loops.addr i UnevenLoop.[] let l:UnevenLoop in l.net@ 0 > l.head@ at <= and if ret end end end end
             ops at LogOp.[]
             let o:LogOp in
                 plain o fx-call-checked? and if ret end
@@ -1677,6 +1683,10 @@ word fx-empty
                 let f:File line col s in
                     "takes " tb-append need tb-dec need 1 == if " cell" else " cells" end tb-append
                     " that nothing has put there: the stack is empty when the program starts" tb-append
+                    # (`10 for let i in`: only the let's own ops between the two)
+                    o nr-token "in" s= at 0 > and and-if at begin 1 - dup 0 <= or-if dup ops swap LogOp.[] LogOp.kind@ 3 != end if break end again ops swap 0 max LogOp.[] LogOp.kind@ 7 == end if
+                        "; a `for` names its counter itself: `10 for i in ... end`" tb-append
+                    end
                     o.kind@ 7 == if "; the count stands before the `for`: `10 for i in ... end`" tb-append end
                     f line fx-tb-own drop
                     e s tb-take fx-problem

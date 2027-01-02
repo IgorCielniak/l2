@@ -265,6 +265,7 @@ struct SqSelectSource
     field used ptr              # a da of the columns that are needed
     field none i64              # 1: the row of NULLs of a LEFT JOIN
     field inner SqSelect*       # FROM (SELECT ...): its rows are the table's, 0: one of the file
+    field merged SqSelect*      # (SELECT a, b FROM t WHERE ...): `table` is t itself, which has only these columns here
     # what was found out to choose the order of the tables, each and 1: 0 is not known yet
     field about i64             # how many rows it has,
     field coming i64            # how many of them its own conditions leave,
@@ -454,7 +455,8 @@ struct SqSelect
     field single i64            # 1: the first row is enough
     field fresh i64             # 1: its answer is that for the values it was given last
     field set SqSelectTable*    # of an IN: the values,
-    field nulls i64             # and whether NULL is among them
+    field nulls i64             # and whether NULL is among them,
+    field gathers SqSelectNode* # and the IN, when its values are put there at once and not kept as rows
     field kept ptr              # the rows of further tables, which stay from one answer to the next,
     field kept_used i64         # their bytes,
     field loaded i64            # and whether they are there
@@ -967,11 +969,22 @@ word __sqs_is_rowid?
     let s:str in s "rowid" streq_ci s "_rowid_" streq_ci or s "oid" streq_ci or end
 end
 
+# How many columns it has for the statement.
+[* | s:SqSelectSource] -> [* | n:int]
+word __sqs_width let s:SqSelectSource in s.merged@ if s.merged@ SqSelect.names@ strlist_len else s.table@ sq_column_count end end end
+
 # Makes n that column.
 [*, q:SqSelect, source:int, col:int | n:SqSelectNode] -> [*]
 word __sqs_needs
     let q:SqSelect source col n:SqSelectNode in
         q source __sqs_table let s:SqSelectSource in
+            s.merged@ if
+                n.alias@ nip 0 == if s.merged@ SqSelect.names@ col strlist_get n.alias! end
+                s.merged@ SqSelect.results@ SqSelectNode.list@ let r:SqSelectNode in
+                    col for r.next@ r! end
+                    r.col@ col!
+                end
+            end
             s.table@ let t:SqTable in
                 col t.rowid@ == t.keyed@ not and if SQ_ROWID col! end
                 SqSelectOp.column n.op!  source n.source!  col n.col!  1 source shl n.refs!  t n.home!
@@ -999,8 +1012,8 @@ word __sqs_where
             q i __sqs_table let s:SqSelectSource in
                 n.of@ let of:str in of.len 0 == of s.alias@ streq_ci or end if
                     1 tables+!
-                    s.table@ sq_column_count for k in
-                        s.table@ k sq_column_at SqColumn.name@ n.name@ streq_ci if
+                    s __sqs_width for k in
+                        s.merged@ if s.merged@ SqSelect.names@ k strlist_get else s.table@ k sq_column_at SqColumn.name@ end n.name@ streq_ci if
                             1 found+!  i source!  k col!
                             # (a SELECT in FROM can have two of the name: the first counts)
                             break
@@ -1012,7 +1025,7 @@ word __sqs_where
         found 0 == n.name@ __sqs_is_rowid? and if
             q.sources@ da_len for i in
                 q i __sqs_table let s:SqSelectSource in
-                    n.of@ let of:str in of.len 0 == of s.alias@ streq_ci or end s.table@ SqTable.keyed@ not and if
+                    n.of@ let of:str in of.len 0 == of s.alias@ streq_ci or end s.table@ SqTable.keyed@ not and s.merged@ 0 == and if
                         1 found+!  i source!  SQ_ROWID col!
                     end
                 end
@@ -1300,7 +1313,7 @@ word __sqs_star
             q i __sqs_table let s:SqSelectSource in
                 of.len 0 == of s.alias@ streq_ci or if
                     1 found!
-                    s.table@ sq_column_count for k in
+                    s __sqs_width for k in
                         q SqSelectOp.column "" __sqs_named let x:SqSelectNode in
                             q i k x __sqs_needs  1 x.ready!  star.text@ x.text!  q n x __sqs_add
                         end
@@ -4474,7 +4487,7 @@ word __sqs_each_of
                         # (not when it takes a value from the row: that is not known before)
                         n.inner@ SqSelect.given@ da_len if side by rows 0 ret end
                         q n __sqs_answered let i:SqSelect in
-                            i.rows@ da_len 0 == if side by rows 1 ret end
+                            i __sqs_nothing? if side by rows 1 ret end
                             i.set@ let t:SqSelectTable in
                                 t.room@ for k in t.slots@ k 16 * + 8 + @ as SqSelectRow let row:SqSelectRow in row if rows row da_push rows! end end end
                             end
@@ -5025,7 +5038,7 @@ word __sqs_drop
         q.sources@ da_clear drop  q.sums@ da_clear drop
         q.names@ strlist_free strlist_new q.names!
         q.arena@ arena_reset drop
-        0 q.sort! 0 q.seen_rows! 0 q.seen_last! 0 q.seen_near! 0 q.bar! 0 q.group_table! 0 q.in_order! 0 q.group_on! 0 q.used! 0 q.nodes! 0 q.asked!
+        0 q.sort! 0 q.seen_rows! 0 q.seen_last! 0 q.gathers! 0 q.seen_near! 0 q.bar! 0 q.group_table! 0 q.in_order! 0 q.group_on! 0 q.used! 0 q.nodes! 0 q.asked!
         0 q.distinct! 0 q.results! 0 q.where! 0 q.groups! 0 q.having! 0 q.orders! 0 q.limit! 0 q.offset!
         0 q.grouping! 0 q.left! 0 q.level! 0 q.loading! 0 q.skip! 0 q.given_out! 0 q.out! 0 q.at! 0 q.counting! 0 q.nearest! 0 q.capped! 0 q.cut_off! 0 q.seen!
         -1 q.first_of! -1 q.take!  SqSelectPhase.begin q.phase!
@@ -5095,7 +5108,6 @@ end
 [*, q:SqSelect | s:SqSelectSource] -> [*]
 word __sqs_inner_table
     dup SqSelectSource.inner@ let q:SqSelect s:SqSelectSource i:SqSelect in
-        i __sqs_names
         q.arena@ SqTable.size arena_zalloc as SqTable let t:SqTable in
             t s.table!  4 da_new s.used!  1 s.walks!
             q.db@ t.db!  s.alias@ t.name!  -1 t.rowid!  1 t.keyed!  i.width@ t.width!
@@ -5114,6 +5126,55 @@ word __sqs_inner_table
     end
 end
 
+# Whether a SELECT in FROM gives columns of one table and nothing else, so that table can stand in its place.
+[* | i:SqSelect] -> [* | bool]
+word __sqs_merges?
+    let i:SqSelect in
+        i.sources@ da_len 1 == i.distinct@ 0 == and i.grouping@ 0 == and i.orders@ 0 == and i.limit@ 0 == and i.offset@ 0 == and i.given@ da_len 0 == and not if 0 ret end
+        i 0 __sqs_table SqSelectSource.inner@ if 0 ret end
+        i.inners@ da_len for k in i.inners@ k da_get SqSelect.width@ if 0 ret end end
+        i.results@ SqSelectNode.list@ let r:SqSelectNode in
+            while r do r.op@ SqSelectOp.column != if 0 ret end r.next@ r! end
+        end
+        1
+    end
+end
+
+# The node is one of q now, and its columns are of the table `to` there.
+[*, q:SqSelect, n:SqSelectNode | to:int] -> [*]
+word __sqs_moved
+    let q:SqSelect n:SqSelectNode to in
+        n 0 == if ret end
+        n.refs@ if 1 to shl n.refs! end
+        n.op@ SqSelectOp.column == if
+            to n.source!
+            q to __sqs_table let s:SqSelectSource in s.used@ n.col@ da_find 0 < if s.used@ n.col@ da_push s.used! end end
+        end
+        q n.a@ to __sqs_moved  q n.b@ to __sqs_moved  q n.c@ to __sqs_moved
+        n.list@ let arg:SqSelectNode in while arg do q arg to __sqs_moved arg.next@ arg! end end
+    end
+end
+
+# The table of a SELECT in FROM takes its place; its conditions are the query's (a LEFT JOIN's: its ON's).
+[*, q:SqSelect, s:SqSelectSource | source:int] -> [*]
+word __sqs_merge
+    dup 2 pick SqSelectSource.inner@ let q:SqSelect s:SqSelectSource source to i:SqSelect in
+        i s.merged!  0 s.inner!
+        i 0 __sqs_table let t:SqSelectSource in t.name@ s.name!  t.table@ s.table! end
+        4 da_new s.used!  1 s.walks!
+        q i.where@ to __sqs_moved
+        i.where@ if
+            s.left@ if s.on@ else q.where@ end let old:SqSelectNode in
+                old if q i.where@ old SqSelectOp.and __sqs_node else i.where@ end
+                s.left@ if s.on! else q.where! end
+            end
+        end
+        q.nodes@ i.nodes@ max 1 + q.nodes!
+        # (it has no answer of its own)
+        0 i.width!
+    end
+end
+
 # Looks up what the names in the statement mean.
 [* | q:SqSelect] -> [*]
 word __sqs_names
@@ -5121,7 +5182,11 @@ word __sqs_names
         q.db@ let db:Sqlite in
             q.sources@ da_len for i in
                 q i __sqs_table let s:SqSelectSource in
-                    s.inner@ if q s __sqs_inner_table continue end
+                    s.inner@ if
+                        s.inner@ __sqs_names
+                        s.inner@ __sqs_merges? if q s i __sqs_merge else q s __sqs_inner_table end
+                        continue
+                    end
                     db s.name@ _sq_find_table let t:SqTable in
                         t s.table!  4 da_new s.used!  1 s.walks!
                         t.form@ SqForm.view == if t.name@ "%s is a view: only tables can be read" sprintf __sqs_fail end
@@ -5674,11 +5739,32 @@ word __sqs_give_terms
     end
 end
 
+# Puts a value of the answer where IN finds it.
+[*, i:SqSelect, n:SqSelectNode | v:SqValue] -> [*]
+word __sqs_gather_one
+    2 pick SqSelect.pair@ as SqValue let i:SqSelect n:SqSelectNode v:SqValue key:SqValue in
+        v.kind@ SqKind.null == if 1 i.nulls! ret end
+        # (an index gives them as the one before)
+        i.seen_last@ let last:SqSelectRow in
+            last and-if last __sqs_cells as SqValue let w:SqValue in v.kind@ SqKind.int == w.kind@ SqKind.int == and v.v@ w.v@ == and end end if ret end
+        end
+        v key __sqs_copy
+        i key n.as@ __sqs_become
+        i.set@ i.pair@ __sqs_table_hash let h in
+            i.set@ i.pair@ h __sqs_table_find let row:SqSelectRow in
+                row 0 == if i i.keep@ i.pair@ 1 __sqs_keep row! i.set@ row h __sqs_table_add end
+                row i.seen_last!
+            end
+        end
+    end
+end
+
 # One row of the answer, from what the tables or the group have now: 0 when
 # no more are wanted.  (As in SQLite, what is not wanted is not computed.)
 [* | q:SqSelect] -> [* | more:bool]
 word __sqs_give
     dup SqSelect.results@ SqSelectNode.list@ 0 let q:SqSelect n:SqSelectNode i in
+        q.gathers@ if q q.gathers@ q n __sqs_v __sqs_gather_one 1 q.given_out+! 1 ret end
         q.distinct@ not if
             q.orders@ if q __sqs_give_terms not if 1 ret end
             else
@@ -6131,8 +6217,9 @@ word __sqs_answered
         fresh if i ret end
         0 i.fresh!
         i __sqs_again
+        n.op@ SqSelectOp.among == if i n __sqs_gathering end
         i SQ_SELECT_ALL __sqs_run drop
-        n.op@ SqSelectOp.among == if i n __sqs_gather end
+        n.op@ SqSelectOp.among == i.gathers@ 0 == and if i n __sqs_gather end
         1 i.fresh!
         i
     end
@@ -6147,32 +6234,34 @@ word __sqs_become
     end
 end
 
-# Puts the values of the answer where IN finds them.
+# The values of the answer are put where IN finds them, at once when all rows are of it.
+[*, i:SqSelect | n:SqSelectNode] -> [*]
+word __sqs_gathering
+    let i:SqSelect n:SqSelectNode in
+        i.set@ 0 == if i 1 __sqs_table_new i.set! i.set@ SqSelectTable.how@ n.by@ ! end
+        i.orders@ i.limit@ or i.offset@ or if 0 as SqSelectNode else n end i.gathers!
+    end
+end
+
+# The same for an answer that is there, as rows.
 [*, i:SqSelect | n:SqSelectNode] -> [*]
 word __sqs_gather
     let i:SqSelect n:SqSelectNode in
-        i.set@ 0 == if i 1 __sqs_table_new i.set! i.set@ SqSelectTable.how@ n.by@ ! end
-        i.rows@ da_len for k in
-            i.rows@ k da_get __sqs_cells as SqValue i.pair@ as SqValue let v:SqValue key:SqValue in
-                v.kind@ SqKind.null == if 1 i.nulls!
-                else
-                    v key __sqs_copy
-                    i key n.as@ __sqs_become
-                    i.set@ i.pair@ __sqs_table_hash let h in
-                        i.set@ i.pair@ h __sqs_table_find 0 == if i.set@ i i.keep@ i.pair@ 1 __sqs_keep h __sqs_table_add end
-                    end
-                end
-            end
-        end
+        0 i.seen_last!
+        i.rows@ da_len for k in i n i.rows@ k da_get __sqs_cells as SqValue __sqs_gather_one end
     end
 end
+
+# Whether the SELECT of an IN has no row.
+[* | i:SqSelect] -> [* | bool]
+word __sqs_nothing? let i:SqSelect in i.gathers@ if i.given_out@ else i.rows@ da_len end 0 == end end
 
 # x IN (SELECT ...): 0, 1, or 2 for NULL.
 [*, q:SqSelect | n:SqSelectNode] -> [* | t:int]
 word __sqs_in
     let q:SqSelect n:SqSelectNode in
         q n __sqs_answered let i:SqSelect in
-            i.rows@ da_len 0 == if 0 ret end
+            i __sqs_nothing? if 0 ret end
             q n.a@ __sqs_v i.pair@ as SqValue __sqs_copy
             i.pair@ SqValue.kind@ SqKind.null == if 2 ret end
             i i.pair@ as SqValue n.as@ __sqs_become

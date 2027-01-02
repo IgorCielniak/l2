@@ -1000,6 +1000,10 @@ test-each "the rows of a further table, or of a SELECT inside, are found by all 
     ( "SELECT u.id FROM u WHERE NOT EXISTS (SELECT * FROM f WHERE ?f.b = u.id AND ?f.a = u.g) AND u.id < 90" 200 )
     ( "SELECT u.id, (SELECT count(*) FROM e WHERE ?e.at < u.id AND e.k = 1) FROM u" 200 )
     ( "SELECT u.id FROM u WHERE u.id IN (SELECT e.u FROM f JOIN e ON ?e.id = f.a WHERE ?f.b = u.g)" 200 )
+    ( "SELECT count(*), max(x.w) FROM (SELECT at AS w, k, u AS id FROM e WHERE k > 1) x WHERE ?x.id = 17 AND x.w < 8000" 60 )
+    ( "SELECT x.*, y.name FROM (SELECT at AS w, u FROM (SELECT * FROM e WHERE k = 2) WHERE ?at < 300) x JOIN u y ON y.id = x.u" 400 )
+    ( "SELECT u.id, x.w FROM u LEFT JOIN (SELECT at AS w, u FROM e WHERE k = 2) x ON ?x.u = u.id AND x.w < 1500" 2200 )
+    ( "SELECT id FROM u WHERE id NOT IN (SELECT u FROM e WHERE ?u > 9) AND id NOT IN (SELECT b FROM f WHERE b < 5 LIMIT 3 OFFSET 99)" 200 )
     ( "SELECT count(*) FROM u LEFT JOIN f ON f.b = u.id WHERE u.id IN (SELECT e.u FROM f JOIN e ON ?e.id = f.a WHERE ?f.b = u.g)" 5000 )
     let sql:str most in
         "led.db" scratch-path let path:str in

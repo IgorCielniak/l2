@@ -368,6 +368,7 @@ test "a query that is asked again"
 end
 
 test "a query that is asked again when the tables are others"
+    require-sqlite3
     "again2.db" fresh let db:Sqlite in
         defer db sq_close end
         arena-scope

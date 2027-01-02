@@ -157,6 +157,10 @@ end
 [*] -> [* | bool]
 word sqlite3? "sqlite3" which nip nip end
 
+# The test is left out where the program is not installed.
+[*] -> [*]
+word require-sqlite3 sqlite3? not if "sqlite3 is not installed" skip-test end end
+
 # What sqlite3 prints for the SQL.
 [*, path:str | sql:str] -> [*, addr:ptr | len:int]
 word sqlite3

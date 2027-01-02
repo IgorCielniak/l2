@@ -356,10 +356,12 @@ test "failing imports of modules that rename the library's words or change the r
 end
 
 # What compile-time code maps itself (`alloc`, a large block of the heap), and the words
-# it has for a struct's fields, go with the eval too.
+# it has for a struct's fields, go with the eval too; and what the assembler takes for the
+# :asm words it calls (memset's has lines with xmm registers).
 @timeout 600000
 test "a failing eval whose compile-time code maps memory or reads structs keeps none"
-    grow-host cmd_new "import stdlib.sl" cmd_arg "20" cmd_arg "60" cmd_arg "300" cmd_arg
+    # (the tables that grow are full by then)
+    grow-host cmd_new "import stdlib.sl" cmd_arg "400" cmd_arg "1500" cmd_arg "64" cmd_arg
     "word zz 9000 alloc 9000 1 memset end compile-time zz nosuch" cmd_arg
     # (the heap itself is the eval's: one from before it would keep the block)
     "import hma.sl word zz 3000000 halloc 3000000 1 memset end compile-time zz nosuch" cmd_arg

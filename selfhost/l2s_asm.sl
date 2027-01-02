@@ -2956,7 +2956,7 @@ word oa-table
             end
             ret
         end
-        rdrop drop
+        drop r> ca-free
         oa-tb 64 oa-room
         x.len@ 0
         let len i in

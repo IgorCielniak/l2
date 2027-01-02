@@ -10,9 +10,6 @@ import ./sqlite_support.sl
 import sqlite/write.sl
 import lang/short_circuit.sl
 
-[*] -> [*]
-word require-sqlite3 sqlite3? not if "sqlite3 is not installed" skip-test end end
-
 # The file is in order, and sqlite3 says so too when it is there.
 [* | path:str] -> [*]
 word holds-together

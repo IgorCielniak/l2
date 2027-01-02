@@ -18,9 +18,6 @@ word copied
     let n:str in n recorded n scratch-path copy_file 0 assert= n scratch-path end
 end
 
-[*] -> [*]
-word require-sqlite3 sqlite3? not if "sqlite3 is not installed" skip-test end end
-
 # The walk's rows as rows-text gives them; frees the walk.
 [* | c:SqRows] -> [*, addr:ptr | len:int]
 word text-of 64 strbuf_new let c:SqRows sb in sb c rows-text sb strbuf_detach end end

@@ -184,10 +184,12 @@ import l2s_show.sl              # what definitions leave, and values shown by th
 # ==== Code: the operations made faster and written as assembly ======================
 
 import l2s_ops.sl               # operations written, the stack cache
+import l2s_team.sl              # the words' code made by several processes
 import l2s_opt.sl               # the optimizer, hot words, dead code
 import l2s_landing.sl           # the code a throw runs for a defer, a word of its own
 import l2s_peep.sl              # the pass over the code written
 import l2s_ssa.sl               # -O3's SSA form
+import l2s_team_write.sl        # several processes at the words' code
 import l2s_overflow.sl          # --check-overflow
 import l2s_threads.sl           # --check-threads
 import l2s_data.sl              # the data nothing names, left out

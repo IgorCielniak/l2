@@ -58,10 +58,22 @@ word ir_extern_effect
     end
 end
 
+# The word calls an address it is given: what that does is not known.
+[* | word_:Word] -> [* | bool]
+word ir_dynamic?
+    0 let word_:Word i in
+        while ir_callable__dynamic i 3 shl + @ do
+            word_.name@ ir_callable__dynamic i 3 shl + @ c-strcmp 0 == if 1 ret end
+            1 i+!
+        end
+        0
+    end
+end
+
 [*, word_:Word, in_:ptr | out_:ptr] -> [* | r:bool]
 word ir_callable
-    0 0
-    let word_:Word in_ out_ i rw:IrRegWord in 0 0 0 0 let x y x_2 y_2 in
+    0
+    let word_:Word in_ out_ rw:IrRegWord in 0 0 0 0 let x y x_2 y_2 in
         word_.is_extern@ if
             0 x!
             0 y!
@@ -73,13 +85,7 @@ word ir_callable
         word_.definition@ not and-if word_.asm_def@ not end if
             0 ret
         end
-        0 i!
-        while ir_callable__dynamic i 3 shl + @ do
-            word_.name@ ir_callable__dynamic i 3 shl + @ c-strcmp 0 == if
-                0 ret
-            end
-            1 i+!
-        end
+        word_ ir_dynamic? if 0 ret end
         word_.asm_def@ and-if word_.asm_def@ g_builtin_syscall_def @ == end if
             0 ret
         end

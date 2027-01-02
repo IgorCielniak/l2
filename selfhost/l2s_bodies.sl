@@ -27,7 +27,8 @@ var rc-off                      # the ops are not made (code written)
 var rc-st                       # ops 7 to 15 made (a plain build)
 var rc-mute                     # no ops made (an inline word's text read again)
 var rc-sfx                      # the inline copy being written, plus 1 (0: none)
-var rc-inl                      # inline copies written so far
+var slot-no                     # the number of the word whose code is written: its labels have it
+var rc-inl                      # inline copies written so far in it
 var rc-istk                     # the inline words being copied (64 at most),
 var rc-isp                      # how many
 var rc-ep:CodeOp                # the body being written: its ops,

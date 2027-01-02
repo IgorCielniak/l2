@@ -696,6 +696,14 @@ The stack checks of a large program (5000 words or more) are made by a second pr
 one that makes the code, when a processor is free for it: 12 % less time for lev. Not with `-O3`, nor
 with options that need both in one. `L2_SPLIT=0` leaves it out, `L2_SPLIT=N` takes another number of words.
 
+At `-O3`, where most of the time goes into the words' code, several processes write it: one, and one more
+for each processor that is free, at most 8. With six processors free lev takes 1.8 s in place of 3.8, the
+compiler itself 2.8 in place of 5.6, and a tenth more memory in all. The program is the same, byte for
+byte, whatever their number. A program of fewer than 400 words is written by one process, and so is one
+built with options that follow the words as they are written (`--profile`, `--coverage`, `--leak-check`),
+or whose compile-time code calls C functions. `L2_JOBS=N` sets the number of processes: `L2_JOBS=1` is one,
+as for a machine that is to stay free for something else.
+
 ## The assembler
 
 l2s assembles the program with its own assembler and writes the executable

@@ -9,7 +9,7 @@ word new-label labels @ dup 1 + labels swap ! end
 word put-label
     rc-lname
     # (an inline word's copy: its labels its own)
-    rc-sfx @ 0 > if "__inl" put rc-sfx @ 1 - put-dec end
+    rc-sfx @ 0 > if "__inl" put slot-no @ put-dec "_" put rc-sfx @ 1 - put-dec end
 end
 
 var if-pend:PendingIf           # the elif chains' if ends not placed,
@@ -18,6 +18,7 @@ var if-pendcap
 var c-cbs                       # the program declares a callback
 var flt-tab                     # the float literals of a plain build's code (their bits, flt_N
 var flt-n                       # in the data), how many, the room
+var flt-met                     # a float literal was read
 var flt-cap
 
 # ---- Loop indexes -----------------------------------------------------------
@@ -2063,7 +2064,8 @@ end
 global il-names:Text  # the labels the :asm bodies copied so far define
 global il-nn        # how many
 global il-ncap
-global il-copy      # the number of the last copy whose labels got names of their own
+global il-copy      # the number of the last copy whose labels got names of their own, in the
+                    # word whose code is written
 global il-defs:Text  # the labels of the body being copied, the same way
 global il-dn
 global il-dcap
@@ -2225,8 +2227,8 @@ word il-note-vars
                     end
                     2 for k in
                         ga gn tb-append
-                        k if "@" tb-append il-copy @ tb-dec end
-                        a ga != if a n tb-append k if "@" tb-append il-copy @ tb-dec end end
+                        k if il-mark end
+                        a ga != if a n tb-append k if il-mark end end
                         s tb-take str-text
                         let ta tn in
                             tn halloc let m in
@@ -2278,13 +2280,24 @@ word il-alias
     end
 end
 
+# The copy's number put in ct-tb: the word's (slot-no) and its own in it.
+[*] -> [*]
+word il-mark "@" tb-append slot-no @ tb-dec "_" tb-append il-copy @ tb-dec end
+
+# The body defines a name that code outside may refer to (no .NAME).
+[*] -> [* | bool]
+word il-outside?
+    il-dn @ for i in il-defs@ i Text.[] Text.at@ u8@ '.' != if 1 ret end end
+    0
+end
+
 # A name of the body put in ct-tb: one the body defines with the copy's
 # number after it, and each part of LABEL.LOCAL so.
 [*, a:ptr | n:int] -> [*]
 word il-put-name
     let a n in
         a u8@ '$' == n 1 > and if a 1 tb-append 1 a+! -1 n+! end
-        il-defs@ il-dn @ a n il-find if a n tb-append "@" tb-append il-copy @ tb-dec ret end
+        il-defs@ il-dn @ a n il-find if a n tb-append il-mark ret end
         # (a dot past the first character)
         1 while dup n < and-if a over + u8@ '.' != end do 1 + end
         let k in
@@ -2296,7 +2309,7 @@ word il-put-name
 end
 
 # The text of an :asm body about to be copied: the same when it is the
-# first copy with labels of these names (code outside may refer to them),
+# first copy with labels of these names and code outside may refer to them,
 # else with names of its own for them (NAME@K).  Strings, comments and
 # names it does not define stay.
 [*, addr:ptr | n:int] -> [*, addr:ptr | n:int]
@@ -2304,12 +2317,11 @@ word il-fresh
     2dup il-may-label? not if ret end
     2dup il-labels
     il-dn @ 0 == if ret end
-    0 il-dn @ for i in
-        il-names@ il-nn @ il-defs@ i Text.[] text-of il-find bor
-    end
-    not if
-        il-note
-        ret
+    il-outside? if
+        0 il-dn @ for i in
+            il-names@ il-nn @ il-defs@ i Text.[] text-of il-find bor
+        end
+        not if il-note ret end
     end
     1 il-copy+!
     il-note-vars
@@ -3574,7 +3586,7 @@ word compile-token
         rc-st? if
             # (--dump-cfg: its text in the graph)
             3 swap opt-cfg @ if tok @ tok-len @ pv-float-text else 0 end rc-put
-            rc-mute @ not if rc-ops@ rc-n @ 1 - CodeOp.[] 2 CodeOp.z! end ret
+            rc-mute @ not if rc-ops@ rc-n @ 1 - CodeOp.[] 2 CodeOp.z! flt-met 1 ! end ret
         end
         push-value ret
     end

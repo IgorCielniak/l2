@@ -80,6 +80,36 @@ word rc-cache? rc-st @ and-if opt-nopass @ 2 band 0 == opt-noai @ not and opt-co
 # code takes them).
 [* | bits:int] -> [*]
 word rc-flt
+    flt-place let at in
+        "    ; push float from flt_" put at put-dec nl
+        "    sub r12, 8" say
+        "    mov rax, [rel flt_" put at put-dec "]" say
+        "    mov [r12], rax" say
+    end
+end
+
+# Every float literal of the words read numbered before their code is written: the same
+# numbers however many processes write it (see l2s_team.sl).  One nothing names then has no
+# data (put-flts).
+[*] -> [*]
+word flts-number
+    flt-met @ not if ret end
+    nwords @ for i in
+        dict i Entry.[] rc-rec let r:CodeOps in
+            r.at@ and-if dict i Entry.[] dup Entry.label@ 0 >= swap rc-flag-inline? or end if
+                r.count@ for k in
+                    r.at@ k CodeOp.[] let o:CodeOp in
+                        o.kind@ 3 == and-if o.z@ 2 == end if o.x@ flt-place drop end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# Its number, a new one when it is not there yet.
+[* | bits:int] -> [* | at:int]
+word flt-place
     -1 0
     let v at i in
         while i flt-n @ < do
@@ -94,10 +124,7 @@ word rc-flt
             flt-tab @ flt-n @ 8 * + v !
             flt-n @ at! flt-n flt-n @ 1 + !
         end
-        "    ; push float from flt_" put at put-dec nl
-        "    sub r12, 8" say
-        "    mov rax, [rel flt_" put at put-dec "]" say
-        "    mov [r12], rax" say
+        at
     end
 end
 
@@ -2595,7 +2622,7 @@ end
 # word's quot) called through its code, one with cells by the stdlib's
 # qcall (as a call of a word's address is)
 
-var qc-labels                   # the qcalls written in place, which number their labels
+var slot-qcalls                 # the qcalls written in place in it, which number their labels
 
 # The stdlib's qcall, where calls are copied into their callers.
 [* | entry:Entry] -> [* | bool]
@@ -2611,17 +2638,17 @@ end
 [* | entry:Entry] -> [*]
 word rc-qcall-emit
     sc-act @ if 0 sc-flush sc-forget end
-    qc-labels @ qc-labels over 1 + !
+    slot-qcalls @ slot-qcalls over 1 + !
     let e:Entry id in
         "    mov rax, [r12]" say
         "    cmp qword [rax + 8], 0" say
-        "    jne qcall_" put id put-dec "_cells" say
+        "    jne qcall_" put slot-no @ put-dec "_" put id put-dec "_cells" say
         "    add r12, 8" say
         "    call [rax]" say
-        "    jmp qcall_" put id put-dec "_done" say
-        "qcall_" put id put-dec "_cells:" say
+        "    jmp qcall_" put slot-no @ put-dec "_" put id put-dec "_done" say
+        "qcall_" put slot-no @ put-dec "_" put id put-dec "_cells:" say
         "    call " put e.name@ e.name_len@ put-name nl
-        "qcall_" put id put-dec "_done:" say
+        "qcall_" put slot-no @ put-dec "_" put id put-dec "_done:" say
     end
 end
 
@@ -2679,7 +2706,7 @@ end
 # loaded; else the count is read and clamped to [0, 6].  The literals are
 # read back from the code written.
 
-var sys-labels                  # the clamped syscalls written, which number their labels
+var slot-sys                    # the clamped syscalls written in it, which number their labels
 
 # The start of the line of the output that ends at end
 # (after its newline).
@@ -2882,27 +2909,27 @@ word rc-syscall
             "    sub r12, 8" say "    mov [r12], rax" say
             ret
         end
-        sys-labels @ sys-labels over 1 + !
+        slot-sys @ slot-sys over 1 + !
         let id in
             "    mov rax, [r12]" say "    add r12, 8" say
             "    mov rcx, [r12]" say "    add r12, 8" say
             "    ; clamp arg count to [0, 6]" say
             "    cmp rcx, 0" say
-            "    jge syscall_" put id put-dec "_count_nonneg" say
+            "    jge syscall_" put slot-no @ put-dec "_" put id put-dec "_count_nonneg" say
             "    xor rcx, rcx" say
-            "syscall_" put id put-dec "_count_nonneg:" say
+            "syscall_" put slot-no @ put-dec "_" put id put-dec "_count_nonneg:" say
             "    cmp rcx, 6" say
-            "    jle syscall_" put id put-dec "_count_clamped" say
+            "    jle syscall_" put slot-no @ put-dec "_" put id put-dec "_count_clamped" say
             "    mov rcx, 6" say
-            "syscall_" put id put-dec "_count_clamped:" say
+            "syscall_" put slot-no @ put-dec "_" put id put-dec "_count_clamped:" say
             6 for
                 6 r@ -
                 let k in
                     "    cmp rcx, " put 6 k - put-dec nl
-                    "    jl syscall_" put id put-dec "_skip_" put k sys-reg say
+                    "    jl syscall_" put slot-no @ put-dec "_" put id put-dec "_skip_" put k sys-reg say
                     "    mov " put k sys-reg put ", [r12]" say
                     "    add r12, 8" say
-                    "syscall_" put id put-dec "_skip_" put k sys-reg put ":" say
+                    "syscall_" put slot-no @ put-dec "_" put id put-dec "_skip_" put k sys-reg put ":" say
                 end
             end
             mc-sys? if "    call __l2_mc_sys" say end

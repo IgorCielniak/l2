@@ -1669,13 +1669,29 @@ word ao-region
     tr-tsc swap ao-region-run tr-tsc swap - tr@ TimeState.asm_t.addr dup @ rot + !
 end
 
+# The code's end is no jump or return: it runs on into the next definition, which nothing
+# may name any more (the last line's its label).
+[* | next:Entry] -> [*]
+word ao-runs-on
+    dce-cur @ 0 == if drop ret end
+    ao-ln @ 1 - let next:Entry i in
+        while i 0 > do
+            -1 i+!
+            i ao-code-line? if
+                i ao-parse-line and-if ao-id is? [14..16] end if ret end
+                break
+            end
+        end
+        dce-blk@ dce-cur @ 1 - CodeBlock.[] next CodeBlock.on!
+    end
+end
+
 [* | start:int] -> [*]
 word ao-region-run
     ao-next @ ao-next 0 !
     let nx in
         opt-o0 @ opt-noasm @ or if drop ret end
         dup on @ < not if drop ret end
-        obuf @ over + obuf @ on @ + dce-cur @ if over - dce-text-before else 2drop end
         # (the next definition's label after it: a jump to it goes, a label of
         # its own before it is it; not written back)
         nx if nx Entry.name@ nx Entry.name_len@ put-name ":" say end
@@ -1711,6 +1727,7 @@ word ao-region-run
                 end
                 round 1 + 10 min vb-ao-rounds
             end
+            nx if nx ao-runs-on end
             # (written back, a run of blank lines one)
             p obuf @ -
             let dst in

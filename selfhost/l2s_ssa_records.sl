@@ -294,7 +294,6 @@ var g_ir_dump
 var g_ir_report
 var g_ir_reg_why StrMap
 var g_ir_reg_fail
-var g_ir_words
 var g_ir_spare_values
 var g_ir_spare_cap
 var g_ir_rs_reach StrMap
@@ -392,7 +391,6 @@ var g_ir_cold
 var g_ir_why
 var g_ir_ntried
 var g_ir_nleft
-var ir_qcall_labels
 
 # The label of the blocks a frame is made in, by its address.
 [*] -> [* | ptr]

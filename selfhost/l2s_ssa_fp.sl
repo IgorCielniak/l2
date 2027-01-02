@@ -784,38 +784,72 @@ word ir_fp_ret_vote
     end
 end
 
-# IrRegWord.xmm of each word of the vector with a register body, until no
-# call's changes one more (8 times at most: any choice is right).
-[*, ctx:EmitContext | defs:IntVec] -> [*]
+# IrRegWord.xmm of each word of the plan with a register body, until no call's changes one
+# more (8 times at most: any choice is right); what a round finds counts after it, and a
+# word is looked at again when it calls one that changed.
+[* | ctx:EmitContext] -> [*]
 word ir_plan_xmm_calls
     g_ir_xcalls strmap_free g_ir_xcalls strmap_init
-    g_ir_fp_seen @ 0 == if 2drop ret end
-    "ir_float_calls" drop ir_pass_off if 2drop ret end
-    0 0 1
-    let ctx:EmitContext defs:IntVec i round changed in
-        while changed and-if round 8 < end do
-            0 changed! 0 i!
-            while i defs.len@ < do
-                defs.data@ i 8 * + @
-                let d:Definition in
-                    g_ir_reg d.name@ strmap_get g_ir_built d.name@ strmap_get
-                    let rw:IrRegWord b:IrBuilder in
-                        rw b 0 != and if
-                            b ir_fp_body_mask
-                            dup rw.xmm@ != if
-                                1 changed!
-                                dup rw.xmm!
-                                g_ir_xcalls tx-begin "wr_" tx-append ctx d.name@ c-emit_word_label 2 + tx-cstr tx-string
-                                2 pick strmap_set
+    # (a double that one of the team saw)
+    team-n @ 1 > if
+        g_ir_fp_seen @ if team-mem@ 1 Team.doubles! end
+        team-meet
+        g_ir_fp_seen team-mem@ Team.doubles@ !
+    end
+    g_ir_fp_seen @ 0 == if drop ret end
+    "ir_float_calls" drop ir_pass_off if drop ret end
+    1 let ctx:EmitContext round in
+        begin
+            round ir_plan_masks
+            team-meet
+            ctx round ir_plan_masks_known not if break end
+            1 round+!
+            round 9 == if break end
+        again
+    end
+end
+
+# What the bodies of this process's words would take and give in xmm registers, noted where
+# it is another than before.
+[* | round:int] -> [*]
+word ir_plan_masks
+    let round in
+        pl-cands IntVec.len@ for i in
+            pl-cands IntVec.data@ i 8 * + @ as Definition let d:Definition in
+                g_ir_built d.name@ strmap_get as IrBuilder let b:IrBuilder in
+                    b and-if pl-recheck@ i 8 * + @ round 1 == or end
+                    and-if g_ir_reg d.name@ strmap_get end and-if d.l2s_entry@ as Entry team-mine? end if
+                        b ir_fp_body_mask let mask in
+                            mask g_ir_reg d.name@ strmap_get as IrRegWord IrRegWord.xmm@ != if
+                                pl-masks@ i 16 * + mask ! pl-masks@ i 16 * + 8 + round !
                             end
-                            drop
                         end
                     end
                 end
-                1 i+!
+                pl-recheck@ i 8 * + 0 !
             end
-            1 round+!
         end
+    end
+end
+
+# The round's, known to all (0: nothing new).
+[*, ctx:EmitContext | round:int] -> [* | new:bool]
+word ir_plan_masks_known
+    32 c-zalloc 0 let ctx:EmitContext round changed:StrMap any in
+        changed strmap_init
+        pl-cands IntVec.len@ for i in
+            pl-masks@ i 16 * + 8 + @ round == if
+                1 any!
+                pl-masks@ i 16 * + @ pl-cands IntVec.data@ i 8 * + @ as Definition let mask d:Definition in
+                    g_ir_reg d.name@ strmap_get as IrRegWord mask IrRegWord.xmm!
+                    g_ir_xcalls tx-begin "wr_" tx-append ctx d.name@ c-emit_word_label 2 + tx-cstr tx-string
+                    dup changed swap 1 strmap_set mask strmap_set
+                end
+            end
+        end
+        any if changed ir_plan_recheck end
+        changed strmap_free_keys changed c-free
+        any
     end
 end
 

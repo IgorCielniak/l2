@@ -745,8 +745,6 @@ var mb-buf                      # the module's assembly being made
 var mb-n                        # its length
 var lk-lib-lo                   # the eval library's code in a traced program: its start
 var lk-lib-hi                   # its end
-var dce-xt:Text                 # each block's code before the asm pass (addr, n)
-var dce-xcap                    # how many blocks it has room for
 var helper-hook                 # libl2s: the helper's requests answered in its own process
 var text-floor                  # libl2s's eval: the words before its text's (their code another
                                 # text's); the compiler leaves it 0

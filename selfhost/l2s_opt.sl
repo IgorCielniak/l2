@@ -83,6 +83,8 @@ struct CodeBlock
     field start int
     field end int
     field gone int          # the bytes dropped before it
+    field on Entry*         # the definition after it that its code runs on into, the jump to
+                            # it dropped (0: none)
 end
 
 # A label and the word it is of (dce-ht).
@@ -3437,6 +3439,24 @@ word callbacks-used
     c-cbs 0 !
 end
 
+# The code of slot i's definition written at the output's end (blocks: see dce-blocked?).
+[*, slot:CodeSlot, i:int | blocks:int] -> [*]
+word slot-write
+    rc-inl 0 ! slot-qcalls 0 ! slot-sys 0 ! 0 il-copy!
+    let s:CodeSlot i blocks in
+        s.entry@ blocks over dce-blocked?
+        let e bk in
+            bk if e on @ dce-block-begin end
+            rc-plain? if ao-next i rc-next-label ! end
+            on @ e tr@ if tr-slot else rc-slot end
+            # (a plain build's tail calls are the optimizer's)
+            dup rc-plain? if drop else tail-jumps end
+            e swap bk ad-wr-split
+            bk if dce-block-end end
+        end
+    end
+end
+
 # That of the output from start on (the library's eval: the
 # text's, its definitions from rc-from on).
 [* | start:int] -> [*]
@@ -3460,30 +3480,23 @@ word rc-assemble-at
     let start blocks fb stop in
         # (written from fb on, at the offsets it will have from start)
         obuf code fb + start - ! on start !
-        start 0
-        let prev i in
-            while i rc-ns @ < do
-                rc-slots@ i CodeSlot.[]
-                let s:CodeSlot in
-                    code prev + s.start@ prev - put-bytes
-                    s.entry@ dup Entry.label@ 0 >= if
-                        blocks over dce-blocked?
-                        let e bk in
-                            bk if e on @ dce-block-begin end
-                            rc-plain? if ao-next i rc-next-label ! end
-                            on @ e tr@ if tr-slot else rc-slot end
-                            # (a plain build's tail calls are the optimizer's)
-                            dup rc-plain? if drop else tail-jumps end
-                            e swap bk ad-wr-split
-                            bk if dce-block-end end
-                        end
-                    else
-                        drop
+        opt-o3 @ opt-lib @ not and if flts-number end
+        blocks team-write if rc-ns @ dup if 1 - rc-slots@ swap CodeSlot.[] CodeSlot.end@ end else
+            start 0
+            let prev i in
+                while i rc-ns @ < do
+                    rc-slots@ i CodeSlot.[]
+                    let s:CodeSlot in
+                        code prev + s.start@ prev - put-bytes
+                        s.entry@ Entry.label@ 0 >= if slot-no slot-no @ 1 + ! s i blocks slot-write end
+                        s.end@ prev!
                     end
-                    s.end@ prev!
+                    1 i+!
                 end
-                1 i+!
+                prev
             end
+        end
+        let prev in
             blocks hot-wr-end
             code prev + stop prev - put-bytes
         end
@@ -3540,7 +3553,7 @@ inline word dce-room 1023 + -1024 band end
 # No blocks yet, no entry's block.
 [*] -> [*]
 word dce-reset
-    dce-nb 0 ! dce-cur 0 ! dce-xcap 0 !
+    dce-nb 0 ! dce-cur 0 !
     nwords @ 1 + dce-room
     let n in
         dce-eb @ 0 == dce-ebn @ dce-room n != or if
@@ -3552,26 +3565,6 @@ word dce-reset
     dce-eb @ nwords @ 1 + 8 * 0 memset_bytes
     dce-rb @ nwords @ 1 + 8 * 0 memset_bytes
     dce-ebn nwords @ 1 + !
-end
-
-# The block's code before the pass over it, kept for what it names, the words
-# it calls are kept though the pass drops the calls (code after a jump).
-[*, addr:ptr | n:int] -> [*]
-word dce-text-before
-    let a n in
-        dce-xcap @ dce-cur @ < if
-            dce-bcap @ dce-cur @ max 256 max
-            let c in
-                dce-xcap @ 0 == if c Text.size * halloc else dce-xt@ c Text.size * hrealloc end dce-xt!
-                dce-xt@ dce-xcap @ Text.[] c dce-xcap @ - Text.size * 0 memset_bytes
-                dce-xcap c !
-            end
-        end
-        dce-xt@ dce-cur @ 1 - Text.[]
-        let x:Text in
-            n halloc dup a n memmove x.at! n x.len!
-        end
-    end
 end
 
 # A definition's -O3 register body begins: a block of its
@@ -3592,7 +3585,7 @@ word dce-rblock-new
     end
     dce-blk@ dce-nb @ CodeBlock.[]
     let e st b:CodeBlock in
-        e b.entry! st b.start! st b.end! 0 b.gone!
+        e b.entry! st b.start! st b.end! 0 b.gone! 0 b.on!
         dce-nb dce-nb @ 1 + !
         dce-cur dce-nb @ !
         e dict - Entry.size /
@@ -3610,7 +3603,7 @@ word dce-block-begin
     end
     dce-blk@ dce-nb @ CodeBlock.[]
     let e st b:CodeBlock in
-        e b.entry! st b.start! st b.end! 0 b.gone!
+        e b.entry! st b.start! st b.end! 0 b.gone! 0 b.on!
         dce-nb dce-nb @ 1 + !
         dce-cur dce-nb @ !
         e dce-in-block
@@ -4126,10 +4119,8 @@ word drop-unused
         dce-work @ dce-wn @ 8 * + @
         let wb in
             dce-blk@ wb CodeBlock.[]
+            dup CodeBlock.on@ dce-keep
             dup CodeBlock.start@ obuf @ + swap CodeBlock.end@ over obuf @ - - 2dup 1 dce-scan data-code-scan
-            wb dce-xcap @ < if
-                dce-xt@ wb Text.[] dup Text.at@ swap Text.len@ dup if 1 dce-scan else 2drop end
-            end
         end
     again
     # (the code kept moved down over the code dropped)

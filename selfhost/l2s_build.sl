@@ -1959,27 +1959,6 @@ word np-plan
     end
 end
 
-# The processors the process may run on (sched_getaffinity; 1: unknown).
-[*] -> [* | n:int]
-word np-cpus
-    128 halloc
-    let m in
-        m 128 0 fill-bytes
-        0 128 m syscall.sched_getaffinity
-        dup 1 < if drop m hfree 1 ret end
-        0 0
-        let nb c i in
-            while i nb < do
-                m i + u8@
-                while dup do dup 1 band c+! 1 shr end drop
-                1 i+!
-            end
-            m hfree
-            c 1 max
-        end
-    end
-end
-
 # The assembly (code, on) assembled in parallel parts into the object
 # (TEMP/STEM.o): 1; 0 when it is not split, or anything about the parts
 # differs from a clean assembly (nasm is then run on the whole file).

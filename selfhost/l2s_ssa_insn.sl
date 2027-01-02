@@ -1114,17 +1114,17 @@ end
 [*, L:IrLower | val:IrValue] -> [*]
 word ir_emit_qcall
     let L:IrLower val:IrValue in
-        ir_qcall_labels @ ir_qcall_labels over 1 + !
+        slot-qcalls @ slot-qcalls over 1 + !
         let id in
             L.out@ tx-begin "    mov rax, [r12]" tx-append tx-string c-emit_line
             L.out@ tx-begin "    cmp qword [rax + 8], 0" tx-append tx-string c-emit_line
-            L.out@ tx-begin "    jne L_qc" tx-append id tx-int "_cells" tx-append tx-string c-emit_line
+            L.out@ tx-begin "    jne L_qc" tx-append L.word@ tx-int "_" tx-append id tx-int "_cells" tx-append tx-string c-emit_line
             L.out@ tx-begin "    add r12, 8" tx-append tx-string c-emit_line
             L.out@ tx-begin "    call [rax]" tx-append tx-string c-emit_line
-            L.out@ tx-begin "    jmp L_qc" tx-append id tx-int "_done" tx-append tx-string c-emit_line
-            L.out@ tx-begin "L_qc" tx-append id tx-int "_cells:" tx-append tx-string c-emit_line
+            L.out@ tx-begin "    jmp L_qc" tx-append L.word@ tx-int "_" tx-append id tx-int "_done" tx-append tx-string c-emit_line
+            L.out@ tx-begin "L_qc" tx-append L.word@ tx-int "_" tx-append id tx-int "_cells:" tx-append tx-string c-emit_line
             L.out@ tx-begin "    call " tx-append val.label@ tx-cstr tx-string c-emit_line
-            L.out@ tx-begin "L_qc" tx-append id tx-int "_done:" tx-append tx-string c-emit_line
+            L.out@ tx-begin "L_qc" tx-append L.word@ tx-int "_" tx-append id tx-int "_done:" tx-append tx-string c-emit_line
         end
     end
 end

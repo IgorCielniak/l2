@@ -14,30 +14,6 @@ const SPLIT_WORDS 5000
 global split-pid        # the other, for the one that checks
 global split-told:Told  # what was told before
 
-# A processor is free: fewer threads run or wait for one now than there are
-# (/proc/loadavg's "running/all"; not there: as the processors say).
-[*] -> [* | bool]
-word processor-free?
-    np-cpus 64 halloc
-    let cpus buf in
-        cpus 2 < if buf hfree 0 ret end
-        "/proc/loadavg\0" drop 0 0 syscall.open
-        dup 0 < if drop buf hfree 1 ret end
-        dup buf 63 syscall.read swap syscall.close drop
-        0 max let n in
-            buf n '/' index_of_byte
-            let slash in
-                slash 0 < if buf hfree 1 ret end
-                slash
-                while dup 0 > and-if dup 1 - buf + u8@ '0' >= end do 1 - end
-                buf over + slash rot - parse_int not if drop 1 end
-            end
-        end
-        buf hfree
-        cpus <
-    end
-end
-
 # The program is a big one that is only built, by this process alone, with another
 # processor to do it on.
 [*] -> [* | bool]
@@ -54,7 +30,7 @@ word split-wanted?
     "program.checked" ev-wanted? "program.emitted" ev-wanted? or "program.built" ev-wanted? or
     "emit.section" ev-wanted? or "word.compile.end" ev-wanted? or "compile.diagnostic" ev-wanted? or if 0 ret end
     # (asked for by name: whatever else runs)
-    "L2_SPLIT" env-value or-if processor-free? end 0 !=
+    "L2_SPLIT" env-value or-if processors-free end 0 !=
 end
 
 # Where the stack checks begin.

@@ -7,6 +7,8 @@ l2c's said `(l2c)`).
 
 ## Since f7029d114386 (2026-12-01)
 
+- **`-O3` uses the processors that are free**: several processes write the words' code, so lev compiles in 1.8 s in place of 3.8 and the compiler itself in 2.8 s in place of 5.6 with six processors. The program is the same byte for byte; `L2_JOBS=N` sets how many, `L2_JOBS=1` is one ([the compiler](docs/compiler.md)).
+- Labels in copied `:asm` bodies, of calls in place and of copied inline words carry the number of the word they are in (`.here@12_1`), so a change in one word leaves the assembly of the others as it was.
 - **A global may have a type**: `global here:Point`, `global jobs:List(Job)`, `global on-hit:ptr(int -> int)|0` ([the reference](docs/reference/types.md#globals)). `here@` gives a Point, whose fields a `let` name then has, and `here!` takes one: another value is told, as is a wrong call through `on-hit@`. `global here` is what it was.
 - A global's type may have types in types, `global rows:List(List(int))`, and name the values of code, `global f:ptr(n:int -> )`.
 - The own assembler knows a line that it has read before again far more often: lev builds a tenth faster.

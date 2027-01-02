@@ -668,7 +668,7 @@ word ir_lower_word
         fr.L.addr 0 IrLower.size c-memset drop
         b fr.L.b!
         out_ fr.L.out!
-        g_ir_words @ g_ir_words g_ir_words @ 1 + ! fr.L.word!
+        slot-no @ fr.L.word!
         regmode fr.L.regmode!
         -1 fr.L.tail_call!
         -1 fr.L.frame_head!
@@ -1198,6 +1198,16 @@ word ir_first_check
     end
 end
 
+# The plan between its two parts: the words that may have a register body (Definition),
+# what each calls by registers, from which round on it is to be looked at, again or at all
+# (0: it is done), the round it was dropped in (0: in none), and what it takes and gives in xmm registers, newly found, and
+# in which round.
+var pl-cands IntVec
+var pl-callees:StrVec
+var pl-recheck:ptr
+var pl-dropped:ptr
+var pl-masks:ptr
+
 struct IrPlanRegisterWordsFrame
     field cands IntVec
     field form Form
@@ -1209,11 +1219,10 @@ end
 
 [*, ctx:EmitContext, parser:Parser | reach:StrMap] -> [*]
 word ir_plan_register_words
-    0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
     0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
-    0 0
-    let ctx:EmitContext parser:Parser reach:StrMap i i_2 i_3 i_4 i_5 def:Definition word_:Word rw:IrRegWord callees:StrVec logs:StrMap logged i_6 def_2:Definition rw_2:IrRegWord self k op:Op found built_why regmode built kept:IrKept in__2 out__2 same k_2 oi t:IrBlock oi_2 t_2:IrBlock o in__3 out__3 recheck i_7 rw_3:IrRegWord same_2 k_3 was:IrRegWord now:IrRegWord changed i_8 rw_4:IrRegWord i_9 k_4 i_10 k_5 fr:IrPlanRegisterWordsFrame in 0 0 let in_ out_ in
+    0 0 0 0 0 0 0 0 0
+    let ctx:EmitContext parser:Parser reach:StrMap i i_2 i_3 i_4 i_5 def:Definition word_:Word rw:IrRegWord callees:StrVec logs:StrMap logged i_6 def_2:Definition rw_2:IrRegWord self k op:Op found built_why regmode built kept:IrKept in__2 out__2 same k_2 oi t:IrBlock oi_2 t_2:IrBlock o in__3 out__3 recheck i_7 rw_3:IrRegWord same_2 k_3 was:IrRegWord now:IrRegWord fr:IrPlanRegisterWordsFrame in 0 0 let in_ out_ in
         cstk @ fr! cstk fr IrPlanRegisterWordsFrame.size + !
         g_ir_reg strmap_init
         0 i!
@@ -1447,57 +1456,147 @@ word ir_plan_register_words
         end
         logs c-free
         logged c-free
-        1 changed!
-        while changed do
-            0 changed!
-            fr.removed.addr strmap_init
-            0 i_8!
-            while i_8 fr.cands.len@ u< do
-                g_ir_reg fr.cands.data@ i_8 3 shl + @ @ strmap_get rw_4!
-                rw_4 not or-if recheck i_8 3 shl + @ not end if
-                    1 i_8+! continue
-                end
-                recheck i_8 3 shl + 0 !
-                callees i_8 StrVec.[] ir_reg_callees_clear
-                ctx fr.cands.data@ i_8 3 shl + @ rw_4.in@ rw_4.out@ callees i_8 StrVec.[] 0 ir_register_body_ok not if
-                    fr.cands.data@ i_8 3 shl + @ @ g_ir_reg_fail @ if g_ir_reg_fail @ else "?" drop end str_dup ir_reg_why
-                    g_ir_reg fr.cands.data@ i_8 3 shl + @ @ 0 strmap_set
-                    tx-begin "wr_" tx-append ctx fr.cands.data@ i_8 3 shl + @ @ c-emit_word_label 2 + tx-cstr tx-string
-                    fr.removed.addr over 1 strmap_set c-free
-                    1 changed!
-                end
-                1 i_8+!
-            end
-            0 i_9!
-            while i_9 fr.cands.len@ u< do
-                g_ir_reg fr.cands.data@ i_9 3 shl + @ @ strmap_get not if
-                    1 i_9+! continue
-                end
-                0 k_4!
-                while k_4 callees i_9 StrVec.[] StrVec.len@ u< and-if recheck i_9 3 shl + @ not end do
-                    fr.removed.addr callees i_9 StrVec.[] StrVec.data@ k_4 3 shl + @ strmap_has if
-                        recheck i_9 3 shl + 1 !
-                    end
-                    1 k_4+!
-                end
-                1 i_9+!
-            end
-            fr.removed.addr strmap_free_keys
-        end
-        0 i_10!
-        while i_10 fr.cands.len@ u< do
-            0 k_5!
-            while k_5 callees i_10 StrVec.[] StrVec.len@ u< do
-                callees i_10 StrVec.[] StrVec.data@ k_5 3 shl + @ c-free
-                1 k_5+!
-            end
-            callees i_10 StrVec.[] vec-free
-            1 i_10+!
-        end
-        callees c-free
-        recheck c-free
-        ctx fr.cands.addr ir_plan_xmm_calls
-        fr.cands.addr vec-free
+        # (the rest: ir_plan_rounds)
+        pl-cands fr.cands.addr IntVec.size memmove
+        callees pl-callees! recheck pl-recheck!
+        ctx ir_plan_order
         cstk fr !
     end end
+end
+
+# The body calls, itself or in an inline word, something whose effect is not
+# known, so it will have no register body: a guess from the operations alone (memo: what was
+# guessed before, 1 no and 2 yes, by the definition's number).
+[*, ctx:EmitContext, def:Definition | memo:ptr] -> [* | bool]
+word ir_suspect?
+    let ctx:EmitContext d:Definition memo in
+        memo d.l2s_entry@ as Entry entry-number + let at in
+            at u8@ if at u8@ 2 == ret end
+            at 1 u8!
+            d.body.len@ for i in
+                d.body.data@ i Op.[] let op:Op in
+                    op.kind@ 1 == and-if op.data@ 0 != end if
+                        ctx.dictionary@ op.data@ c-dictionary_lookup as Word let w:Word in
+                            w and-if
+                                w.definition@ as Definition let c:Definition in
+                                    c and-if c.inline_def@ end
+                                    if ctx c memo ir_suspect?
+                                    elif w.with_op@ w.in_place@ or w.compile_only@ or w.name@ "syscall" drop c-strcmp 0 == or if 0
+                                    else w 0 as ptr 0 as ptr ir_callable not end
+                                end
+                            end
+                            if at 2 u8! 1 ret end
+                        end
+                    end
+                end
+            end
+        end
+        0
+    end
+end
+
+# When each word is looked at first: round 1 those that will most likely be dropped, so that
+# the words that call them, in round 2, are built once.
+[* | ctx:EmitContext] -> [*]
+word ir_plan_order
+    nwords @ 1 + 1 ir_calloc let ctx:EmitContext memo in
+        pl-cands IntVec.len@ for i in
+            pl-recheck@ i 8 * + @ if
+                ctx pl-cands IntVec.data@ i 8 * + @ as Definition memo ir_suspect? not if pl-recheck@ i 8 * + 2 ! end
+            end
+        end
+        memo c-free
+    end
+end
+
+# A round of the plan: of the words to be looked at (again), those that are this process's;
+# what cannot have a register body is noted (pl-dropped), and counts after the round.
+[*, ctx:EmitContext | round:int] -> [*]
+word ir_plan_check
+    let ctx:EmitContext round in
+        pl-cands IntVec.len@ for i in
+            pl-cands IntVec.data@ i 8 * + @ as Definition let d:Definition in
+                pl-recheck@ i 8 * + @ dup 0 > swap round <= and and-if d.l2s_entry@ as Entry team-mine? end
+                and-if g_ir_reg d.name@ strmap_get end
+                dup if as IrRegWord let rw:IrRegWord in
+                    pl-callees@ i StrVec.[] ir_reg_callees_clear
+                    ctx d rw.in@ rw.out@ pl-callees@ i StrVec.[] 0 ir_register_body_ok not if
+                        d.name@ g_ir_reg_fail @ if g_ir_reg_fail @ else "?" drop end str_dup ir_reg_why
+                        pl-dropped@ i 8 * + round !
+                    end
+                end else drop end
+                pl-recheck@ i 8 * + @ round <= if pl-recheck@ i 8 * + 0 ! end
+            end
+        end
+    end
+end
+
+# This process's words that call one of those (by the labels wr_NAME) are to be looked at
+# again.
+[* | of:StrMap] -> [*]
+word ir_plan_recheck
+    let of:StrMap in
+        pl-cands IntVec.len@ for i in
+            pl-callees@ i StrVec.[] let v:StrVec in
+                v.len@ and-if g_ir_reg pl-cands IntVec.data@ i 8 * + @ as Definition Definition.name@ strmap_get end if
+                    v.len@ for k in
+                        of v.data@ k 8 * + @ strmap_has if pl-recheck@ i 8 * + 1 ! break end
+                    end
+                end
+            end
+        end
+    end
+end
+
+# What the round found, known to all now: the words dropped have no register body, and this
+# process's words that call one of them are looked at again (0: none was dropped).
+[*, ctx:EmitContext | round:int] -> [* | dropped:bool]
+word ir_plan_drop
+    32 c-zalloc 0 let ctx:EmitContext round removed:StrMap any in
+        removed strmap_init
+        pl-cands IntVec.len@ for i in
+            pl-dropped@ i 8 * + @ round == if
+                pl-cands IntVec.data@ i 8 * + @ as Definition let d:Definition in
+                    1 any!
+                    g_ir_reg d.name@ 0 strmap_set
+                    tx-begin "wr_" tx-append ctx d.name@ c-emit_word_label 2 + tx-cstr tx-string
+                    removed over 1 strmap_set c-free
+                    # (who takes its code is open again)
+                    team-n @ 1 > if d.l2s_entry@ as Entry entry-number team-owner@ + 0 u8! end
+                end
+            end
+        end
+        any if
+            removed ir_plan_recheck
+        end
+        removed strmap_free_keys removed c-free
+        any
+    end
+end
+
+# The plan's end: which words have a register body, found in rounds (until no word is
+# dropped: another's call of it is another code then), and which of their cells are doubles
+# in xmm registers.  By one process or by the team, with the same result.
+[* | ctx:EmitContext] -> [*]
+word ir_plan_rounds
+    pl-callees@ 0 == if drop ret end
+    pl-dropped@ 0 == if pl-cands IntVec.len@ 1 + 8 ir_calloc pl-dropped! end
+    pl-masks@ 0 == if pl-cands IntVec.len@ 1 + 16 ir_calloc pl-masks! end
+    1 let ctx:EmitContext round in
+        begin
+            ctx round ir_plan_check
+            team-meet
+            ctx round ir_plan_drop not round 1 > and if break end
+            1 round+!
+        again
+        ctx ir_plan_xmm_calls
+    end
+    pl-cands IntVec.len@ for i in
+        pl-callees@ i StrVec.[] dup ir_reg_callees_clear vec-free
+    end
+    pl-callees@ c-free 0 pl-callees!
+    pl-recheck@ c-free pl-cands vec-free
+    # (the team's are not of this memory)
+    team-n @ 2 < if pl-dropped@ c-free pl-masks@ c-free end
+    0 pl-dropped! 0 pl-masks!
 end

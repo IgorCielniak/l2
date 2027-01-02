@@ -26,7 +26,7 @@ var ssa-bad                     # a word the form cannot take was met: the
 var ssa-strs                    # each string literal's label (C string), by
                                 # its number; the room
 var ssa-scap
-var ssa-ready                   # its structures made
+var ssa-ready                   # its structures made (2: the register calls not chosen yet)
 var ssa-alias:SsaAlias          # the definition's merged labels: pairs of label and the one it is
 var ssa-nalias                  # their count
 var ssa-ext:ExtCall             # the C calls l2s wrote as text: where in the code, the
@@ -3617,8 +3617,17 @@ end
 # registers chosen.
 [*] -> [*]
 word ssa-setup
-    ssa-ready @ if ret end
+    ssa-ready @ 1 == if ret end
+    ssa-setup-begin
     ssa-ready 1 !
+    ssa-ctx @ ir_plan_rounds
+end
+
+# That but for the choice, which a team makes together (see l2s_team.sl).
+[*] -> [*]
+word ssa-setup-begin
+    ssa-ready @ if ret end
+    ssa-ready 2 !
     c-world
     EmitContext.size c-zalloc ssa-ctx swap !
     StrMap.size c-zalloc ssa-dict swap !
